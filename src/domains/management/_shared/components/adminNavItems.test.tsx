@@ -17,6 +17,7 @@ function makeHandlers(): AdminNavHandlers {
         onCourierDispatcherOpen: jest.fn(),
         onBlacklistopen: jest.fn(),
         onAccountManagerOpen: jest.fn(),
+        onKeetaOpen: jest.fn(),
         onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
@@ -135,6 +136,43 @@ describe("buildAdminNavSections", () => {
             expect(labelsOf(sections)).not.toContain("Account Manager");
         }
     );
+
+    // The Keeta area sits behind /api/keeta/admin/**, which SecurityConfig gates to OWNER alone.
+    // SUPER_MANAGER is the role worth asserting against: it shares every other manager-and-up row, so
+    // a gate that merely excluded COOK would prove nothing.
+    describe("Keeta", () => {
+        it("puts Keeta in the Management section for an OWNER", () => {
+            const sections = buildAdminNavSections(StaffRoles.OWNER, makeHandlers());
+            const management = sections.find(s => s.title === "Management");
+
+            expect(management?.items.map(item => item.label)).toContain("Keeta");
+        });
+
+        it("wires Keeta to onKeetaOpen", () => {
+            const handlers = makeHandlers();
+            const item = buildAdminNavSections(StaffRoles.OWNER, handlers)
+                .flatMap(s => s.items).find(i => i.label === "Keeta");
+
+            expect(item).toBeTruthy();
+            item?.onClick();
+
+            expect(handlers.onKeetaOpen).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+            "hides Keeta from role %s",
+            role => {
+                expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Keeta");
+            }
+        );
+
+        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Keeta", () => {
+            const owner = labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()));
+            const superManager = labelsOf(buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers()));
+
+            expect(owner.filter(label => label !== "Keeta").sort()).toEqual(superManager.sort());
+        });
+    });
 
     // One row, not two: whichever surface you are NOT on is the one worth offering.
     describe("order desk / task board toggle", () => {

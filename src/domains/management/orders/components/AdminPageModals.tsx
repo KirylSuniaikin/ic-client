@@ -11,7 +11,8 @@ import ManagementPage from '../../inventory/components/InventoryPage';
 import { ShiftHomePage } from '../../shift/components/ShiftHomePage';
 import { AccountingHomePage } from '../../accounting/components/AccountingHomePage';
 import AccountManagerScreen from '../../staff/components/AccountManagerScreen';
-import type { StaffRoles } from '../../../auth/types';
+import { KeetaAdminScreen } from '../../keeta/components/KeetaAdminScreen';
+import { StaffRoles } from '../../../auth/types';
 
 type Props = {
     selectedBranch: IBranch | null;
@@ -33,6 +34,8 @@ type Props = {
     onCourierDispatcherClose: () => void;
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
+    keetaOpen: boolean;
+    onKeetaClose: () => void;
     role: StaffRoles | null;
 };
 
@@ -56,6 +59,8 @@ export function AdminPageModals({
     onCourierDispatcherClose,
     accountManagerOpen,
     onAccountManagerClose,
+    keetaOpen,
+    onKeetaClose,
     role,
 }: Props): JSX.Element {
     const currentUser = { userName: username, id: userId };
@@ -83,6 +88,13 @@ export function AdminPageModals({
             )}
             {accountManagerOpen && selectedBranch && (
                 <AccountManagerScreen open={accountManagerOpen} onClose={onAccountManagerClose} role={role} branch={selectedBranch} />
+            )}
+
+            {/* OWNER only, like the /api/keeta/admin/** gate behind it: the flag alone is not enough,
+                so a stale open flag after a role change can never mount the screen. Not
+                branch-scoped -- a Keeta shop is mapped to a branch inside the screen. */}
+            {keetaOpen && role === StaffRoles.OWNER && (
+                <KeetaAdminScreen open={keetaOpen} onClose={onKeetaClose} />
             )}
 
             {/* §4. Not branch-scoped like the others: the panel lists every courier across

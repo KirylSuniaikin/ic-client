@@ -21,6 +21,8 @@ interface EditScheduleDialogProps {
     open: boolean;
     onClose: () => void;
     scheduleHook: UseScheduleResult;
+    /** Heading of the drawer; defaults to the branch store-hours wording. */
+    title?: string;
 }
 
 type DayKey =
@@ -59,6 +61,7 @@ export default function EditScheduleDialog({
     open,
     onClose,
     scheduleHook,
+    title = "Edit regular schedule",
 }: EditScheduleDialogProps): JSX.Element {
     const { localSchedule, setLocalSchedule, dirty, save, reset, error } = scheduleHook;
 
@@ -189,7 +192,7 @@ export default function EditScheduleDialog({
                 <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 1.5 }} />
                 <Box sx={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <Typography variant="h6" noWrap sx={{ fontWeight: 800 }}>
-                        Edit regular schedule
+                        {title}
                     </Typography>
                     <IconButton
                         onClick={onClose}

@@ -25,14 +25,16 @@ import type { AuthContextType } from "../domains/auth/types";
 
 // Stands in for the nav drawer rows that are the only way into these surfaces now that neither
 // is a tab. `activeTab` is echoed out so the switch's direction can be asserted.
-function mockAdminTopbar({ onAccountManagerOpen, activeTab, onSwitchSurface }: {
+function mockAdminTopbar({ onAccountManagerOpen, onKeetaOpen, activeTab, onSwitchSurface }: {
     onAccountManagerOpen: () => void;
+    onKeetaOpen: () => void;
     activeTab: string;
     onSwitchSurface: () => void;
 }): JSX.Element {
     return (
         <div data-testid="admin-topbar" data-active-tab={activeTab}>
             <button data-testid="topbar-open-account-manager" onClick={onAccountManagerOpen}>Account Manager</button>
+            <button data-testid="topbar-open-keeta" onClick={onKeetaOpen}>Keeta</button>
             <button data-testid="topbar-switch-surface" onClick={onSwitchSurface}>Switch surface</button>
         </div>
     );
@@ -45,18 +47,22 @@ function mockHistoryComponent(): JSX.Element {
 // Stub AdminPageModals so this file can assert AdminHomePage's own wiring -- whether the
 // Account Manager surface is open, and what role reaches it -- without rendering any of the
 // full-screen management surfaces it hosts. Each of those has its own test file.
-function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, role }: {
+function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, keetaOpen, onKeetaClose, role }: {
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
+    keetaOpen: boolean;
+    onKeetaClose: () => void;
     role: StaffRoles | null;
 }): JSX.Element {
     return (
         <div
             data-testid="admin-page-modals"
             data-account-manager-open={String(accountManagerOpen)}
+            data-keeta-open={String(keetaOpen)}
             data-role={role ?? ""}
         >
             <button data-testid="close-account-manager" onClick={onAccountManagerClose}>close</button>
+            <button data-testid="close-keeta" onClick={onKeetaClose}>close keeta</button>
         </div>
     );
 }
@@ -470,6 +476,40 @@ describe("AdminHomePage Account Manager surface", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
         expect(screen.queryByTestId("admin-tab-staff")).toBeNull();
+    });
+});
+
+// The owner's Keeta area opens the same way: a nav action sets the flag, and AdminPageModals gets it
+// with the caller's role -- the OWNER-only gate on actually mounting the screen lives there (see
+// AdminPageModals.keeta.test.tsx), so these assert only the wiring.
+describe("AdminHomePage Keeta surface", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("keeps Keeta closed until something opens it", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-keeta-open")).toBe("false");
+    });
+
+    it("opens it from the nav action and passes the caller's role through", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByTestId("topbar-open-keeta"));
+
+        const modals = screen.getByTestId("admin-page-modals");
+        expect(modals.getAttribute("data-keeta-open")).toBe("true");
+        expect(modals.getAttribute("data-role")).toBe(StaffRoles.OWNER);
+    });
+
+    it("closes it again from onKeetaClose", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByTestId("topbar-open-keeta"));
+        fireEvent.click(screen.getByTestId("close-keeta"));
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-keeta-open")).toBe("false");
     });
 });
 

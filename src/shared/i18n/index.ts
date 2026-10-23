@@ -16,6 +16,7 @@ import enApplePay from "./locales/en/applePay.json";
 import enCardPayment from "./locales/en/cardPayment.json";
 import enPaymentChoice from "./locales/en/paymentChoice.json";
 import enInAppBrowser from "./locales/en/inAppBrowser.json";
+import enKeetaAdmin from "./locales/en/keetaAdmin.json";
 
 import arCommon from "./locales/ar/common.json";
 import arHome from "./locales/ar/home.json";
@@ -31,11 +32,14 @@ import arApplePay from "./locales/ar/applePay.json";
 import arCardPayment from "./locales/ar/cardPayment.json";
 import arPaymentChoice from "./locales/ar/paymentChoice.json";
 import arInAppBrowser from "./locales/ar/inAppBrowser.json";
+import arKeetaAdmin from "./locales/ar/keetaAdmin.json";
 
 // Namespaces map to domains. Add a new domain → add `<lng>/<domain>.json` here.
+// `keetaAdmin` is web-only (the owner's Keeta screen): the mobile parity test compares just the
+// customer namespaces, so this one never needs a twin in ic-pizza-mobile.
 export const resources = {
-    en: {common: enCommon, home: enHome, menu: enMenu, cart: enCart, checkout: enCheckout, schedule: enSchedule, customerAuth: enCustomerAuth, kiosk: enKiosk, branch: enBranch, payment: enPayment, applePay: enApplePay, cardPayment: enCardPayment, paymentChoice: enPaymentChoice, inAppBrowser: enInAppBrowser},
-    ar: {common: arCommon, home: arHome, menu: arMenu, cart: arCart, checkout: arCheckout, schedule: arSchedule, customerAuth: arCustomerAuth, kiosk: arKiosk, branch: arBranch, payment: arPayment, applePay: arApplePay, cardPayment: arCardPayment, paymentChoice: arPaymentChoice, inAppBrowser: arInAppBrowser},
+    en: {common: enCommon, home: enHome, menu: enMenu, cart: enCart, checkout: enCheckout, schedule: enSchedule, customerAuth: enCustomerAuth, kiosk: enKiosk, branch: enBranch, payment: enPayment, applePay: enApplePay, cardPayment: enCardPayment, paymentChoice: enPaymentChoice, inAppBrowser: enInAppBrowser, keetaAdmin: enKeetaAdmin},
+    ar: {common: arCommon, home: arHome, menu: arMenu, cart: arCart, checkout: arCheckout, schedule: arSchedule, customerAuth: arCustomerAuth, kiosk: arKiosk, branch: arBranch, payment: arPayment, applePay: arApplePay, cardPayment: arCardPayment, paymentChoice: arPaymentChoice, inAppBrowser: arInAppBrowser, keetaAdmin: arKeetaAdmin},
 } as const;
 
 export const SUPPORTED_LANGUAGES = ["en", "ar"] as const;
@@ -53,7 +57,7 @@ void i18n
         fallbackLng: DEFAULT_LANGUAGE,
         supportedLngs: [...SUPPORTED_LANGUAGES],
         nonExplicitSupportedLngs: true, // treat "ar-BH" etc. as "ar"
-        ns: ["common", "home", "menu", "cart", "checkout", "schedule", "customerAuth", "kiosk", "branch", "payment", "applePay", "cardPayment", "paymentChoice", "inAppBrowser"],
+        ns: ["common", "home", "menu", "cart", "checkout", "schedule", "customerAuth", "kiosk", "branch", "payment", "applePay", "cardPayment", "paymentChoice", "inAppBrowser", "keetaAdmin"],
         defaultNS: "common",
         interpolation: {escapeValue: false}, // React already escapes
         // Untranslated Arabic keys are left as "" placeholders for the team to fill;

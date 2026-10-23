@@ -145,6 +145,7 @@ function AdminHomePage(): JSX.Element {
                     branches={availableBranches ?? undefined} onBranchChange={setSelectedBranch} selectedBranch={selectedBranch}
                     onBlacklistopen={() => ui.setBlacklistOpen(true)} onCashRegisterOpen={() => ui.setCashRegisterOpen(true)}
                     onAccountingOpen={() => ui.setAccountingOpen(true)} onAccountManagerOpen={() => ui.setAccountManagerOpen(true)}
+                    onKeetaOpen={() => ui.setKeetaOpen(true)}
                     onCourierDispatcherOpen={() => ui.setCourierDispatcherOpen(true)}
                     activeTab={ui.activeAdminTab}
                     onSwitchSurface={() => ui.setActiveAdminTab(ui.activeAdminTab === 'board' ? 'orders' : 'board')}
@@ -191,6 +192,7 @@ function AdminHomePage(): JSX.Element {
                 shiftManagementPageOpen={ui.shiftManagementPageOpen} onShiftManagementPageClose={() => ui.setShiftManagementPageOpen(false)}
                 accountingOpen={ui.accountingOpen} onAccountingClose={() => ui.setAccountingOpen(false)}
                 accountManagerOpen={ui.accountManagerOpen} onAccountManagerClose={() => ui.setAccountManagerOpen(false)} role={role}
+                keetaOpen={ui.keetaOpen} onKeetaClose={() => ui.setKeetaOpen(false)}
                 courierDispatcherOpen={ui.courierDispatcherOpen}
                 onCourierDispatcherClose={() => ui.setCourierDispatcherOpen(false)} />
             <ExternalOrderAlert alertOrder={alertOrder} onDismiss={() => { stopSound(); setAlertOrder(null); }} onStopSound={stopSound} {...orderActions} />

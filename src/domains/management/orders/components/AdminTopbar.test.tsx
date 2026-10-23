@@ -28,7 +28,11 @@ const MANAGER_ONLY_LABELS = [
 
 const SHARED_LABELS = ["Order History", "Logout"];
 
-function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "orders"): void {
+function renderTopbar(
+    role: StaffRoles | null,
+    activeTab: "orders" | "board" = "orders",
+    onKeetaOpen: () => void = jest.fn()
+): void {
     render(
         <AdminTopbar
             onOpenHistory={jest.fn()}
@@ -53,6 +57,7 @@ function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "
             onCashRegisterOpen={jest.fn()}
             onAccountingOpen={jest.fn()}
             onAccountManagerOpen={jest.fn()}
+            onKeetaOpen={onKeetaOpen}
             onCourierDispatcherOpen={jest.fn()}
             activeTab={activeTab}
             onSwitchSurface={jest.fn()}
@@ -321,3 +326,28 @@ describe("AdminTopbar — My profile button", () => {
         expect(screen.getByTestId("admin-topbar-user").textContent).toBe("Test User");
     });
 });
+
+// The nav rows are built from the handlers AdminTopbar forwards, so a handler dropped on the way would
+// leave the Keeta row visible and dead. adminNavItems.test.tsx covers the row; this covers the wiring.
+describe("AdminTopbar — Keeta nav row", () => {
+    it("calls onKeetaOpen when an OWNER taps Keeta in the nav drawer", () => {
+        const onKeetaOpen = jest.fn();
+        renderTopbar(StaffRoles.OWNER, "orders", onKeetaOpen);
+        openMenu();
+
+        fireEvent.click(screen.getByText("Keeta"));
+
+        expect(onKeetaOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        "shows no Keeta row in the nav drawer for role %s",
+        role => {
+            renderTopbar(role);
+            openMenu();
+
+            expect(screen.queryByText("Keeta")).toBeNull();
+        }
+    );
+});
+

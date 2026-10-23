@@ -13,6 +13,7 @@ import TwoWheelerOutlinedIcon from "@mui/icons-material/TwoWheelerOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import { StaffRoles, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
@@ -43,6 +44,8 @@ export type AdminNavHandlers = {
     onCourierDispatcherOpen: () => void;
     onBlacklistopen: () => void;
     onAccountManagerOpen: () => void;
+    /** The owner's Keeta area (menu editor + integration status). */
+    onKeetaOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -114,6 +117,13 @@ export function buildAdminNavSections(
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},
     ];
 
+    // OWNER only, mirroring the backend gate on /api/keeta/admin/** -- SUPER_MANAGER shares the
+    // manager item set above and would only be 403'd. It bypasses filterByRole for that reason: the
+    // allowlist there is "manager and up", which is wider than this row.
+    const ownerOnly: AdminNavItem[] = role === StaffRoles.OWNER
+        ? [{label: "Keeta", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onKeetaOpen}]
+        : [];
+
     const filterByRole = (items: AdminNavItem[]): AdminNavItem[] =>
         items.filter(item => visibleLabels.has(item.label));
 
@@ -122,6 +132,6 @@ export function buildAdminNavSections(
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},
-        {title: "Management", items: filterByRole(management)},
+        {title: "Management", items: [...filterByRole(management), ...ownerOnly]},
     ];
 }
