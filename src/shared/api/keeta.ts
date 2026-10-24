@@ -36,7 +36,8 @@ import type {
 
 const BASE = `${BASE_URL}/keeta/admin`;
 const CATALOG = `${BASE}/menu/catalog`;
-const JSON_HEADERS = { "Content-Type": "application/json" };
+// Exported with requestJson and requestOutcome below: shared by the POS Keeta modules (keetaOrders, keetaStore).
+export const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** A read that reaches Keeta must not be retried on a 502: that is Keeta's answer, not a blip. */
 const NO_RETRY: AuthFetchOptions = { retryDelaysMs: [] };
@@ -93,7 +94,7 @@ function parseSuccess<T>(text: string, status: number): T {
     }
 }
 
-async function requestJson<T>(url: string, init: RequestInit, options?: AuthFetchOptions): Promise<T> {
+export async function requestJson<T>(url: string, init: RequestInit, options?: AuthFetchOptions): Promise<T> {
     const res = await authFetch(url, init, options);
     const text = await res.text();
     if (res.ok) return parseSuccess<T>(text, res.status);
@@ -107,7 +108,7 @@ async function requestVoid(url: string, init: RequestInit): Promise<void> {
     throw toApiError(res.status, parseJson(await res.text()));
 }
 
-async function requestOutcome<T extends { outcome: string }>(
+export async function requestOutcome<T extends { outcome: string }>(
     url: string,
     init: RequestInit,
     options?: AuthFetchOptions

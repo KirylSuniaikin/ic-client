@@ -68,6 +68,41 @@ export interface KeetaStoreStateTO {
     at: string | null;
 }
 
+/**
+ * The POS pause and resume of a shop (POST /api/keeta/shops/{shopId}/pause|resume), mirrored from
+ * KeetaStoreTOs. Beside KeetaStoreStateTO because the badge shows the state an action answers with.
+ */
+export type KeetaStoreActionOutcome =
+    | "PAUSED"
+    | "RESUMED"
+    | "SHOP_NOT_FOUND"
+    | "SHOP_REMOVED"
+    | "SHOP_NOT_MAPPED"
+    | "DISABLED"
+    | "NO_ACTIVE_TOKEN"
+    | "BUSY"
+    | "KEETA_REJECTED"
+    | "KEETA_UNREACHABLE";
+
+/** `@JsonInclude(NON_NULL)` on the backend: absent fields are left out, not null. */
+export interface KeetaStoreActionResultTO {
+    outcome: KeetaStoreActionOutcome;
+    shopId: number;
+    keetaCode?: number;
+    keetaMessage?: string;
+    state?: KeetaStoreStateTO;
+}
+
+/** The /topic/{branchId}/keeta-store-state frame. It carries no `pausedAt`, so a reader refetches the state. */
+export interface KeetaStoreStatePushTO {
+    shopId: number;
+    keetaOpen: boolean | null;
+    pausedByUs: boolean;
+    pausedBy: string | null;
+    platformOverride: boolean;
+    at: string | null;
+}
+
 export interface KeetaHoursSummaryTO {
     /** Null when the hours have not been compared, or our own schedule was unusable. */
     matches: boolean | null;

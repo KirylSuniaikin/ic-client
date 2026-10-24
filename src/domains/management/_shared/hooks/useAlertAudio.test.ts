@@ -88,6 +88,34 @@ describe("useAlertAudio", () => {
         expect(playSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("plays for a plain object that is not an order, as the Keeta intake passes its newest waiting order", () => {
+        playSpy.mockReturnValue(Promise.resolve());
+
+        const { rerender } = renderHook(
+            ({ trigger }: { trigger: object | null }) => useAlertAudio(trigger, null),
+            { initialProps: { trigger: null } }
+        );
+        rerender({ trigger: { orderViewId: "756823555550101" } });
+
+        expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays again for another object, and not for the same one", () => {
+        playSpy.mockReturnValue(Promise.resolve());
+        const first = { orderViewId: "756823555550101" };
+        const second = { orderViewId: "756823555550202" };
+
+        const { rerender } = renderHook(
+            ({ trigger }: { trigger: object | null }) => useAlertAudio(trigger, null),
+            { initialProps: { trigger: first } }
+        );
+        rerender({ trigger: first });
+        rerender({ trigger: second });
+        rerender({ trigger: null });
+
+        expect(playSpy).toHaveBeenCalledTimes(2);
+    });
+
     it("plays again for editedOrder independently of alertOrder", () => {
         playSpy.mockReturnValue(Promise.resolve());
 
