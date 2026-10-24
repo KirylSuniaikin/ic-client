@@ -635,10 +635,11 @@ describe("getHistory", () => {
             new Response(JSON.stringify({ orders: [], hasMore: false }), { status: 200 })
         );
 
-        await getHistory({ branchId: "branch-1", page: 0, filter: { type: "externalId", value: 1234567890123456 } });
+        // 2^53 + 1: the first whole number a JavaScript number cannot hold, so only a string keeps it exact.
+        await getHistory({ branchId: "branch-1", page: 0, filter: { type: "externalId", value: "9007199254740993" } });
 
         const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
-        expect(url).toContain("externalId=1234567890123456");
+        expect(new URLSearchParams(url.split("?")[1]).get("externalId")).toBe("9007199254740993");
         expect(url).not.toContain("orderId=");
         expect(url).not.toContain("customerName=");
     });

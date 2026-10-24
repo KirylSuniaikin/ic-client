@@ -1,8 +1,10 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React, { useState } from "react";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { HistoryDateRange, Order } from "../../../order/types";
+import { StaffRoles } from "../../../auth/types";
+import type { AuthContextType } from "../../../auth/types";
 import type { UseOrderHistoryResult } from "../hooks/useOrderHistory";
 import type { IBranch } from "../../inventory/types";
 
@@ -10,11 +12,22 @@ import type { IBranch } from "../../inventory/types";
 jest.mock("../../../../shared/api/public");
 // The hook owns all fetch/pagination/search logic; the component test controls it directly.
 jest.mock("../hooks/useOrderHistory");
+// OrderCard asks who is signed in (only a manager may cancel a Keeta order) and Keeta for that cancel.
+jest.mock("../../../auth/context/AuthProvider");
+jest.mock("../../../../shared/api/keetaOrders");
 
 import * as publicApi from "../../../../shared/api/public";
+import { cancelKeetaOrder } from "../../../../shared/api/keetaOrders";
+import { useAuth } from "../../../auth/context/AuthProvider";
 import { useOrderHistory } from "../hooks/useOrderHistory";
 import HistoryComponent from "./HistoryComponent";
 import { emotionRulesFor } from "../../couriers/components/emotionRules.testutil";
+import { KeetaOrderFeedContext } from "../../keeta/orders/KeetaOrderFeedContext";
+import {
+    makeKeetaActionResult,
+    makeKeetaOrderFeed,
+    makeKeetaOrderState,
+} from "../../keeta/orders/keetaOrderFixtures.testutil";
 
 // __mocks__/public.ts (owned by Phase 2) only exports what useAdminOrders/useOrderHistory
 // tests need, so it has no deleteOrder/updateOrderStatus — OrderCard/useDeleteOrder reach
@@ -27,6 +40,8 @@ const mockUpdateOrderStatus = jest.fn<Promise<void>, [unknown]>();
 
 const mockUseOrderHistory = jest.mocked(useOrderHistory);
 const mockGetHistory = jest.mocked(publicApi.getHistory);
+const mockUseAuth = jest.mocked(useAuth);
+const mockCancelKeetaOrder = jest.mocked(cancelKeetaOrder);
 // Cast: jest.requireActual returns unknown in this jest typing; the module shape is known.
 const actualHistoryHook = jest.requireActual("../hooks/useOrderHistory") as typeof import("../hooks/useOrderHistory");
 
@@ -139,10 +154,24 @@ function renderHistory(): ReturnType<typeof render> {
 
 const onClose = jest.fn<void, []>();
 
+function authValue(role: StaffRoles | null): AuthContextType {
+    return {
+        branchId: "branch-1",
+        username: "test-user",
+        fullName: "Test User",
+        userId: 1,
+        role,
+        logout: jest.fn(),
+        login: jest.fn(),
+        isAuthLoading: false,
+    };
+}
+
 describe("HistoryComponent", () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockUseAuth.mockReturnValue(authValue(null));
         capturedObserverCallback = null;
         observeSpy = jest.fn();
         disconnectSpy = jest.fn();
@@ -185,6 +214,21 @@ describe("HistoryComponent", () => {
 
             expect(tooltip.textContent).toContain("97311111111");
             expect(tooltip.textContent).toContain("1234");
+        });
+
+        it("lists Keeta's 15 to 16 digit order id and the phone range that leaves room for it", async () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation());
+
+            renderHistory();
+            fireEvent.click(screen.getByRole("button", { name: /search/i }));
+            fireEvent.mouseOver(screen.getByTestId("InfoOutlinedIcon"));
+
+            const tooltip = await screen.findByRole("tooltip");
+
+            expect(tooltip.textContent).toContain("15–16 digits — full Keeta/Jahez order id — e.g. 756823555555859");
+            expect(tooltip.textContent).toContain("11–14 digits, or + and the number — telephone no");
+            expect(tooltip.textContent).not.toContain("16 digits — full external id");
+            expect(tooltip.textContent).not.toContain("11+ digits");
         });
 
         it("hides the search input again when the toggle is clicked a second time", () => {
@@ -477,6 +521,106 @@ describe("HistoryComponent", () => {
             await waitFor(() => expect(mockDeleteOrder).toHaveBeenCalledTimes(1));
             await waitFor(() => expect(screen.queryByText(/11111111/)).toBeNull());
             expect(screen.getByText(/22222222/)).toBeTruthy();
+        });
+    });
+
+    // The history has no /order-cancelled frame to take a card off its list, so a card whose cancel Keeta took
+    // reports it, and the list drops it.
+    describe("Keeta Open-API orders", () => {
+        // Keeta's id ends in 0101, which is the number the card shows.
+        const keetaOrder: Order = {
+            ...makeOrder("42", 42424242),
+            order_type: "Keeta",
+            external_id: "756823555550101",
+            status: "Picked Up",
+        };
+
+        function renderWithKeetaFeed(orders: Order[]): void {
+            const feed = makeKeetaOrderFeed({
+                newOrders: [makeKeetaOrderState({ orderId: 42, state: "PICKED_UP", lines: null })],
+            });
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({ initialOrders: orders }));
+            render(
+                <MemoryRouter>
+                    <KeetaOrderFeedContext.Provider value={feed}>
+                        <HistoryComponent onClose={onClose} selectedBranch={testBranch} />
+                    </KeetaOrderFeedContext.Provider>
+                </MemoryRouter>
+            );
+        }
+
+        function trashOfCard(header: string): HTMLElement {
+            const card = screen.getByText(header).closest(".MuiCard-root");
+            if (!(card instanceof HTMLElement)) throw new Error(`no card is headed ${header}`);
+            const button = within(card).getByTestId("DeleteIcon").closest("button");
+            if (!(button instanceof HTMLElement)) throw new Error(`the card headed ${header} has no trash button`);
+            return button;
+        }
+
+        function cancelWithReason(): void {
+            fireEvent.click(screen.getByLabelText("Out of ingredients"));
+            fireEvent.click(screen.getByTestId("keeta-cancel-sheet-confirm"));
+        }
+
+        it("drops a card from the list once Keeta has taken its cancel, and keeps the others", async () => {
+            mockUseAuth.mockReturnValue(authValue(StaffRoles.MANAGER));
+            mockCancelKeetaOrder.mockResolvedValue(makeKeetaActionResult({
+                outcome: "DONE",
+                action: "CANCEL",
+                state: makeKeetaOrderState({ state: "CANCELLED", orderId: null, lines: null }),
+            }));
+            renderWithKeetaFeed([keetaOrder, makeOrder("2", 22222222)]);
+
+            fireEvent.click(trashOfCard("#0101"));
+            expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
+            cancelWithReason();
+
+            await waitFor(() => expect(screen.queryByText("#0101")).toBeNull());
+            expect(mockCancelKeetaOrder).toHaveBeenCalledWith(42, { cancelCode: 500001 });
+            expect(screen.getByText(/22222222/)).toBeTruthy();
+        });
+
+        it("keeps the card in the list when Keeta refuses the cancel", async () => {
+            mockUseAuth.mockReturnValue(authValue(StaffRoles.MANAGER));
+            mockCancelKeetaOrder.mockResolvedValue(makeKeetaActionResult({
+                outcome: "KEETA_REJECTED",
+                action: "CANCEL",
+                keetaCode: 4091,
+                keetaMessage: "The order has been collected",
+                state: null,
+            }));
+            renderWithKeetaFeed([keetaOrder, makeOrder("2", 22222222)]);
+
+            fireEvent.click(trashOfCard("#0101"));
+            cancelWithReason();
+
+            expect((await screen.findByTestId("keeta-cancel-sheet-error")).textContent)
+                .toBe("Keeta refused: The order has been collected (code 4091)");
+            expect(screen.getByText("#0101")).toBeTruthy();
+            expect(screen.getByText(/22222222/)).toBeTruthy();
+        });
+
+        it("keeps the delete dialog for a Keeta card the feed does not know, as a scraper Keeta card always had", async () => {
+            mockUseAuth.mockReturnValue(authValue(StaffRoles.MANAGER));
+            mockDeleteOrder.mockResolvedValue(undefined);
+            const scraperKeetaOrder: Order = {
+                ...makeOrder("9", 99999999),
+                order_type: "Keeta",
+                external_id: "756823555550909",
+                status: "Picked Up",
+            };
+            renderWithKeetaFeed([keetaOrder, scraperKeetaOrder]);
+
+            fireEvent.click(trashOfCard("#0909"));
+
+            const confirmButton = await screen.findByRole("button", { name: /^delete$/i });
+            expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull();
+            fireEvent.click(confirmButton);
+
+            await waitFor(() => expect(mockDeleteOrder).toHaveBeenCalledWith("9"));
+            await waitFor(() => expect(screen.queryByText("#0909")).toBeNull());
+            expect(mockCancelKeetaOrder).not.toHaveBeenCalled();
+            expect(screen.getByText("#0101")).toBeTruthy();
         });
     });
 });

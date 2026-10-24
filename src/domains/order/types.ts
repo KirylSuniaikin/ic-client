@@ -320,7 +320,8 @@ export type EditOrderRequest = {
 
 export type OrderHistoryFilter =
     | { type: 'orderId'; value: number }
-    | { type: 'externalId'; value: number }
+    // A string, not a number: Keeta's order id has 15 to 16 digits and can exceed 2^53, which a number would round.
+    | { type: 'externalId'; value: string }
     | { type: 'customerName'; value: string }
     | { type: 'orderNo'; value: string }
     | { type: 'phone'; value: string }

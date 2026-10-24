@@ -24,6 +24,10 @@ import {usePreciseCountdown} from "../../../../shared/hooks/usePreciseCountdown"
 import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
 import type {Order, OrderItem, ComboItemTO, KitchenPartStatus} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
+import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
+import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
+import {KeetaCancelDialogs} from "../../keeta/orders/card/KeetaCancelDialogs";
+import {useKeetaCancel} from "../../keeta/orders/card/useKeetaCancel";
 
 const colorRed = '#E44B4C';
 const colorBeige = '#FCF4DD';
@@ -163,6 +167,9 @@ interface OrderCardProps {
     // Asked when a per-part hand-over is refused because the shown rider is stale: the board
     // re-reads this order's parts so the button names the current rider.
     onPartHandOverConflict?: (orderId: string) => void;
+    // Asked once Keeta has taken the cancel of an Open-API order. The board drops the card on the backend's
+    // /order-cancelled frame; a list no frame feeds (the history) uses this to drop it.
+    onKeetaCancelled?: (order: Order) => void;
 }
 
 /**
@@ -250,9 +257,14 @@ function OrderCard({
                        },
                        onPartHandOverConflict = () => {
                        },
+                       onKeetaCancelled,
                    }: OrderCardProps): JSX.Element {
     const formattedTime = formatTime(order.order_created);
     const navigate = useNavigate();
+    // Defined only for a live Open-API Keeta order. Scraper Keeta, Jahez and every other order have no feed
+    // state, and their card is exactly what it always was.
+    const keetaState = useKeetaOrderFeedContext().stateForOrder(order.id);
+    const keetaCancel = useKeetaCancel(order, onKeetaCancelled);
     const [extraSec] = useState(0);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
@@ -431,7 +443,9 @@ function OrderCard({
                                     backgroundColor: "#FDF1F1"
                                 }
                             }}
-                            onClick={() => onDeleteClick(order)}
+                            // The backend refuses a plain delete of an order still live on Keeta, so an
+                            // Open-API card cancels through Keeta instead.
+                            onClick={() => keetaState ? keetaCancel.begin() : onDeleteClick(order)}
                         >
                             <DeleteIcon sx={{fontSize: 26}}/>
                         </IconButton>
@@ -481,6 +495,7 @@ function OrderCard({
                             <strong>Payment type:</strong> {order.payment_type}
                         </Typography>
                     )}
+                    {keetaState && <KeetaCardDetails state={keetaState}/>}
                 </Box>
 
                 <Divider sx={{my: 2}}/>
@@ -781,6 +796,9 @@ function OrderCard({
                 severity="error"
                 handleClose={() => setHandOverError(null)}
             />
+            {keetaState && (
+                <KeetaCancelDialogs cancel={keetaCancel} orderNumber={formatExternalId(keetaState.orderViewId)}/>
+            )}
         </Card>
     );
 }

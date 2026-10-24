@@ -161,7 +161,7 @@ describe("useOrderHistory", () => {
             );
         });
 
-        it("classifies a 16-digit input as an externalId filter", async () => {
+        it("classifies a 16-digit input as an externalId filter, as the digit string", async () => {
             mockGetHistory.mockResolvedValue(response([], false));
             const { result } = renderHook(() => useOrderHistory("branch-1"));
             await act(async () => { await Promise.resolve(); });
@@ -171,7 +171,35 @@ describe("useOrderHistory", () => {
             await act(async () => { await Promise.resolve(); });
 
             expect(mockGetHistory).toHaveBeenLastCalledWith(
-                expect.objectContaining({ filter: { type: "externalId", value: 1234567890123456 } })
+                expect.objectContaining({ filter: { type: "externalId", value: "1234567890123456" } })
+            );
+        });
+
+        it("keeps a 16-digit id above 2^53 exactly, which a number would round", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("9007199254740993"));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "externalId", value: "9007199254740993" } })
+            );
+        });
+
+        it("leaves the blanks around an external id out of it", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("  756823555555859 "));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "externalId", value: "756823555555859" } })
             );
         });
 
@@ -217,12 +245,41 @@ describe("useOrderHistory", () => {
             );
         });
 
-        it("classifies a 15-digit input as a phone filter (upper bound)", async () => {
+        // Used to be the phone's upper bound: Keeta's shorter ids have 15 digits, so without a + they are ids now.
+        it("classifies a 15-digit input as an externalId filter, as the digit string", async () => {
             mockGetHistory.mockResolvedValue(response([], false));
             const { result } = renderHook(() => useOrderHistory("branch-1"));
             await act(async () => { await Promise.resolve(); });
 
             act(() => result.current.setSearchInput("123456789012345"));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "externalId", value: "123456789012345" } })
+            );
+        });
+
+        it("classifies a 14-digit input as a phone filter (upper bound without a +)", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("12345678901234"));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "phone", value: "12345678901234" } })
+            );
+        });
+
+        it("keeps a +-prefixed 15-digit number a phone, the + being what tells it from a Keeta id", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("+123456789012345"));
             act(() => { jest.advanceTimersByTime(300); });
             await act(async () => { await Promise.resolve(); });
 
@@ -284,6 +341,48 @@ describe("useOrderHistory", () => {
 
             expect(mockGetHistory).toHaveBeenLastCalledWith(
                 expect.objectContaining({ filter: { type: "customerName", value: "12345678901234567" } })
+            );
+        });
+
+        it("keeps the leading zero of a 16-digit external id, which a number would lose", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("0756823555555859"));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "externalId", value: "0756823555555859" } })
+            );
+        });
+
+        it("classifies a +-prefixed 16-digit input as customerName: with a +, 15 digits is the most a phone has", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("+1234567890123456"));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "customerName", value: "+1234567890123456" } })
+            );
+        });
+
+        it("classifies a +-prefixed 10-digit input as customerName: with a +, 11 digits is the least a phone has", async () => {
+            mockGetHistory.mockResolvedValue(response([], false));
+            const { result } = renderHook(() => useOrderHistory("branch-1"));
+            await act(async () => { await Promise.resolve(); });
+
+            act(() => result.current.setSearchInput("+9733360771"));
+            act(() => { jest.advanceTimersByTime(300); });
+            await act(async () => { await Promise.resolve(); });
+
+            expect(mockGetHistory).toHaveBeenLastCalledWith(
+                expect.objectContaining({ filter: { type: "customerName", value: "+9733360771" } })
             );
         });
 

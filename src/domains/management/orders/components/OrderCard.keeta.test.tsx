@@ -1,0 +1,527 @@
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { Order } from "../../../order/types";
+import { StaffRoles } from "../../../auth/types";
+import type { AuthContextType } from "../../../auth/types";
+import { KeetaApiError } from "../../keeta/types";
+import { KeetaOrderFeedContext } from "../../keeta/orders/KeetaOrderFeedContext";
+import {
+    makeKeetaActionResult,
+    makeKeetaOrderFeed,
+    makeKeetaOrderState,
+} from "../../keeta/orders/keetaOrderFixtures.testutil";
+import type { KeetaOrderFeed, KeetaOrderStateTO } from "../../keeta/orders/types";
+import { logger } from "../../../../shared/utils/logger";
+
+// Factoryless jest.mock(), as OrderCard.test.tsx does: the shared mock of the public API, the automock of the
+// Keeta orders API, and an automocked sign-in whose role each test sets.
+jest.mock("../../../../shared/api/public");
+jest.mock("../../../../shared/api/keetaOrders");
+jest.mock("../../../auth/context/AuthProvider");
+
+import { cancelKeetaOrder } from "../../../../shared/api/keetaOrders";
+import { useAuth } from "../../../auth/context/AuthProvider";
+import OrderCard from "./OrderCard";
+
+const mockCancelKeetaOrder = jest.mocked(cancelKeetaOrder);
+const mockUseAuth = jest.mocked(useAuth);
+
+// Keeta's id for the order ends in 0101: the number the card shows, and the sheet's title.
+const KEETA_EXTERNAL_ID = "756823555550101";
+const NOT_A_MANAGER = "Only a manager can cancel a Keeta order";
+
+function authValue(role: StaffRoles | null): AuthContextType {
+    return {
+        branchId: "branch-1",
+        username: "sara",
+        fullName: null,
+        userId: 7,
+        role,
+        logout: jest.fn(),
+        login: jest.fn(),
+        isAuthLoading: false,
+    };
+}
+
+function makeOrder(overrides: Partial<Order> = {}): Order {
+    return {
+        id: "42",
+        order_no: 101,
+        tel: "12345678",
+        customer_name: "Test Customer",
+        delivery_method: "Pick Up",
+        payment_type: "Card",
+        address: "",
+        notes: "",
+        items: [],
+        amount_paid: 9.48,
+        order_type: "Keeta",
+        external_id: KEETA_EXTERNAL_ID,
+        phone_number: "12345678",
+        order_created: "2026-10-23T12:00:00",
+        status: "Kitchen Phase",
+        isPaid: true,
+        branch_id: "branch-1",
+        estimation: 15,
+        ...overrides,
+    };
+}
+
+// A feed that knows the order, as the real one does once the order is accepted.
+function feedWith(stateOverrides: Partial<KeetaOrderStateTO> = {}): KeetaOrderFeed {
+    return makeKeetaOrderFeed({
+        newOrders: [makeKeetaOrderState({ orderId: 42, state: "ACCEPTED", lines: null, ...stateOverrides })],
+    });
+}
+
+// The mocks' types are inferred from jest.fn: no @types/jest here, so `jest.Mock<…>` cannot be written out.
+function renderCard(order: Order, feed: KeetaOrderFeed | undefined, isHistory = false) {
+    const onDeleteClick = jest.fn<void, [Order]>();
+    const onKeetaCancelled = jest.fn<void, [Order]>();
+    const card = (
+        <MemoryRouter>
+            <OrderCard
+                order={order}
+                onDeleteClick={onDeleteClick}
+                onKeetaCancelled={onKeetaCancelled}
+                isHistory={isHistory}
+            />
+        </MemoryRouter>
+    );
+    render(
+        feed === undefined ? card : <KeetaOrderFeedContext.Provider value={feed}>{card}</KeetaOrderFeedContext.Provider>
+    );
+    return { onDeleteClick, onKeetaCancelled };
+}
+
+function clickTrash(): void {
+    const button = screen.getByTestId("DeleteIcon").closest("button");
+    if (!(button instanceof HTMLButtonElement)) throw new Error("the card has no trash button");
+    fireEvent.click(button);
+}
+
+function chooseReason(label: string): void {
+    fireEvent.click(screen.getByLabelText(label));
+}
+
+function confirmButton(): HTMLButtonElement {
+    const button = screen.getByTestId("keeta-cancel-sheet-confirm");
+    if (!(button instanceof HTMLButtonElement)) throw new Error("the sheet's confirm is not a button");
+    return button;
+}
+
+beforeEach(() => {
+    mockUseAuth.mockReturnValue(authValue(StaffRoles.MANAGER));
+    mockCancelKeetaOrder.mockResolvedValue(makeKeetaActionResult({ outcome: "DONE", action: "CANCEL" }));
+});
+
+describe("OrderCard — a card Keeta's feed does not know", () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date("2026-10-23T09:00:00Z"));
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it("renders the same text with a feed that knows nothing of it as with no provider at all", () => {
+        const { container: bareContainer, unmount } = render(
+            <MemoryRouter>
+                <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+            </MemoryRouter>
+        );
+        const withoutProvider = bareContainer.textContent;
+        const buttonsWithoutProvider = screen.getAllByRole("button").length;
+        unmount();
+
+        const { container: fedContainer } = render(
+            <MemoryRouter>
+                <KeetaOrderFeedContext.Provider value={makeKeetaOrderFeed()}>
+                    <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+                </KeetaOrderFeedContext.Provider>
+            </MemoryRouter>
+        );
+
+        expect(fedContainer.textContent).toBe(withoutProvider);
+        expect(screen.getAllByRole("button").length).toBe(buttonsWithoutProvider);
+    });
+
+    it("shows no Keeta row and no rider chip", () => {
+        renderCard(makeOrder(), makeKeetaOrderFeed());
+
+        expect(screen.queryByTestId("keeta-card-details")).toBeNull();
+        expect(screen.queryByTestId("keeta-rider-chip")).toBeNull();
+        expect(screen.queryByText(/Keeta ref/)).toBeNull();
+    });
+
+    it("sends the trash to onDeleteClick, whoever taps it, as a scraper Keeta card always did", () => {
+        mockUseAuth.mockReturnValue(authValue(StaffRoles.COOK));
+        const order = makeOrder();
+        const { onDeleteClick } = renderCard(order, makeKeetaOrderFeed());
+
+        clickTrash();
+
+        expect(onDeleteClick).toHaveBeenCalledTimes(1);
+        expect(onDeleteClick).toHaveBeenCalledWith(order);
+        expect(screen.queryByText(NOT_A_MANAGER)).toBeNull();
+        expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull();
+        expect(mockCancelKeetaOrder).not.toHaveBeenCalled();
+    });
+
+    it("tells an order from the feed's by its id: another order's trash still deletes, with the feed holding order 42", () => {
+        const order = makeOrder({ id: "7", order_type: "Pick Up", external_id: null });
+        const { onDeleteClick } = renderCard(order, feedWith());
+
+        clickTrash();
+
+        expect(onDeleteClick).toHaveBeenCalledTimes(1);
+        expect(onDeleteClick).toHaveBeenCalledWith(order);
+        expect(screen.queryByTestId("keeta-card-details")).toBeNull();
+        expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull();
+    });
+});
+
+describe("OrderCard — telling an Open-API order from any other", () => {
+    it("asks the feed about the card's own order id", () => {
+        const feed = makeKeetaOrderFeed();
+
+        renderCard(makeOrder({ id: "42" }), feed);
+
+        expect(feed.stateForOrder).toHaveBeenCalledWith("42");
+    });
+
+    it("recognises the order by that id, not by the external id on the card", () => {
+        const order = makeOrder({ id: "42", external_id: "756823555559999" });
+        renderCard(order, feedWith());
+
+        expect(screen.getByTestId("keeta-card-details")).toBeTruthy();
+    });
+});
+
+describe("OrderCard — the Keeta row of an Open-API card", () => {
+    describe("the rider chip", () => {
+        it.each([
+            [20, "Rider assigned"],
+            [25, "Rider arrived"],
+            [30, "Rider collected"],
+            [50, "Delivered"],
+            [99, "Delivery cancelled"],
+        ])("shows rider status %i as %s", (riderStatus, label) => {
+            renderCard(makeOrder(), feedWith({ riderStatus, riderName: null }));
+
+            expect(screen.getByTestId("keeta-rider-chip").textContent).toBe(label);
+        });
+
+        it("names the rider after a dot", () => {
+            renderCard(makeOrder(), feedWith({ riderStatus: 30, riderName: "Ali" }));
+
+            expect(screen.getByTestId("keeta-rider-chip").textContent).toBe("Rider collected · Ali");
+        });
+
+        it.each([[null], [0], [10]])("shows no chip for rider status %s", riderStatus => {
+            renderCard(makeOrder(), feedWith({ riderStatus, riderName: "Ali" }));
+
+            expect(screen.queryByTestId("keeta-rider-chip")).toBeNull();
+        });
+    });
+
+    describe("Keeta's reference", () => {
+        it("shows the seqNoStr after Keeta ref", () => {
+            renderCard(makeOrder(), feedWith({ seqNoStr: "29330101" }));
+
+            expect(screen.getByText("Keeta ref 29330101")).toBeTruthy();
+        });
+
+        it("shows no reference when Keeta has not given one", () => {
+            renderCard(makeOrder(), feedWith({ seqNoStr: null, riderStatus: 20 }));
+
+            expect(screen.queryByText(/Keeta ref/)).toBeNull();
+        });
+    });
+
+    it("sits in the info block of a history card as well", () => {
+        renderCard(makeOrder({ status: "Picked Up" }), feedWith({ state: "PICKED_UP", riderStatus: 30 }), true);
+
+        expect(screen.getByTestId("keeta-card-details")).toBeTruthy();
+        expect(screen.getByText("Payment type:")).toBeTruthy();
+    });
+
+    it("leaves the rest of the card as it is: the number, the customer and the buttons", () => {
+        renderCard(makeOrder(), feedWith({ riderStatus: 20 }));
+
+        expect(screen.getByText("#0101")).toBeTruthy();
+        expect(screen.getByText("Customer Info:")).toBeTruthy();
+        expect(screen.getByText("OVEN")).toBeTruthy();
+    });
+
+    it("sits in the card's info block, beside the customer line", () => {
+        renderCard(makeOrder(), feedWith({ riderStatus: 20 }));
+
+        const customerLine = screen.getByText("Customer Info:").closest("p");
+        if (customerLine === null) throw new Error("the card has no customer line");
+        expect(customerLine.parentElement?.contains(screen.getByTestId("keeta-card-details"))).toBe(true);
+    });
+
+    it("adds no button of its own: the trash is the one cancel control", () => {
+        const { unmount } = render(
+            <MemoryRouter>
+                <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+            </MemoryRouter>
+        );
+        const buttonsOfAScraperCard = screen.getAllByRole("button").length;
+        unmount();
+
+        renderCard(makeOrder(), feedWith({ riderStatus: 20, seqNoStr: "29330101" }));
+
+        expect(screen.getAllByRole("button")).toHaveLength(buttonsOfAScraperCard);
+        expect(screen.queryByText(/cancel order/i)).toBeNull();
+    });
+});
+
+describe("OrderCard — cancelling an Open-API card through the trash", () => {
+    it("opens the reason sheet for a manager and never calls onDeleteClick", () => {
+        const { onDeleteClick } = renderCard(makeOrder(), feedWith());
+
+        clickTrash();
+
+        expect(screen.getByTestId("keeta-cancel-sheet")).toBeTruthy();
+        expect(onDeleteClick).not.toHaveBeenCalled();
+        expect(screen.queryByText(NOT_A_MANAGER)).toBeNull();
+    });
+
+    it("names the order by the number on the card, and confirms with Cancel order", () => {
+        renderCard(makeOrder(), feedWith());
+
+        clickTrash();
+
+        const sheet = screen.getByTestId("keeta-cancel-sheet");
+        expect(sheet.textContent).toContain("Cancel Keeta order #0101");
+        expect(confirmButton().textContent).toBe("Cancel order");
+    });
+
+    it("offers Keeta's four reasons", () => {
+        renderCard(makeOrder(), feedWith());
+
+        clickTrash();
+
+        expect(screen.getAllByRole("radio")).toHaveLength(4);
+        expect(confirmButton().disabled).toBe(true);
+    });
+
+    it("sends nothing when the manager backs out of the sheet", async () => {
+        const { onDeleteClick, onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+        clickTrash();
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        await waitFor(() => expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull());
+        expect(mockCancelKeetaOrder).not.toHaveBeenCalled();
+        expect(onKeetaCancelled).not.toHaveBeenCalled();
+        expect(onDeleteClick).not.toHaveBeenCalled();
+    });
+
+    it.each([[StaffRoles.COOK], [StaffRoles.SUPERVISOR], [StaffRoles.REVIEWER], [null]])(
+        "tells a %s that only a manager can cancel, with no sheet, no call and no delete",
+        role => {
+            mockUseAuth.mockReturnValue(authValue(role));
+            const { onDeleteClick } = renderCard(makeOrder(), feedWith());
+
+            clickTrash();
+
+            expect(screen.getByText(NOT_A_MANAGER)).toBeTruthy();
+            expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull();
+            expect(mockCancelKeetaOrder).not.toHaveBeenCalled();
+            expect(onDeleteClick).not.toHaveBeenCalled();
+        }
+    );
+
+    describe("confirming", () => {
+        it("sends the cancel for the order's id, as a number, with the chosen reason", async () => {
+            renderCard(makeOrder(), feedWith());
+            clickTrash();
+
+            chooseReason("Out of ingredients");
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(mockCancelKeetaOrder).toHaveBeenCalledTimes(1));
+            expect(mockCancelKeetaOrder).toHaveBeenCalledWith(42, { cancelCode: 500001 });
+        });
+
+        it("sends the words of Other with its code", async () => {
+            renderCard(makeOrder(), feedWith());
+            clickTrash();
+
+            chooseReason("Other (type the reason)");
+            fireEvent.change(screen.getByLabelText("Reason"), { target: { value: " Oven broke " } });
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(mockCancelKeetaOrder).toHaveBeenCalledTimes(1));
+            expect(mockCancelKeetaOrder).toHaveBeenCalledWith(42, { cancelCode: 500000, reason: "Oven broke" });
+        });
+
+        it("on DONE closes the sheet, gives the feed the state and reports the order cancelled", async () => {
+            const state = makeKeetaOrderState({ state: "CANCELLED", orderId: null, lines: null });
+            mockCancelKeetaOrder.mockResolvedValue(makeKeetaActionResult({ outcome: "DONE", action: "CANCEL", state }));
+            const feed = feedWith();
+            const order = makeOrder();
+            const { onKeetaCancelled, onDeleteClick } = renderCard(order, feed);
+            clickTrash();
+
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(onKeetaCancelled).toHaveBeenCalledTimes(1));
+            expect(onKeetaCancelled).toHaveBeenCalledWith(order);
+            expect(feed.applyState).toHaveBeenCalledWith(state);
+            await waitFor(() => expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull());
+            expect(onDeleteClick).not.toHaveBeenCalled();
+        });
+
+        it("on ALREADY_DONE closes the sheet and reports the order cancelled", async () => {
+            mockCancelKeetaOrder.mockResolvedValue(makeKeetaActionResult({ outcome: "ALREADY_DONE", action: "CANCEL" }));
+            const { onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+            clickTrash();
+
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(onKeetaCancelled).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull());
+        });
+
+        it("shows Keeta's code and message in the sheet when Keeta refuses, and keeps the card", async () => {
+            mockCancelKeetaOrder.mockResolvedValue(
+                makeKeetaActionResult({
+                    outcome: "KEETA_REJECTED",
+                    action: "CANCEL",
+                    keetaCode: 4091,
+                    keetaMessage: "The order has been collected",
+                    state: null,
+                })
+            );
+            const { onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+            clickTrash();
+
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+
+            const error = await screen.findByTestId("keeta-cancel-sheet-error");
+            expect(error.textContent).toBe("Keeta refused: The order has been collected (code 4091)");
+            expect(screen.getByTestId("keeta-cancel-sheet")).toBeTruthy();
+            expect(onKeetaCancelled).not.toHaveBeenCalled();
+            expect(screen.getByText("#0101")).toBeTruthy();
+        });
+
+        it("closes the sheet on DONE when the card is given no onKeetaCancelled, as on the board", async () => {
+            render(
+                <MemoryRouter>
+                    <KeetaOrderFeedContext.Provider value={feedWith()}>
+                        <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+                    </KeetaOrderFeedContext.Provider>
+                </MemoryRouter>
+            );
+            clickTrash();
+
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull());
+            expect(mockCancelKeetaOrder).toHaveBeenCalledWith(42, { cancelCode: 500003 });
+        });
+
+        it("lets the manager try again after Keeta's refusal", async () => {
+            mockCancelKeetaOrder
+                .mockResolvedValueOnce(
+                    makeKeetaActionResult({
+                        outcome: "KEETA_REJECTED",
+                        action: "CANCEL",
+                        keetaCode: 4091,
+                        keetaMessage: "Try later",
+                        state: null,
+                    })
+                )
+                .mockResolvedValueOnce(makeKeetaActionResult({ outcome: "DONE", action: "CANCEL" }));
+            const { onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+            clickTrash();
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+            await screen.findByTestId("keeta-cancel-sheet-error");
+            expect(onKeetaCancelled).not.toHaveBeenCalled();
+
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(onKeetaCancelled).toHaveBeenCalledTimes(1));
+            expect(mockCancelKeetaOrder).toHaveBeenCalledTimes(2);
+            await waitFor(() => expect(screen.queryByTestId("keeta-cancel-sheet")).toBeNull());
+        });
+
+        it("says Keeta has not confirmed yet when the cancel is being retried", async () => {
+            mockCancelKeetaOrder.mockResolvedValue(
+                makeKeetaActionResult({ outcome: "RETRYING", action: "CANCEL", keetaCode: null, state: null })
+            );
+            const { onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+            clickTrash();
+
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+
+            const error = await screen.findByTestId("keeta-cancel-sheet-error");
+            expect(error.textContent).toBe("Keeta has not confirmed yet; it is being retried");
+            expect(onKeetaCancelled).not.toHaveBeenCalled();
+        });
+
+        it("shows the message of a throw, such as another branch's 403, in the sheet", async () => {
+            jest.spyOn(logger, "warn").mockImplementation(() => undefined);
+            mockCancelKeetaOrder.mockRejectedValue(new KeetaApiError("This order belongs to another branch", 403));
+            const { onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+            clickTrash();
+
+            chooseReason("Staff shortage");
+            fireEvent.click(confirmButton());
+
+            const error = await screen.findByTestId("keeta-cancel-sheet-error");
+            expect(error.textContent).toBe("This order belongs to another branch");
+            expect(onKeetaCancelled).not.toHaveBeenCalled();
+        });
+
+        it("disables the confirm while Keeta is being asked", async () => {
+            let settle!: () => void;
+            mockCancelKeetaOrder.mockReturnValue(
+                new Promise(resolve => {
+                    settle = () => resolve(makeKeetaActionResult({ outcome: "DONE", action: "CANCEL" }));
+                })
+            );
+            const { onKeetaCancelled } = renderCard(makeOrder(), feedWith());
+            clickTrash();
+            chooseReason("Staff shortage");
+
+            fireEvent.click(confirmButton());
+
+            await waitFor(() => expect(confirmButton().disabled).toBe(true));
+            fireEvent.click(confirmButton());
+            expect(mockCancelKeetaOrder).toHaveBeenCalledTimes(1);
+
+            settle();
+            await waitFor(() => expect(onKeetaCancelled).toHaveBeenCalledTimes(1));
+        });
+    });
+
+    it("works the same on a history card, where the order is live in Keeta's feed", async () => {
+        const { onKeetaCancelled, onDeleteClick } = renderCard(
+            makeOrder({ status: "Picked Up" }),
+            feedWith({ state: "PICKED_UP", riderStatus: 30 }),
+            true
+        );
+
+        clickTrash();
+        chooseReason("Staff shortage");
+        fireEvent.click(confirmButton());
+
+        await waitFor(() => expect(onKeetaCancelled).toHaveBeenCalledTimes(1));
+        expect(onDeleteClick).not.toHaveBeenCalled();
+        expect(mockCancelKeetaOrder).toHaveBeenCalledWith(42, { cancelCode: 500003 });
+    });
+});
