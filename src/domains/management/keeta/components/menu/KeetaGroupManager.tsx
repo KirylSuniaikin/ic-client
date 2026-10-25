@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
 import { useKeetaGroups } from "../../hooks/useKeetaGroups";
 import { groupLimits } from "../../utils/groupDraft";
+import { knownCount } from "../../utils/keetaFormat";
 import { KeetaCard } from "../KeetaCard";
 import { KEETA_HAIRLINE, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 import { KeetaGroupSheet } from "./KeetaGroupSheet";
@@ -29,6 +30,9 @@ export function KeetaGroupManager({ catalog }: { catalog: UseKeetaCatalogResult 
                 title={t("catalog.groups.title")}
                 subtitle={t("catalog.groups.hint")}
                 testId="keeta-group-manager"
+                sectionKey="groups"
+                // No loading flag exists for groups, so the count can read 0 until the first read answers.
+                count={knownCount(catalog.groups.length, false, catalog.groupsError !== null)}
                 actions={
                     <Button
                         variant="contained"

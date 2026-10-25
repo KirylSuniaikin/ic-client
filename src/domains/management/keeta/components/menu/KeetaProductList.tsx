@@ -6,10 +6,11 @@ import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import { useTranslation } from "react-i18next";
 import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
-import { describeError } from "../../utils/keetaFormat";
-import { moveItem } from "../../utils/listOrder";
+import { useSortableList } from "../../hooks/useSortableList";
+import type { KeetaProductSummaryTO } from "../../types";
+import { describeError, knownCount } from "../../utils/keetaFormat";
 import { KeetaCard } from "../KeetaCard";
-import { KeetaMoveButtons } from "../KeetaMoveButtons";
+import { KeetaDragHandle } from "../KeetaDragHandle";
 import { KEETA_HAIRLINE, KEETA_PAGE_BG, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 import { KeetaProductSheet } from "./KeetaProductSheet";
 
@@ -20,39 +21,39 @@ interface SheetState {
     productId: number | null;
 }
 
+// Outside the component so the sortable list gets the same function on every render.
+const getProductId = (product: KeetaProductSummaryTO): number => product.id;
+
 /** The products of the category picked above, in the order Keeta shows them. */
 export function KeetaProductList({ catalog }: { catalog: UseKeetaCatalogResult }): React.JSX.Element | null {
     const { t } = useTranslation("keetaAdmin");
     const { selectedCategory, products } = catalog;
     const [sheet, setSheet] = useState<SheetState>({ open: false, productId: null });
-    const [reordering, setReordering] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const move = async (index: number, delta: -1 | 1): Promise<void> => {
-        setReordering(true);
-        setError(null);
-        try {
-            await catalog.reorderProducts(moveItem(products.map(product => product.id), index, delta));
-        } catch (failure) {
-            setError(describeError(failure, t("common.requestFailed")));
-        } finally {
-            setReordering(false);
-        }
-    };
+    // Before the early returns below: a hook cannot be skipped by one.
+    const sortable = useSortableList({
+        items: products,
+        getId: getProductId,
+        onReorder: ids => {
+            setError(null);
+            return catalog.reorderProducts(ids);
+        },
+        onError: failure => setError(describeError(failure, t("common.requestFailed"))),
+    });
 
     if (selectedCategory === null) {
         // "Add a category first" is true only once the categories have been read and there are none:
         // while they load, or when they could not be read, the category card says what is going on.
         if (catalog.categoriesLoading) {
             return (
-                <KeetaCard title={t("catalog.products.titleNoCategory")} testId="keeta-product-list">
+                <KeetaCard title={t("catalog.products.titleNoCategory")} testId="keeta-product-list" sectionKey="products">
                     <CircularProgress size={22} data-testid="keeta-products-categories-loading" />
                 </KeetaCard>
             );
         }
         if (catalog.categoriesError !== null) return null;
         return (
-            <KeetaCard title={t("catalog.products.titleNoCategory")} testId="keeta-product-list">
+            <KeetaCard title={t("catalog.products.titleNoCategory")} testId="keeta-product-list" sectionKey="products">
                 <Typography variant="body2" sx={{ color: KEETA_TEXT_MUTED }} data-testid="keeta-products-no-category">
                     {t("catalog.products.noCategory")}
                 </Typography>
@@ -65,6 +66,8 @@ export function KeetaProductList({ catalog }: { catalog: UseKeetaCatalogResult }
             <KeetaCard
                 title={t("catalog.products.title", { category: selectedCategory.displayName ?? selectedCategory.code })}
                 testId="keeta-product-list"
+                sectionKey="products"
+                count={knownCount(products.length, catalog.productsLoading, catalog.productsError !== null)}
                 actions={
                     <Button
                         variant="contained"
@@ -105,9 +108,10 @@ export function KeetaProductList({ catalog }: { catalog: UseKeetaCatalogResult }
                 )}
 
                 <Box sx={{ display: "grid", gap: 1 }}>
-                    {products.map((product, index) => (
+                    {sortable.items.map(product => (
                         <Box
                             key={product.id}
+                            ref={sortable.rowRef(product.id)}
                             data-testid={`keeta-product-row-${product.id}`}
                             sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${KEETA_HAIRLINE}`, borderRadius: 3, pr: 0.5 }}
                         >
@@ -156,13 +160,10 @@ export function KeetaProductList({ catalog }: { catalog: UseKeetaCatalogResult }
                                     </Box>
                                 </Box>
                             </ButtonBase>
-                            <KeetaMoveButtons
-                                index={index}
-                                count={products.length}
+                            <KeetaDragHandle
+                                {...sortable.handleProps(product.id)}
                                 label={product.displayName ?? product.code}
-                                disabled={reordering}
-                                onMove={delta => void move(index, delta)}
-                                testIdPrefix={`keeta-product-${product.id}`}
+                                testId={`keeta-product-${product.id}-handle`}
                             />
                         </Box>
                     ))}

@@ -1,6 +1,6 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { KeetaGroupManager } from "./KeetaGroupManager";
@@ -20,10 +20,14 @@ import {
     updateKeetaGroup,
 } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../types";
+import type { KeetaOptionTO } from "../../types";
 import { makeGroup, makeSources } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeOption, makeUsage } from "../../keetaGroupFixtures.testutil";
+import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../sortableDrag.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
+
+installPointerEvents();
 
 const mockCategories = jest.mocked(fetchKeetaCategories);
 const mockProducts = jest.mocked(fetchKeetaProducts);
@@ -87,12 +91,64 @@ function optionNames(): string[] {
     return screen.getAllByTestId(/^keeta-option-row-\d+$/).map(row => row.textContent ?? "");
 }
 
+// The three options as they stand on screen: 50 px tall, with the list's 8 px gap between them.
+const OPTION_PITCH = 58;
+const OPTION_BOXES = {
+    "keeta-option-row-90": { top: 0, height: 50 },
+    "keeta-option-row-91": { top: OPTION_PITCH, height: 50 },
+    "keeta-option-row-92": { top: 2 * OPTION_PITCH, height: 50 },
+};
+// Where a press lands; only how far the pointer travels from there decides the drop.
+const PRESS_Y = 25;
+
+function optionHandle(id: number): HTMLButtonElement {
+    const element = screen.getByTestId(`keeta-option-${id}-handle`);
+    if (!(element instanceof HTMLButtonElement)) throw new Error(`The handle of option ${id} is not a button`);
+    return element;
+}
+
+/** One whole drag of an option's handle: `distance` px down, or up when negative. */
+function dragOptionHandle(id: number, distance: number): void {
+    dragBy(optionHandle(id), PRESS_Y, PRESS_Y + distance);
+}
+
+/** How many inline style declarations each option row carries: none unless a drag left something behind. */
+function optionRowStyleCounts(): number[] {
+    return screen.getAllByTestId(/^keeta-option-row-\d+$/).map(row => row.style.length);
+}
+
+/** The handles stay locked while a reorder is open, so they open again once it has been answered. */
+async function reorderAnswered(): Promise<void> {
+    await waitFor(() => expect(optionHandle(90).disabled).toBe(false));
+}
+
+interface HeldReorder {
+    answer: (options: KeetaOptionTO[]) => void;
+    refuse: (failure: unknown) => void;
+}
+
+/** Makes a reorder wait until the test answers or refuses it. */
+function holdReorder(): HeldReorder {
+    const held: HeldReorder = { answer: () => undefined, refuse: () => undefined };
+    mockReorderOptions.mockImplementation(() => new Promise<KeetaOptionTO[]>((resolve, reject) => {
+        held.answer = resolve;
+        held.refuse = reject;
+    }));
+    return held;
+}
+
 beforeEach(() => {
     mockCategories.mockResolvedValue([]);
     mockProducts.mockResolvedValue([]);
     mockGroups.mockResolvedValue([EXTRAS, DOUGH]);
     mockSources.mockResolvedValue(makeSources());
     mockGroup.mockResolvedValue(makeGroupDetail({ group: EXTRAS }));
+    stubPointerCapture();
+    mockBoxes(OPTION_BOXES);
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
 });
 
 describe("KeetaGroupManager: the list", () => {
@@ -385,16 +441,18 @@ describe("KeetaGroupManager: the options of a group", () => {
         expect(screen.getByTestId("keeta-option-nested-94").textContent).toBe("Opens 2 groups");
     });
 
-    it("moves an option down with the whole id list and shows the order the server answers with", async () => {
+    it("moves an option down with the whole id list when its handle is dragged past the next one, and shows the order the server answers with", async () => {
         const detail = makeGroupDetail({ group: EXTRAS });
         const [first, second, third] = detail.options;
         mockReorderOptions.mockResolvedValue([second, first, third]);
         await openGroup();
 
-        fireEvent.click(screen.getByTestId("keeta-option-90-down"));
+        dragOptionHandle(90, OPTION_PITCH);
 
         await waitFor(() => expect(optionNames()[0]).toContain("Olives"));
+        expect(mockReorderOptions).toHaveBeenCalledTimes(1);
         expect(mockReorderOptions).toHaveBeenCalledWith(21, [91, 90, 92]);
+        await reorderAnswered();
     });
 
     it("shows a refused reorder and reads the real order when the list was out of date", async () => {
@@ -404,10 +462,11 @@ describe("KeetaGroupManager: the options of a group", () => {
         mockGroup.mockResolvedValueOnce(detail).mockResolvedValue({ ...detail, options: [third, first, second] });
         await openGroup();
 
-        fireEvent.click(screen.getByTestId("keeta-option-90-down"));
+        fireEvent.keyDown(optionHandle(90), { key: "ArrowDown" });
 
         expect((await screen.findByTestId("keeta-options-error")).textContent).toContain("The list is out of date");
         await waitFor(() => expect(optionNames()[0]).toContain("Chili flakes"));
+        expect(optionHandle(90).disabled).toBe(false);
     });
 
     it("deletes an option once confirmed and reads the group again", async () => {
@@ -554,17 +613,13 @@ describe("KeetaGroupManager: the groups list follows the options", () => {
 });
 
 describe("KeetaGroupManager: moving an option", () => {
-    function isDisabled(testId: string): boolean {
-        return (screen.getByTestId(testId) as HTMLButtonElement).disabled;
-    }
-
-    it("cannot move the first option up or the last option down", async () => {
+    it("sends nothing for an arrow key that points off either end of the list", async () => {
         await openGroup();
 
-        expect(isDisabled("keeta-option-90-up")).toBe(true);
-        expect(isDisabled("keeta-option-92-down")).toBe(true);
-        expect(isDisabled("keeta-option-90-down")).toBe(false);
-        expect(isDisabled("keeta-option-92-up")).toBe(false);
+        fireEvent.keyDown(optionHandle(90), { key: "ArrowUp" });
+        fireEvent.keyDown(optionHandle(92), { key: "ArrowDown" });
+
+        expect(mockReorderOptions).not.toHaveBeenCalled();
     });
 
     it("moves the last option up with the whole id list", async () => {
@@ -573,9 +628,196 @@ describe("KeetaGroupManager: moving an option", () => {
         mockReorderOptions.mockResolvedValue([first, third, second]);
         await openGroup();
 
-        fireEvent.click(screen.getByTestId("keeta-option-92-up"));
+        fireEvent.keyDown(optionHandle(92), { key: "ArrowUp" });
 
         await waitFor(() => expect(optionNames()[1]).toContain("Chili flakes"));
+        expect(mockReorderOptions).toHaveBeenCalledTimes(1);
         expect(mockReorderOptions).toHaveBeenCalledWith(21, [90, 92, 91]);
+        await reorderAnswered();
+    });
+
+    it("sends the ids of the options it did not touch too when one is dragged several places up", async () => {
+        const detail = makeGroupDetail({ group: EXTRAS });
+        const [first, second, third] = detail.options;
+        mockReorderOptions.mockResolvedValue([third, first, second]);
+        await openGroup();
+
+        dragOptionHandle(92, -2 * OPTION_PITCH);
+
+        expect(mockReorderOptions).toHaveBeenCalledTimes(1);
+        expect(mockReorderOptions).toHaveBeenCalledWith(21, [92, 90, 91]);
+        await waitFor(() => expect(optionNames()[0]).toContain("Chili flakes"));
+        await reorderAnswered();
+    });
+
+    it("sends nothing when an option is dragged less than half way past the next one", async () => {
+        await openGroup();
+
+        dragOptionHandle(90, 20);
+
+        expect(mockReorderOptions).not.toHaveBeenCalled();
+        expect(optionNames()[0]).toContain("Mushrooms");
+        expect(optionHandle(90).disabled).toBe(false);
+    });
+
+    it("locks the handle of a lone option, which has nowhere to go", async () => {
+        mockGroup.mockResolvedValue(makeGroupDetail({ group: EXTRAS, options: [makeOption()] }));
+
+        await openGroup();
+
+        expect(optionHandle(90).disabled).toBe(true);
+    });
+
+    it("keeps the order that was asked for on screen, with every handle locked, until the server answers", async () => {
+        const detail = makeGroupDetail({ group: EXTRAS });
+        const [first, second, third] = detail.options;
+        const held = holdReorder();
+        await openGroup();
+
+        fireEvent.keyDown(optionHandle(90), { key: "ArrowDown" });
+
+        expect(optionNames()[0]).toContain("Olives");
+        for (const id of [90, 91, 92]) expect(optionHandle(id).disabled).toBe(true);
+        // A second move while the first is open reaches nobody.
+        fireEvent.keyDown(optionHandle(92), { key: "ArrowUp" });
+        dragOptionHandle(92, -OPTION_PITCH);
+        expect(mockReorderOptions).toHaveBeenCalledTimes(1);
+        held.answer([second, first, third]);
+
+        await reorderAnswered();
+        expect(optionNames()[0]).toContain("Olives");
+        expect(mockReorderOptions).toHaveBeenCalledTimes(1);
+    });
+
+    it("puts the old order back and shows the refusal when the server refuses the move", async () => {
+        const held = holdReorder();
+        await openGroup();
+
+        dragOptionHandle(90, OPTION_PITCH);
+        expect(optionNames()[0]).toContain("Olives");
+        held.refuse(new KeetaApiError("The ids are not the options of the group", 422));
+
+        expect((await screen.findByTestId("keeta-options-error")).textContent).toContain("The ids are not the options of the group");
+        expect(optionNames()[0]).toContain("Mushrooms");
+        expect(optionHandle(90).disabled).toBe(false);
+    });
+
+    it("clears an earlier refusal as the next move starts", async () => {
+        const detail = makeGroupDetail({ group: EXTRAS });
+        const [first, second, third] = detail.options;
+        mockReorderOptions
+            .mockRejectedValueOnce(new KeetaApiError("The ids are not the options of the group", 422))
+            .mockResolvedValue([second, first, third]);
+        await openGroup();
+        fireEvent.keyDown(optionHandle(90), { key: "ArrowDown" });
+        await screen.findByTestId("keeta-options-error");
+
+        fireEvent.keyDown(optionHandle(90), { key: "ArrowDown" });
+
+        expect(screen.queryByTestId("keeta-options-error")).toBeNull();
+        await reorderAnswered();
+        expect(mockReorderOptions).toHaveBeenCalledTimes(2);
+    });
+
+    it("gives focus back to the handle of the option an arrow key moved, so the key can be pressed again", async () => {
+        const detail = makeGroupDetail({ group: EXTRAS });
+        const [first, second, third] = detail.options;
+        mockReorderOptions.mockResolvedValue([second, first, third]);
+        await openGroup();
+        act(() => optionHandle(90).focus());
+
+        fireEvent.keyDown(optionHandle(90), { key: "ArrowDown" });
+        // A browser drops focus from a button that is disabled meanwhile, or that React moved.
+        act(() => optionHandle(90).blur());
+        await reorderAnswered();
+
+        expect(optionHandle(90).matches(":focus")).toBe(true);
+    });
+
+    it("shows the generic failure wording when the move fails with no message of its own", async () => {
+        const held = holdReorder();
+        await openGroup();
+
+        dragOptionHandle(90, OPTION_PITCH);
+        held.refuse(new Error(""));
+
+        expect((await screen.findByTestId("keeta-options-error")).textContent).toContain("Request failed");
+        expect(optionNames()[0]).toContain("Mushrooms");
+    });
+
+    it("leaves no drag styling on the rows while a move is open, nor after it was refused", async () => {
+        const held = holdReorder();
+        await openGroup();
+
+        dragOptionHandle(90, OPTION_PITCH);
+        expect(optionNames()[0]).toContain("Olives");
+        expect(optionRowStyleCounts()).toEqual([0, 0, 0]);
+        held.refuse(new KeetaApiError("The ids are not the options of the group", 422));
+        await screen.findByTestId("keeta-options-error");
+
+        expect(optionNames()[0]).toContain("Mushrooms");
+        expect(optionRowStyleCounts()).toEqual([0, 0, 0]);
+    });
+
+    it("names the handle of an option that has no display name after its code", async () => {
+        mockGroup.mockResolvedValue(
+            makeGroupDetail({
+                group: EXTRAS,
+                options: [
+                    makeOption({ id: 90, code: "opt-90", name: null, displayName: null }),
+                    makeOption({ id: 91, code: "opt-91", displayName: "Olives" }),
+                ],
+            })
+        );
+
+        await openGroup();
+
+        expect(optionHandle(90).getAttribute("aria-label")).toBe("Move opt-90: drag, or use the arrow keys");
+    });
+
+    it("has no up or down arrows any more", async () => {
+        await openGroup();
+
+        for (const id of [90, 91, 92]) {
+            expect(screen.queryByTestId(`keeta-option-${id}-up`)).toBeNull();
+            expect(screen.queryByTestId(`keeta-option-${id}-down`)).toBeNull();
+        }
+        expect(screen.queryByRole("button", { name: "Move Mushrooms up" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Move Mushrooms down" })).toBeNull();
+    });
+
+    it("names each handle after its option", async () => {
+        await openGroup();
+
+        expect(screen.getByRole("button", { name: "Move Mushrooms: drag, or use the arrow keys" })).toBe(optionHandle(90));
+        expect(screen.getByRole("button", { name: "Move Chili flakes: drag, or use the arrow keys" })).toBe(optionHandle(92));
+    });
+
+    it("keeps the handle where the arrows were: before Edit and Delete", async () => {
+        await openGroup();
+
+        const buttons = within(screen.getByTestId("keeta-option-row-90")).getAllByRole("button");
+
+        expect(buttons.map(button => button.getAttribute("data-testid"))).toEqual([
+            "keeta-option-90-handle",
+            "keeta-option-edit-90",
+            "keeta-option-delete-90",
+        ]);
+    });
+
+    it("opens the option sheet from Edit, and not from a drag of the handle", async () => {
+        const detail = makeGroupDetail({ group: EXTRAS });
+        const [first, second, third] = detail.options;
+        mockReorderOptions.mockResolvedValue([second, first, third]);
+        await openGroup();
+
+        dragOptionHandle(90, OPTION_PITCH);
+        // The click a browser sends once the pointer is released over the handle.
+        fireEvent.click(optionHandle(90));
+        await reorderAnswered();
+
+        expect(screen.queryByTestId("keeta-option-sheet")).toBeNull();
+        fireEvent.click(screen.getByTestId("keeta-option-edit-91"));
+        expect((await screen.findByTestId("keeta-option-sheet")).textContent).toContain("Edit option");
     });
 });

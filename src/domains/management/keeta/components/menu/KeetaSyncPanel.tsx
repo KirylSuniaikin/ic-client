@@ -44,7 +44,7 @@ export function KeetaSyncPanel({ shops }: { shops: KeetaShopTO[] }): React.JSX.E
 
     return (
         <>
-            <KeetaCard title={t("sync.title")} subtitle={t("sync.hint")} testId="keeta-sync-panel">
+            <KeetaCard title={t("sync.title")} subtitle={t("sync.hint")} testId="keeta-sync-panel" sectionKey="sync">
                 {sync.shop === null && (
                     <Alert severity="info" sx={{ mb: 1.5 }} data-testid="keeta-sync-no-shop">
                         {t("sync.noShop")}

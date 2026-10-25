@@ -35,6 +35,7 @@ export function KeetaSyncHistory({ entries, loading, error, showShop, onReload }
         <KeetaCard
             title={t("sync.history.title")}
             testId="keeta-sync-history"
+            sectionKey="syncHistory"
             actions={
                 <IconButton size="small" onClick={onReload} disabled={loading} aria-label={t("sync.history.reload")}>
                     {loading ? <CircularProgress size={18} /> : <RefreshRoundedIcon fontSize="small" />}

@@ -71,6 +71,16 @@ function save(): void {
     fireEvent.click(screen.getByTestId("keeta-product-save"));
 }
 
+function groupHandle(id: number): HTMLButtonElement {
+    const element = screen.getByTestId(`keeta-group-links-row-${id}-handle`);
+    if (!(element instanceof HTMLButtonElement)) throw new Error(`The handle of group ${id} is not a button`);
+    return element;
+}
+
+function linkedGroupNames(): string[] {
+    return screen.getAllByTestId(/^keeta-group-links-row-\d+$/).map(row => row.textContent ?? "");
+}
+
 beforeEach(() => {
     mockCategories.mockResolvedValue([PIZZA, DRINKS]);
     mockProducts.mockResolvedValue([makeProductSummary()]);
@@ -251,12 +261,46 @@ describe("KeetaProductSheet: choice group links", () => {
         const onClose = jest.fn();
         await openSheet(11, onClose);
 
-        fireEvent.click(screen.getByTestId("keeta-group-links-row-21-down"));
+        fireEvent.keyDown(screen.getByTestId("keeta-group-links-row-21-handle"), { key: "ArrowDown" });
         save();
 
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockReplaceGroups).toHaveBeenCalledWith(11, [22, 21]);
         expect(mockUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockReplaceGroups.mock.invocationCallOrder[0]);
+    });
+
+    it("sends nothing for a move until Save is pressed", async () => {
+        await openSheet();
+
+        fireEvent.keyDown(groupHandle(21), { key: "ArrowDown" });
+
+        expect(linkedGroupNames()[0]).toContain("Dough choice");
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(mockReplaceGroups).not.toHaveBeenCalled();
+    });
+
+    it("saves nothing of a move when the owner cancels", async () => {
+        const onClose = jest.fn();
+        await openSheet(11, onClose);
+        fireEvent.keyDown(groupHandle(21), { key: "ArrowDown" });
+
+        fireEvent.click(screen.getByTestId("keeta-product-cancel"));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(mockReplaceGroups).not.toHaveBeenCalled();
+    });
+
+    it("locks the group handles while the save is running, so the order sent is the order saved", async () => {
+        mockUpdate.mockImplementation(() => new Promise<KeetaProductTO>(() => undefined));
+        await openSheet();
+
+        save();
+
+        await waitFor(() => expect(groupHandle(21).disabled).toBe(true));
+        expect(groupHandle(22).disabled).toBe(true);
+        fireEvent.keyDown(groupHandle(21), { key: "ArrowDown" });
+        expect(linkedGroupNames()[0]).toContain("Extra toppings");
     });
 
     it("leaves the groups alone when their order did not change", async () => {
@@ -293,7 +337,7 @@ describe("KeetaProductSheet: choice group links", () => {
         mockReplaceGroups.mockRejectedValueOnce(new KeetaApiError("Group 22 not found", 404));
         const onClose = jest.fn();
         await openSheet(11, onClose);
-        fireEvent.click(screen.getByTestId("keeta-group-links-row-21-down"));
+        fireEvent.keyDown(screen.getByTestId("keeta-group-links-row-21-handle"), { key: "ArrowDown" });
 
         save();
 

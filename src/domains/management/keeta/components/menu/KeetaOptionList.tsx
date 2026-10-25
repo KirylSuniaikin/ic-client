@@ -9,10 +9,10 @@ import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { useTranslation } from "react-i18next";
 import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
 import type { UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
+import { useSortableList } from "../../hooks/useSortableList";
 import type { KeetaGroupSummaryTO, KeetaOptionTO } from "../../types";
 import { describeError } from "../../utils/keetaFormat";
-import { moveItem } from "../../utils/listOrder";
-import { KeetaMoveButtons } from "../KeetaMoveButtons";
+import { KeetaDragHandle } from "../KeetaDragHandle";
 import { KEETA_HAIRLINE, KEETA_PILL_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 import { KeetaConfirmSheet } from "./KeetaConfirmSheet";
 import { KeetaOptionSheet } from "./KeetaOptionSheet";
@@ -38,7 +38,10 @@ interface KeetaOptionListProps {
     onChanged: () => void;
 }
 
-/** The options of one group, with the arrows, the editor and the delete of each. */
+// Outside the component so the sortable list gets the same function on every render.
+const getOptionId = (option: KeetaOptionTO): number => option.id;
+
+/** The options of one group, with a drag handle, the editor and the delete of each. */
 export function KeetaOptionList({ group, options, catalog, actions, onReorder, onDelete, onChanged }: KeetaOptionListProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const [sheet, setSheet] = useState<SheetState>({ open: false, option: null });
@@ -47,20 +50,16 @@ export function KeetaOptionList({ group, options, catalog, actions, onReorder, o
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [reordering, setReordering] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const move = async (index: number, delta: -1 | 1): Promise<void> => {
-        setReordering(true);
-        setError(null);
-        try {
-            await onReorder(moveItem(options.map(option => option.id), index, delta));
-        } catch (failure) {
-            setError(describeError(failure, t("common.requestFailed")));
-        } finally {
-            setReordering(false);
-        }
-    };
+    const sortable = useSortableList({
+        items: options,
+        getId: getOptionId,
+        onReorder: ids => {
+            setError(null);
+            return onReorder(ids);
+        },
+        onError: failure => setError(describeError(failure, t("common.requestFailed"))),
+    });
 
     const askDelete = (option: KeetaOptionTO): void => {
         setDoomed(option);
@@ -110,11 +109,12 @@ export function KeetaOptionList({ group, options, catalog, actions, onReorder, o
             )}
 
             <Box sx={{ display: "grid", gap: 1 }}>
-                {options.map((option, index) => {
+                {sortable.items.map(option => {
                     const name = option.displayName ?? option.code;
                     return (
                         <Box
                             key={option.id}
+                            ref={sortable.rowRef(option.id)}
                             data-testid={`keeta-option-row-${option.id}`}
                             sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${KEETA_HAIRLINE}`, borderRadius: 3, pl: 1.5, pr: 0.5, py: 0.5 }}
                         >
@@ -155,13 +155,10 @@ export function KeetaOptionList({ group, options, catalog, actions, onReorder, o
                                     )}
                                 </Box>
                             </Box>
-                            <KeetaMoveButtons
-                                index={index}
-                                count={options.length}
+                            <KeetaDragHandle
+                                {...sortable.handleProps(option.id)}
                                 label={name}
-                                disabled={reordering}
-                                onMove={delta => void move(index, delta)}
-                                testIdPrefix={`keeta-option-${option.id}`}
+                                testId={`keeta-option-${option.id}-handle`}
                             />
                             <IconButton
                                 size="small"

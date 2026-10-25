@@ -1,6 +1,6 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { KeetaCategoryList } from "./KeetaCategoryList";
@@ -24,8 +24,11 @@ import {
     makeProductSummary,
     makeSeedResult,
 } from "../../keetaCatalogFixtures.testutil";
+import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../sortableDrag.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
+
+installPointerEvents();
 
 const mockList = jest.mocked(fetchKeetaCategories);
 const mockProducts = jest.mocked(fetchKeetaProducts);
@@ -39,6 +42,15 @@ const mockCopyPrices = jest.mocked(copyKeetaWebPrices);
 
 const PIZZA = makeCategory({ id: 1, code: "cat-1", name: "Pizza", displayName: "Pizza", displayNameAr: "بيتزا", productCount: 2, sequence: 10 });
 const DRINKS = makeCategory({ id: 2, code: "cat-2", name: "Drinks", nameAr: null, displayName: "Drinks", displayNameAr: null, productCount: 0, sequence: 20 });
+
+// The two rows as they stand on screen: 50 px tall, with the list's 8 px gap between them.
+const ROW_BOXES = {
+    "keeta-category-row-1": { top: 0, height: 50 },
+    "keeta-category-row-2": { top: 58, height: 50 },
+};
+const ROW_PITCH = 58;
+// Where a press lands; only how far the pointer travels from there decides the drop.
+const PRESS_Y = 25;
 
 function Harness(): React.JSX.Element {
     const catalog = useKeetaCatalog();
@@ -54,10 +66,54 @@ async function renderList(): Promise<void> {
     await screen.findByTestId("keeta-category-row-1");
 }
 
+function handleOf(id: number): HTMLButtonElement {
+    const element = screen.getByTestId(`keeta-category-${id}-handle`);
+    if (!(element instanceof HTMLButtonElement)) throw new Error(`The handle of category ${id} is not a button`);
+    return element;
+}
+
+/** One whole drag of a category's handle: `distance` px down, or up when negative. */
+function dragHandle(id: number, distance: number): void {
+    dragBy(handleOf(id), PRESS_Y, PRESS_Y + distance);
+}
+
+/** How many inline style declarations each row carries: none unless a drag left something behind. */
+function rowStyleCounts(): number[] {
+    return screen.getAllByTestId(/^keeta-category-row-/).map(row => row.style.length);
+}
+
+/** The handles stay locked while a reorder is open, so they open again once it has been answered. */
+async function reorderAnswered(): Promise<void> {
+    await waitFor(() => expect(handleOf(1).disabled).toBe(false));
+}
+
+interface HeldReorder {
+    answer: (rows: KeetaCategoryTO[]) => void;
+    refuse: (failure: unknown) => void;
+}
+
+/** Makes a reorder wait until the test answers or refuses it. */
+function holdReorder(): HeldReorder {
+    const held: HeldReorder = { answer: () => undefined, refuse: () => undefined };
+    mockReorder.mockImplementation(() => new Promise<KeetaCategoryTO[]>((resolve, reject) => {
+        held.answer = resolve;
+        held.refuse = reject;
+    }));
+    return held;
+}
+
 beforeEach(() => {
+    // The card folds and remembers it in localStorage, which outlives a test.
+    window.localStorage.clear();
     mockList.mockResolvedValue([PIZZA, DRINKS]);
     mockProducts.mockResolvedValue([]);
     mockGroups.mockResolvedValue([]);
+    stubPointerCapture();
+    mockBoxes(ROW_BOXES);
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
 });
 
 describe("KeetaCategoryList: the list", () => {
@@ -178,33 +234,215 @@ describe("KeetaCategoryList: add and rename", () => {
 });
 
 describe("KeetaCategoryList: order", () => {
-    it("sends the whole swapped id list when a category moves down and shows the order the server returns", async () => {
+    it("sends the whole new id list when a category is dragged below the next one and shows the order the server returns", async () => {
+        mockReorder.mockResolvedValue([{ ...DRINKS, sequence: 10, productCount: 7 }, { ...PIZZA, sequence: 20 }]);
+        await renderList();
+
+        dragHandle(1, ROW_PITCH);
+
+        await waitFor(() => expect(rowNames()[0]).toContain("Drinks"));
+        expect(mockReorder).toHaveBeenCalledTimes(1);
+        expect(mockReorder).toHaveBeenCalledWith([2, 1]);
+        await reorderAnswered();
+        // Once the call is answered the rows are the server's, not the order that was shown meanwhile.
+        expect(rowNames()[0]).toContain("Products: 7");
+        expect(rowNames()[1]).toContain("Pizza");
+    });
+
+    it("sends the same list when the arrow key moves a category down", async () => {
         mockReorder.mockResolvedValue([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
         await renderList();
 
-        fireEvent.click(screen.getByTestId("keeta-category-1-down"));
+        fireEvent.keyDown(handleOf(1), { key: "ArrowDown" });
 
         await waitFor(() => expect(rowNames()[0]).toContain("Drinks"));
+        expect(mockReorder).toHaveBeenCalledTimes(1);
         expect(mockReorder).toHaveBeenCalledWith([2, 1]);
+        await reorderAnswered();
     });
 
-    it("disables up on the first row and down on the last", async () => {
+    it("gives focus back to the handle of the category an arrow key moved, so the key can be pressed again", async () => {
+        mockReorder.mockResolvedValue([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
         await renderList();
+        act(() => handleOf(1).focus());
 
-        expect((screen.getByTestId("keeta-category-1-up") as HTMLButtonElement).disabled).toBe(true);
-        expect((screen.getByTestId("keeta-category-1-down") as HTMLButtonElement).disabled).toBe(false);
-        expect((screen.getByTestId("keeta-category-2-up") as HTMLButtonElement).disabled).toBe(false);
-        expect((screen.getByTestId("keeta-category-2-down") as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.keyDown(handleOf(1), { key: "ArrowDown" });
+        // A browser drops focus from a button that is disabled meanwhile, or that React moved.
+        act(() => handleOf(1).blur());
+        await reorderAnswered();
+
+        expect(document.activeElement).toBe(handleOf(1));
     });
 
-    it("shows a stale-list refusal and keeps the order it had", async () => {
-        mockReorder.mockRejectedValue(new KeetaApiError("The list is out of date; reload and try again", 409));
+    it("sends nothing when a category is dragged less than half way past the next one", async () => {
         await renderList();
 
-        fireEvent.click(screen.getByTestId("keeta-category-1-down"));
+        dragHandle(1, 20);
+
+        expect(mockReorder).not.toHaveBeenCalled();
+        expect(rowNames()[0]).toContain("Pizza");
+        expect(handleOf(1).disabled).toBe(false);
+    });
+
+    it("sends nothing for an arrow key that points off either end of the list", async () => {
+        await renderList();
+
+        fireEvent.keyDown(handleOf(1), { key: "ArrowUp" });
+        fireEvent.keyDown(handleOf(2), { key: "ArrowDown" });
+
+        expect(mockReorder).not.toHaveBeenCalled();
+    });
+
+    it("locks the handle of a lone category, which has nowhere to go", async () => {
+        mockList.mockResolvedValue([PIZZA]);
+
+        render(<Harness />);
+        await screen.findByTestId("keeta-category-row-1");
+
+        expect(handleOf(1).disabled).toBe(true);
+    });
+
+    it("puts the old order back and shows the stale-list refusal when the server refuses the move", async () => {
+        const held = holdReorder();
+        await renderList();
+
+        dragHandle(1, ROW_PITCH);
+        expect(rowNames()[0]).toContain("Drinks");
+        held.refuse(new KeetaApiError("The list is out of date; reload and try again", 409));
 
         expect((await screen.findByTestId("keeta-categories-action-error")).textContent).toContain("The list is out of date");
         expect(rowNames()[0]).toContain("Pizza");
+        expect(handleOf(1).disabled).toBe(false);
+    });
+
+    it("clears an earlier refusal as the next move starts", async () => {
+        mockReorder
+            .mockRejectedValueOnce(new KeetaApiError("The list is out of date; reload and try again", 409))
+            .mockResolvedValue([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
+        await renderList();
+        dragHandle(1, ROW_PITCH);
+        await screen.findByTestId("keeta-categories-action-error");
+
+        dragHandle(1, ROW_PITCH);
+
+        expect(screen.queryByTestId("keeta-categories-action-error")).toBeNull();
+        await reorderAnswered();
+        expect(mockReorder).toHaveBeenCalledTimes(2);
+    });
+
+    it("has no up or down arrows any more", async () => {
+        await renderList();
+
+        for (const id of [1, 2]) {
+            expect(screen.queryByTestId(`keeta-category-${id}-up`)).toBeNull();
+            expect(screen.queryByTestId(`keeta-category-${id}-down`)).toBeNull();
+        }
+        expect(screen.queryByRole("button", { name: "Move Pizza up" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Move Pizza down" })).toBeNull();
+    });
+
+    it("names each handle after its category", async () => {
+        await renderList();
+
+        expect(screen.getByRole("button", { name: "Move Pizza: drag, or use the arrow keys" })).toBe(handleOf(1));
+        expect(screen.getByRole("button", { name: "Move Drinks: drag, or use the arrow keys" })).toBe(handleOf(2));
+    });
+
+    it("gives the handle of a category with no name an empty name, as its Edit and Delete buttons get", async () => {
+        mockList.mockResolvedValue([PIZZA, makeCategory({ ...DRINKS, name: null, displayName: null })]);
+
+        await renderList();
+
+        expect(handleOf(2).getAttribute("aria-label")).toBe("Move : drag, or use the arrow keys");
+    });
+
+    it("leaves the selection alone when a handle is dragged", async () => {
+        mockReorder.mockResolvedValue([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
+        await renderList();
+        // Picked on purpose: until the owner picks one, the first row is the open category, and a move changes the first row.
+        fireEvent.click(screen.getByTestId("keeta-category-select-1"));
+        await waitFor(() => expect(mockProducts).toHaveBeenCalledWith(1));
+
+        dragHandle(2, -ROW_PITCH);
+        // The click a browser sends once the pointer is released over the handle.
+        fireEvent.click(handleOf(2));
+        await reorderAnswered();
+
+        expect(screen.getByTestId("keeta-category-row-1").getAttribute("data-selected")).toBe("true");
+        expect(screen.getByTestId("keeta-category-row-2").getAttribute("data-selected")).toBe("false");
+        expect(mockProducts).not.toHaveBeenCalledWith(2);
+    });
+
+    it("keeps a category selected when its own handle is dragged", async () => {
+        mockReorder.mockResolvedValue([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
+        await renderList();
+        // Picked on purpose: until the owner picks one, the first row is the open category, and a move changes the first row.
+        fireEvent.click(screen.getByTestId("keeta-category-select-1"));
+        await waitFor(() => expect(mockProducts).toHaveBeenCalledWith(1));
+
+        dragHandle(1, ROW_PITCH);
+        // The click a browser sends once the pointer is released over the handle.
+        fireEvent.click(handleOf(1));
+        await reorderAnswered();
+
+        expect(rowNames()[0]).toContain("Drinks");
+        expect(screen.getByTestId("keeta-category-row-1").getAttribute("data-selected")).toBe("true");
+        expect(screen.getByTestId("keeta-category-row-2").getAttribute("data-selected")).toBe("false");
+        expect(mockProducts).not.toHaveBeenCalledWith(2);
+    });
+
+    it("sends the ids of the categories it did not touch too when one is dragged several places up", async () => {
+        const DESSERTS = makeCategory({ id: 3, code: "cat-3", name: "Desserts", displayName: "Desserts", displayNameAr: null, productCount: 0, sequence: 30 });
+        mockList.mockResolvedValue([PIZZA, DRINKS, DESSERTS]);
+        mockBoxes({ ...ROW_BOXES, "keeta-category-row-3": { top: 2 * ROW_PITCH, height: 50 } });
+        mockReorder.mockResolvedValue([{ ...DESSERTS, sequence: 10 }, { ...PIZZA, sequence: 20 }, { ...DRINKS, sequence: 30 }]);
+        render(<Harness />);
+        await screen.findByTestId("keeta-category-row-3");
+
+        dragHandle(3, -2 * ROW_PITCH);
+
+        expect(mockReorder).toHaveBeenCalledTimes(1);
+        expect(mockReorder).toHaveBeenCalledWith([3, 1, 2]);
+        await waitFor(() => expect(rowNames()[0]).toContain("Desserts"));
+        await reorderAnswered();
+    });
+
+    it("keeps the handle where the arrows were: after the name, before Edit and Delete", async () => {
+        await renderList();
+
+        const buttons = Array.from(screen.getByTestId("keeta-category-row-1").children).map(child => child.getAttribute("data-testid"));
+
+        expect(buttons).toEqual([
+            "keeta-category-select-1",
+            "keeta-category-1-handle",
+            "keeta-category-edit-1",
+            "keeta-category-delete-1",
+        ]);
+    });
+
+    it("shows the generic failure wording when the move fails with no message of its own", async () => {
+        const held = holdReorder();
+        await renderList();
+
+        dragHandle(1, ROW_PITCH);
+        held.refuse(new Error(""));
+
+        expect((await screen.findByTestId("keeta-categories-action-error")).textContent).toContain("Request failed");
+        expect(rowNames()[0]).toContain("Pizza");
+    });
+
+    it("leaves no drag styling on the rows while a move is open, nor after it was refused", async () => {
+        const held = holdReorder();
+        await renderList();
+
+        dragHandle(1, ROW_PITCH);
+        expect(rowNames()[0]).toContain("Drinks");
+        expect(rowStyleCounts()).toEqual([0, 0]);
+        held.refuse(new KeetaApiError("The list is out of date; reload and try again", 409));
+        await screen.findByTestId("keeta-categories-action-error");
+
+        expect(rowNames()[0]).toContain("Pizza");
+        expect(rowStyleCounts()).toEqual([0, 0]);
     });
 });
 
@@ -296,20 +534,21 @@ describe("KeetaCategoryList: closing a sheet", () => {
 });
 
 describe("KeetaCategoryList: a request in flight", () => {
-    it("locks every arrow until the reorder is answered, so a second move cannot race the first", async () => {
-        let finish: (rows: KeetaCategoryTO[]) => void = () => undefined;
-        mockReorder.mockImplementation(() => new Promise<KeetaCategoryTO[]>(resolve => {
-            finish = resolve;
-        }));
+    it("locks every handle until the reorder is answered, so a second move cannot race the first", async () => {
+        const held = holdReorder();
         await renderList();
 
-        fireEvent.click(screen.getByTestId("keeta-category-1-down"));
+        dragHandle(1, ROW_PITCH);
 
-        await waitFor(() => expect((screen.getByTestId("keeta-category-2-up") as HTMLButtonElement).disabled).toBe(true));
-        expect((screen.getByTestId("keeta-category-1-down") as HTMLButtonElement).disabled).toBe(true);
-        finish([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
-        await waitFor(() => expect(rowNames()[0]).toContain("Drinks"));
-        expect((screen.getByTestId("keeta-category-1-up") as HTMLButtonElement).disabled).toBe(false);
+        expect(handleOf(1).disabled).toBe(true);
+        expect(handleOf(2).disabled).toBe(true);
+        expect(rowNames()[0]).toContain("Drinks");
+        // A key that still reaches a locked handle moves nothing.
+        fireEvent.keyDown(handleOf(1), { key: "ArrowUp" });
+        held.answer([{ ...DRINKS, sequence: 10 }, { ...PIZZA, sequence: 20 }]);
+        await reorderAnswered();
+        expect(rowNames()[0]).toContain("Drinks");
+        expect(handleOf(2).disabled).toBe(false);
         expect(mockReorder).toHaveBeenCalledTimes(1);
     });
 

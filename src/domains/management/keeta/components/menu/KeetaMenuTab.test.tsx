@@ -43,6 +43,8 @@ function productNames(): string[] {
 }
 
 beforeEach(() => {
+    // The cards fold and remember it in localStorage, which outlives a test.
+    window.localStorage.clear();
     mockCategories.mockResolvedValue([PIZZA, DRINKS]);
     mockGroups.mockResolvedValue([]);
     mockHistory.mockResolvedValue([]);
@@ -83,7 +85,7 @@ describe("KeetaMenuTab: the catalog editors and the sync panel on one screen", (
         fireEvent.click(screen.getByTestId("keeta-category-select-2"));
         await screen.findByTestId("keeta-product-row-21");
 
-        fireEvent.click(screen.getByTestId("keeta-product-21-down"));
+        fireEvent.keyDown(screen.getByTestId("keeta-product-21-handle"), { key: "ArrowDown" });
 
         await waitFor(() => expect(mockReorderProducts).toHaveBeenCalledWith(2, [22, 21]));
         await waitFor(() => expect(productNames()[0]).toContain("Water"));

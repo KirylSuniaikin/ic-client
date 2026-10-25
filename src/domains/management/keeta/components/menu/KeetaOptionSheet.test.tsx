@@ -315,18 +315,74 @@ describe("KeetaOptionSheet: the nested groups", () => {
         return screen.getAllByTestId(/^keeta-option-groups-row-\d+$/).map(row => row.textContent ?? "");
     }
 
+    function groupHandle(id: number): HTMLButtonElement {
+        const element = screen.getByTestId(`keeta-option-groups-row-${id}-handle`);
+        if (!(element instanceof HTMLButtonElement)) throw new Error(`The handle of group ${id} is not a button`);
+        return element;
+    }
+
     it("saves the nested groups in the order they were arranged", async () => {
         const { onClose } = await openSheet(MUSHROOMS);
 
         await choose("keeta-option-groups-add", "Choose your dough (Dough)");
         await choose("keeta-option-groups-add", "Sauces (Custom)");
-        fireEvent.click(screen.getByTestId("keeta-option-groups-row-22-down"));
+        fireEvent.keyDown(screen.getByTestId("keeta-option-groups-row-22-handle"), { key: "ArrowDown" });
         expect(groupRows()[0]).toContain("Sauces");
         save();
 
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockNested).toHaveBeenCalledWith(90, [23, 22]);
         expect(mockRelated).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing for a move of the nested groups until Save is pressed", async () => {
+        const { onClose } = await openSheet(MUSHROOMS);
+        await choose("keeta-option-groups-add", "Choose your dough (Dough)");
+        await choose("keeta-option-groups-add", "Sauces (Custom)");
+
+        fireEvent.keyDown(groupHandle(22), { key: "ArrowDown" });
+
+        expect(groupRows()[0]).toContain("Sauces");
+        expect(mockNested).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        save();
+        await waitFor(() => expect(mockNested).toHaveBeenCalledWith(90, [23, 22]));
+    });
+
+    it("locks the handles of the nested groups while the save is running, so the order sent is the order saved", async () => {
+        mockNested.mockImplementation(() => new Promise<KeetaOptionTO>(() => undefined));
+        await openSheet(MUSHROOMS);
+        await choose("keeta-option-groups-add", "Choose your dough (Dough)");
+        await choose("keeta-option-groups-add", "Sauces (Custom)");
+
+        save();
+
+        await waitFor(() => expect(groupHandle(22).disabled).toBe(true));
+        expect(groupHandle(23).disabled).toBe(true);
+        fireEvent.keyDown(groupHandle(22), { key: "ArrowDown" });
+        expect(groupRows()[0]).toContain("Choose your dough");
+    });
+
+    it("locks the handles of the nested groups together with Remove while the option is bound to a product", async () => {
+        // The server never stores both a product and nested groups, but the sheet must hold the lock on data that has both.
+        const both = makeOption({
+            id: 90,
+            relatedProductId: 31,
+            relatedKind: "SKU",
+            relatedProductName: "Cola",
+            nestedGroups: [
+                { groupId: 22, code: "grp-22", displayName: "Choose your dough", sequence: 10 },
+                { groupId: 23, code: "grp-23", displayName: "Sauces", sequence: 20 },
+            ],
+        });
+
+        await openSheet(both);
+
+        expect(groupHandle(22).disabled).toBe(true);
+        expect(groupHandle(23).disabled).toBe(true);
+        expect(isDisabled("keeta-option-groups-remove-22")).toBe(true);
+        fireEvent.keyDown(groupHandle(22), { key: "ArrowDown" });
+        expect(groupRows()[0]).toContain("Choose your dough");
     });
 
     it("shows the groups an option opens now and removes one", async () => {

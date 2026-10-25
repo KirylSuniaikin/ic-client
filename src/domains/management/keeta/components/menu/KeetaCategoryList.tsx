@@ -8,11 +8,11 @@ import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 import { useTranslation } from "react-i18next";
 import type { KeetaMenuImportResult, UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
+import { useSortableList } from "../../hooks/useSortableList";
 import type { KeetaCategoryTO } from "../../types";
-import { describeError } from "../../utils/keetaFormat";
-import { moveItem } from "../../utils/listOrder";
+import { describeError, knownCount } from "../../utils/keetaFormat";
 import { KeetaCard } from "../KeetaCard";
-import { KeetaMoveButtons } from "../KeetaMoveButtons";
+import { KeetaDragHandle } from "../KeetaDragHandle";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
 import { KEETA_HAIRLINE, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 import { KeetaCategorySheet } from "./KeetaCategorySheet";
@@ -24,6 +24,9 @@ interface SheetState {
     /** The category to edit; null for a new one. */
     category: KeetaCategoryTO | null;
 }
+
+// Outside the component so the sortable list gets the same function on every render.
+const getCategoryId = (category: KeetaCategoryTO): number => category.id;
 
 /** What an import added. A warning, not a success, when something still needs the owner: a price or a row left out. */
 function KeetaImportSummary({ result, onClose }: { result: KeetaMenuImportResult; onClose: () => void }): React.JSX.Element {
@@ -78,11 +81,19 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [reordering, setReordering] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [importing, setImporting] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);
     const [imported, setImported] = useState<KeetaMenuImportResult | null>(null);
+    const sortable = useSortableList({
+        items: categories,
+        getId: getCategoryId,
+        onReorder: ids => {
+            setError(null);
+            return catalog.reorderCategories(ids);
+        },
+        onError: failure => setError(describeError(failure, t("common.requestFailed"))),
+    });
 
     const runImport = async (): Promise<void> => {
         setImporting(true);
@@ -94,18 +105,6 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
             setImportError(describeError(failure, t("common.requestFailed")));
         } finally {
             setImporting(false);
-        }
-    };
-
-    const move = async (index: number, delta: -1 | 1): Promise<void> => {
-        setReordering(true);
-        setError(null);
-        try {
-            await catalog.reorderCategories(moveItem(categories.map(category => category.id), index, delta));
-        } catch (failure) {
-            setError(describeError(failure, t("common.requestFailed")));
-        } finally {
-            setReordering(false);
         }
     };
 
@@ -135,6 +134,8 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
                 title={t("catalog.categories.title")}
                 subtitle={t("catalog.categories.hint")}
                 testId="keeta-category-list"
+                sectionKey="categories"
+                count={knownCount(categories.length, catalog.categoriesLoading, catalog.categoriesError !== null)}
                 actions={
                     <Button
                         variant="contained"
@@ -207,11 +208,12 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
                 )}
 
                 <Box sx={{ display: "grid", gap: 1 }}>
-                    {categories.map((category, index) => {
+                    {sortable.items.map(category => {
                         const selected = selectedCategory?.id === category.id;
                         return (
                             <Box
                                 key={category.id}
+                                ref={sortable.rowRef(category.id)}
                                 data-testid={`keeta-category-row-${category.id}`}
                                 data-selected={selected}
                                 sx={{
@@ -250,13 +252,10 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
                                         )}
                                     </Box>
                                 </ButtonBase>
-                                <KeetaMoveButtons
-                                    index={index}
-                                    count={categories.length}
+                                <KeetaDragHandle
+                                    {...sortable.handleProps(category.id)}
                                     label={category.displayName ?? ""}
-                                    disabled={reordering}
-                                    onMove={delta => void move(index, delta)}
-                                    testIdPrefix={`keeta-category-${category.id}`}
+                                    testId={`keeta-category-${category.id}-handle`}
                                 />
                                 <IconButton
                                     size="small"

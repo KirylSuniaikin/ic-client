@@ -112,6 +112,15 @@ export function describeError(error: unknown, fallback: string): string {
 }
 
 /**
+ * The count a card shows after its title: `total` when rows are listed, or when the list has loaded
+ * without error. Otherwise undefined, so the card shows no count: a list that is still being read, or
+ * could not be, must not claim "(0)".
+ */
+export function knownCount(total: number, loading: boolean, failed: boolean): number | undefined {
+    return total > 0 || (!loading && !failed) ? total : undefined;
+}
+
+/**
  * The name of the branch a shop is linked to, or null when it is linked to none (the caller words
  * that). A branch outside the signed-in user's scope shows its id rather than claiming "not linked".
  */

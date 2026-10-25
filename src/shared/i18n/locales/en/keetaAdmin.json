@@ -228,8 +228,7 @@
         }
     },
     "catalog": {
-        "moveUp": "Move {{name}} up",
-        "moveDown": "Move {{name}} down",
+        "dragHandle": "Move {{name}}: drag, or use the arrow keys",
         "categories": {
             "title": "Categories",
             "hint": "Keeta shows the categories in this order. Pick one to see and edit its products.",

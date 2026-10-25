@@ -4,9 +4,9 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useTranslation } from "react-i18next";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../../_shared/components/roundedSelect";
+import { useSortableList } from "../../hooks/useSortableList";
 import type { KeetaGroupSummaryTO } from "../../types";
-import { moveItem } from "../../utils/listOrder";
-import { KeetaMoveButtons } from "../KeetaMoveButtons";
+import { KeetaDragHandle } from "../KeetaDragHandle";
 import { KEETA_HAIRLINE, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 
 interface KeetaGroupLinkPickerProps {
@@ -20,7 +20,10 @@ interface KeetaGroupLinkPickerProps {
     testId?: string;
 }
 
-/** An ordered list of linked choice groups with arrows and remove, and a select to link another. */
+// The ids are the items. Outside the component so the sortable list gets the same function on every render.
+const getLinkedId = (id: number): number => id;
+
+/** An ordered list of linked choice groups with drag handles and remove, and a select to link another. */
 export function KeetaGroupLinkPicker({
     groups,
     linkedIds,
@@ -30,6 +33,8 @@ export function KeetaGroupLinkPicker({
 }: KeetaGroupLinkPickerProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const available = groups.filter(group => !linkedIds.includes(group.id));
+    // `onChange` edits the sheet's draft and returns nothing, so the hook counts a move as done at once and never locks on it.
+    const sortable = useSortableList({ items: linkedIds, getId: getLinkedId, onReorder: onChange, disabled });
 
     return (
         <Box data-testid={testId}>
@@ -39,12 +44,13 @@ export function KeetaGroupLinkPicker({
                 </Typography>
             )}
             <Box sx={{ display: "grid", gap: 0.75, mb: 1 }}>
-                {linkedIds.map((id, index) => {
+                {sortable.items.map(id => {
                     const group = groups.find(candidate => candidate.id === id);
                     const name = group?.displayName ?? t("catalog.groupLinks.unknown", { id });
                     return (
                         <Box
                             key={id}
+                            ref={sortable.rowRef(id)}
                             data-testid={`${testId}-row-${id}`}
                             sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${KEETA_HAIRLINE}`, borderRadius: 3, pl: 1.5, pr: 0.5, py: 0.5 }}
                         >
@@ -52,13 +58,10 @@ export function KeetaGroupLinkPicker({
                                 {name}
                             </Typography>
                             {group && <Chip size="small" label={t(`catalog.roles.${group.role}`)} />}
-                            <KeetaMoveButtons
-                                index={index}
-                                count={linkedIds.length}
+                            <KeetaDragHandle
+                                {...sortable.handleProps(id)}
                                 label={name}
-                                disabled={disabled}
-                                onMove={delta => onChange(moveItem(linkedIds, index, delta))}
-                                testIdPrefix={`${testId}-row-${id}`}
+                                testId={`${testId}-row-${id}-handle`}
                             />
                             <IconButton
                                 size="small"
