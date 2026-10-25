@@ -114,7 +114,7 @@ export function KeetaProductList({ catalog }: { catalog: UseKeetaCatalogResult }
                             <ButtonBase
                                 onClick={() => setSheet({ open: true, productId: product.id })}
                                 data-testid={`keeta-product-open-${product.id}`}
-                                sx={{ flexGrow: 1, minWidth: 0, display: "flex", gap: 1.5, alignItems: "center", textAlign: "left", p: 1, borderRadius: 3 }}
+                                sx={{ flexGrow: 1, minWidth: 0, display: "flex", gap: 1.5, alignItems: "center", justifyContent: "flex-start", textAlign: "left", p: 1, borderRadius: 3 }}
                             >
                                 {product.pictureUrl !== null ? (
                                     <Box
