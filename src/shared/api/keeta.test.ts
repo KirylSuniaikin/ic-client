@@ -2,6 +2,7 @@ import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { authFetch, BASE_URL } from "./client";
 import {
     compareKeetaHours,
+    copyKeetaWebPrices,
     createKeetaCategory,
     createKeetaGroup,
     createKeetaOption,
@@ -28,6 +29,7 @@ import {
     replaceKeetaOptionGroups,
     replaceKeetaProductGroups,
     runKeetaConnectionTest,
+    seedKeetaMenu,
     setKeetaOptionRelatedProduct,
     syncKeetaMenu,
     updateKeetaCategory,
@@ -106,6 +108,35 @@ describe("keeta api: URLs and methods", () => {
         expect(calledUrl()).toBe(`${BASE}/connection-test`);
         expect(calledInit().method).toBe("POST");
         expect(result.failure).toBe("DISABLED");
+    });
+
+    it("imports our menu into the catalog with a POST and returns what was added", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ categoriesCreated: 6, productsCreated: 42, warnings: [] }));
+
+        const result = await seedKeetaMenu();
+
+        expect(calledUrl()).toBe(`${BASE}/menu/seed`);
+        expect(calledInit().method).toBe("POST");
+        expect(result.productsCreated).toBe(42);
+    });
+
+    it("copies the web prices into the empty Keeta prices with a POST", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ productsFilled: 42, optionsFilled: 57 }));
+
+        const result = await copyKeetaWebPrices();
+
+        expect(calledUrl()).toBe(`${BASE}/menu/prices/copy-web`);
+        expect(calledInit().method).toBe("POST");
+        expect(result.optionsFilled).toBe(57);
+    });
+
+    it("throws the server's words when the import is refused while another menu operation runs", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ message: "Another Keeta menu operation is running" }, 409));
+
+        const error = await caught(seedKeetaMenu());
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message: "Another Keeta menu operation is running", status: 409 });
     });
 
     it("maps a shop to a branch with a PUT carrying the branch id as JSON", async () => {

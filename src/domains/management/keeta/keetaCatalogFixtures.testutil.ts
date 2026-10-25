@@ -2,8 +2,10 @@ import type {
     KeetaCategoryTO,
     KeetaGroupSummaryTO,
     KeetaPhotoResultTO,
+    KeetaPriceCopyResultTO,
     KeetaProductSummaryTO,
     KeetaProductTO,
+    KeetaSeedResultTO,
     KeetaSourcesTO,
 } from "./types";
 
@@ -114,6 +116,31 @@ export function makePhotoResult(overrides: Partial<KeetaPhotoResultTO> = {}): Ke
         warnings: [],
         keetaCode: null,
         keetaMessage: null,
+        ...overrides,
+    };
+}
+
+/** A first import: rows were added and nothing was left out. */
+export function makeSeedResult(overrides: Partial<KeetaSeedResultTO> = {}): KeetaSeedResultTO {
+    return {
+        categoriesCreated: 6,
+        productsCreated: 42,
+        groupsCreated: 9,
+        optionsCreated: 57,
+        productLinksCreated: 80,
+        optionLinksCreated: 12,
+        warnings: [],
+        ...overrides,
+    };
+}
+
+/** Every empty price was filled from the web and none is left without one. */
+export function makePriceCopyResult(overrides: Partial<KeetaPriceCopyResultTO> = {}): KeetaPriceCopyResultTO {
+    return {
+        productsFilled: 42,
+        optionsFilled: 57,
+        productsWithoutWebPrice: 0,
+        optionsWithoutWebPrice: 0,
         ...overrides,
     };
 }

@@ -19,8 +19,10 @@ import type {
     KeetaHoursResultTO,
     KeetaOptionTO,
     KeetaPhotoResultTO,
+    KeetaPriceCopyResultTO,
     KeetaProductSummaryTO,
     KeetaProductTO,
+    KeetaSeedResultTO,
     KeetaShopTO,
     KeetaSourcesTO,
     KeetaStatusTO,
@@ -164,6 +166,16 @@ export function syncKeetaMenu(target: KeetaSyncTarget, dryRun: boolean): Promise
 export function fetchKeetaSyncs(shopId?: number, limit = 20): Promise<KeetaSyncLogTO[]> {
     const shopFilter = shopId === undefined ? "" : `shopId=${shopId}&`;
     return requestJson<KeetaSyncLogTO[]>(`${BASE}/menu/syncs?${shopFilter}limit=${limit}`, { method: "GET" });
+}
+
+/** Copies our menu into the Keeta catalog. Adds only what the catalog is missing, so a repeat is safe; 409 while another menu operation runs. */
+export function seedKeetaMenu(): Promise<KeetaSeedResultTO> {
+    return requestJson<KeetaSeedResultTO>(`${BASE}/menu/seed`, { method: "POST" });
+}
+
+/** Fills only the Keeta prices that are still empty, from the web prices. */
+export function copyKeetaWebPrices(): Promise<KeetaPriceCopyResultTO> {
+    return requestJson<KeetaPriceCopyResultTO>(`${BASE}/menu/prices/copy-web`, { method: "POST" });
 }
 
 // ---- Catalog editor ----

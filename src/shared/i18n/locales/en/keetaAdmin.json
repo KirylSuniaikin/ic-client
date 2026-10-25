@@ -248,6 +248,17 @@
             "deleteTitle": "Delete category",
             "deleteMessage": "Delete “{{name}}”? It leaves the Keeta menu at the next sync."
         },
+        "import": {
+            "hint": "Or start from our menu: this copies its categories, products, sizes and extras into the Keeta menu, with the website prices. You can change everything afterwards.",
+            "button": "Import our menu",
+            "busy": "Importing…",
+            "done": "Added from our menu: categories {{categories}}, products {{products}}, choice groups {{groups}}.",
+            "nothingNew": "The Keeta menu already has everything from our menu.",
+            "pricesFilled": "Prices copied from the website: {{total}}.",
+            "pricesMissing": "Without a website price: products {{products}}, options {{options}}. Give them a Keeta price before you sync.",
+            "skipped": "Left out ({{total}}):",
+            "failed": "The import did not finish: {{error}}"
+        },
         "products": {
             "title": "Products in {{category}}",
             "titleNoCategory": "Products",

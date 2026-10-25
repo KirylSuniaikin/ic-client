@@ -6,17 +6,24 @@ import "../../../../../shared/i18n";
 import { KeetaCategoryList } from "./KeetaCategoryList";
 import { useKeetaCatalog } from "../../hooks/useKeetaCatalog";
 import {
+    copyKeetaWebPrices,
     createKeetaCategory,
     deleteKeetaCategory,
     fetchKeetaCategories,
     fetchKeetaGroups,
     fetchKeetaProducts,
     reorderKeetaCategories,
+    seedKeetaMenu,
     updateKeetaCategory,
 } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../types";
 import type { KeetaCategoryTO } from "../../types";
-import { makeCategory, makeProductSummary } from "../../keetaCatalogFixtures.testutil";
+import {
+    makeCategory,
+    makePriceCopyResult,
+    makeProductSummary,
+    makeSeedResult,
+} from "../../keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -27,6 +34,8 @@ const mockCreate = jest.mocked(createKeetaCategory);
 const mockUpdate = jest.mocked(updateKeetaCategory);
 const mockReorder = jest.mocked(reorderKeetaCategories);
 const mockDelete = jest.mocked(deleteKeetaCategory);
+const mockSeed = jest.mocked(seedKeetaMenu);
+const mockCopyPrices = jest.mocked(copyKeetaWebPrices);
 
 const PIZZA = makeCategory({ id: 1, code: "cat-1", name: "Pizza", displayName: "Pizza", displayNameAr: "بيتزا", productCount: 2, sequence: 10 });
 const DRINKS = makeCategory({ id: 2, code: "cat-2", name: "Drinks", nameAr: null, displayName: "Drinks", displayNameAr: null, productCount: 0, sequence: 20 });
@@ -341,5 +350,124 @@ describe("KeetaCategoryList: a request in flight", () => {
             nameAr: null,
             availableTime: { code: 1, values: ["12:00-23:59", "", "", "", "", "", ""] },
         });
+    });
+});
+
+describe("KeetaCategoryList: importing our menu", () => {
+    /** An empty catalog that holds Pizza and Drinks once the import has run. */
+    async function renderEmpty(): Promise<void> {
+        mockList.mockResolvedValueOnce([]).mockResolvedValue([PIZZA, DRINKS]);
+        render(<Harness />);
+        await screen.findByTestId("keeta-categories-empty");
+    }
+
+    it("offers the import on an empty catalog and shows what it added and the categories it made", async () => {
+        mockSeed.mockResolvedValue(makeSeedResult());
+        mockCopyPrices.mockResolvedValue(makePriceCopyResult());
+        await renderEmpty();
+
+        fireEvent.click(screen.getByTestId("keeta-import-menu"));
+
+        const done = await screen.findByTestId("keeta-import-done");
+        expect(done.textContent).toContain("Added from our menu: categories 6, products 42, choice groups 9.");
+        expect(done.textContent).toContain("Prices copied from the website: 99.");
+        expect(screen.queryByTestId("keeta-import-missing-prices")).toBeNull();
+        expect(screen.queryByTestId("keeta-import-skipped")).toBeNull();
+        expect(await screen.findByTestId("keeta-category-row-1")).toBeTruthy();
+        expect(mockSeed).toHaveBeenCalledTimes(1);
+        expect(mockCopyPrices).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the button as busy while the import runs", async () => {
+        let finish: (value: ReturnType<typeof makeSeedResult>) => void = () => undefined;
+        mockSeed.mockReturnValue(new Promise(settle => {
+            finish = settle;
+        }));
+        mockCopyPrices.mockResolvedValue(makePriceCopyResult());
+        await renderEmpty();
+
+        fireEvent.click(screen.getByTestId("keeta-import-menu"));
+
+        const button = screen.getByTestId("keeta-import-menu") as HTMLButtonElement;
+        await waitFor(() => expect(button.disabled).toBe(true));
+        expect(button.textContent).toContain("Importing…");
+        finish(makeSeedResult());
+        await screen.findByTestId("keeta-import-done");
+    });
+
+    it("tells the owner which prices are still missing and which menu rows were left out", async () => {
+        mockSeed.mockResolvedValue(makeSeedResult({ warnings: ["Menu item 77 (Mystery Box) has no category"] }));
+        mockCopyPrices.mockResolvedValue(makePriceCopyResult({ productsWithoutWebPrice: 2, optionsWithoutWebPrice: 1 }));
+        await renderEmpty();
+
+        fireEvent.click(screen.getByTestId("keeta-import-menu"));
+
+        expect((await screen.findByTestId("keeta-import-missing-prices")).textContent).toBe(
+            "Without a website price: products 2, options 1. Give them a Keeta price before you sync."
+        );
+        const skipped = screen.getByTestId("keeta-import-skipped");
+        expect(skipped.textContent).toContain("Left out (1):");
+        expect(skipped.textContent).toContain("Menu item 77 (Mystery Box) has no category");
+    });
+
+    it("says the Keeta menu already has everything when the import added nothing", async () => {
+        mockSeed.mockResolvedValue(makeSeedResult({
+            categoriesCreated: 0,
+            productsCreated: 0,
+            groupsCreated: 0,
+            optionsCreated: 0,
+            productLinksCreated: 0,
+            optionLinksCreated: 0,
+        }));
+        mockCopyPrices.mockResolvedValue(makePriceCopyResult({ productsFilled: 0, optionsFilled: 0 }));
+        await renderEmpty();
+
+        fireEvent.click(screen.getByTestId("keeta-import-menu"));
+
+        const done = await screen.findByTestId("keeta-import-done");
+        expect(done.textContent).toBe("The Keeta menu already has everything from our menu.");
+    });
+
+    it("shows a failed import with a retry that runs it again", async () => {
+        mockSeed
+            .mockRejectedValueOnce(new KeetaApiError("Another Keeta menu operation is running", 409))
+            .mockResolvedValue(makeSeedResult());
+        mockCopyPrices.mockResolvedValue(makePriceCopyResult());
+        mockList.mockResolvedValue([]);
+        render(<Harness />);
+        await screen.findByTestId("keeta-categories-empty");
+
+        fireEvent.click(screen.getByTestId("keeta-import-menu"));
+        const failed = await screen.findByTestId("keeta-import-error");
+        expect(failed.textContent).toContain("The import did not finish: Another Keeta menu operation is running");
+        expect(mockCopyPrices).not.toHaveBeenCalled();
+        mockList.mockResolvedValue([PIZZA, DRINKS]);
+        fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
+
+        await screen.findByTestId("keeta-import-done");
+        expect(screen.queryByTestId("keeta-import-error")).toBeNull();
+        expect(mockSeed).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the retry when the prices fail after the menu was imported", async () => {
+        mockSeed.mockResolvedValue(makeSeedResult());
+        mockCopyPrices.mockRejectedValueOnce(new KeetaApiError("Request failed (HTTP 500)", 500)).mockResolvedValue(makePriceCopyResult());
+        await renderEmpty();
+
+        fireEvent.click(screen.getByTestId("keeta-import-menu"));
+
+        const failed = await screen.findByTestId("keeta-import-error");
+        await screen.findByTestId("keeta-category-row-1");
+        expect(screen.queryByTestId("keeta-import-menu")).toBeNull();
+        fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
+        await screen.findByTestId("keeta-import-done");
+        expect(mockCopyPrices).toHaveBeenCalledTimes(2);
+    });
+
+    it("offers no import once the catalog has categories", async () => {
+        await renderList();
+
+        expect(screen.queryByTestId("keeta-import-menu")).toBeNull();
+        expect(mockSeed).not.toHaveBeenCalled();
     });
 });

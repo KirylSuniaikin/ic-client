@@ -3,10 +3,11 @@ import { useState } from "react";
 import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, IconButton, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 import { useTranslation } from "react-i18next";
-import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
+import type { KeetaMenuImportResult, UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
 import type { KeetaCategoryTO } from "../../types";
 import { describeError } from "../../utils/keetaFormat";
 import { moveItem } from "../../utils/listOrder";
@@ -24,6 +25,49 @@ interface SheetState {
     category: KeetaCategoryTO | null;
 }
 
+/** What an import added. A warning, not a success, when something still needs the owner: a price or a row left out. */
+function KeetaImportSummary({ result, onClose }: { result: KeetaMenuImportResult; onClose: () => void }): React.JSX.Element {
+    const { t } = useTranslation("keetaAdmin");
+    const { seed, prices } = result;
+    const added = seed.categoriesCreated + seed.productsCreated + seed.groupsCreated + seed.optionsCreated
+        + seed.productLinksCreated + seed.optionLinksCreated;
+    const filled = prices.productsFilled + prices.optionsFilled;
+    const missingPrices = prices.productsWithoutWebPrice + prices.optionsWithoutWebPrice > 0;
+    const needsOwner = missingPrices || seed.warnings.length > 0;
+    return (
+        <Alert severity={needsOwner ? "warning" : "success"} onClose={onClose} sx={{ mb: 1.5 }} data-testid="keeta-import-done">
+            <Typography variant="body2">
+                {added === 0
+                    ? t("catalog.import.nothingNew")
+                    : t("catalog.import.done", {
+                        categories: seed.categoriesCreated,
+                        products: seed.productsCreated,
+                        groups: seed.groupsCreated,
+                    })}
+            </Typography>
+            {filled > 0 && <Typography variant="body2">{t("catalog.import.pricesFilled", { total: filled })}</Typography>}
+            {missingPrices && (
+                <Typography variant="body2" data-testid="keeta-import-missing-prices">
+                    {t("catalog.import.pricesMissing", {
+                        products: prices.productsWithoutWebPrice,
+                        options: prices.optionsWithoutWebPrice,
+                    })}
+                </Typography>
+            )}
+            {seed.warnings.length > 0 && (
+                <Box sx={{ mt: 0.5 }} data-testid="keeta-import-skipped">
+                    <Typography variant="body2">{t("catalog.import.skipped", { total: seed.warnings.length })}</Typography>
+                    {seed.warnings.map((warning, index) => (
+                        <Typography key={index} variant="caption" component="div">
+                            {warning}
+                        </Typography>
+                    ))}
+                </Box>
+            )}
+        </Alert>
+    );
+}
+
 /** The ordered categories Keeta shows; picking one lists its products below. */
 export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult }): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
@@ -36,6 +80,22 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
     const [deleteError, setDeleteError] = useState<string | null>(null);
     const [reordering, setReordering] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [importing, setImporting] = useState(false);
+    const [importError, setImportError] = useState<string | null>(null);
+    const [imported, setImported] = useState<KeetaMenuImportResult | null>(null);
+
+    const runImport = async (): Promise<void> => {
+        setImporting(true);
+        setImportError(null);
+        setImported(null);
+        try {
+            setImported(await catalog.importMenu());
+        } catch (failure) {
+            setImportError(describeError(failure, t("common.requestFailed")));
+        } finally {
+            setImporting(false);
+        }
+    };
 
     const move = async (index: number, delta: -1 | 1): Promise<void> => {
         setReordering(true);
@@ -107,11 +167,43 @@ export function KeetaCategoryList({ catalog }: { catalog: UseKeetaCatalogResult 
                         {error}
                     </Alert>
                 )}
+                {/* Outside the empty state on purpose: a failure after the seed leaves categories, and the retry must stay reachable. */}
+                {importError && (
+                    <Alert
+                        severity="error"
+                        sx={{ mb: 1.5 }}
+                        data-testid="keeta-import-error"
+                        action={
+                            <Button color="inherit" size="small" onClick={() => void runImport()} disabled={importing}>
+                                {t("common.retry")}
+                            </Button>
+                        }
+                    >
+                        {t("catalog.import.failed", { error: importError })}
+                    </Alert>
+                )}
+                {imported && <KeetaImportSummary result={imported} onClose={() => setImported(null)} />}
                 {catalog.categoriesLoading && categories.length === 0 && <CircularProgress size={22} />}
                 {!catalog.categoriesLoading && !catalog.categoriesError && categories.length === 0 && (
-                    <Typography variant="body2" sx={{ color: KEETA_TEXT_MUTED }} data-testid="keeta-categories-empty">
-                        {t("catalog.categories.empty")}
-                    </Typography>
+                    <>
+                        <Typography variant="body2" sx={{ color: KEETA_TEXT_MUTED }} data-testid="keeta-categories-empty">
+                            {t("catalog.categories.empty")}
+                        </Typography>
+                        <Typography variant="body2" sx={{ color: KEETA_TEXT_MUTED, mt: 1 }}>
+                            {t("catalog.import.hint")}
+                        </Typography>
+                        <Button
+                            variant="contained"
+                            disableElevation
+                            startIcon={importing ? <CircularProgress size={16} color="inherit" /> : <DownloadRoundedIcon />}
+                            onClick={() => void runImport()}
+                            disabled={importing}
+                            sx={{ ...KEETA_PRIMARY_BUTTON_SX, mt: 1.5 }}
+                            data-testid="keeta-import-menu"
+                        >
+                            {importing ? t("catalog.import.busy") : t("catalog.import.button")}
+                        </Button>
+                    </>
                 )}
 
                 <Box sx={{ display: "grid", gap: 1 }}>

@@ -495,6 +495,26 @@ export interface KeetaPhotoResultTO {
     keetaMessage: string | null;
 }
 
+/** POST /api/keeta/admin/menu/seed: the catalog rows this run added. All zero: the catalog already covered our menu. */
+export interface KeetaSeedResultTO {
+    categoriesCreated: number;
+    productsCreated: number;
+    groupsCreated: number;
+    optionsCreated: number;
+    productLinksCreated: number;
+    optionLinksCreated: number;
+    /** Menu rows the seed could not use (no category, no name, an unsupported size). */
+    warnings: string[];
+}
+
+/** POST /api/keeta/admin/menu/prices/copy-web: the empty Keeta prices filled from web prices, and those left empty. */
+export interface KeetaPriceCopyResultTO {
+    productsFilled: number;
+    optionsFilled: number;
+    productsWithoutWebPrice: number;
+    optionsWithoutWebPrice: number;
+}
+
 // ---- Choice groups and options ----
 
 export interface GroupRequest {

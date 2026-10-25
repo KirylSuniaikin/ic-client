@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+    copyKeetaWebPrices,
     createKeetaCategory,
     createKeetaProduct,
     deleteKeetaCategory,
@@ -14,6 +15,7 @@ import {
     reorderKeetaCategories,
     reorderKeetaProducts,
     replaceKeetaProductGroups,
+    seedKeetaMenu,
     updateKeetaCategory,
     updateKeetaProduct,
     uploadKeetaProductPhoto,
@@ -23,13 +25,21 @@ import type {
     KeetaCategoryTO,
     KeetaGroupSummaryTO,
     KeetaPhotoResultTO,
+    KeetaPriceCopyResultTO,
     KeetaProductSummaryTO,
     KeetaProductTO,
+    KeetaSeedResultTO,
     KeetaSourcesTO,
     ProductCreateRequest,
     ProductUpdateRequest,
 } from "../types";
 import { describeError } from "../utils/keetaFormat";
+
+/** What one import of our menu did: the catalog rows the seed added, then the empty prices it filled from the web. */
+export interface KeetaMenuImportResult {
+    seed: KeetaSeedResultTO;
+    prices: KeetaPriceCopyResultTO;
+}
 
 export interface UseKeetaCatalogResult {
     categories: KeetaCategoryTO[];
@@ -66,6 +76,8 @@ export interface UseKeetaCatalogResult {
     replaceProductGroups: (id: number, groupIds: number[]) => Promise<KeetaProductTO>;
     uploadPhoto: (id: number, file: File) => Promise<KeetaPhotoResultTO>;
     removePhoto: (id: number) => Promise<KeetaProductTO>;
+    /** Copies our menu into the catalog, then fills its empty prices from the web; the lists are read again either way. */
+    importMenu: () => Promise<KeetaMenuImportResult>;
 }
 
 function adjustCount(categories: KeetaCategoryTO[], categoryId: number | null, delta: number): KeetaCategoryTO[] {
@@ -266,6 +278,19 @@ export function useKeetaCatalog(): UseKeetaCatalogResult {
         return product;
     }, []);
 
+    const importMenu = useCallback(async (): Promise<KeetaMenuImportResult> => {
+        try {
+            // The seed adds only what is missing and the copy fills only empty prices, so running both again
+            // after a failure halfway is safe.
+            const seed = await seedKeetaMenu();
+            const prices = await copyKeetaWebPrices();
+            return { seed, prices };
+        } finally {
+            // Also after a failure halfway: whatever the seed added is real and belongs on screen.
+            await Promise.all([reloadCategories(), reloadGroups()]);
+        }
+    }, [reloadCategories, reloadGroups]);
+
     return {
         categories,
         categoriesLoading,
@@ -295,5 +320,6 @@ export function useKeetaCatalog(): UseKeetaCatalogResult {
         replaceProductGroups,
         uploadPhoto,
         removePhoto,
+        importMenu,
     };
 }

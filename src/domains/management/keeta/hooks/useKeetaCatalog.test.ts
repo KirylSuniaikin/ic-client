@@ -4,6 +4,7 @@ import "../../../../shared/i18n";
 
 import { useKeetaCatalog } from "./useKeetaCatalog";
 import {
+    copyKeetaWebPrices,
     createKeetaCategory,
     createKeetaProduct,
     deleteKeetaCategory,
@@ -17,6 +18,7 @@ import {
     reorderKeetaCategories,
     reorderKeetaProducts,
     replaceKeetaProductGroups,
+    seedKeetaMenu,
     updateKeetaCategory,
     updateKeetaProduct,
     uploadKeetaProductPhoto,
@@ -27,8 +29,10 @@ import {
     makeCategory,
     makeGroup,
     makePhotoResult,
+    makePriceCopyResult,
     makeProduct,
     makeProductSummary,
+    makeSeedResult,
     makeSources,
 } from "../keetaCatalogFixtures.testutil";
 
@@ -50,6 +54,8 @@ const mockDeleteProduct = jest.mocked(deleteKeetaProduct);
 const mockReplaceGroups = jest.mocked(replaceKeetaProductGroups);
 const mockUpload = jest.mocked(uploadKeetaProductPhoto);
 const mockRemovePhoto = jest.mocked(deleteKeetaProductPhoto);
+const mockSeed = jest.mocked(seedKeetaMenu);
+const mockCopyPrices = jest.mocked(copyKeetaWebPrices);
 
 const PIZZA = makeCategory({ id: 1, productCount: 2 });
 const DRINKS = makeCategory({ id: 2, code: "cat-2", name: "Drinks", displayName: "Drinks", productCount: 0, sequence: 20 });
@@ -460,5 +466,54 @@ describe("useKeetaCatalog: photos", () => {
         expect(returned).toEqual(removed);
         expect(mockRemovePhoto).toHaveBeenCalledWith(11);
         expect(result.current.products[0].pictureUrl).toBeNull();
+    });
+});
+
+describe("useKeetaCatalog: importing our menu", () => {
+    it("copies our menu, then fills the empty prices, and shows the categories and groups it made", async () => {
+        const seed = makeSeedResult();
+        const prices = makePriceCopyResult();
+        mockSeed.mockResolvedValue(seed);
+        mockCopyPrices.mockResolvedValue(prices);
+        mockCategories.mockResolvedValueOnce([]).mockResolvedValue([PIZZA, DRINKS]);
+        mockGroups.mockResolvedValueOnce([]).mockResolvedValue([EXTRAS]);
+        const { result } = renderHook(() => useKeetaCatalog());
+        await waitFor(() => expect(result.current.categoriesLoading).toBe(false));
+        expect(result.current.categories).toEqual([]);
+        let returned: unknown;
+
+        await act(async () => {
+            returned = await result.current.importMenu();
+        });
+
+        expect(returned).toEqual({ seed, prices });
+        expect(mockSeed.mock.invocationCallOrder[0]).toBeLessThan(mockCopyPrices.mock.invocationCallOrder[0]);
+        expect(result.current.categories).toEqual([PIZZA, DRINKS]);
+        expect(result.current.groups).toEqual([EXTRAS]);
+    });
+
+    it("rejects with the refusal and copies no prices when the import itself is refused", async () => {
+        mockSeed.mockRejectedValue(new KeetaApiError("Another Keeta menu operation is running", 409));
+        const { result } = await renderLoaded();
+
+        await act(async () => {
+            await expect(result.current.importMenu()).rejects.toMatchObject({ status: 409 });
+        });
+
+        expect(mockCopyPrices).not.toHaveBeenCalled();
+    });
+
+    it("still shows what the import added when copying the prices fails afterwards", async () => {
+        mockSeed.mockResolvedValue(makeSeedResult());
+        mockCopyPrices.mockRejectedValue(new KeetaApiError("Request failed (HTTP 500)", 500));
+        mockCategories.mockResolvedValueOnce([]).mockResolvedValue([PIZZA, DRINKS]);
+        const { result } = renderHook(() => useKeetaCatalog());
+        await waitFor(() => expect(result.current.categoriesLoading).toBe(false));
+
+        await act(async () => {
+            await expect(result.current.importMenu()).rejects.toMatchObject({ status: 500 });
+        });
+
+        expect(result.current.categories).toEqual([PIZZA, DRINKS]);
     });
 });
