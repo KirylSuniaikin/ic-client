@@ -1,0 +1,94 @@
+import { describe, it, expect } from "@jest/globals";
+import {
+    makeBranchVisibility,
+    makeCostLine,
+    makeCostPreview,
+    makeCostSummary,
+    makeExtraGroup,
+    makeGroup,
+    makeGroupSummary,
+    makeIngredient,
+    makeMenuPhoto,
+    makeRecipeLine,
+    makeSize,
+    makeSizeDetail,
+    makeTopping,
+} from "./menuEditorFixtures.testutil";
+
+/**
+ * The builders every menu-editor test leans on. Their defaults are documented (a Pepperoni pizza at branch-a
+ * of two branches), so a test that reads "Al Hidd" or "mozzarella" from a default can trust it.
+ */
+
+describe("menuEditorFixtures: the default group", () => {
+    it("is the Pepperoni pizza in S, M and L, with a Keeta price on every size", () => {
+        const group = makeGroup();
+
+        expect(group).toMatchObject({ groupId: 10, category: "Pizzas", name: "Pepperoni", archived: false, nameLocked: false, archivable: true });
+        expect(group.sizes.map(size => size.size)).toEqual(["S", "M", "L"]);
+        expect(group.sizes.map(size => size.keetaPrice)).toEqual([3.9, 4.95, 5.99]);
+        expect(group.sizes.map(size => size.price)).toEqual([3.5, 4.5, 5.5]);
+    });
+
+    it("makes every size from mozzarella and then pepperoni", () => {
+        for (const size of makeGroup().sizes) {
+            expect(size.recipe.map(line => line.componentName)).toEqual(["Mozzarella", "Pepperoni"]);
+            expect(size.recipe.map(line => line.componentId)).toEqual([7, 8]);
+        }
+    });
+
+    it("is on the menu at branch-a, Al Hidd, and not at branch-b, Riffa", () => {
+        const group = makeGroup();
+
+        expect(group.visibleBranchIds).toEqual(["branch-a"]);
+        expect(group.branches.map(branch => [branch.branchId, branch.branchName, branch.visible])).toEqual([
+            ["branch-a", "Al Hidd", true],
+            ["branch-b", "Riffa", false],
+        ]);
+    });
+
+    it("lists in its summary the same sizes the group has, without their recipes", () => {
+        const summary = makeGroupSummary();
+        const group = makeGroup();
+
+        expect(summary.sizes.map(size => size.menuItemId)).toEqual(group.sizes.map(size => size.menuItemId));
+        for (const size of summary.sizes) {
+            expect("recipe" in size).toBe(false);
+        }
+    });
+});
+
+describe("menuEditorFixtures: overrides and independence", () => {
+    it("replaces only the field an override names", () => {
+        expect(makeGroup({ name: "Margherita", nameLocked: true })).toEqual({ ...makeGroup(), name: "Margherita", nameLocked: true });
+        expect(makeIngredient({ unit: "ML" })).toEqual({ ...makeIngredient(), unit: "ML" });
+        expect(makeCostSummary({ complete: false }).totalCost).toBe(makeCostSummary().totalCost);
+    });
+
+    it("hands out new nested objects on every call, so a test can change one without touching the next", () => {
+        const first = makeGroup();
+        first.sizes[0].recipe.pop();
+        first.branches[0].unavailableSizes.push("S");
+        first.visibleBranchIds.push("branch-b");
+
+        const second = makeGroup();
+
+        expect(second.sizes[0].recipe).toHaveLength(2);
+        expect(second.branches[0].unavailableSizes).toEqual([]);
+        expect(second.visibleBranchIds).toEqual(["branch-a"]);
+    });
+
+    it("builds a complete object for every contract type", () => {
+        expect(makeCostSummary()).toMatchObject({ complete: true, warnings: [] });
+        expect(makeCostLine()).toMatchObject({ componentId: 7, costSource: "PRODUCT" });
+        expect(makeSize()).toMatchObject({ menuItemId: 101, size: "S" });
+        expect(makeRecipeLine()).toMatchObject({ componentId: 7, unit: "GRAMS" });
+        expect(makeSizeDetail().recipe).toHaveLength(2);
+        expect(makeBranchVisibility()).toMatchObject({ branchId: "branch-a", active: true });
+        expect(makeIngredient()).toMatchObject({ id: 7, name: "Mozzarella", unit: "GRAMS", warnings: [] });
+        expect(makeExtraGroup().sizes.map(size => size.size)).toEqual(["S", "M", "L"]);
+        expect(makeTopping()).toMatchObject({ id: 30, archived: false });
+        expect(makeMenuPhoto()).toMatchObject({ id: 41, contentType: "image/jpeg", warnings: [] });
+        expect(makeCostPreview().sizes.map(size => size.key)).toEqual(["S"]);
+    });
+});

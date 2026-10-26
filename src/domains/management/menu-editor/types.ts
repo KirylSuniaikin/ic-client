@@ -1,0 +1,287 @@
+// The owner's menu editor, field for field as /api/admin/menu answers it (MENU_EDITOR_CONTRACT.md).
+// Money is a JSON number; sizes are "S" | "M" | "L", and null is the single size of every non-Pizzas item.
+import type { MeasureUnit } from "../../../shared/utils/unitFormat";
+import type { CostSource } from "../statistics/types";
+
+export type MenuSize = "S" | "M" | "L";
+/** null is the single size of every non-Pizzas item. */
+export type ItemSize = MenuSize | null;
+/** The contract's "GRAMS" | "PIECES" | "ML": the union inventory and prep-plan already share. */
+export type IngredientUnit = MeasureUnit;
+export type { CostSource };
+
+export interface CategoryTO {
+    category: string;
+    sizes: "SML" | "ONE";
+    creatable: boolean;
+    hasRecipe: boolean;
+    removableShown: boolean;
+    itemCount: number;
+}
+
+export interface CostWarningTO {
+    code: string;
+    componentId: number | null;
+    message: string;
+}
+export interface CostSummaryTO {
+    totalCost: number;
+    price: number | null;
+    margin: number | null;
+    foodCostPercent: number | null;
+    keetaPrice: number | null;
+    keetaMargin: number | null;
+    keetaFoodCostPercent: number | null;
+    complete: boolean;
+    warnings: CostWarningTO[];
+}
+export interface CostLineTO {
+    componentId: number;
+    componentName: string;
+    unit: string | null;
+    amount: number;
+    unitCost: number;
+    costSource: CostSource;
+    lineCost: number;
+}
+
+export interface SizeTO {
+    menuItemId: number;
+    size: ItemSize;
+    price: number;
+    keetaPrice: number | null;
+    cost: CostSummaryTO | null;
+}
+export interface RecipeLineTO {
+    componentId: number;
+    componentName: string;
+    label: string | null;
+    labelAr: string | null;
+    unit: IngredientUnit;
+    amount: number;
+    deletable: boolean;
+    showToCustomer: boolean;
+    position: number;
+}
+export interface SizeDetailTO extends SizeTO {
+    recipe: RecipeLineTO[];
+}
+export interface BranchVisibilityTO {
+    branchId: string;
+    branchName: string;
+    active: boolean;
+    visible: boolean;
+    unavailableSizes: string[];
+    hasKeetaShop: boolean;
+}
+export interface WarningTO {
+    code: string;
+    message: string;
+}
+
+export interface MenuItemGroupSummaryTO {
+    groupId: number;
+    category: string;
+    name: string;
+    nameAr: string | null;
+    photo: string | null;
+    bestSeller: boolean;
+    position: number;
+    archived: boolean;
+    nameLocked: boolean;
+    archivable: boolean;
+    sizes: SizeTO[];
+    visibleBranchIds: string[];
+}
+export interface MenuItemGroupTO extends MenuItemGroupSummaryTO {
+    description: string | null;
+    descriptionAr: string | null;
+    photoId: number | null;
+    sizes: SizeDetailTO[];
+    branches: BranchVisibilityTO[];
+    warnings: WarningTO[];
+}
+export interface MenuItemsQuery {
+    category?: string;
+    includeArchived?: boolean;
+}
+
+export interface RecipeLineRequest {
+    componentId: number;
+    amount: number;
+    deletable: boolean;
+    showToCustomer: boolean;
+}
+export interface SizeSaveRequest {
+    menuItemId: number | null;
+    size: ItemSize;
+    price: number;
+    keetaPrice: number | null;
+    recipe: RecipeLineRequest[];
+}
+/** Array order of `sizes[].recipe` is the position; the flags are per item. */
+export interface ItemGroupSaveRequest {
+    category: string;
+    name: string;
+    nameAr: string | null;
+    description: string | null;
+    descriptionAr: string | null;
+    bestSeller: boolean;
+    photoId: number | null;
+    clearPhoto: boolean;
+    sizes: SizeSaveRequest[];
+    visibleBranchIds: string[];
+}
+export interface ItemOrderRequest {
+    category: string;
+    groupIds: number[];
+}
+
+export interface CostPreviewLineRequest {
+    componentId: number;
+    amount: number;
+}
+export interface CostPreviewSizeRequest {
+    key: string;
+    price: number | null;
+    keetaPrice: number | null;
+    lines: CostPreviewLineRequest[];
+}
+export interface CostPreviewRequest {
+    sizes: CostPreviewSizeRequest[];
+}
+export interface CostPreviewSizeTO {
+    key: string;
+    lines: CostLineTO[];
+    summary: CostSummaryTO;
+}
+export interface CostPreviewResponse {
+    sizes: CostPreviewSizeTO[];
+}
+
+export interface IngredientTO {
+    id: number;
+    name: string;
+    unit: IngredientUnit;
+    label: string | null;
+    labelAr: string | null;
+    defaultDeletable: boolean;
+    defaultShowToCustomer: boolean;
+    productId: number | null;
+    productName: string | null;
+    productPrice: number | null;
+    productUnit: string | null;
+    manualCost: number | null;
+    batch: boolean;
+    unitCost: number;
+    /** A plain string in the contract, not the CostSource union: labels fall back to the raw value. */
+    costSource: string;
+    usedByLines: number;
+    warnings: WarningTO[];
+}
+export interface IngredientRequest {
+    name: string;
+    unit: IngredientUnit;
+    label: string | null;
+    labelAr: string | null;
+    defaultDeletable: boolean;
+    defaultShowToCustomer: boolean;
+    productId: number | null;
+    manualCost: number | null;
+}
+
+export interface ExtraSizeTO {
+    extraId: number;
+    size: MenuSize;
+    price: number;
+    keetaPrice: number | null;
+    available: boolean;
+}
+export interface ExtraGroupTO {
+    groupId: number;
+    name: string;
+    nameAr: string | null;
+    photo: string | null;
+    photoId: number | null;
+    position: number;
+    archived: boolean;
+    sizes: ExtraSizeTO[];
+}
+export interface ExtraSizeRequest {
+    extraId: number | null;
+    size: MenuSize;
+    price: number;
+    keetaPrice: number | null;
+    available: boolean;
+}
+export interface ExtraGroupRequest {
+    name: string;
+    nameAr: string | null;
+    photoId: number | null;
+    clearPhoto: boolean;
+    sizes: ExtraSizeRequest[];
+}
+export interface ToppingTO {
+    id: number;
+    name: string;
+    nameAr: string | null;
+    photo: string | null;
+    photoId: number | null;
+    price: number;
+    keetaPrice: number | null;
+    available: boolean;
+    position: number;
+    archived: boolean;
+}
+export interface ToppingRequest {
+    name: string;
+    nameAr: string | null;
+    price: number;
+    keetaPrice: number | null;
+    available: boolean;
+    photoId: number | null;
+    clearPhoto: boolean;
+}
+
+export interface MenuPhotoTO {
+    id: number;
+    url: string;
+    contentType: string;
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+    warnings: string[];
+}
+
+export const MENU_ADMIN_ERROR_CODES = [
+    "NAME_TAKEN",
+    "NAME_LOCKED",
+    "NOT_ARCHIVABLE",
+    "ARCHIVED",
+    "IN_USE",
+    "STALE_LIST",
+    "PHOTO_HOSTING_OFF",
+    "INVALID",
+] as const;
+export type MenuAdminErrorCode = (typeof MENU_ADMIN_ERROR_CODES)[number];
+
+/** A refused /api/admin/menu request: the status, the contract's `code` (null when the body had none) and the server's words. */
+export class MenuAdminApiError extends Error {
+    readonly status: number;
+    readonly code: string | null;
+
+    constructor(status: number, code: string | null, message: string) {
+        super(message);
+        this.name = "MenuAdminApiError";
+        this.status = status;
+        this.code = code;
+    }
+}
+
+/** True only for a refusal of the editor's API that carries this code. */
+export function hasErrorCode(error: unknown, code: MenuAdminErrorCode): boolean {
+    return error instanceof MenuAdminApiError && error.code === code;
+}
+
+// ---- Editor UI state, not part of the contract ----
+export type LoadStatus = "idle" | "loading" | "ready" | "error";

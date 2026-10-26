@@ -7,6 +7,19 @@ import { join } from "path";
 import i18n, { enI18n, resources } from "./index";
 import enMenuAdmin from "./locales/en/menuAdmin.json";
 import arMenuAdmin from "./locales/ar/menuAdmin.json";
+import { MEASURE_UNITS } from "../utils/unitFormat";
+import {
+    COST_SOURCES,
+    COST_WARNING_CODES,
+    costBasisKey,
+    costSourceLabelKey,
+    costWarningLabelKey,
+    sizeLabelKey,
+    unitLabelKey,
+    unitNameKey,
+} from "../../domains/management/menu-editor/utils/menuLabels";
+import { CATEGORY_RULES, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
+import type { ItemSize } from "../../domains/management/menu-editor/types";
 
 function keyTree(value: unknown, prefix = ""): string[] {
     if (typeof value !== "object" || value === null) return [prefix];
@@ -133,5 +146,255 @@ describe("i18n menuAdmin namespace through the English-pinned staff instance", (
 
         expect(i18n.t("sections.items", { ns: "menuAdmin" })).toBe("الأصناف");
         expect(enI18n.t("sections.items", { ns: "menuAdmin" })).toBe("Items");
+    });
+});
+
+// The English the Phase B tests assert, word for word (the Arabic wording waits for the owner's sign-off, so it
+// is held to parity above and not pinned here).
+const PHASE_B_ENGLISH = {
+    common: {
+        add: "Add",
+        edit: "Edit",
+        none: "—",
+        discard: "Discard",
+        keepEditing: "Keep editing",
+        showArchived: "Show archived",
+        archived: "Archived",
+    },
+    availability: { save: "Save availability" },
+    validation: {
+        required: "Required.",
+        tooLong: "Use at most {{max}} characters.",
+        notNumber: "Enter a number, such as 3.5.",
+        negative: "Cannot be below 0.",
+        tooManyDecimals: "Use at most {{decimals}} decimals.",
+        notPositive: "Must be more than 0.",
+        fixFields: "Fix the highlighted fields first.",
+    },
+    ingredients: {
+        add: "Add ingredient",
+        empty: "No ingredients yet.",
+        loadFailed: "Could not load the ingredients: {{error}}",
+        usedIn: "Recipe lines: {{total}}",
+        noProduct: "No inventory product",
+        unitCost: "{{cost}} BD per {{unit}}",
+    },
+    ingredient: {
+        addTitle: "Add ingredient",
+        editTitle: "Edit ingredient",
+        renameWarning: "Kitchen tickets and past orders show this name, so they change too.",
+        noLink: "No link",
+        unitMismatch: "The product is measured in {{productUnit}}, this ingredient in {{unit}}: the cost will not compare.",
+        manualCost: "Manual cost (BD {{basis}})",
+        perUnitHint: "= {{cost}} BD per {{unit}}",
+        batchNote: "Costed from its batch recipe: the product and the manual cost are not used while it has one.",
+        deleteMessage: "Delete “{{name}}”? This cannot be undone.",
+    },
+    sizes: { S: "S", M: "M", L: "L", single: "One size" },
+    units: { GRAMS: "g", ML: "ml", PIECES: "pcs" },
+    unitNames: { GRAMS: "Grams", ML: "Millilitres", PIECES: "Pieces" },
+    costBasis: { GRAMS: "per kg", ML: "per litre", PIECES: "per piece" },
+    costSources: { BATCH: "Batch recipe", PRODUCT: "Inventory product", MANUAL: "Manual cost", MISSING: "No cost" },
+    costWarnings: {
+        COMPONENT_COST_MISSING: "No cost",
+        PRODUCT_LINKED_WITHOUT_PRICE: "Product never bought",
+        BATCH_YIELD_MISSING: "Batch yield missing",
+        COST_CYCLE: "Batch recipe loops",
+        UNIT_MISMATCH: "Unit mismatch",
+        SUSPICIOUS_UNIT_COST: "Unit cost looks wrong",
+    },
+    categories: {
+        all: "All",
+        pizzas: "Pizzas",
+        brickPizzas: "Brick Pizzas",
+        baguettePizzas: "Baguette Pizzas",
+        comboDeals: "Combo Deals",
+        sides: "Sides",
+        sauces: "Sauces",
+        beverages: "Beverages",
+        ramadan: "Ramadan",
+    },
+};
+
+const LANGUAGES = ["en", "ar"] as const;
+const SIZE_VALUES: ItemSize[] = ["S", "M", "L", null];
+
+/** Every label key the enum helpers can answer, so a value added to an enum fails here until it has a label. */
+function nonNull(keys: Array<string | null>): string[] {
+    return keys.filter((key): key is string => key !== null);
+}
+
+const CATEGORY_LABEL_KEYS = ["categories.all", ...nonNull(MENU_CATEGORIES.map(category => CATEGORY_RULES[category].labelKey))];
+const SIZE_LABEL_KEYS = SIZE_VALUES.map(sizeLabelKey);
+const UNIT_LABEL_KEYS = nonNull(MEASURE_UNITS.flatMap(unit => [unitLabelKey(unit), unitNameKey(unit), costBasisKey(unit)]));
+const COST_SOURCE_LABEL_KEYS = nonNull(COST_SOURCES.map(costSourceLabelKey));
+const WARNING_LABEL_KEYS = nonNull(COST_WARNING_CODES.map(costWarningLabelKey));
+
+function labelOf(language: string, key: string): unknown {
+    return i18n.getResource(language, "menuAdmin", key);
+}
+
+describe("i18n menuAdmin namespace: the Phase B strings", () => {
+    it("ships the English strings the editor's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(PHASE_B_ENGLISH);
+    });
+
+    it("interpolates a unit cost into the ingredient list line", () => {
+        expect(i18n.t("ingredients.unitCost", { ns: "menuAdmin", lng: "en", cost: "0.002500", unit: "g" })).toBe("0.002500 BD per g");
+        expect(i18n.t("ingredient.perUnitHint", { ns: "menuAdmin", lng: "en", cost: "0.004500", unit: "g" })).toBe("= 0.004500 BD per g");
+    });
+
+    it("interpolates the limits into the validation messages in both languages", () => {
+        expect(i18n.t("validation.tooLong", { ns: "menuAdmin", lng: "en", max: 255 })).toBe("Use at most 255 characters.");
+        expect(i18n.t("validation.tooManyDecimals", { ns: "menuAdmin", lng: "en", decimals: 3 })).toBe("Use at most 3 decimals.");
+        expect(i18n.t("validation.tooLong", { ns: "menuAdmin", lng: "ar", max: 255 })).toContain("255");
+        expect(i18n.t("validation.tooManyDecimals", { ns: "menuAdmin", lng: "ar", decimals: 3 })).toContain("3");
+    });
+
+    it("keeps the plural-free wording the key-tree parity needs: no i18next plural suffixes", () => {
+        expect(keyTree(enMenuAdmin).filter(key => /_(one|two|few|many|other|zero|plural)$/.test(key))).toEqual([]);
+    });
+});
+
+describe("i18n menuAdmin namespace: enum labels", () => {
+    it.each(CATEGORY_LABEL_KEYS)("labels the category key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(SIZE_LABEL_KEYS)("labels the size key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(UNIT_LABEL_KEYS)("labels the unit key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(COST_SOURCE_LABEL_KEYS)("labels the cost source key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(WARNING_LABEL_KEYS)("labels the warning key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it("labels exactly the categories, sizes, units, sources and warning codes the helpers know", () => {
+        for (const bundle of [enMenuAdmin, arMenuAdmin]) {
+            expect(Object.keys(bundle.categories).sort()).toEqual(CATEGORY_LABEL_KEYS.map(key => key.replace("categories.", "")).sort());
+            expect(Object.keys(bundle.sizes).sort()).toEqual(SIZE_LABEL_KEYS.map(key => key.replace("sizes.", "")).sort());
+            expect(Object.keys(bundle.units).sort()).toEqual([...MEASURE_UNITS].sort());
+            expect(Object.keys(bundle.unitNames).sort()).toEqual([...MEASURE_UNITS].sort());
+            expect(Object.keys(bundle.costBasis).sort()).toEqual([...MEASURE_UNITS].sort());
+            expect(Object.keys(bundle.costSources).sort()).toEqual([...COST_SOURCES].sort());
+            expect(Object.keys(bundle.costWarnings).sort()).toEqual([...COST_WARNING_CODES].sort());
+        }
+    });
+
+    it("has no label for a value the web does not know, so the caller shows it raw", () => {
+        expect(costSourceLabelKey("SPREADSHEET")).toBeNull();
+        expect(costWarningLabelKey("SOMETHING_NEW")).toBeNull();
+        expect(unitLabelKey("KG")).toBeNull();
+    });
+});
+
+// The English the recipe grid and cost panel tests assert, as the spec words it (the Arabic is held to the parity
+// checks above, like every other string).
+const PHASE_E_ENGLISH = {
+    recipe: {
+        mayRemove: "Customer may remove",
+        shown: "Shown",
+        mayRemoveLabel: "Customer may remove {{name}}",
+        shownLabel: "Show {{name}} to customers",
+        removeLabel: "Remove {{name}}",
+        amountLabel: "{{name}}, {{size}}",
+        add: "Add ingredient",
+        create: "Create “{{name}}”…",
+        flagsHidden: "Customers add these in one tap and never see removal options, so there are no switches here.",
+        comboNote: "Combo deals have no recipe: their cost comes from the items the customer picks.",
+        rowEmpty: "Enter an amount for at least one size, or remove the ingredient.",
+    },
+    cost: {
+        incomplete: "Incomplete",
+        showLines: "Lines ({{total}})",
+        unitCost: "{{cost}} BD per {{unit}}",
+        unitCostNoUnit: "{{cost}} BD",
+        empty: "Add ingredients to see the cost.",
+        sizeEmpty: "No ingredients in this size.",
+        noRecipe: "No recipe, so no cost to show.",
+        loadFailed: "Could not work out the cost: {{error}}",
+        openIngredient: "Open ingredient",
+    },
+};
+
+const MENU_EDITOR_ROOT = join(__dirname, "..", "..", "domains", "management", "menu-editor");
+// The files of Phase E that ask the namespace for words. A key typed wrong in one of them shows its raw name on
+// screen, and the tests that read the screen only look at the strings they assert.
+const PHASE_E_WORDING_FILES = [
+    "components/recipe/RecipeGrid.tsx",
+    "components/recipe/CostPanel.tsx",
+    "components/items/ItemEditor.tsx",
+    "hooks/useCostPreview.ts",
+    "hooks/useItemForm.ts",
+];
+
+/** The keys a file names as plain strings in a `t("…")` call; keys built from a template literal are not found. */
+function keysNamedIn(relativePath: string): string[] {
+    const source = readFileSync(join(MENU_EDITOR_ROOT, relativePath), "utf8");
+    return [...source.matchAll(/\bt\(\s*"([^"$`]+)"/g)].map(match => match[1]);
+}
+
+describe("i18n menuAdmin namespace: the Phase E strings", () => {
+    it("ships the English strings the recipe grid and cost panel tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(PHASE_E_ENGLISH);
+    });
+
+    it("interpolates the names, sizes and counts of the recipe and cost wording", () => {
+        expect(i18n.t("recipe.create", { ns: "menuAdmin", lng: "en", name: "Truffle oil" })).toBe("Create “Truffle oil”…");
+        expect(i18n.t("recipe.amountLabel", { ns: "menuAdmin", lng: "en", name: "Mozzarella", size: "S" })).toBe("Mozzarella, S");
+        expect(i18n.t("recipe.mayRemoveLabel", { ns: "menuAdmin", lng: "en", name: "Pepperoni" })).toBe("Customer may remove Pepperoni");
+        expect(i18n.t("cost.showLines", { ns: "menuAdmin", lng: "en", total: 3 })).toBe("Lines (3)");
+        expect(i18n.t("cost.unitCost", { ns: "menuAdmin", lng: "en", cost: "0.002500", unit: "g" })).toBe("0.002500 BD per g");
+    });
+
+    it("interpolates the same values into the Arabic wording", () => {
+        expect(i18n.t("recipe.create", { ns: "menuAdmin", lng: "ar", name: "Truffle oil" })).toContain("Truffle oil");
+        expect(i18n.t("recipe.amountLabel", { ns: "menuAdmin", lng: "ar", name: "Mozzarella", size: "S" })).toMatch(/Mozzarella.*S/);
+        expect(i18n.t("cost.showLines", { ns: "menuAdmin", lng: "ar", total: 3 })).toContain("3");
+    });
+
+    it("writes the unit cost of an ingredient without a unit with the currency word of the one with a unit, in each language", () => {
+        expect(i18n.t("cost.unitCostNoUnit", { ns: "menuAdmin", lng: "en", cost: "0.200000" })).toBe("0.200000 BD");
+        expect(i18n.t("cost.unitCostNoUnit", { ns: "menuAdmin", lng: "ar", cost: "0.200000" })).toBe("0.200000 د.ب");
+        for (const language of LANGUAGES) {
+            const currency = language === "en" ? "BD" : "د.ب";
+            expect(i18n.t("cost.unitCost", { ns: "menuAdmin", lng: language, cost: "0.200000", unit: "g" })).toContain(currency);
+            expect(i18n.t("cost.unitCostNoUnit", { ns: "menuAdmin", lng: language, cost: "0.200000" })).toContain(currency);
+        }
+    });
+
+    it("names no interpolation value count in either language, which i18next would read as a plural (correction 11)", () => {
+        for (const language of LANGUAGES) {
+            const bundle = language === "en" ? enMenuAdmin : arMenuAdmin;
+            expect(keyTree(bundle).filter(key => placeholders(labelOf(language, key)).includes("{{count}}"))).toEqual([]);
+        }
+    });
+
+    it.each(PHASE_E_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
     });
 });
