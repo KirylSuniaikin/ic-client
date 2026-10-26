@@ -398,3 +398,74 @@ describe("i18n menuAdmin namespace: the Phase E strings", () => {
         }
     });
 });
+
+// The English the Aggregators section's tests assert, word for word (the Arabic wording waits for the owner's
+// sign-off, so it is held to the parity checks above and not pinned here).
+const PHASE_P5_ENGLISH = {
+    aggregators: {
+        loadFailed: "Could not load the Keeta stores: {{error}}",
+        empty: "No Keeta store is linked yet. Link one to a branch in Keeta → Shops.",
+        shopId: "Shop {{id}}",
+        noBranch: "Not linked to a branch",
+        lastSync: "Last sync {{at}}",
+        neverSynced: "No sync yet",
+        upToDate: "Up to date",
+        notUpToDate: "Changes not sent",
+        check: "Check menu",
+        send: "Send to Keeta",
+        submitted: "Keeta task {{taskId}}.",
+        caption: "Keeta's answer appears in Keeta → Sync history.",
+        review: { title: "Menu check: {{shop}}" },
+        confirm: {
+            title: "Send the menu to Keeta?",
+            message: "Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos.",
+        },
+    },
+};
+
+// The files of the Aggregators section that ask this namespace for words. Keeta's own words are read there through
+// `tKeeta`, which this scan does not match, and are checked in keetaAdminNamespace.test.ts.
+const PHASE_P5_WORDING_FILES = [
+    "components/aggregators/AggregatorsSection.tsx",
+    "components/aggregators/AggregatorStoreRow.tsx",
+    "components/aggregators/AggregatorReviewSheet.tsx",
+    "hooks/useAggregators.ts",
+];
+
+describe("i18n menuAdmin namespace: the Aggregators strings", () => {
+    it("ships the English strings the Aggregators section's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(PHASE_P5_ENGLISH);
+    });
+
+    it("interpolates the store, the time, the task and the error into the English wording", () => {
+        expect(i18n.t("aggregators.shopId", { ns: "menuAdmin", lng: "en", id: 101 })).toBe("Shop 101");
+        expect(i18n.t("aggregators.lastSync", { ns: "menuAdmin", lng: "en", at: "2026-10-22 20:00" })).toBe("Last sync 2026-10-22 20:00");
+        expect(i18n.t("aggregators.submitted", { ns: "menuAdmin", lng: "en", taskId: 777 })).toBe("Keeta task 777.");
+        expect(i18n.t("aggregators.loadFailed", { ns: "menuAdmin", lng: "en", error: "Request failed (HTTP 500)" })).toBe(
+            "Could not load the Keeta stores: Request failed (HTTP 500)"
+        );
+        expect(i18n.t("aggregators.review.title", { ns: "menuAdmin", lng: "en", shop: "IC Pizza Al Hidd" })).toBe("Menu check: IC Pizza Al Hidd");
+        expect(i18n.t("aggregators.confirm.message", { ns: "menuAdmin", lng: "en", shop: "IC Pizza Al Hidd" })).toBe(
+            "Keeta's menu for IC Pizza Al Hidd is replaced by ours as it is now: items, prices, options and photos."
+        );
+    });
+
+    it("interpolates the same values into the Arabic wording", () => {
+        expect(i18n.t("aggregators.shopId", { ns: "menuAdmin", lng: "ar", id: 101 })).toContain("101");
+        expect(i18n.t("aggregators.lastSync", { ns: "menuAdmin", lng: "ar", at: "2026-10-22 20:00" })).toContain("2026-10-22 20:00");
+        expect(i18n.t("aggregators.submitted", { ns: "menuAdmin", lng: "ar", taskId: 777 })).toContain("777");
+        expect(i18n.t("aggregators.loadFailed", { ns: "menuAdmin", lng: "ar", error: "Request failed (HTTP 500)" })).toContain("Request failed (HTTP 500)");
+        expect(i18n.t("aggregators.review.title", { ns: "menuAdmin", lng: "ar", shop: "IC Pizza Al Hidd" })).toContain("IC Pizza Al Hidd");
+        expect(i18n.t("aggregators.confirm.message", { ns: "menuAdmin", lng: "ar", shop: "IC Pizza Al Hidd" })).toContain("IC Pizza Al Hidd");
+    });
+
+    it.each(PHASE_P5_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

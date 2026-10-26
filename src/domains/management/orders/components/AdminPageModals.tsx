@@ -1,5 +1,4 @@
-import { Dialog, DialogTitle, IconButton } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
+import { Dialog } from '@mui/material';
 import { ManagementTopBar } from '../../_shared/components/ManagementTopBar';
 import { CourierDispatcherPanel } from '../../couriers/components/CourierDispatcherPanel';
 import React from 'react';
@@ -92,7 +91,9 @@ export function AdminPageModals({
 
             {/* OWNER only, like the /api/keeta/admin/** gate behind it: the flag alone is not enough,
                 so a stale open flag after a role change can never mount the screen. Not
-                branch-scoped -- a Keeta shop is mapped to a branch inside the screen. */}
+                branch-scoped -- a Keeta shop is mapped to a branch inside the screen. It holds the
+                integration status and the menu sync history; the menu is sent from
+                Config → Menu → Aggregators. */}
             {keetaOpen && role === StaffRoles.OWNER && (
                 <KeetaAdminScreen open={keetaOpen} onClose={onKeetaClose} />
             )}

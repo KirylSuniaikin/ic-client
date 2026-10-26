@@ -7,6 +7,7 @@ import { IngredientStoreProvider, useIngredientStore } from "../context/Ingredie
 import { useAddons } from "../hooks/useAddons";
 import { useMenuItems } from "../hooks/useMenuItems";
 import { AddonsSection } from "./addons/AddonsSection";
+import { AggregatorsSection } from "./aggregators/AggregatorsSection";
 import { IngredientsSection } from "./ingredients/IngredientsSection";
 import { ItemsSection } from "./items/ItemsSection";
 
@@ -77,7 +78,16 @@ function Sections({ availability, onMenuChanged }: MenuEditorSectionsProps): Rea
             >
                 <IngredientsSection />
             </FoldableCard>
-            {/* The Aggregators section goes here (web P5). */}
+            {/* No count on this card, so the section keeps its own hook inside the lazy body and nothing is read before the first open. */}
+            <FoldableCard
+                title={t("sections.aggregators")}
+                memoryKey="menuAdmin.section.aggregators"
+                defaultExpanded={false}
+                lazy
+                testId="menu-section-aggregators"
+            >
+                <AggregatorsSection />
+            </FoldableCard>
         </Box>
     );
 }

@@ -32,7 +32,7 @@ export interface UseKeetaStatusResult {
 const IDLE_CONNECTION_TEST: KeetaConnectionTestState = { running: false, result: null, error: null };
 
 /**
- * The one status read both tabs share. It loads once on mount; a branch mapping or an hours push
+ * The one status read the Keeta screen shares. It loads once on mount; a branch mapping or an hours push
  * reloads it. Every refusal ends up in state as text for the owner, never swallowed.
  */
 export function useKeetaStatus(): UseKeetaStatusResult {

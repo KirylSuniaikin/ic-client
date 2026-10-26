@@ -1,0 +1,152 @@
+import { describe, it, expect } from "@jest/globals";
+import { SYNC_COUNT_KEYS, isCleanDryRun, lastSyncStamp, menuIssueLines } from "./aggregators";
+import { makeIssue, makeSyncLog, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
+import type { KeetaSyncCountsTO, KeetaSyncOutcome } from "../../keeta/types";
+
+interface Refusal {
+    outcome: KeetaSyncOutcome;
+    valid: boolean;
+}
+
+const REFUSALS: Refusal[] = [
+    { outcome: "SHOP_NOT_MAPPED", valid: false },
+    { outcome: "BUSY", valid: false },
+    { outcome: "INVALID", valid: false },
+    // The outcome is what counts, not the flags: a refusal that lands with valid true is still no check.
+    { outcome: "KEETA_REJECTED", valid: true },
+    { outcome: "DISABLED", valid: true },
+];
+
+// A Record, not an array: adding a member to KeetaSyncCountsTO fails `tsc` here until it is listed, and the
+// test below then insists SYNC_COUNT_KEYS lists it too (the review would silently leave Keeta's new count out).
+const EVERY_COUNT_KEY: Record<keyof KeetaSyncCountsTO, true> = {
+    categories: true,
+    spus: true,
+    groups: true,
+    options: true,
+    specialty: true,
+    spusSoldOut: true,
+    optionsSoldOut: true,
+    excluded: true,
+};
+
+describe("SYNC_COUNT_KEYS", () => {
+    it("lists every count Keeta answers with, once", () => {
+        expect([...SYNC_COUNT_KEYS].sort()).toEqual(Object.keys(EVERY_COUNT_KEY).sort());
+        expect(new Set(SYNC_COUNT_KEYS).size).toBe(SYNC_COUNT_KEYS.length);
+    });
+
+    it("lists them in the order the review shows them", () => {
+        expect([...SYNC_COUNT_KEYS]).toEqual([
+            "categories",
+            "spus",
+            "groups",
+            "options",
+            "specialty",
+            "spusSoldOut",
+            "optionsSoldOut",
+            "excluded",
+        ]);
+    });
+
+    it("names only keys that the default report really carries", () => {
+        const counts = makeSyncReport().counts;
+
+        expect(counts).not.toBeNull();
+        for (const key of SYNC_COUNT_KEYS) {
+            expect(typeof counts?.[key]).toBe("number");
+        }
+    });
+});
+
+describe("isCleanDryRun", () => {
+    it("is true for a DRY_RUN that is valid and has no errors", () => {
+        expect(isCleanDryRun(makeSyncReport())).toBe(true);
+    });
+
+    it("stays true when the clean menu has warnings: a warning is no reason to hold a send back", () => {
+        expect(isCleanDryRun(makeSyncReport({ warnings: [makeIssue({ code: "PHOTO_SMALL" })] }))).toBe(true);
+    });
+
+    it("is false for an invalid DRY_RUN", () => {
+        const invalid = makeSyncReport({ valid: false, errors: [makeIssue(), makeIssue({ code: "EMPTY_GROUP" })] });
+
+        expect(isCleanDryRun(invalid)).toBe(false);
+    });
+
+    it("is false for a DRY_RUN that says valid but carries errors", () => {
+        expect(isCleanDryRun(makeSyncReport({ valid: true, errors: [makeIssue()] }))).toBe(false);
+    });
+
+    it("is false for a DRY_RUN that is not valid even with no errors listed", () => {
+        expect(isCleanDryRun(makeSyncReport({ valid: false, errors: [] }))).toBe(false);
+    });
+
+    it("is false for SUBMITTED, which is a push answer and never a check", () => {
+        expect(isCleanDryRun(makeSyncReport({ outcome: "SUBMITTED", taskId: 777 }))).toBe(false);
+    });
+
+    it.each(REFUSALS)("is false for the refusal $outcome", ({ outcome, valid }) => {
+        expect(isCleanDryRun(makeSyncReport({ outcome, valid, counts: null }))).toBe(false);
+    });
+
+    it("is false when there is no check at all", () => {
+        expect(isCleanDryRun(null)).toBe(false);
+        expect(isCleanDryRun(undefined)).toBe(false);
+    });
+});
+
+describe("menuIssueLines", () => {
+    it("shows each finding as its code, the Keeta code it is about and its message", () => {
+        const lines = menuIssueLines([
+            makeIssue({ code: "MISSING_PRICE", openItemCode: "spu-12", message: "Product has no Keeta price" }),
+            makeIssue({ code: "EMPTY_GROUP", openItemCode: "grp-3", message: "Group has no options" }),
+        ]);
+
+        expect(lines).toEqual([
+            { code: "MISSING_PRICE", where: "spu-12", message: "Product has no Keeta price" },
+            { code: "EMPTY_GROUP", where: "grp-3", message: "Group has no options" },
+        ]);
+    });
+
+    it("keeps where null for a finding about the whole menu", () => {
+        const [line] = menuIssueLines([makeIssue({ openItemCode: null })]);
+
+        expect(line.where).toBeNull();
+    });
+
+    it("keeps Keeta's order, and answers no lines for no findings", () => {
+        const lines = menuIssueLines([makeIssue({ code: "B" }), makeIssue({ code: "A" })]);
+
+        expect(lines.map(line => line.code)).toEqual(["B", "A"]);
+        expect(menuIssueLines([])).toEqual([]);
+    });
+
+    it("does not touch the findings it was given", () => {
+        const issues = [makeIssue()];
+
+        menuIssueLines(issues);
+
+        expect(issues).toEqual([makeIssue()]);
+    });
+});
+
+describe("lastSyncStamp", () => {
+    it("shows the request time as the server's own clock reads it", () => {
+        expect(lastSyncStamp(makeSyncLog({ requestedAt: "2026-10-22T20:00:00", resultAt: "2026-10-22T20:01:00" }))).toBe(
+            "2026-10-22 20:00"
+        );
+    });
+
+    it("falls back to the result time for a result Keeta reported unasked", () => {
+        expect(lastSyncStamp(makeSyncLog({ requestedAt: null, resultAt: "2026-10-23T08:44:00" }))).toBe("2026-10-23 08:44");
+    });
+
+    it("is null when neither time is known", () => {
+        expect(lastSyncStamp(makeSyncLog({ requestedAt: null, resultAt: null }))).toBeNull();
+    });
+
+    it("shows a time it cannot read as it was received", () => {
+        expect(lastSyncStamp(makeSyncLog({ requestedAt: "yesterday evening" }))).toBe("yesterday evening");
+    });
+});

@@ -44,7 +44,7 @@ export type AdminNavHandlers = {
     onCourierDispatcherOpen: () => void;
     onBlacklistopen: () => void;
     onAccountManagerOpen: () => void;
-    /** The owner's Keeta area (menu editor + integration status). */
+    /** The owner's Keeta area: integration status and the menu sync history (the menu is sent from Config → Menu). */
     onKeetaOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;

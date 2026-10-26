@@ -2,16 +2,16 @@
 // namespace missing from `ns` silently 404s every lookup at runtime. Web-only on purpose: the mobile
 // parity test byte-compares only the customer namespaces, so none of these keys belong there.
 import { describe, it, expect } from "@jest/globals";
+import { readFileSync } from "fs";
+import { join } from "path";
 import i18n, { resources } from "./index";
 import enKeetaAdmin from "./locales/en/keetaAdmin.json";
 import arKeetaAdmin from "./locales/ar/keetaAdmin.json";
 import { KEETA_OUTCOMES, outcomeLabelKey } from "../../domains/management/keeta/utils/keetaFormat";
-import { KEETA_ALLERGENS } from "../../domains/management/keeta/types";
+import { SYNC_COUNT_KEYS } from "../../domains/management/menu-editor/utils/aggregators";
 import type {
     KeetaConnectionFailure,
-    KeetaGroupRole,
     KeetaHoursOutcome,
-    KeetaPhotoOutcome,
     KeetaSyncOutcome,
 } from "../../domains/management/keeta/types";
 
@@ -56,43 +56,12 @@ const CONNECTION_FAILURES: Record<KeetaConnectionFailure, true> = {
     DISABLED: true,
     NO_ACTIVE_TOKEN: true,
 };
-const PHOTO_OUTCOME_SET: Record<KeetaPhotoOutcome, true> = {
-    UPLOADED: true,
-    UNCHANGED: true,
-    DISABLED: true,
-    NO_SHOP: true,
-    SHOP_NOT_FOUND: true,
-    SHOP_REMOVED: true,
-    NO_ACTIVE_TOKEN: true,
-    KEETA_REJECTED: true,
-    KEETA_UNREACHABLE: true,
-};
-const PHOTO_OUTCOMES = Object.keys(PHOTO_OUTCOME_SET);
-const GROUP_ROLES: Record<KeetaGroupRole, true> = {
-    EXTRAS_S: true,
-    EXTRAS_M: true,
-    EXTRAS_L: true,
-    DRIZZLE: true,
-    DOUGH: true,
-    GARLIC: true,
-    CHERRY: true,
-    REMOVE: true,
-    BETTER_TOGETHER: true,
-    COMBO_PIZZA_S: true,
-    COMBO_PIZZA_M: true,
-    COMBO_PIZZA_L: true,
-    COMBO_BRICK: true,
-    COMBO_DRINK: true,
-    COMBO_SAUCE: true,
-    CUSTOM: true,
-};
 
 const EVERY_BACKEND_OUTCOME = [
     ...new Set([
         ...Object.keys(SYNC_OUTCOMES),
         ...Object.keys(HOURS_OUTCOMES),
         ...Object.keys(CONNECTION_FAILURES),
-        ...PHOTO_OUTCOMES,
     ]),
 ];
 
@@ -157,13 +126,55 @@ describe("i18n keetaAdmin namespace registration", () => {
         expect(mismatched).toEqual([]);
     });
 
-    it.each(Object.keys(GROUP_ROLES))("labels the choice group role %s in both languages", role => {
-        expect(Object.keys(enKeetaAdmin.catalog.roles)).toContain(role);
-        expect(Object.keys(arKeetaAdmin.catalog.roles)).toContain(role);
+    it("keeps only the top-level keys, common keys and sync keys the Keeta screen still reads", () => {
+        expect(Object.keys(enKeetaAdmin).sort()).toEqual(
+            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "outcomes", "status", "sync", "title"].sort()
+        );
+        expect(Object.keys(enKeetaAdmin.common).sort()).toEqual(["cancel", "no", "none", "requestFailed", "retry", "yes"]);
+        expect(Object.keys(enKeetaAdmin.sync).sort()).toEqual(["counts", "history", "review"]);
+        expect(Object.keys(enKeetaAdmin.sync.review).sort()).toEqual(["errors", "fixErrors", "invalid", "valid", "warnings"]);
     });
 
-    it.each([...KEETA_ALLERGENS])("labels the allergen %s in both languages", allergen => {
-        expect(Object.keys(enKeetaAdmin.catalog.allergens)).toContain(allergen);
-        expect(Object.keys(arKeetaAdmin.catalog.allergens)).toContain(allergen);
+    it("words SHOP_NOT_MAPPED as pointing to Keeta → Shops", () => {
+        expect(enKeetaAdmin.outcomes.SHOP_NOT_MAPPED).toBe(
+            "This shop is not linked to a branch yet. Link it to a branch in Keeta → Shops first."
+        );
+    });
+});
+
+const MENU_EDITOR_ROOT = join(__dirname, "..", "..", "domains", "management", "menu-editor");
+// The Aggregators components read Keeta's vocabulary through a second translator named `tKeeta`, so the menuAdmin
+// wording scan (which matches `t("…")`) never takes a keetaAdmin key for a menuAdmin one. A key typed wrong here
+// would show its raw name on screen, and the tests that read the screen look only at the strings they assert.
+const TKEETA_FILES = ["components/aggregators/AggregatorsSection.tsx", "components/aggregators/AggregatorReviewSheet.tsx"];
+const LANGUAGES = ["en", "ar"] as const;
+
+/** The keys a file names as plain strings in a `tKeeta("…")` call; keys built from a template literal are not found. */
+function keysNamedThroughTKeeta(relativePath: string): string[] {
+    const source = readFileSync(join(MENU_EDITOR_ROOT, relativePath), "utf8");
+    return [...source.matchAll(/\btKeeta\(\s*"([^"$`]+)"/g)].map(match => match[1]);
+}
+
+describe("i18n keetaAdmin namespace: the words the Aggregators section borrows", () => {
+    it.each(TKEETA_FILES)("finds in both languages every key %s names through tKeeta", file => {
+        const keys = keysNamedThroughTKeeta(file);
+
+        // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof i18n.getResource(language, "keetaAdmin", key) !== "string")).toEqual([]);
+        }
+    });
+
+    it.each([...SYNC_COUNT_KEYS])("labels the sync count %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof i18n.getResource(language, "keetaAdmin", `sync.counts.${key}`)).toBe("string");
+        }
+    });
+
+    it("labels exactly the counts the review lists, no more and no fewer", () => {
+        for (const bundle of [enKeetaAdmin, arKeetaAdmin]) {
+            expect(Object.keys(bundle.sync.counts).sort()).toEqual([...SYNC_COUNT_KEYS].sort());
+        }
     });
 });

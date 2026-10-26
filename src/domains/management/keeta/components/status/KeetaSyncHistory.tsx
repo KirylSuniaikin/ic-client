@@ -1,35 +1,29 @@
 import * as React from "react";
 import { useState } from "react";
-import { Alert, Box, Button, Chip, CircularProgress, Collapse, IconButton, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Collapse, IconButton, Typography } from "@mui/material";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import { useTranslation } from "react-i18next";
-import type { KeetaSyncErrorTO, KeetaSyncLogTO, KeetaSyncState } from "../../types";
+import { useKeetaSyncHistory } from "../../hooks/useKeetaSyncHistory";
+import type { KeetaShopTO, KeetaSyncErrorTO, KeetaSyncLogTO } from "../../types";
 import { formatStamp } from "../../utils/keetaFormat";
 import { KeetaCard } from "../KeetaCard";
 import { KeetaIssueList } from "../KeetaIssueList";
 import type { KeetaIssueLine } from "../KeetaIssueList";
+import { KeetaSyncStateChip } from "../KeetaSyncStateChip";
 import { KEETA_HAIRLINE, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 
-type StateColor = "default" | "info" | "success" | "warning";
-
-const STATE_COLORS: Record<KeetaSyncState, StateColor> = {
-    PENDING: "info",
-    COMPLETED: "success",
-    COMPLETED_WITH_ERRORS: "warning",
-    UNSOLICITED: "default",
-};
-
 interface KeetaSyncHistoryProps {
-    entries: KeetaSyncLogTO[];
-    loading: boolean;
-    error: string | null;
-    /** True when the list spans every shop, so each row names its own. */
-    showShop: boolean;
-    onReload: () => void;
+    shops: KeetaShopTO[];
 }
 
-export function KeetaSyncHistory({ entries, loading, error, showShop, onReload }: KeetaSyncHistoryProps): React.JSX.Element {
+export function KeetaSyncHistory({ shops }: KeetaSyncHistoryProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
+    const { entries, loading, error, reload } = useKeetaSyncHistory();
+    // The status's name for a shop, else "Shop {id}".
+    const shopLabel = (shopId: number): string =>
+        shops.find(shop => shop.shopId === shopId)?.name ?? t("status.shops.shopId", { id: shopId });
+    // Rows name their shop only when more than one shop is in play.
+    const showShop = new Set([...shops.map(shop => shop.shopId), ...entries.map(entry => entry.shopId)]).size > 1;
 
     return (
         <KeetaCard
@@ -37,7 +31,7 @@ export function KeetaSyncHistory({ entries, loading, error, showShop, onReload }
             testId="keeta-sync-history"
             sectionKey="syncHistory"
             actions={
-                <IconButton size="small" onClick={onReload} disabled={loading} aria-label={t("sync.history.reload")}>
+                <IconButton size="small" onClick={() => void reload()} disabled={loading} aria-label={t("sync.history.reload")}>
                     {loading ? <CircularProgress size={18} /> : <RefreshRoundedIcon fontSize="small" />}
                 </IconButton>
             }
@@ -50,7 +44,7 @@ export function KeetaSyncHistory({ entries, loading, error, showShop, onReload }
             )}
             <Box sx={{ display: "grid", gap: 1.5 }}>
                 {entries.map(entry => (
-                    <KeetaSyncHistoryRow key={entry.id} entry={entry} showShop={showShop} />
+                    <KeetaSyncHistoryRow key={entry.id} entry={entry} shopLabel={showShop ? shopLabel(entry.shopId) : null} />
                 ))}
             </Box>
         </KeetaCard>
@@ -66,7 +60,7 @@ function errorLines(errors: KeetaSyncErrorTO[], noCode: string): KeetaIssueLine[
     }));
 }
 
-function KeetaSyncHistoryRow({ entry, showShop }: { entry: KeetaSyncLogTO; showShop: boolean }): React.JSX.Element {
+function KeetaSyncHistoryRow({ entry, shopLabel }: { entry: KeetaSyncLogTO; shopLabel: string | null }): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const [expanded, setExpanded] = useState(false);
     const none = t("common.none");
@@ -80,15 +74,10 @@ function KeetaSyncHistoryRow({ entry, showShop }: { entry: KeetaSyncLogTO; showS
             sx={{ border: `1px solid ${KEETA_HAIRLINE}`, borderRadius: 3, p: 1.5 }}
         >
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                <Chip
-                    size="small"
-                    color={STATE_COLORS[entry.state]}
-                    label={t(`sync.history.states.${entry.state}`)}
-                    data-testid={`keeta-sync-state-${entry.id}`}
-                />
-                {showShop && (
-                    <Typography variant="body2" sx={{ color: KEETA_TEXT_MUTED }}>
-                        {t("status.shops.shopId", { id: entry.shopId })}
+                <KeetaSyncStateChip state={entry.state} testId={`keeta-sync-state-${entry.id}`} />
+                {shopLabel !== null && (
+                    <Typography variant="body2" data-testid={`keeta-sync-shop-${entry.id}`} sx={{ color: KEETA_TEXT_MUTED }}>
+                        {shopLabel}
                     </Typography>
                 )}
                 <Typography variant="body2" sx={{ color: KEETA_TEXT }}>

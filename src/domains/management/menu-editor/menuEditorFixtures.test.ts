@@ -1,5 +1,7 @@
 import { describe, it, expect } from "@jest/globals";
 import {
+    makeAggregatorShop,
+    makeAggregators,
     makeBranchVisibility,
     makeCostLine,
     makeCostPreview,
@@ -90,5 +92,58 @@ describe("menuEditorFixtures: overrides and independence", () => {
         expect(makeTopping()).toMatchObject({ id: 30, archived: false });
         expect(makeMenuPhoto()).toMatchObject({ id: 41, contentType: "image/jpeg", warnings: [] });
         expect(makeCostPreview().sizes.map(size => size.key)).toEqual(["S"]);
+        expect(makeAggregatorShop()).toMatchObject({ shopId: 101, upToDate: true });
+        expect(makeAggregators()).toMatchObject({ keetaEnabled: true });
+    });
+});
+
+describe("menuEditorFixtures: the aggregators", () => {
+    it("builds the default store 101, IC Pizza Al Hidd, linked to branch-a, up to date", () => {
+        expect(makeAggregatorShop()).toMatchObject({
+            shopId: 101,
+            shopName: "IC Pizza Al Hidd",
+            branchId: "branch-a",
+            branchName: "Al Hidd",
+            upToDate: true,
+        });
+    });
+
+    it("gives the default store a completed sync of its own, from the Keeta fixtures", () => {
+        const { lastSync } = makeAggregatorShop();
+
+        expect(lastSync).toMatchObject({ shopId: 101, state: "COMPLETED", requestedAt: "2026-10-22T20:00:00" });
+    });
+
+    it("carries every field of the contract's store, so no test reads a field that is missing", () => {
+        expect(Object.keys(makeAggregatorShop()).sort()).toEqual(
+            ["branchId", "branchName", "lastSync", "shopId", "shopName", "upToDate"]
+        );
+        expect(Object.keys(makeAggregators()).sort()).toEqual(["keetaEnabled", "shops"]);
+    });
+
+    it("builds a Keeta that is switched on, with the default store as its only one", () => {
+        const overview = makeAggregators();
+
+        expect(overview.keetaEnabled).toBe(true);
+        expect(overview.shops).toEqual([makeAggregatorShop()]);
+    });
+
+    it("replaces only the field an override names, and lets a field be set to null", () => {
+        expect(makeAggregatorShop({ shopName: null })).toEqual({ ...makeAggregatorShop(), shopName: null });
+        expect(makeAggregatorShop({ lastSync: null }).lastSync).toBeNull();
+        expect(makeAggregatorShop({ upToDate: null }).upToDate).toBeNull();
+        expect(makeAggregators({ keetaEnabled: false })).toEqual({ ...makeAggregators(), keetaEnabled: false });
+        expect(makeAggregators({ shops: [] }).shops).toEqual([]);
+    });
+
+    it("hands out new nested objects on every call, so a test can change one without touching the next", () => {
+        const first = makeAggregators();
+        first.shops.push(makeAggregatorShop({ shopId: 202 }));
+        first.shops[0].lastSync?.errors.push({ openItemCode: null, name: null, code: 1, message: "Broken" });
+
+        const second = makeAggregators();
+
+        expect(second.shops).toHaveLength(1);
+        expect(second.shops[0].lastSync?.errors).toEqual([]);
     });
 });

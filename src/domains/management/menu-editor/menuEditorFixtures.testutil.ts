@@ -1,4 +1,7 @@
+import { makeSyncLog } from "../keeta/keetaFixtures.testutil";
 import type {
+    AggregatorShopTO,
+    AggregatorsTO,
     BranchVisibilityTO,
     CostLineTO,
     CostPreviewResponse,
@@ -18,7 +21,10 @@ import type {
  * Builders for the menu editor's tests; `.testutil.ts` keeps CRA's testMatch from collecting it.
  * Each returns a complete, valid object and a test overrides only the field it is about. The defaults are a
  * Pepperoni pizza (S, M and L) made of mozzarella and pepperoni, on the menu at branch-a (Al Hidd) of the two
- * branches branch-a and branch-b (Riffa).
+ * branches branch-a and branch-b (Riffa). The aggregator defaults are Keeta store 101, "IC Pizza Al Hidd",
+ * linked to branch-a (Al Hidd), whose newest sync is the Keeta fixtures' `makeSyncLog()` (completed) and whose
+ * menu is up to date, on a Keeta that is switched on. A Keeta report, issue or sync log comes from
+ * `../keeta/keetaFixtures.testutil` (`makeSyncReport`, `makeIssue`, `makeSyncLog`), not from here.
  */
 
 export function makeCostSummary(overrides: Partial<CostSummaryTO> = {}): CostSummaryTO {
@@ -227,6 +233,26 @@ export function makeMenuPhoto(overrides: Partial<MenuPhotoTO> = {}): MenuPhotoTO
 export function makeCostPreview(overrides: Partial<CostPreviewResponse> = {}): CostPreviewResponse {
     return {
         sizes: [{ key: "S", lines: [makeCostLine(), makeCostLine({ componentId: 8, componentName: "Pepperoni", amount: 40, unitCost: 0.0135, lineCost: 0.54 })], summary: makeCostSummary() }],
+        ...overrides,
+    };
+}
+
+export function makeAggregatorShop(overrides: Partial<AggregatorShopTO> = {}): AggregatorShopTO {
+    return {
+        shopId: 101,
+        shopName: "IC Pizza Al Hidd",
+        branchId: "branch-a",
+        branchName: "Al Hidd",
+        lastSync: makeSyncLog(),
+        upToDate: true,
+        ...overrides,
+    };
+}
+
+export function makeAggregators(overrides: Partial<AggregatorsTO> = {}): AggregatorsTO {
+    return {
+        keetaEnabled: true,
+        shops: [makeAggregatorShop()],
         ...overrides,
     };
 }

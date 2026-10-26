@@ -9,7 +9,7 @@ export { describeError, knownCount } from "../../_shared/utils/requestText";
 const KNOWN_WEBHOOK_EVENTS: ReadonlySet<number> = new Set([1101, 1102, 1201, 1202, 1301, 1302, 1303]);
 
 /**
- * Every outcome value the backend can answer with (sync, hours, connection-test refusals, photo),
+ * Every outcome value the backend can answer with (sync, hours, connection-test refusals),
  * each of which has one label under `outcomes.` in the `keetaAdmin` namespace.
  */
 export const KEETA_OUTCOMES = [
@@ -17,8 +17,6 @@ export const KEETA_OUTCOMES = [
     "SUBMITTED",
     "PUSHED",
     "COMPARED",
-    "UPLOADED",
-    "UNCHANGED",
     "INVALID",
     "CLOSED_WEEK",
     "NO_SCHEDULE",
@@ -26,7 +24,6 @@ export const KEETA_OUTCOMES = [
     "SHOP_REMOVED",
     "SHOP_NOT_MAPPED",
     "BRANCH_NOT_FOUND",
-    "NO_SHOP",
     "DISABLED",
     "NO_ACTIVE_TOKEN",
     "BUSY",
@@ -51,7 +48,7 @@ export function outcomeLabelKey(outcome: string): string {
     return KNOWN_OUTCOMES.has(outcome) ? `outcomes.${outcome}` : "outcomes.UNKNOWN";
 }
 
-const SUCCESS_OUTCOMES: ReadonlySet<string> = new Set(["DRY_RUN", "SUBMITTED", "PUSHED", "COMPARED", "UPLOADED", "UNCHANGED"]);
+const SUCCESS_OUTCOMES: ReadonlySet<string> = new Set(["DRY_RUN", "SUBMITTED", "PUSHED", "COMPARED"]);
 // A state to fix, not a fault: nothing is broken, the request just cannot run yet.
 const BLOCKED_OUTCOMES: ReadonlySet<string> = new Set([
     "DISABLED",
@@ -59,7 +56,6 @@ const BLOCKED_OUTCOMES: ReadonlySet<string> = new Set([
     "BUSY",
     "SHOP_NOT_MAPPED",
     "SHOP_REMOVED",
-    "NO_SHOP",
 ]);
 
 export function outcomeSeverity(outcome: string): OutcomeSeverity {

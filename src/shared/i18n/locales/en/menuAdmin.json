@@ -271,5 +271,26 @@
     "loadFailed": "Could not work out the cost: {{error}}",
     "warningFor": "{{warning}}: {{ingredient}}",
     "openIngredient": "Open ingredient"
+  },
+  "aggregators": {
+    "loadFailed": "Could not load the Keeta stores: {{error}}",
+    "empty": "No Keeta store is linked yet. Link one to a branch in Keeta → Shops.",
+    "shopId": "Shop {{id}}",
+    "noBranch": "Not linked to a branch",
+    "lastSync": "Last sync {{at}}",
+    "neverSynced": "No sync yet",
+    "upToDate": "Up to date",
+    "notUpToDate": "Changes not sent",
+    "check": "Check menu",
+    "send": "Send to Keeta",
+    "submitted": "Keeta task {{taskId}}.",
+    "caption": "Keeta's answer appears in Keeta → Sync history.",
+    "review": {
+      "title": "Menu check: {{shop}}"
+    },
+    "confirm": {
+      "title": "Send the menu to Keeta?",
+      "message": "Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos."
+    }
   }
 }

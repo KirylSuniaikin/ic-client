@@ -77,11 +77,11 @@ describe("label keys", () => {
 });
 
 describe("outcomeSeverity", () => {
-    it.each(["SUBMITTED", "PUSHED", "DRY_RUN", "UPLOADED"])("reads %s as success", outcome => {
+    it.each(["SUBMITTED", "PUSHED", "DRY_RUN"])("reads %s as success", outcome => {
         expect(outcomeSeverity(outcome)).toBe("success");
     });
 
-    it.each(["DISABLED", "NO_ACTIVE_TOKEN", "BUSY", "SHOP_NOT_MAPPED", "NO_SHOP"])("reads %s as a state to fix", outcome => {
+    it.each(["DISABLED", "NO_ACTIVE_TOKEN", "BUSY", "SHOP_NOT_MAPPED"])("reads %s as a state to fix", outcome => {
         expect(outcomeSeverity(outcome)).toBe("warning");
     });
 

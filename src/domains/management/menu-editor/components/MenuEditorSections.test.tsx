@@ -9,6 +9,7 @@ import {
     createIngredient,
     createMenuItem,
     createTopping,
+    fetchAggregators,
     fetchExtras,
     fetchIngredients,
     fetchMenuItem,
@@ -22,6 +23,7 @@ import { fetchProducts } from "../../../../shared/api/management";
 import { MenuAdminApiError } from "../types";
 import type { IngredientRequest } from "../types";
 import {
+    makeAggregators,
     makeCostLine,
     makeCostSummary,
     makeExtraGroup,
@@ -48,6 +50,7 @@ const mockUpdateMenuItem = jest.mocked(updateMenuItem);
 const mockFetchExtras = jest.mocked(fetchExtras);
 const mockFetchToppings = jest.mocked(fetchToppings);
 const mockFetchProducts = jest.mocked(fetchProducts);
+const mockFetchAggregators = jest.mocked(fetchAggregators);
 
 const INGREDIENTS = [
     makeIngredient({ id: 7, name: "Mozzarella" }),
@@ -94,11 +97,12 @@ beforeEach(() => {
     mockFetchToppings.mockResolvedValue(TOPPINGS);
     mockFetchMenuItems.mockResolvedValue(ITEMS);
     mockFetchProducts.mockResolvedValue([]);
+    mockFetchAggregators.mockResolvedValue(makeAggregators());
     mockCreateIngredient.mockImplementation(async (request: IngredientRequest) => makeIngredient({ id: 20, ...request, productName: null, usedByLines: 0 }));
 });
 
 describe("MenuEditorSections: the cards", () => {
-    it("lists the sections in a grid: Availability, then Items, then Extras & drizzles, then Ingredients", () => {
+    it("lists the sections in a grid: Availability, then Items, then Extras & drizzles, then Ingredients, then Aggregators", () => {
         renderSections();
 
         const grid = screen.getByTestId("menu-editor-sections");
@@ -108,12 +112,14 @@ describe("MenuEditorSections: the cards", () => {
             "menu-section-items",
             "menu-section-addons",
             "menu-section-ingredients",
+            "menu-section-aggregators",
         ]);
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Availability",
             "Items",
             "Extras & drizzles",
             "Ingredients",
+            "Aggregators",
         ]);
     });
 
@@ -655,5 +661,136 @@ describe("MenuEditorSections: the item editor's recipe and cost", () => {
         await waitFor(() => expect(screen.getByTestId("menu-section-ingredients-count").textContent).toBe("(4)"));
         expect(screen.getByTestId("menu-recipe-row-20")).toBeTruthy();
         expect(mockFetchIngredients).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("MenuEditorSections: Aggregators", () => {
+    it("starts folded, with nothing of it mounted and nothing requested", () => {
+        renderSections();
+
+        expect(expandedOf("menu-section-aggregators")).toBe("false");
+        expect(screen.queryByTestId("menu-aggregators")).toBeNull();
+        expect(mockFetchAggregators).not.toHaveBeenCalled();
+        expect(menuAdminCalls()).toBe(0);
+    });
+
+    it("reads the Keeta stores once when first opened, and shows them", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+
+        expect(await screen.findByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("menu-aggregators-shop-name-101").textContent).toBe("IC Pizza Al Hidd");
+    });
+
+    it("puts the section inside the card's body once it is opened", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+
+        await screen.findByTestId("menu-aggregators-shop-101");
+        expect(within(screen.getByTestId("menu-section-aggregators-body")).getByTestId("menu-aggregators")).toBeTruthy();
+    });
+
+    it("reads nothing more when folded and opened again, and keeps the stores mounted", async () => {
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+        await screen.findByTestId("menu-aggregators-shop-101");
+
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+
+        expect(expandedOf("menu-section-aggregators")).toBe("true");
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
+    });
+
+    it("remembers the fold under menuAdmin.section.aggregators", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+        expect(window.localStorage.getItem("menuAdmin.section.aggregators")).toBe("expanded");
+        await screen.findByTestId("menu-aggregators-shop-101");
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+
+        expect(window.localStorage.getItem("menuAdmin.section.aggregators")).toBe("collapsed");
+    });
+
+    it("loads at mount when the owner left it open", async () => {
+        window.localStorage.setItem("menuAdmin.section.aggregators", "expanded");
+
+        renderSections();
+
+        expect(expandedOf("menu-section-aggregators")).toBe("true");
+        expect(await screen.findByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads once when the app mounts under StrictMode, which runs every effect twice", async () => {
+        window.localStorage.setItem("menuAdmin.section.aggregators", "expanded");
+
+        render(
+            <React.StrictMode>
+                <MenuEditorSections availability={<div>Menu Availability</div>} onMenuChanged={jest.fn()} />
+            </React.StrictMode>
+        );
+
+        expect(await screen.findByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays folded for good, and requests nothing, when the owner left it folded", () => {
+        window.localStorage.setItem("menuAdmin.section.aggregators", "collapsed");
+
+        renderSections();
+
+        expect(expandedOf("menu-section-aggregators")).toBe("false");
+        expect(screen.queryByTestId("menu-aggregators")).toBeNull();
+        expect(menuAdminCalls()).toBe(0);
+    });
+
+    it("keeps the sections independent: opening Aggregators reads nothing of the others", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+        await screen.findByTestId("menu-aggregators-shop-101");
+
+        expect(mockFetchMenuItems).not.toHaveBeenCalled();
+        expect(mockFetchExtras).not.toHaveBeenCalled();
+        expect(mockFetchToppings).not.toHaveBeenCalled();
+        expect(mockFetchIngredients).not.toHaveBeenCalled();
+        expect(menuAdminCalls()).toBe(1);
+    });
+
+    it("reads no Keeta store when another section is opened", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-ingredients"));
+        await screen.findByTestId("menu-ingredient-row-7");
+
+        expect(mockFetchAggregators).not.toHaveBeenCalled();
+    });
+
+    it("never shows a count on its heading, while the stores load or once they are read", async () => {
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+        expect(screen.getByRole("heading", { level: 2, name: "Aggregators" })).toBeTruthy();
+
+        await screen.findByTestId("menu-aggregators-shop-101");
+
+        expect(screen.getByRole("heading", { level: 2, name: "Aggregators" })).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-aggregators-count")).toBeNull();
+    });
+
+    it("shows the error, and no count, when the read fails", async () => {
+        mockFetchAggregators.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-aggregators"));
+
+        expect((await screen.findByTestId("menu-aggregators-error")).textContent).toContain("Request failed (HTTP 500)");
+        expect(screen.getByRole("heading", { level: 2, name: "Aggregators" })).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-aggregators-count")).toBeNull();
     });
 });

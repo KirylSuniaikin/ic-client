@@ -9,35 +9,16 @@ import { BASE_URL, authFetch } from "./client";
 import type { AuthFetchOptions } from "./client";
 import { KeetaApiError } from "../../domains/management/keeta/types";
 import type {
-    CategoryRequest,
-    GroupRequest,
-    KeetaCategoryTO,
     KeetaConnectionTestTO,
-    KeetaGroupDetailTO,
-    KeetaGroupSummaryTO,
-    KeetaGroupUsageTO,
     KeetaHoursResultTO,
-    KeetaOptionTO,
-    KeetaPhotoResultTO,
-    KeetaPriceCopyResultTO,
-    KeetaProductSummaryTO,
-    KeetaProductTO,
-    KeetaSeedResultTO,
     KeetaShopTO,
-    KeetaSourcesTO,
     KeetaStatusTO,
     KeetaSyncLogTO,
     KeetaSyncReportTO,
     KeetaSyncTarget,
-    OptionCreateRequest,
-    OptionUpdateRequest,
-    ProductCreateRequest,
-    ProductUpdateRequest,
-    RelatedProductRequest,
 } from "../../domains/management/keeta/types";
 
 const BASE = `${BASE_URL}/keeta/admin`;
-const CATALOG = `${BASE}/menu/catalog`;
 // Exported with requestJson and requestOutcome below: shared by the POS Keeta modules (keetaOrders, keetaStore).
 export const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -103,13 +84,6 @@ export async function requestJson<T>(url: string, init: RequestInit, options?: A
     throw toApiError(res.status, parseJson(text));
 }
 
-/** For the 204 answers (a delete): there is no body to read on success, only on a refusal. */
-async function requestVoid(url: string, init: RequestInit): Promise<void> {
-    const res = await authFetch(url, init);
-    if (res.ok) return;
-    throw toApiError(res.status, parseJson(await res.text()));
-}
-
 export async function requestOutcome<T extends { outcome: string }>(
     url: string,
     init: RequestInit,
@@ -166,216 +140,4 @@ export function syncKeetaMenu(target: KeetaSyncTarget, dryRun: boolean): Promise
 export function fetchKeetaSyncs(shopId?: number, limit = 20): Promise<KeetaSyncLogTO[]> {
     const shopFilter = shopId === undefined ? "" : `shopId=${shopId}&`;
     return requestJson<KeetaSyncLogTO[]>(`${BASE}/menu/syncs?${shopFilter}limit=${limit}`, { method: "GET" });
-}
-
-/** Copies our menu into the Keeta catalog. Adds only what the catalog is missing, so a repeat is safe; 409 while another menu operation runs. */
-export function seedKeetaMenu(): Promise<KeetaSeedResultTO> {
-    return requestJson<KeetaSeedResultTO>(`${BASE}/menu/seed`, { method: "POST" });
-}
-
-/** Fills only the Keeta prices that are still empty, from the web prices. */
-export function copyKeetaWebPrices(): Promise<KeetaPriceCopyResultTO> {
-    return requestJson<KeetaPriceCopyResultTO>(`${BASE}/menu/prices/copy-web`, { method: "POST" });
-}
-
-// ---- Catalog editor ----
-// Plain endpoints: every refusal (404, 409, 422) arrives as Spring's `{ message }` and is thrown as a
-// KeetaApiError with that message, for the sheet that made the call to show.
-
-export function fetchKeetaCategories(): Promise<KeetaCategoryTO[]> {
-    return requestJson<KeetaCategoryTO[]>(`${CATALOG}/categories`, { method: "GET" });
-}
-
-export function createKeetaCategory(request: CategoryRequest): Promise<KeetaCategoryTO> {
-    return requestJson<KeetaCategoryTO>(`${CATALOG}/categories`, {
-        method: "POST",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-export function updateKeetaCategory(id: number, request: CategoryRequest): Promise<KeetaCategoryTO> {
-    return requestJson<KeetaCategoryTO>(`${CATALOG}/categories/${id}`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** `ids` must be every live category, each once, in the wanted order; a stale list is a 409. */
-export function reorderKeetaCategories(ids: number[]): Promise<KeetaCategoryTO[]> {
-    return requestJson<KeetaCategoryTO[]>(`${CATALOG}/categories/order`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ ids }),
-    });
-}
-
-/** Refused with 409 while live products still point at the category. */
-export function deleteKeetaCategory(id: number): Promise<void> {
-    return requestVoid(`${CATALOG}/categories/${id}`, { method: "DELETE" });
-}
-
-/** The live products of one category, or of all of them when no category is given. */
-export function fetchKeetaProducts(categoryId?: number): Promise<KeetaProductSummaryTO[]> {
-    const filter = categoryId === undefined ? "" : `?categoryId=${categoryId}`;
-    return requestJson<KeetaProductSummaryTO[]>(`${CATALOG}/products${filter}`, { method: "GET" });
-}
-
-export function fetchKeetaProduct(id: number): Promise<KeetaProductTO> {
-    return requestJson<KeetaProductTO>(`${CATALOG}/products/${id}`, { method: "GET" });
-}
-
-export function createKeetaProduct(request: ProductCreateRequest): Promise<KeetaProductTO> {
-    return requestJson<KeetaProductTO>(`${CATALOG}/products`, {
-        method: "POST",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** A full replace of the editable fields. */
-export function updateKeetaProduct(id: number, request: ProductUpdateRequest): Promise<KeetaProductTO> {
-    return requestJson<KeetaProductTO>(`${CATALOG}/products/${id}`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** `ids` must be every live product of the category, each once, in the wanted order. */
-export function reorderKeetaProducts(categoryId: number, ids: number[]): Promise<KeetaProductSummaryTO[]> {
-    return requestJson<KeetaProductSummaryTO[]>(`${CATALOG}/products/order`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ categoryId, ids }),
-    });
-}
-
-export function deleteKeetaProduct(id: number): Promise<void> {
-    return requestVoid(`${CATALOG}/products/${id}`, { method: "DELETE" });
-}
-
-/** Replaces the groups the product offers with these, in this order. */
-export function replaceKeetaProductGroups(id: number, groupIds: number[]): Promise<KeetaProductTO> {
-    return requestJson<KeetaProductTO>(`${CATALOG}/products/${id}/groups`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ groupIds }),
-    });
-}
-
-export function fetchKeetaGroups(): Promise<KeetaGroupSummaryTO[]> {
-    return requestJson<KeetaGroupSummaryTO[]>(`${CATALOG}/groups`, { method: "GET" });
-}
-
-export function fetchKeetaSources(): Promise<KeetaSourcesTO> {
-    return requestJson<KeetaSourcesTO>(`${CATALOG}/sources`, { method: "GET" });
-}
-
-/**
- * Sends the photo to Keeta and stores the address it returns. An outcome body (the integration is off,
- * no shop, Keeta refused) comes back as the result on 404/409/502; a photo refused before any upload
- * (over 5 MB, too small, not an image) is a 400/415/422 and is thrown with the server's message.
- */
-export function uploadKeetaProductPhoto(productId: number, file: File, shopId?: number): Promise<KeetaPhotoResultTO> {
-    const formData = new FormData();
-    formData.append("file", file);
-    const shopFilter = shopId === undefined ? "" : `?shopId=${shopId}`;
-    return requestOutcome<KeetaPhotoResultTO>(`${CATALOG}/products/${productId}/photo${shopFilter}`, {
-        method: "POST",
-        // No Content-Type header: the browser must generate the multipart boundary from the FormData.
-        body: formData,
-    });
-}
-
-/** Marks the photo removed; the next sync sends Keeta an empty picture list. Works with the integration off. */
-export function deleteKeetaProductPhoto(productId: number): Promise<KeetaProductTO> {
-    return requestJson<KeetaProductTO>(`${CATALOG}/products/${productId}/photo`, { method: "DELETE" });
-}
-
-// ---- Choice groups and options ----
-// Plain endpoints like the rest of the catalog editor: a refusal (404, 409, 422) is thrown as a
-// KeetaApiError with Spring's message, for the sheet that made the call to show.
-
-/** One group with the live options it offers, in the order it offers them. */
-export function fetchKeetaGroup(id: number): Promise<KeetaGroupDetailTO> {
-    return requestJson<KeetaGroupDetailTO>(`${CATALOG}/groups/${id}`, { method: "GET" });
-}
-
-/** The new group is a custom one; the answer is the group with no options yet. */
-export function createKeetaGroup(request: GroupRequest): Promise<KeetaGroupDetailTO> {
-    return requestJson<KeetaGroupDetailTO>(`${CATALOG}/groups`, {
-        method: "POST",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** A full replace of the names and the size rules. */
-export function updateKeetaGroup(id: number, request: GroupRequest): Promise<KeetaGroupDetailTO> {
-    return requestJson<KeetaGroupDetailTO>(`${CATALOG}/groups/${id}`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** The products and options that would lose the group if it were deleted. */
-export function fetchKeetaGroupUsage(id: number): Promise<KeetaGroupUsageTO> {
-    return requestJson<KeetaGroupUsageTO>(`${CATALOG}/groups/${id}/usage`, { method: "GET" });
-}
-
-/** Unlinks the group from every product and option that uses it. */
-export function deleteKeetaGroup(id: number): Promise<void> {
-    return requestVoid(`${CATALOG}/groups/${id}`, { method: "DELETE" });
-}
-
-export function createKeetaOption(groupId: number, request: OptionCreateRequest): Promise<KeetaOptionTO> {
-    return requestJson<KeetaOptionTO>(`${CATALOG}/groups/${groupId}/options`, {
-        method: "POST",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** `ids` must be every live option of the group, each once, in the wanted order. */
-export function reorderKeetaOptions(groupId: number, ids: number[]): Promise<KeetaOptionTO[]> {
-    return requestJson<KeetaOptionTO[]>(`${CATALOG}/groups/${groupId}/options/order`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ ids }),
-    });
-}
-
-/** A full replace of the names and the price. */
-export function updateKeetaOption(id: number, request: OptionUpdateRequest): Promise<KeetaOptionTO> {
-    return requestJson<KeetaOptionTO>(`${CATALOG}/options/${id}`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** Refused with 409 while the group would be left with fewer options than its minimum or maximum. */
-export function deleteKeetaOption(id: number): Promise<void> {
-    return requestVoid(`${CATALOG}/options/${id}`, { method: "DELETE" });
-}
-
-/** A null product clears the relation; a product needs its kind. */
-export function setKeetaOptionRelatedProduct(id: number, request: RelatedProductRequest): Promise<KeetaOptionTO> {
-    return requestJson<KeetaOptionTO>(`${CATALOG}/options/${id}/related-product`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify(request),
-    });
-}
-
-/** Replaces the groups the option opens with these, in this order. */
-export function replaceKeetaOptionGroups(id: number, groupIds: number[]): Promise<KeetaOptionTO> {
-    return requestJson<KeetaOptionTO>(`${CATALOG}/options/${id}/groups`, {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ groupIds }),
-    });
 }

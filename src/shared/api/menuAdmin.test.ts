@@ -9,6 +9,8 @@ import {
     createMenuItem,
     createTopping,
     deleteIngredient,
+    dryRunKeeta,
+    fetchAggregators,
     fetchExtra,
     fetchExtras,
     fetchIngredients,
@@ -17,6 +19,7 @@ import {
     fetchMenuItems,
     fetchToppings,
     previewMenuCost,
+    pushKeeta,
     reorderExtras,
     reorderMenuItems,
     reorderToppings,
@@ -38,6 +41,7 @@ import type {
     ToppingRequest,
 } from "../../domains/management/menu-editor/types";
 import {
+    makeAggregators,
     makeCostPreview,
     makeExtraGroup,
     makeGroup,
@@ -46,16 +50,21 @@ import {
     makeMenuPhoto,
     makeTopping,
 } from "../../domains/management/menu-editor/menuEditorFixtures.testutil";
+import { makeIssue, makeSyncReport } from "../../domains/management/keeta/keetaFixtures.testutil";
+import type { KeetaSyncOutcome, KeetaSyncReportTO } from "../../domains/management/keeta/types";
 
 // Uses the manual mock at __mocks__/client.ts, like keeta.test.ts and management.test.ts.
 jest.mock("./client");
 
 /**
- * Two decisions in menuAdmin.ts are invisible from the component side, which mocks it wholesale:
+ * Three decisions in menuAdmin.ts are invisible from the component side, which mocks it wholesale:
  *
  *  - a refusal is read ONCE from `{ message, code }` and thrown as a MenuAdminApiError, so a sheet can put
  *    NAME_TAKEN beside the name field and show every other message as it is;
- *  - a body that cannot be read (a proxy's HTML page, a blank message) still says which status failed.
+ *  - a body that cannot be read (a proxy's HTML page, a blank message) still says which status failed;
+ *  - the Keeta sync calls (dry run, push) return a body that carries an `outcome` whatever its status, because
+ *    the outcome IS the answer ("shop not linked", "Keeta refused the menu"); only a refusal without one is
+ *    thrown, and it keeps its `code`.
  */
 
 const mockAuthFetch = jest.mocked(authFetch);
@@ -188,6 +197,9 @@ const ENDPOINTS: Endpoint[] = [
     { name: "archiveTopping", run: () => archiveTopping(30), method: "POST", path: "/toppings/30/archive", answer: TOPPING },
     { name: "restoreTopping", run: () => restoreTopping(30), method: "POST", path: "/toppings/30/restore", answer: TOPPING },
     { name: "reorderToppings", run: () => reorderToppings([31, 30]), method: "PUT", path: "/toppings/order", body: { ids: [31, 30] }, answer: [TOPPING] },
+    { name: "fetchAggregators", run: () => fetchAggregators(), method: "GET", path: "/aggregators", answer: makeAggregators() },
+    { name: "dryRunKeeta", run: () => dryRunKeeta({ shopId: 101 }), method: "POST", path: "/aggregators/keeta/dry-run?shopId=101", answer: makeSyncReport() },
+    { name: "pushKeeta", run: () => pushKeeta(101), method: "POST", path: "/aggregators/keeta/push?shopId=101", answer: makeSyncReport({ outcome: "SUBMITTED", taskId: 777 }) },
 ];
 
 describe("menuAdmin api: methods, URLs, headers and bodies", () => {
@@ -419,6 +431,229 @@ describe("menuAdmin api: refusals", () => {
         mockAuthFetch.mockRejectedValueOnce(failure);
 
         const error = await caught(deleteIngredient(7));
+
+        expect(error).toBe(failure);
+    });
+});
+
+describe("menuAdmin api: what a dry run is aimed at", () => {
+    it("aims a dry run at a branch, encoded, when it is given a branch and no shop", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json(makeSyncReport()));
+
+        await dryRunKeeta({ branchId: "a b/1" });
+
+        expect(calledUrl()).toBe(`${BASE}/aggregators/keeta/dry-run?branchId=a%20b%2F1`);
+        expect(calledInit().method).toBe("POST");
+        expect(calledInit().body).toBeUndefined();
+        expect(calledInit().headers).toBeUndefined();
+        expect(mockAuthFetch.mock.calls[0][2]).toBeUndefined();
+    });
+
+    it("encodes every character of a branch id that could add a parameter to the query", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json(makeSyncReport()));
+
+        await dryRunKeeta({ branchId: "b1&shopId=7#x" });
+
+        expect(calledUrl()).toBe(`${BASE}/aggregators/keeta/dry-run?branchId=b1%26shopId%3D7%23x`);
+    });
+
+    it("aims a dry run at a shop by its id alone", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json(makeSyncReport()));
+
+        await dryRunKeeta({ shopId: 202 });
+
+        expect(calledUrl()).toBe(`${BASE}/aggregators/keeta/dry-run?shopId=202`);
+    });
+});
+
+interface SyncCall {
+    name: string;
+    run: () => Promise<unknown>;
+}
+
+const SYNC_CALLS: SyncCall[] = [
+    { name: "dryRunKeeta", run: () => dryRunKeeta({ shopId: 101 }) },
+    { name: "pushKeeta", run: () => pushKeeta(101) },
+];
+
+interface OutcomeRefusal {
+    status: number;
+    outcome: KeetaSyncOutcome;
+}
+
+// Statuses as KeetaMenuAdminController.statusFor gives them: every one of these bodies is an answer.
+const OUTCOME_REFUSALS: OutcomeRefusal[] = [
+    { status: 404, outcome: "SHOP_NOT_FOUND" },
+    { status: 404, outcome: "BRANCH_NOT_FOUND" },
+    { status: 409, outcome: "SHOP_REMOVED" },
+    { status: 409, outcome: "SHOP_NOT_MAPPED" },
+    { status: 409, outcome: "DISABLED" },
+    { status: 409, outcome: "NO_ACTIVE_TOKEN" },
+    { status: 409, outcome: "BUSY" },
+    { status: 422, outcome: "INVALID" },
+    { status: 502, outcome: "KEETA_REJECTED" },
+    { status: 502, outcome: "KEETA_UNREACHABLE" },
+];
+
+function refusalBody(outcome: KeetaSyncOutcome): KeetaSyncReportTO {
+    const quotesKeeta = outcome === "KEETA_REJECTED" || outcome === "KEETA_UNREACHABLE";
+    return makeSyncReport({
+        outcome,
+        valid: false,
+        counts: null,
+        errors: quotesKeeta ? [makeIssue({ code: "KEETA_REJECTED", openItemCode: null, message: "Keeta refused the menu (code 40012): Price is invalid" })] : [],
+    });
+}
+
+describe.each(SYNC_CALLS)("menuAdmin api: $name answers", ({ run }) => {
+    it.each(OUTCOME_REFUSALS)("returns the body of a $status $outcome refusal instead of throwing it", async ({ status, outcome }) => {
+        const body = refusalBody(outcome);
+        mockAuthFetch.mockResolvedValueOnce(json(body, status));
+
+        await expect(run()).resolves.toEqual(body);
+    });
+
+    it.each([400, 500, 503])("returns a body that carries an outcome whatever the status: here %i", async status => {
+        const body = refusalBody("BUSY");
+        mockAuthFetch.mockResolvedValueOnce(json(body, status));
+
+        await expect(run()).resolves.toEqual(body);
+    });
+
+    it("returns an outcome the web does not know as it came, for the screen to say so", async () => {
+        const body = { ...refusalBody("BUSY"), outcome: "SOMETHING_NEW" };
+        mockAuthFetch.mockResolvedValueOnce(json(body, 409));
+
+        await expect(run()).resolves.toEqual(body);
+    });
+
+    it("passes Keeta's own words through untouched when Keeta refused", async () => {
+        const body = refusalBody("KEETA_REJECTED");
+        mockAuthFetch.mockResolvedValueOnce(json(body, 502));
+
+        const answer = await run();
+
+        expect(answer).toMatchObject({
+            outcome: "KEETA_REJECTED",
+            errors: [{ code: "KEETA_REJECTED", message: "Keeta refused the menu (code 40012): Price is invalid" }],
+        });
+    });
+
+    it.each([
+        { label: "a 400 with only a message", status: 400, body: { message: "Give a shopId or a branchId, not both" }, code: null, message: "Give a shopId or a branchId, not both" },
+        { label: "a 422 with a message and a code", status: 422, body: { message: "A rule was broken", code: "INVALID" }, code: "INVALID", message: "A rule was broken" },
+        { label: "a 403 for a staff member who is not the owner", status: 403, body: { message: "Forbidden" }, code: null, message: "Forbidden" },
+        { label: "an outcome that is not text", status: 500, body: { outcome: 7, message: "Odd body" }, code: null, message: "Odd body" },
+    ])("throws $label as a MenuAdminApiError with its status, code and words", async ({ status, body, code, message }) => {
+        mockAuthFetch.mockResolvedValueOnce(json(body, status));
+
+        const error = await caught(run());
+
+        expect(error).toBeInstanceOf(MenuAdminApiError);
+        expect(error).toMatchObject({ name: "MenuAdminApiError", status, code, message });
+    });
+
+    it.each([
+        { label: "an empty body", response: () => new Response(null, { status: 400 }), status: 400 },
+        { label: "an HTML page", response: () => new Response("<html>Bad gateway</html>", { status: 502 }), status: 502 },
+        { label: "a JSON array", response: () => json(["boom"], 500), status: 500 },
+        { label: "JSON null", response: () => json(null, 500), status: 500 },
+    ])("throws the status line, and no code, for $label", async ({ response, status }) => {
+        mockAuthFetch.mockResolvedValueOnce(response());
+
+        const error = await caught(run());
+
+        expect(error).toBeInstanceOf(MenuAdminApiError);
+        expect(error).toMatchObject({ status, code: null, message: `Request failed (HTTP ${status})` });
+    });
+
+    it("throws a success answer that cannot be read", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("<html>ok</html>", { status: 200 }));
+
+        const error = await caught(run());
+
+        expect(error).toBeInstanceOf(MenuAdminApiError);
+        expect(error).toMatchObject({ status: 200, code: null, message: "Request failed (HTTP 200)" });
+    });
+
+    it("lets a rejection of authFetch reach the caller unchanged", async () => {
+        const failure = new TypeError("Failed to fetch");
+        mockAuthFetch.mockRejectedValueOnce(failure);
+
+        const error = await caught(run());
+
+        expect(error).toBe(failure);
+    });
+
+    it("reads the body of an outcome refusal once, as text, never as JSON", async () => {
+        const refusal = json(refusalBody("SHOP_NOT_MAPPED"), 409);
+        const readText = jest.spyOn(refusal, "text");
+        const readJson = jest.spyOn(refusal, "json");
+        mockAuthFetch.mockResolvedValueOnce(refusal);
+
+        await run();
+
+        expect(readText).toHaveBeenCalledTimes(1);
+        expect(readJson).not.toHaveBeenCalled();
+    });
+
+    it("reads the body of a refusal that is thrown once, as text, never as JSON", async () => {
+        const refusal = json({ message: "Nope", code: "INVALID" }, 422);
+        const readText = jest.spyOn(refusal, "text");
+        const readJson = jest.spyOn(refusal, "json");
+        mockAuthFetch.mockResolvedValueOnce(refusal);
+
+        await caught(run());
+
+        expect(readText).toHaveBeenCalledTimes(1);
+        expect(readJson).not.toHaveBeenCalled();
+    });
+
+    it("reads the body of a success once, as text, never as JSON", async () => {
+        const answer = json(makeSyncReport());
+        const readText = jest.spyOn(answer, "text");
+        const readJson = jest.spyOn(answer, "json");
+        mockAuthFetch.mockResolvedValueOnce(answer);
+
+        await run();
+
+        expect(readText).toHaveBeenCalledTimes(1);
+        expect(readJson).not.toHaveBeenCalled();
+    });
+});
+
+describe("menuAdmin api: fetchAggregators refusals", () => {
+    it("throws a refusal with the server's words, even when the body looks like an outcome", async () => {
+        // The overview is not a sync call: it has no outcomes, so a body that happens to carry one is still a refusal.
+        mockAuthFetch.mockResolvedValueOnce(json({ outcome: "BUSY", message: "Overview unavailable" }, 409));
+
+        const error = await caught(fetchAggregators());
+
+        expect(error).toBeInstanceOf(MenuAdminApiError);
+        expect(error).toMatchObject({ status: 409, code: null, message: "Overview unavailable" });
+    });
+
+    it("throws the 403 of a staff member who is not the owner", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ message: "Forbidden" }, 403));
+
+        const error = await caught(fetchAggregators());
+
+        expect(error).toMatchObject({ status: 403, code: null, message: "Forbidden" });
+    });
+
+    it("throws an overview that cannot be read, with the status line", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("<html>ok</html>", { status: 200 }));
+
+        const error = await caught(fetchAggregators());
+
+        expect(error).toMatchObject({ status: 200, code: null, message: "Request failed (HTTP 200)" });
+    });
+
+    it("lets a rejection of authFetch reach the caller unchanged", async () => {
+        const failure = new Error("Unauthorized");
+        mockAuthFetch.mockRejectedValueOnce(failure);
+
+        const error = await caught(fetchAggregators());
 
         expect(error).toBe(failure);
     });

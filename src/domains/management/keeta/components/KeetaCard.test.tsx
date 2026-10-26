@@ -9,7 +9,7 @@ import { logger } from "../../../../shared/utils/logger";
 
 // The folding card itself is pinned in FoldableCard.test.tsx; this pins the key Keeta remembers its folds under.
 
-const SECTION_KEYS: readonly KeetaSectionKey[] = ["categories", "products", "groups", "sync", "syncHistory"];
+const SECTION_KEYS: readonly KeetaSectionKey[] = ["syncHistory"];
 
 function renderCard(sectionKey?: KeetaSectionKey): RenderResult {
     return render(
@@ -32,15 +32,15 @@ afterEach(() => {
 });
 
 describe("KeetaCard: the fold it remembers", () => {
-    it("stores 'collapsed' under keetaAdmin.section.categories, and opens folded after a remount", () => {
-        const view = renderCard("categories");
+    it("stores 'collapsed' under keetaAdmin.section.syncHistory, and opens folded after a remount", () => {
+        const view = renderCard("syncHistory");
 
         fireEvent.click(toggle());
 
-        expect(window.localStorage.getItem("keetaAdmin.section.categories")).toBe("collapsed");
+        expect(window.localStorage.getItem("keetaAdmin.section.syncHistory")).toBe("collapsed");
         view.unmount();
 
-        renderCard("categories");
+        renderCard("syncHistory");
 
         expect(toggle().getAttribute("aria-expanded")).toBe("false");
         expect(screen.getByTestId("card-body").hidden).toBe(true);
@@ -56,25 +56,25 @@ describe("KeetaCard: the fold it remembers", () => {
     });
 
     it("opens expanded when nothing is stored, because it sets no default of its own", () => {
-        renderCard("categories");
+        renderCard("syncHistory");
 
         expect(toggle().getAttribute("aria-expanded")).toBe("true");
         expect(screen.getByTestId("card-body").hidden).toBe(false);
     });
 
-    it("reads exactly keetaAdmin.section.categories, once, at mount", () => {
+    it("reads exactly keetaAdmin.section.syncHistory, once, at mount", () => {
         const read = jest.spyOn(Storage.prototype, "getItem");
-        renderCard("categories");
+        renderCard("syncHistory");
 
         fireEvent.click(toggle());
         fireEvent.click(toggle());
 
         expect(read).toHaveBeenCalledTimes(1);
-        expect(read).toHaveBeenCalledWith("keetaAdmin.section.categories");
+        expect(read).toHaveBeenCalledWith("keetaAdmin.section.syncHistory");
     });
 
     it("keeps the children mounted while folded, as it always has", () => {
-        renderCard("categories");
+        renderCard("syncHistory");
 
         fireEvent.click(toggle());
 
@@ -83,9 +83,9 @@ describe("KeetaCard: the fold it remembers", () => {
     });
 
     it("keeps the children mounted even when it opens folded, because it sets no lazy", () => {
-        window.localStorage.setItem("keetaAdmin.section.categories", "collapsed");
+        window.localStorage.setItem("keetaAdmin.section.syncHistory", "collapsed");
 
-        renderCard("categories");
+        renderCard("syncHistory");
 
         expect(toggle().getAttribute("aria-expanded")).toBe("false");
         expect(screen.getByTestId("card-body").hidden).toBe(true);
@@ -93,9 +93,9 @@ describe("KeetaCard: the fold it remembers", () => {
     });
 
     it("opens expanded for a stray stored value, so a stray value never hides a Keeta card", () => {
-        window.localStorage.setItem("keetaAdmin.section.categories", "garbage");
+        window.localStorage.setItem("keetaAdmin.section.syncHistory", "garbage");
 
-        renderCard("categories");
+        renderCard("syncHistory");
 
         expect(toggle().getAttribute("aria-expanded")).toBe("true");
         expect(screen.getByTestId("card-body").hidden).toBe(false);
@@ -110,7 +110,7 @@ describe("KeetaCard: the fold it remembers", () => {
             throw new Error("storage is blocked");
         });
 
-        renderCard("categories");
+        renderCard("syncHistory");
 
         expect(toggle().getAttribute("aria-expanded")).toBe("true");
         expect(warn).toHaveBeenCalledTimes(1);
@@ -130,7 +130,7 @@ describe("KeetaCard: what it hands to the shared card", () => {
                 subtitle="Pick one"
                 count={6}
                 testId="card"
-                sectionKey="categories"
+                sectionKey="syncHistory"
                 actions={<button type="button">Add</button>}
             >
                 <p>Rows</p>

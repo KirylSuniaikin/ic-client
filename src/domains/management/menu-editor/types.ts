@@ -1,6 +1,7 @@
 // The owner's menu editor, field for field as /api/admin/menu answers it (MENU_EDITOR_CONTRACT.md).
 // Money is a JSON number; sizes are "S" | "M" | "L", and null is the single size of every non-Pizzas item.
 import type { MeasureUnit } from "../../../shared/utils/unitFormat";
+import type { KeetaSyncLogTO } from "../keeta/types";
 import type { CostSource } from "../statistics/types";
 
 export type MenuSize = "S" | "M" | "L";
@@ -251,6 +252,24 @@ export interface MenuPhotoTO {
     width: number | null;
     height: number | null;
     warnings: string[];
+}
+
+/** One Keeta store as GET /api/admin/menu/aggregators lists it. */
+export interface AggregatorShopTO {
+    shopId: number;
+    shopName: string | null;
+    branchId: string | null;
+    branchName: string | null;
+    /** The newest sync of this store, with Keeta's result; null when none was ever sent. */
+    lastSync: KeetaSyncLogTO | null;
+    /** null: the backend cannot tell (it may not work it out at all). */
+    upToDate: boolean | null;
+}
+
+export interface AggregatorsTO {
+    /** false: Keeta is switched off. A dry run still works; a push answers DISABLED. */
+    keetaEnabled: boolean;
+    shops: AggregatorShopTO[];
 }
 
 export const MENU_ADMIN_ERROR_CODES = [

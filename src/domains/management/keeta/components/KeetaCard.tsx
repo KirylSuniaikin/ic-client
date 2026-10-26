@@ -3,8 +3,8 @@ import { Box, Typography } from "@mui/material";
 import { FoldableCard } from "../../_shared/components/FoldableCard";
 import { KEETA_TEXT, KEETA_TEXT_MUTED } from "./keetaStyles";
 
-/** One key per card of the Menu tab that folds. */
-export type KeetaSectionKey = "categories" | "products" | "groups" | "sync" | "syncHistory";
+/** One key per card of the Keeta screen that folds. */
+export type KeetaSectionKey = "syncHistory";
 
 interface KeetaCardProps {
     title: string;

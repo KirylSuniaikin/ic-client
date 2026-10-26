@@ -1,4 +1,4 @@
-// Keeta keeps its names so its importers stay untouched until its menu tab is retired.
+// Keeta keeps its names so its importers, the POS Keeta screens among them, stay untouched.
 export {
     ADMIN_PAGE_BG as KEETA_PAGE_BG,
     ADMIN_HAIRLINE as KEETA_HAIRLINE,
@@ -7,5 +7,4 @@ export {
     ADMIN_CARD_SX as KEETA_CARD_SX,
     ADMIN_PILL_BUTTON_SX as KEETA_PILL_BUTTON_SX,
     ADMIN_PRIMARY_BUTTON_SX as KEETA_PRIMARY_BUTTON_SX,
-    ADMIN_TABS_SX as KEETA_TABS_SX,
 } from "../../_shared/components/adminStyles";

@@ -6,17 +6,14 @@ import LtrBoundary from "../../../../shared/components/LtrBoundary";
 
 import { KeetaAdminScreen } from "./KeetaAdminScreen";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
-import { fetchKeetaCategories, fetchKeetaGroups, fetchKeetaProducts, fetchKeetaStatus, fetchKeetaSyncs } from "../../../../shared/api/keeta";
+import { fetchKeetaStatus, fetchKeetaSyncs } from "../../../../shared/api/keeta";
 import { KeetaApiError } from "../types";
-import { BRANCHES, makeShop, makeStatus } from "../keetaFixtures.testutil";
+import { BRANCHES, makeStatus } from "../keetaFixtures.testutil";
 
 jest.mock("../../../../shared/api/keeta");
 
 const mockStatus = jest.mocked(fetchKeetaStatus);
 const mockHistory = jest.mocked(fetchKeetaSyncs);
-const mockCategories = jest.mocked(fetchKeetaCategories);
-const mockProducts = jest.mocked(fetchKeetaProducts);
-const mockGroups = jest.mocked(fetchKeetaGroups);
 
 function renderScreen(onClose: () => void = () => undefined): void {
     render(
@@ -31,63 +28,40 @@ beforeEach(() => {
     mockHistory.mockReset();
     mockStatus.mockResolvedValue(makeStatus());
     mockHistory.mockResolvedValue([]);
-    mockCategories.mockResolvedValue([]);
-    mockProducts.mockResolvedValue([]);
-    mockGroups.mockResolvedValue([]);
 });
 
 describe("KeetaAdminScreen", () => {
-    it("is titled Keeta and opens on the Menu tab", async () => {
+    it("is titled Keeta and shows the status cards with the sync history, without tabs", async () => {
         renderScreen();
-
-        expect(await screen.findByTestId("keeta-menu-tab")).toBeTruthy();
-        expect(screen.getByText("Keeta")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-status-tab")).toBeNull();
-    });
-
-    it("switches to the Status tab and back", async () => {
-        renderScreen();
-        await screen.findByTestId("keeta-menu-tab");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-status"));
 
         expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
+        expect(screen.getByText("Keeta")).toBeTruthy();
+        expect(await screen.findByTestId("keeta-sync-history")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-tab-menu")).toBeNull();
+        expect(screen.queryByTestId("keeta-tab-status")).toBeNull();
         expect(screen.queryByTestId("keeta-menu-tab")).toBeNull();
-
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-
-        expect(await screen.findByTestId("keeta-menu-tab")).toBeTruthy();
+        expect(mockHistory).toHaveBeenCalledWith(undefined, 20);
     });
 
-    it("reads the status once for both tabs", async () => {
+    it("reads the status once", async () => {
         renderScreen();
-        await screen.findByTestId("keeta-menu-tab");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-status"));
         await screen.findByTestId("keeta-status-tab");
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-        await screen.findByTestId("keeta-menu-tab");
 
         expect(mockStatus).toHaveBeenCalledTimes(1);
     });
 
-    it("warns that nothing is sent when the integration is disabled, and still loads both tabs", async () => {
+    it("warns that nothing is sent when the integration is disabled, and still shows the status tab", async () => {
         mockStatus.mockResolvedValue(makeStatus({ enabled: false }));
         renderScreen();
 
         expect((await screen.findByTestId("keeta-disabled-banner")).textContent)
             .toBe("Integration disabled — nothing is sent to Keeta");
-        expect(screen.getByTestId("keeta-sync-panel")).toBeTruthy();
-
-        fireEvent.click(screen.getByTestId("keeta-tab-status"));
-
         expect(await screen.findByTestId("keeta-integration-card")).toBeTruthy();
-        expect(screen.getByTestId("keeta-disabled-banner")).toBeTruthy();
     });
 
     it("shows no banner while the integration is enabled", async () => {
         renderScreen();
-        await screen.findByTestId("keeta-menu-tab");
+        await screen.findByTestId("keeta-status-tab");
 
         expect(screen.queryByTestId("keeta-disabled-banner")).toBeNull();
     });
@@ -100,11 +74,11 @@ describe("KeetaAdminScreen", () => {
 
         const error = await screen.findByTestId("keeta-status-error");
         expect(error.textContent).toContain("Access Denied");
-        expect(screen.queryByTestId("keeta-menu-tab")).toBeNull();
+        expect(screen.queryByTestId("keeta-status-tab")).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-        expect(await screen.findByTestId("keeta-menu-tab")).toBeTruthy();
+        expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
         await waitFor(() => expect(screen.queryByTestId("keeta-status-error")).toBeNull());
         expect(mockStatus).toHaveBeenCalledTimes(2);
     });
@@ -112,53 +86,25 @@ describe("KeetaAdminScreen", () => {
     it("closes from the back button", async () => {
         const onClose = jest.fn();
         renderScreen(onClose);
-        await screen.findByTestId("keeta-menu-tab");
+        await screen.findByTestId("keeta-status-tab");
 
         fireEvent.click(screen.getByRole("button", { name: "back" }));
 
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it("shows a loading indicator, and neither tab, until the status has been read", async () => {
+    it("shows a loading indicator, and no status, until the status has been read", async () => {
         let finish: (value: ReturnType<typeof makeStatus>) => void = () => undefined;
         mockStatus.mockReset();
         mockStatus.mockReturnValue(new Promise(resolve => { finish = resolve; }));
         renderScreen();
 
         expect(screen.getByTestId("loading-indicator")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-menu-tab")).toBeNull();
         expect(screen.queryByTestId("keeta-status-tab")).toBeNull();
         expect(screen.queryByTestId("keeta-status-error")).toBeNull();
         finish(makeStatus());
-        expect(await screen.findByTestId("keeta-menu-tab")).toBeTruthy();
+        expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
         expect(screen.queryByTestId("loading-indicator")).toBeNull();
-    });
-
-    it("still offers both tabs while the status failed to load", async () => {
-        mockStatus.mockReset();
-        mockStatus.mockRejectedValue(new KeetaApiError("Access Denied", 403));
-        renderScreen();
-
-        await screen.findByTestId("keeta-status-error");
-
-        expect(screen.getByTestId("keeta-tab-menu")).toBeTruthy();
-        expect(screen.getByTestId("keeta-tab-status")).toBeTruthy();
-    });
-
-    it("keeps a tab selected when its button is clicked again", async () => {
-        renderScreen();
-        await screen.findByTestId("keeta-menu-tab");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-
-        expect(screen.getByTestId("keeta-menu-tab")).toBeTruthy();
-    });
-
-    it("hands the Sync panel the shops from the shared status", async () => {
-        mockStatus.mockResolvedValue(makeStatus({ shops: [makeShop({ shopId: 303, name: "IC Pizza Juffair", branchId: BRANCHES[1].id })] }));
-        renderScreen();
-
-        expect((await screen.findByTestId("keeta-sync-target")).textContent).toContain("IC Pizza Juffair (303)");
     });
 
     it("renders nothing of the screen while it is closed", async () => {
@@ -191,10 +137,9 @@ describe("KeetaAdminScreen", () => {
                 </LtrBoundary>
             );
 
-            expect(await screen.findByTestId("keeta-menu-tab")).toBeTruthy();
+            expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
             expect(screen.getByText("Keeta")).toBeTruthy();
-            expect(screen.getByTestId("keeta-tab-menu").textContent).toBe("Menu");
-            expect(screen.getByTestId("keeta-tab-status").textContent).toBe("Status");
+            expect(await screen.findByText("Sync history")).toBeTruthy();
             expect(screen.queryByText("كيتا")).toBeNull();
         });
     });

@@ -184,6 +184,7 @@ describe("ConfigComponent — the Menu tab for the owner", () => {
             "menu-section-items",
             "menu-section-addons",
             "menu-section-ingredients",
+            "menu-section-aggregators",
         ]);
     });
 
@@ -209,6 +210,8 @@ describe("ConfigComponent — the Menu tab for the owner", () => {
         expect(screen.queryByTestId("menu-addons")).toBeNull();
         expect(screen.getByTestId("menu-section-items-toggle").getAttribute("aria-expanded")).toBe("false");
         expect(screen.queryByTestId("menu-items")).toBeNull();
+        expect(screen.getByTestId("menu-section-aggregators-toggle").getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByTestId("menu-aggregators")).toBeNull();
         expect(menuAdminCalls()).toBe(0);
         expect(mockFetchProducts).not.toHaveBeenCalled();
     });

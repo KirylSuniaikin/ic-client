@@ -6,7 +6,7 @@ import "../../../../../shared/i18n";
 import { KeetaStatusTab } from "./KeetaStatusTab";
 import { useKeetaStatus } from "../../hooks/useKeetaStatus";
 import { ManagementBranchScopeProvider } from "../../../_shared/context/ManagementBranchScope";
-import { fetchKeetaStatus, mapKeetaShopToBranch, pushKeetaHours, runKeetaConnectionTest } from "../../../../../shared/api/keeta";
+import { fetchKeetaStatus, fetchKeetaSyncs, mapKeetaShopToBranch, pushKeetaHours, runKeetaConnectionTest } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../types";
 import type { KeetaConnectionTestTO, KeetaShopTO } from "../../types";
 import { BRANCHES, BRANCH_ADLIYA_ID, BRANCH_SEEF_ID, makeHoursResult, makeShop, makeStatus, makeStore, makeWeek } from "../../keetaFixtures.testutil";
@@ -17,6 +17,7 @@ const mockFetchStatus = jest.mocked(fetchKeetaStatus);
 const mockMapShop = jest.mocked(mapKeetaShopToBranch);
 const mockConnectionTest = jest.mocked(runKeetaConnectionTest);
 const mockPushHours = jest.mocked(pushKeetaHours);
+const mockHistory = jest.mocked(fetchKeetaSyncs);
 
 // The tab renders whatever the shared status hook hands it, so the harness is the screen's own wiring.
 function Harness(): React.JSX.Element | null {
@@ -42,9 +43,19 @@ beforeEach(() => {
     mockConnectionTest.mockReset();
     mockPushHours.mockReset();
     mockFetchStatus.mockResolvedValue(makeStatus());
+    mockHistory.mockReset();
+    mockHistory.mockResolvedValue([]);
 });
 
 describe("KeetaStatusTab: what it shows", () => {
+    it("ends with the sync history card, which reads every shop's newest 20", async () => {
+        renderTab();
+
+        const tab = await screen.findByTestId("keeta-status-tab");
+        await waitFor(() => expect(mockHistory).toHaveBeenCalledWith(undefined, 20));
+        expect(tab.lastElementChild).toBe(screen.getByTestId("keeta-sync-history"));
+    });
+
     it("shows the token's state and expiry", async () => {
         renderTab();
 
