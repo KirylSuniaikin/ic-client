@@ -5,7 +5,7 @@ import type { ChipProps } from "@mui/material";
 import { pauseKeetaShop, resumeKeetaShop } from "../../../../shared/api/keetaStore";
 import { isManagerRole } from "../../../auth/types";
 import type { StaffRoles } from "../../../auth/types";
-import { KeetaConfirmSheet } from "../components/menu/KeetaConfirmSheet";
+import { KeetaConfirmSheet } from "../components/KeetaConfirmSheet";
 import type { KeetaStoreStateTO } from "../types";
 import { describeError } from "../utils/keetaFormat";
 import { REQUEST_FAILED_TEXT, describeStoreActionResult, describeStoreBadge, storeConfirmCopy } from "./storeBadge";

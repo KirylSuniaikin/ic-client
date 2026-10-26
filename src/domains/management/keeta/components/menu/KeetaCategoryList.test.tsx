@@ -24,7 +24,7 @@ import {
     makeProductSummary,
     makeSeedResult,
 } from "../../keetaCatalogFixtures.testutil";
-import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../sortableDrag.testutil";
+import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 

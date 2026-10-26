@@ -10,7 +10,7 @@ import { KEETA_ALLERGENS } from "../../types";
 import type { KeetaAllergen, KeetaProductPhoto, KeetaProductTO, KeetaSourceMenuItemTO } from "../../types";
 import type { SpecialtyChoice } from "../../utils/productDraft";
 import { KEETA_HAIRLINE, KEETA_PILL_BUTTON_SX, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
-import { KeetaConfirmSheet } from "./KeetaConfirmSheet";
+import { KeetaConfirmSheet } from "../KeetaConfirmSheet";
 import { KeetaGroupLinkPicker } from "./KeetaGroupLinkPicker";
 import { KeetaPhotoField } from "./KeetaPhotoField";
 import { KeetaTimeWindowField } from "./KeetaTimeWindowField";

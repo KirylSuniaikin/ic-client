@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { KeetaProductTO } from "../types";
 import { describeError } from "../utils/keetaFormat";
-import { sameIds } from "../utils/listOrder";
+import { sameIds } from "../../_shared/utils/listOrder";
 import { draftFromProduct, emptyDraft, isValidPrice, toUpdateRequest } from "../utils/productDraft";
 import type { ProductDraft } from "../utils/productDraft";
 import type { UseKeetaCatalogResult } from "./useKeetaCatalog";

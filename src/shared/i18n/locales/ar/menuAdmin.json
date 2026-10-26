@@ -1,0 +1,20 @@
+{
+  "sections": {
+    "availability": "التوفّر",
+    "items": "الأصناف",
+    "extras": "الإضافات ورشّات الصوص",
+    "ingredients": "المكوّنات",
+    "aggregators": "منصّات التوصيل"
+  },
+  "common": {
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "archive": "أرشفة",
+    "restore": "استعادة",
+    "close": "إغلاق",
+    "retry": "إعادة المحاولة",
+    "requestFailed": "فشل الطلب",
+    "dragHandle": "نقل {{name}}: اسحب، أو استخدم مفاتيح الأسهم"
+  }
+}

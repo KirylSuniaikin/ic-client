@@ -1,38 +1,38 @@
 import * as React from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
-import { useTranslation } from "react-i18next";
-import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
-import { KEETA_PILL_BUTTON_SX, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT } from "../keetaStyles";
+import ResponsiveSheet from "./ResponsiveSheet";
+import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT } from "./adminStyles";
 
-interface KeetaConfirmSheetProps {
+export interface ConfirmSheetProps {
     open: boolean;
     title: string;
     message: string;
     confirmLabel: string;
+    cancelLabel: string;
     busy: boolean;
-    /** The server's refusal, kept on the sheet so the owner reads why the row stayed. */
+    /** The server's refusal, kept on the sheet so the owner reads why nothing changed. */
     error: string | null;
     onConfirm: () => void;
     onCancel: () => void;
     testId: string;
 }
 
-/** Asks before something is removed. There is no shared confirm dialog in the app; this one is Keeta's. */
-export function KeetaConfirmSheet({
+/** The admin screens' confirm sheet: asks before something is removed. */
+export function ConfirmSheet({
     open,
     title,
     message,
     confirmLabel,
+    cancelLabel,
     busy,
     error,
     onConfirm,
     onCancel,
     testId,
-}: KeetaConfirmSheetProps): React.JSX.Element {
-    const { t } = useTranslation("keetaAdmin");
+}: ConfirmSheetProps): React.JSX.Element {
     return (
         <ResponsiveSheet open={open} onClose={busy ? () => undefined : onCancel} title={title} maxWidth={420} testId={testId}>
-            <Typography variant="body2" sx={{ color: KEETA_TEXT, mb: 2 }}>
+            <Typography variant="body2" sx={{ color: ADMIN_TEXT, mb: 2 }}>
                 {message}
             </Typography>
             {error && (
@@ -41,8 +41,8 @@ export function KeetaConfirmSheet({
                 </Alert>
             )}
             <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
-                <Button onClick={onCancel} disabled={busy} sx={KEETA_PILL_BUTTON_SX} data-testid={`${testId}-cancel`}>
-                    {t("common.cancel")}
+                <Button onClick={onCancel} disabled={busy} sx={ADMIN_PILL_BUTTON_SX} data-testid={`${testId}-cancel`}>
+                    {cancelLabel}
                 </Button>
                 <Button
                     variant="contained"
@@ -50,7 +50,7 @@ export function KeetaConfirmSheet({
                     onClick={onConfirm}
                     disabled={busy}
                     startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
-                    sx={KEETA_PRIMARY_BUTTON_SX}
+                    sx={ADMIN_PRIMARY_BUTTON_SX}
                     data-testid={`${testId}-confirm`}
                 >
                     {confirmLabel}

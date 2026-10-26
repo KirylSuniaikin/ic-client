@@ -6,7 +6,7 @@ import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import { useTranslation } from "react-i18next";
 import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
-import { useSortableList } from "../../hooks/useSortableList";
+import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import type { KeetaProductSummaryTO } from "../../types";
 import { describeError, knownCount } from "../../utils/keetaFormat";
 import { KeetaCard } from "../KeetaCard";

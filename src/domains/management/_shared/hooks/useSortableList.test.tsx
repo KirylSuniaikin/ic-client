@@ -559,7 +559,7 @@ describe("useSortableList: during a drag", () => {
         expect(onReorder).toHaveBeenCalledWith([2, 3, 1, 4]);
     });
 
-    it("counts the scroll of a Dialog's Paper, which is what scrolls a list in the Keeta screen", () => {
+    it("counts the scroll of a Dialog's Paper, which is what scrolls a list in an admin screen", () => {
         render(
             <Dialog open>
                 <Harness onReorder={onReorder} />

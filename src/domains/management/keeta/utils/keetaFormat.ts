@@ -2,6 +2,9 @@ import { branchDisplayName } from "../../../branch/utils/branchDisplayName";
 import type { IBranch } from "../../inventory/types";
 import type { KeetaBusinessHour } from "../types";
 
+// These two moved to the shared admin utils; re-exported so Keeta's importers stay untouched.
+export { describeError, knownCount } from "../../_shared/utils/requestText";
+
 /** Keeta webhook events that have a label of their own in the `keetaAdmin` namespace. */
 const KNOWN_WEBHOOK_EVENTS: ReadonlySet<number> = new Set([1101, 1102, 1201, 1202, 1301, 1302, 1303]);
 
@@ -100,24 +103,6 @@ export function formatStamp(value: string | null | undefined): string | null {
     if (value === null || value === undefined || value === "") return null;
     const match = STAMP_PATTERN.exec(value);
     return match === null ? value : `${match[1]} ${match[2]}`;
-}
-
-/**
- * The message of whatever a hook caught; a KeetaApiError already carries the owner-readable one.
- * `fallback` is the translated wording (`common.requestFailed`) for a throw that carries no message.
- */
-export function describeError(error: unknown, fallback: string): string {
-    if (error instanceof Error && error.message.length > 0) return error.message;
-    return fallback;
-}
-
-/**
- * The count a card shows after its title: `total` when rows are listed, or when the list has loaded
- * without error. Otherwise undefined, so the card shows no count: a list that is still being read, or
- * could not be, must not claim "(0)".
- */
-export function knownCount(total: number, loading: boolean, failed: boolean): number | undefined {
-    return total > 0 || (!loading && !failed) ? total : undefined;
 }
 
 /**

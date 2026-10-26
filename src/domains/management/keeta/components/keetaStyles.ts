@@ -1,48 +1,11 @@
-import type { SxProps, Theme } from "@mui/material";
-import { BRAND_RED } from "../../../../shared/utils/theme";
-
-// Page ground, card surface and hairline of the admin management screens (DESIGN.md, the same values
-// AccountManagerScreen and ConfigComponent use).
-export const KEETA_PAGE_BG = "#fbfaf6";
-export const KEETA_HAIRLINE = "#f1eae4";
-export const KEETA_TEXT = "#3b352c";
-export const KEETA_TEXT_MUTED = "#8a807a";
-
-/** `borderRadius: 4` is 16 px under the theme's x4 radius scale. */
-export const KEETA_CARD_SX = {
-    bgcolor: "#fff",
-    borderRadius: 4,
-    border: `1px solid ${KEETA_HAIRLINE}`,
-    p: 2,
-} satisfies SxProps<Theme>;
-
-export const KEETA_PILL_BUTTON_SX = {
-    borderRadius: "999px",
-    textTransform: "none",
-    fontWeight: 700,
-    px: 2.5,
-} satisfies SxProps<Theme>;
-
-export const KEETA_PRIMARY_BUTTON_SX = {
-    ...KEETA_PILL_BUTTON_SX,
-    bgcolor: BRAND_RED,
-    "&:hover": { bgcolor: "#D0393A" },
-} satisfies SxProps<Theme>;
-
-/** The pill tab strip of ConfigComponent, so the Keeta tabs read as the same family. */
-export const KEETA_TABS_SX = {
-    columnGap: 1,
-    "& .MuiToggleButtonGroup-grouped": {
-        border: "1px solid #e0e0e0",
-        borderRadius: 999,
-        margin: 0,
-        "&:not(:first-of-type)": { marginLeft: 0, borderLeft: "1px solid #e0e0e0" },
-    },
-    "& .MuiToggleButton-root": { textTransform: "none", px: 2 },
-    "& .MuiToggleButton-root.Mui-selected": {
-        backgroundColor: BRAND_RED,
-        color: "#fff",
-        borderColor: BRAND_RED,
-        "&:hover": { backgroundColor: "#D0393A", borderColor: "#D0393A" },
-    },
-} satisfies SxProps<Theme>;
+// Keeta keeps its names so its importers stay untouched until its menu tab is retired.
+export {
+    ADMIN_PAGE_BG as KEETA_PAGE_BG,
+    ADMIN_HAIRLINE as KEETA_HAIRLINE,
+    ADMIN_TEXT as KEETA_TEXT,
+    ADMIN_TEXT_MUTED as KEETA_TEXT_MUTED,
+    ADMIN_CARD_SX as KEETA_CARD_SX,
+    ADMIN_PILL_BUTTON_SX as KEETA_PILL_BUTTON_SX,
+    ADMIN_PRIMARY_BUTTON_SX as KEETA_PRIMARY_BUTTON_SX,
+    ADMIN_TABS_SX as KEETA_TABS_SX,
+} from "../../_shared/components/adminStyles";

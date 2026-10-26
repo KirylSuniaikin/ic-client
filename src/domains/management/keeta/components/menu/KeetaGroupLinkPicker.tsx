@@ -4,7 +4,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useTranslation } from "react-i18next";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../../_shared/components/roundedSelect";
-import { useSortableList } from "../../hooks/useSortableList";
+import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import type { KeetaGroupSummaryTO } from "../../types";
 import { KeetaDragHandle } from "../KeetaDragHandle";
 import { KEETA_HAIRLINE, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";

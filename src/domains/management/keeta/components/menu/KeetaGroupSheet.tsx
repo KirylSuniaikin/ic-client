@@ -8,7 +8,7 @@ import type { UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
 import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
 import type { KeetaGroupDetailTO } from "../../types";
 import { KEETA_HAIRLINE, KEETA_PILL_BUTTON_SX, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
-import { KeetaConfirmSheet } from "./KeetaConfirmSheet";
+import { KeetaConfirmSheet } from "../KeetaConfirmSheet";
 import { KeetaOptionList } from "./KeetaOptionList";
 
 interface KeetaGroupSheetProps {

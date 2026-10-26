@@ -5,7 +5,7 @@ import "../../../../../shared/i18n";
 
 import { KeetaGroupLinkPicker } from "./KeetaGroupLinkPicker";
 import { makeGroup } from "../../keetaCatalogFixtures.testutil";
-import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../sortableDrag.testutil";
+import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
 
 installPointerEvents();
 

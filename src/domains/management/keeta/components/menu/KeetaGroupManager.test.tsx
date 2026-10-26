@@ -23,7 +23,7 @@ import { KeetaApiError } from "../../types";
 import type { KeetaOptionTO } from "../../types";
 import { makeGroup, makeSources } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeOption, makeUsage } from "../../keetaGroupFixtures.testutil";
-import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../sortableDrag.testutil";
+import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 

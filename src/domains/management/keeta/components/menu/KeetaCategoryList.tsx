@@ -8,7 +8,7 @@ import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 import { useTranslation } from "react-i18next";
 import type { KeetaMenuImportResult, UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
-import { useSortableList } from "../../hooks/useSortableList";
+import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import type { KeetaCategoryTO } from "../../types";
 import { describeError, knownCount } from "../../utils/keetaFormat";
 import { KeetaCard } from "../KeetaCard";
@@ -16,7 +16,7 @@ import { KeetaDragHandle } from "../KeetaDragHandle";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
 import { KEETA_HAIRLINE, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
 import { KeetaCategorySheet } from "./KeetaCategorySheet";
-import { KeetaConfirmSheet } from "./KeetaConfirmSheet";
+import { KeetaConfirmSheet } from "../KeetaConfirmSheet";
 
 /** The sheet's state. The category outlives `open`, so the sheet keeps its title while it fades out. */
 interface SheetState {

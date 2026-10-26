@@ -9,12 +9,12 @@ import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { useTranslation } from "react-i18next";
 import type { UseKeetaCatalogResult } from "../../hooks/useKeetaCatalog";
 import type { UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
-import { useSortableList } from "../../hooks/useSortableList";
+import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import type { KeetaGroupSummaryTO, KeetaOptionTO } from "../../types";
 import { describeError } from "../../utils/keetaFormat";
 import { KeetaDragHandle } from "../KeetaDragHandle";
 import { KEETA_HAIRLINE, KEETA_PILL_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../keetaStyles";
-import { KeetaConfirmSheet } from "./KeetaConfirmSheet";
+import { KeetaConfirmSheet } from "../KeetaConfirmSheet";
 import { KeetaOptionSheet } from "./KeetaOptionSheet";
 
 /** The sheet's state. The option outlives `open`, so the sheet keeps its title and content while it fades out. */

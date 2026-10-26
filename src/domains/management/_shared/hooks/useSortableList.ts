@@ -117,7 +117,7 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 // The scroller of a list: the nearest ancestor that scrolls vertically, else the page.
 //
 // <body> is a candidate only while <html>'s overflow is not `visible`: otherwise body's overflow is
-// handed to the viewport and body.scrollTop does nothing. The Keeta lists sit in a MUI Dialog or
+// handed to the viewport and body.scrollTop does nothing. The admin lists sit in a MUI Dialog or
 // Drawer Paper, which is what this finds; the page itself is the fallback.
 function findVerticalScroller(row: HTMLElement): HTMLElement {
     const bodyOwnsOverflow = window.getComputedStyle(document.documentElement).overflowY !== "visible";
