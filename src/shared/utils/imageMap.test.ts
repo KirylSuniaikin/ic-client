@@ -5,6 +5,7 @@ import {
     mapItemImage,
     mapOrdersImages,
     menuPhotoFor,
+    ownMenuPhotoByName,
 } from "./imageMap";
 import type { ComboItemTO, Order, OrderItem } from "../../domains/order/types";
 
@@ -108,6 +109,104 @@ describe("menuPhotoFor", () => {
         ["an empty name", ""],
     ])("gives the stored link for %s", (_label: string, name: string | null | undefined) => {
         expect(menuPhotoFor(name, LEGACY_LINK)).toBe(LEGACY_LINK);
+    });
+});
+
+describe("ownMenuPhotoByName", () => {
+    const SECOND_OWN_PHOTO = `https://api.ic-pizza.com${OWN_MENU_PHOTO_PATH}44.webp`;
+
+    it("gives our photo for the row with the exact name", () => {
+        const menu = [
+            { name: "Pepperoni", photo: OWN_CHILD_PHOTO },
+            { name: "Margherita", photo: OWN_PHOTO },
+        ];
+
+        expect(ownMenuPhotoByName(menu, "Margherita")).toBe(OWN_PHOTO);
+    });
+
+    it("gives the first own photo when several rows share the name", () => {
+        const menu = [
+            { name: "Margherita", photo: OWN_PHOTO },
+            { name: "Margherita", photo: SECOND_OWN_PHOTO },
+        ];
+
+        expect(ownMenuPhotoByName(menu, "Margherita")).toBe(OWN_PHOTO);
+    });
+
+    it("skips a same-name legacy row in favour of a later own photo", () => {
+        const menu = [
+            { name: "Margherita", photo: LEGACY_LINK },
+            { name: "Margherita", photo: OWN_PHOTO },
+        ];
+
+        expect(ownMenuPhotoByName(menu, "Margherita")).toBe(OWN_PHOTO);
+    });
+
+    it("skips a same-name row with no photo in favour of a later own photo", () => {
+        const menu = [
+            { name: "Margherita", photo: null },
+            { name: "Margherita", photo: undefined },
+            { name: "Margherita", photo: OWN_PHOTO },
+        ];
+
+        expect(ownMenuPhotoByName(menu, "Margherita")).toBe(OWN_PHOTO);
+    });
+
+    it("never adopts a legacy link", () => {
+        const menu = [
+            { name: "Margherita", photo: LEGACY_LINK },
+            { name: "Margherita", photo: LEGACY_LINK },
+        ];
+
+        expect(ownMenuPhotoByName(menu, "Margherita")).toBeUndefined();
+    });
+
+    it("never adopts the relative path to our route, which is not ours", () => {
+        const menu = [{ name: "Margherita", photo: `${OWN_MENU_PHOTO_PATH}42.webp` }];
+
+        expect(ownMenuPhotoByName(menu, "Margherita")).toBeUndefined();
+    });
+
+    it("gives undefined for a name the menu does not have", () => {
+        const menu = [{ name: "Margherita", photo: OWN_PHOTO }];
+
+        expect(ownMenuPhotoByName(menu, UNMAPPED_NAME)).toBeUndefined();
+    });
+
+    it("gives undefined for an empty menu", () => {
+        expect(ownMenuPhotoByName([], "Margherita")).toBeUndefined();
+    });
+
+    it("gives undefined when only the letter case differs", () => {
+        const menu = [{ name: "Margherita", photo: OWN_PHOTO }];
+
+        expect(ownMenuPhotoByName(menu, "margherita")).toBeUndefined();
+    });
+
+    // An order line keeps the name the item had when it was ordered, so a row whose name merely looks
+    // like it (a Detroit Brick of the same pizza, an item renamed since) is another item.
+    it.each([
+        ["starts with the requested name", "Pepperoni Detroit Brick", "Pepperoni"],
+        ["ends with the requested name", "Spicy Pepperoni", "Pepperoni"],
+        ["is only the start of the requested name", "Pepperoni", "Pepperoni Detroit Brick"],
+        ["differs from the requested name by a trailing space", "Pepperoni ", "Pepperoni"],
+    ])("gives undefined for a row whose name %s", (_label: string, rowName: string, name: string) => {
+        expect(ownMenuPhotoByName([{ name: rowName, photo: OWN_PHOTO }], name)).toBeUndefined();
+    });
+
+    // fetchBaseAppInfo has already swapped a mapped name's photo for the bundled path, and a new item
+    // can come with no photo at all: both are the usual state of a published row with no upload of ours.
+    it.each([
+        ["a null photo", null],
+        ["an undefined photo", undefined],
+        ["an empty photo", ""],
+        ["a bundled image path", MARGHERITA_IMAGE],
+    ])("gives undefined for a row with %s", (_label: string, photo: string | null | undefined) => {
+        expect(ownMenuPhotoByName([{ name: "Margherita", photo }], "Margherita")).toBeUndefined();
+    });
+
+    it("gives undefined for a row that has no photo field at all", () => {
+        expect(ownMenuPhotoByName([{ name: "Margherita" }], "Margherita")).toBeUndefined();
     });
 });
 

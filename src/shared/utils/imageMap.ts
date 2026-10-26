@@ -50,6 +50,22 @@ export function menuPhotoFor(name: string | null | undefined, photo: string | un
     return isOwnMenuPhoto(photo) ? photo : (name ? imageMap[name] : undefined) || photo;
 }
 
+// The order-detail response carries no photo, so the live menu is the only source of our uploaded
+// photo there: the first row with this exact name (case-sensitive, like imageMap) whose photo is
+// ours. A legacy link is never adopted, so every thumbnail that is not ours resolves as before.
+// KEEP IN SYNC with ic-pizza-mobile/utils/imageMap.ts.
+export function ownMenuPhotoByName(
+    menu: ReadonlyArray<{ name: string; photo?: string | null }>,
+    name: string,
+): string | undefined {
+    for (const row of menu) {
+        if (row.name === name && isOwnMenuPhoto(row.photo)) {
+            return row.photo;
+        }
+    }
+    return undefined;
+}
+
 // ComboItemTO does not declare photo; this local extension captures what the API
 // actually returns at runtime so we can map photos without changing the shared type.
 type ComboItemWithPhoto = ComboItemTO & { photo?: string };
