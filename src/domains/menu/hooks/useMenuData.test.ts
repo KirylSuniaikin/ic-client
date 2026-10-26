@@ -537,3 +537,92 @@ describe("useMenuData — resolveBranchId precedence", () => {
         });
     });
 });
+
+// Only our own uploaded photos may beat the bundled images when an order is reopened for editing.
+describe("useMenuData — edit-mode photos", () => {
+    const OWN_ITEM_PHOTO = "https://api.ic-pizza.com/api/public/menu-photos/42.webp";
+    const OWN_CHILD_PHOTO = "https://api.ic-pizza.com/api/public/menu-photos/43.webp";
+    const LEGACY_LINK = "https://i.postimg.cc/abc123/legacy.jpg";
+
+    // The cart's ComboItem declares no photo, but edit-mode hydration sets one on every child.
+    function photoOf(value: unknown): unknown {
+        return typeof value === "object" && value !== null && "photo" in value ? value.photo : undefined;
+    }
+
+    beforeEach(() => {
+        mockFetchBaseAppInfo.mockResolvedValue(MENU_RESPONSE);
+        mockFetchPublicBranches.mockResolvedValue(BRANCHES);
+        localStorage.setItem("orderToEdit", JSON.stringify({
+            branch_id: "order-branch-1",
+            items: [
+                {
+                    id: 1, name: "Margherita", size: "M", category: "Pizzas",
+                    isThinDough: false, isGarlicCrust: false, toppings: [], description: "",
+                    quantity: 1, amount: 3.5, photo: OWN_ITEM_PHOTO,
+                },
+                {
+                    id: 2, name: "Pizza Combo", size: "M", category: "Combos",
+                    isThinDough: false, isGarlicCrust: false, toppings: [], description: "",
+                    quantity: 1, amount: 9, photo: LEGACY_LINK,
+                    comboItemTO: [
+                        { name: "Pepperoni", size: "M", category: "Pizzas", quantity: 1, photo: OWN_CHILD_PHOTO },
+                        { name: "Coca Cola", size: "M", category: "Drinks", quantity: 1, photo: LEGACY_LINK },
+                    ],
+                },
+            ],
+        }));
+    });
+
+    afterEach(() => {
+        jest.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it("keeps our photo on an edited item and lets the bundled image beat a legacy link on the combo", async () => {
+        const { result } = renderHook(() => useMenuData(makeParams({ isEditMode: true })));
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+
+        const [margherita, combo] = result.current.pendingInitialItems;
+        expect(margherita.photo).toBe(OWN_ITEM_PHOTO);
+        expect(combo.photo).toBe("/menuImages/Pizza-Combo.webp");
+    });
+
+    it("applies the same rule to the children of an edited combo", async () => {
+        const { result } = renderHook(() => useMenuData(makeParams({ isEditMode: true })));
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+
+        const combo = result.current.pendingInitialItems[1];
+        expect(combo.comboItems?.map(photoOf)).toEqual([OWN_CHILD_PHOTO, "/menuImages/Cola.webp"]);
+    });
+
+    it("keeps the photo of an edited combo child that carries no name", async () => {
+        localStorage.setItem("orderToEdit", JSON.stringify({
+            branch_id: "order-branch-1",
+            items: [
+                {
+                    id: 2, name: "Pizza Combo", size: "M", category: "Combos",
+                    isThinDough: false, isGarlicCrust: false, toppings: [], description: "",
+                    quantity: 1, amount: 9, photo: LEGACY_LINK,
+                    comboItemTO: [
+                        { size: "M", category: "Pizzas", quantity: 1, photo: OWN_CHILD_PHOTO },
+                        { size: "M", category: "Drinks", quantity: 1, photo: LEGACY_LINK },
+                    ],
+                },
+            ],
+        }));
+        const { result } = renderHook(() => useMenuData(makeParams({ isEditMode: true })));
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+
+        const [combo] = result.current.pendingInitialItems;
+        expect(combo.comboItems?.map(photoOf)).toEqual([OWN_CHILD_PHOTO, LEGACY_LINK]);
+    });
+});

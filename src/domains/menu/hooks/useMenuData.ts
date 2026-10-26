@@ -2,7 +2,7 @@ import { logger } from "../../../shared/utils/logger";
 import { useState, useEffect, useRef, Dispatch, SetStateAction } from "react";
 import { fetchBaseAppInfo, fetchPublicBranches } from "../../../shared/api/public";
 import { DEFAULT_BRANCH_ID } from "../../../shared/api/client";
-import { imageMap } from "../../../shared/utils/imageMap";
+import { menuPhotoFor } from "../../../shared/utils/imageMap";
 import type { MenuItem, ExtraIngr, Topping, CartItem, Customization } from "../types";
 import {
     extrasFromCustomizations,
@@ -286,7 +286,7 @@ export function useMenuData(params: UseMenuDataParams): UseMenuDataResult {
                             const additions = hydrateAdditions(item.customizations ?? [], item.description);
                             return {
                             ...item,
-                            photo: imageMap[item.name] || item.photo,
+                            photo: menuPhotoFor(item.name, item.photo),
                             quantity: item.quantity || 1,
                             discountAmount: item.discountAmount ?? 0,
                             amount: parseFloat(String(item.amount)),
@@ -305,7 +305,7 @@ export function useMenuData(params: UseMenuDataParams): UseMenuDataResult {
                                 ? item.comboItemTO.map((ci: Partial<CartItem> & { description?: string }) => ({
                                     ...normalizeComboItem(ci),
                                     // ci comes from JSON.parse; photo is present at runtime but not in Partial<CartItem>
-                                    photo: imageMap[ci.name ?? ''] || ci.photo,
+                                    photo: menuPhotoFor(ci.name, ci.photo),
                                 }))
                                 : [],
                             };
