@@ -35,7 +35,7 @@ export type ItemWriteKind = "created" | "updated" | "archived" | "restored";
 type ItemConfirm = "archive" | "restore";
 type ItemNotice = "created" | "saved";
 /** The texts and the switch of the basics; everything else has an action of its own. */
-type EditableField = "name" | "nameAr" | "description" | "descriptionAr" | "bestSeller";
+type EditableField = "name" | "nameAr" | "description" | "descriptionAr" | "bestSeller" | "onKeeta";
 
 export interface UseItemFormResult {
     /** The stored group the form stands on: the one it read, then the server's answer to every write. Null for a new item. */

@@ -50,6 +50,7 @@ function toSummary(group: MenuItemGroupTO): MenuItemGroupSummaryTO {
         archived: group.archived,
         nameLocked: group.nameLocked,
         archivable: group.archivable,
+        onKeeta: group.onKeeta,
         sizes: group.sizes.map(({ menuItemId, size, price, keetaPrice, cost }) => ({ menuItemId, size, price, keetaPrice, cost })),
         visibleBranchIds: [...group.visibleBranchIds],
     };

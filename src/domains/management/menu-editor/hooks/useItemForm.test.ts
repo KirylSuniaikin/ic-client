@@ -292,6 +292,7 @@ describe("useItemForm: a new item", () => {
                 { menuItemId: null, size: "L", price: 5.5, keetaPrice: 5.99, recipe: [] },
             ],
             visibleBranchIds: [],
+            onKeeta: true,
         });
         expect(mockUpdate).not.toHaveBeenCalled();
     });
@@ -533,6 +534,7 @@ describe("useItemForm: a stored item", () => {
                 { menuItemId: 103, size: "L", price: 5.5, keetaPrice: 5.99, recipe: [recipeLine(7, 160, false), recipeLine(8, 75, true)] },
             ],
             visibleBranchIds: ["branch-a"],
+            onKeeta: true,
         });
         expect(mockCreate).not.toHaveBeenCalled();
         expect(onSaved).toHaveBeenCalledTimes(1);

@@ -195,7 +195,8 @@
     "onSomeBranches": "On {{visible}} of {{total}} branches",
     "onAllBranches": "On all branches",
     "bestSeller": "Best seller",
-    "costIncomplete": "Cost incomplete"
+    "costIncomplete": "Cost incomplete",
+    "notOnKeeta": "Not on Keeta"
   },
   "item": {
     "newTitle": "New item",
@@ -211,6 +212,8 @@
     "description": "Description",
     "descriptionAr": "Description (Arabic)",
     "sizes": "Sizes & prices",
+    "onKeeta": "On Keeta",
+    "onKeetaCaption": "Off: left out of the Keeta menu at the next push. Our website, app and POS still sell it.",
     "sizeHeading": "Size",
     "priceHeading": "Our price (BD)",
     "keetaHeading": "Keeta price (BD)",

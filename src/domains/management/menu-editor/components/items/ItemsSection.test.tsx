@@ -524,6 +524,14 @@ describe("ItemsSection: a row", () => {
         expect(screen.queryByTestId("menu-item-bestseller-11")).toBeNull();
     });
 
+    it("flags an item that is not on Keeta and leaves the others unflagged", async () => {
+        mockFetchMenuItems.mockResolvedValue([makeGroupSummary({ ...MARGHERITA, onKeeta: false }), PEPPERONI]);
+        await renderLoaded();
+
+        expect(textOf("menu-item-not-on-keeta-10")).toBe("Not on Keeta");
+        expect(screen.queryByTestId("menu-item-not-on-keeta-11")).toBeNull();
+    });
+
     it("flags an item whose cost is incomplete or unknown for any size, and no other", async () => {
         mockFetchMenuItems.mockResolvedValue([
             makeGroupSummary({ ...MARGHERITA, sizes: [makeSize({ menuItemId: 101, size: "S" }), makeSize({ menuItemId: 102, size: "M", cost: makeCostSummary({ complete: false }) })] }),

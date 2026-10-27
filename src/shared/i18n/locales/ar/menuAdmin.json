@@ -195,7 +195,8 @@
     "onSomeBranches": "في {{visible}} من {{total}} فروع",
     "onAllBranches": "في كل الفروع",
     "bestSeller": "الأكثر مبيعًا",
-    "costIncomplete": "التكلفة غير مكتملة"
+    "costIncomplete": "التكلفة غير مكتملة",
+    "notOnKeeta": "ليس على كيتا"
   },
   "item": {
     "newTitle": "صنف جديد",
@@ -211,6 +212,8 @@
     "description": "الوصف",
     "descriptionAr": "الوصف (بالعربية)",
     "sizes": "الأحجام والأسعار",
+    "onKeeta": "على كيتا",
+    "onKeetaCaption": "عند الإيقاف: يُستبعد من قائمة كيتا عند الإرسال التالي. يبقى متاحًا للبيع على موقعنا وتطبيقنا ونقاط البيع.",
     "sizeHeading": "الحجم",
     "priceHeading": "سعرنا (د.ب)",
     "keetaHeading": "سعر كيتا (د.ب)",

@@ -117,6 +117,7 @@ export function makeGroupSummary(overrides: Partial<MenuItemGroupSummaryTO> = {}
         archived: false,
         nameLocked: false,
         archivable: true,
+        onKeeta: true,
         sizes: [
             makeSize(),
             makeSize({

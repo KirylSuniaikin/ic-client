@@ -91,6 +91,8 @@ export interface MenuItemGroupSummaryTO {
     archived: boolean;
     nameLocked: boolean;
     archivable: boolean;
+    /** False: the owner left the item out of the Keeta menu; our own channels still sell it. */
+    onKeeta: boolean;
     sizes: SizeTO[];
     visibleBranchIds: string[];
 }
@@ -132,6 +134,8 @@ export interface ItemGroupSaveRequest {
     clearPhoto: boolean;
     sizes: SizeSaveRequest[];
     visibleBranchIds: string[];
+    /** The web always sends a boolean; the server also accepts null ("unchanged") from older clients. */
+    onKeeta: boolean;
 }
 export interface ItemOrderRequest {
     category: string;

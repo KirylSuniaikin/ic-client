@@ -147,6 +147,18 @@ describe("withCategory", () => {
 });
 
 describe("draftFromGroup", () => {
+    it("starts a new item on Keeta, and copies a stored item's switch", () => {
+        expect(emptyItemDraft("Pizzas").onKeeta).toBe(true);
+        expect(draftFromGroup(makeGroup({ onKeeta: false })).onKeeta).toBe(false);
+    });
+
+    it("always sends the switch as a boolean, for a new item and a stored one", () => {
+        const stored = draftFromGroup(makeGroup({ onKeeta: false }));
+
+        expect(toSaveRequest(validNewPizza(), true).onKeeta).toBe(true);
+        expect(toSaveRequest(stored, false).onKeeta).toBe(false);
+    });
+
     it("turns the stored group into the form's texts", () => {
         const draft = draftFromGroup(makeGroup());
 
@@ -405,6 +417,7 @@ describe("toSaveRequest: a new item", () => {
                 { menuItemId: null, size: "L", price: 5.5, keetaPrice: 5.99, recipe: [] },
             ],
             visibleBranchIds: [],
+            onKeeta: true,
         };
         expect(request).toEqual(expected);
     });
@@ -454,6 +467,7 @@ describe("toSaveRequest: a stored item", () => {
                 },
             ],
             visibleBranchIds: ["branch-a"],
+            onKeeta: true,
         };
         expect(request).toEqual(expected);
     });
@@ -574,6 +588,7 @@ describe("isItemDirty", () => {
         ["the description", { description: "Spicy" }],
         ["the Arabic description", { descriptionAr: "حار" }],
         ["the best seller flag", { bestSeller: false }],
+        ["the Keeta switch", { onKeeta: false }],
         ["the photo", { photo: uploadedPhoto(makeMenuPhoto({ id: 41 })) }],
         ["a removed photo", { photo: CLEARED_PHOTO }],
         ["the branches", { visibleBranchIds: ["branch-a", "branch-b"] }],
@@ -774,6 +789,7 @@ describe("toSaveRequest: the recipe", () => {
                 },
             ],
             visibleBranchIds: [],
+            onKeeta: true,
         };
         expect(request).toEqual(expected);
     });

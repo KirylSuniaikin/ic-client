@@ -105,6 +105,9 @@ export function ItemRow({ group, showCategory, scopeBranchCount, rowRef, handle,
                             );
                         })}
                         <Chip size="small" variant="outlined" label={visibility} data-testid={`menu-item-visibility-${group.groupId}`} />
+                        {!group.onKeeta && (
+                            <Chip size="small" variant="outlined" label={t("items.notOnKeeta")} data-testid={`menu-item-not-on-keeta-${group.groupId}`} />
+                        )}
                         {group.bestSeller && (
                             <Chip size="small" color="primary" label={t("items.bestSeller")} data-testid={`menu-item-bestseller-${group.groupId}`} />
                         )}

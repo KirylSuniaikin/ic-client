@@ -119,6 +119,7 @@ const ITEM_REQUEST: ItemGroupSaveRequest = {
     clearPhoto: false,
     sizes: [{ menuItemId: null, size: null, price: 1.8, keetaPrice: 1.9, recipe: [{ componentId: 7, amount: 120, deletable: false, showToCustomer: true }] }],
     visibleBranchIds: [],
+    onKeeta: true,
 };
 const COST_REQUEST: CostPreviewRequest = {
     sizes: [{ key: "S", price: 3.5, keetaPrice: null, lines: [{ componentId: 7, amount: 120 }] }],

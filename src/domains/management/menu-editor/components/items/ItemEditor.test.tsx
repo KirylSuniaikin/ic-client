@@ -715,6 +715,7 @@ describe("ItemEditor: creating an item", () => {
                 { menuItemId: null, size: "L", price: 5.5, keetaPrice: 5.99, recipe: [] },
             ],
             visibleBranchIds: [],
+            onKeeta: true,
         };
         expect(mockCreate.mock.calls[0][0]).toEqual(expected);
         expect(mockUpdate).not.toHaveBeenCalled();
@@ -827,6 +828,31 @@ describe("ItemEditor: creating an item", () => {
     });
 });
 
+describe("ItemEditor: the Keeta switch", () => {
+    it("is on for a new item and explains what off means", () => {
+        renderEditor();
+
+        expect(switchOf("menu-item-on-keeta").checked).toBe(true);
+        expect(screen.getByText("Off: left out of the Keeta menu at the next push. Our website, app and POS still sell it.")).toBeTruthy();
+    });
+
+    it("sends false to the update when it is turned off", async () => {
+        await renderLoaded(30);
+        fireEvent.click(switchOf("menu-item-on-keeta"));
+
+        click("menu-item-submit");
+
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+        expect(mockUpdate.mock.calls[0][1]).toEqual(expect.objectContaining({ onKeeta: false }));
+    });
+
+    it("is locked for an archived item", async () => {
+        await renderLoaded(13);
+
+        expect(switchOf("menu-item-on-keeta").disabled).toBe(true);
+    });
+});
+
 describe("ItemEditor: saving a stored item", () => {
     it("sends the exact update body, the recipe as it was stored and the branches as they are", async () => {
         const { onSaved } = await renderLoaded(30);
@@ -855,6 +881,7 @@ describe("ItemEditor: saving a stored item", () => {
                 },
             ],
             visibleBranchIds: ["branch-a"],
+            onKeeta: true,
         };
         expect(mockUpdate.mock.calls[0][1]).toEqual(expected);
         expect(mockCreate).not.toHaveBeenCalled();
@@ -1674,6 +1701,7 @@ describe("ItemEditor: the recipe of a new item", () => {
                 },
             ],
             visibleBranchIds: [],
+            onKeeta: true,
         };
         expect(mockCreate.mock.calls[0][0]).toEqual(expected);
     });

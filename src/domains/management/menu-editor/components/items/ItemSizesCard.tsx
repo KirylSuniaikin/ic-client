@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ItemSwitchRow } from "./ItemSwitchRow";
 import type { UseItemFormResult } from "../../hooks/useItemForm";
 import { shownError } from "../../utils/addonDraft";
 import { sizeLabelKey } from "../../utils/menuLabels";
@@ -72,6 +73,16 @@ export function ItemSizesCard({ form }: { form: UseItemFormResult }): React.JSX.
                         </React.Fragment>
                     );
                 })}
+            </Box>
+            <Box sx={{ mt: 1.5 }}>
+                <ItemSwitchRow
+                    label={t("item.onKeeta")}
+                    checked={draft.onKeeta}
+                    disabled={locked}
+                    onChange={checked => form.setField("onKeeta", checked)}
+                    testId="menu-item-on-keeta"
+                />
+                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>{t("item.onKeetaCaption")}</Typography>
             </Box>
         </FoldableCard>
     );
