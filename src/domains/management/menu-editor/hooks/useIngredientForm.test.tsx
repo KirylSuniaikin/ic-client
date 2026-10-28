@@ -6,6 +6,8 @@ import "../../../../shared/i18n";
 
 import { useIngredientForm } from "./useIngredientForm";
 import { IngredientStoreProvider } from "../context/IngredientStoreContext";
+import { MenuNoticeContext } from "../context/MenuNoticeContext";
+import type { MenuNotice } from "../context/MenuNoticeContext";
 import { createIngredient, deleteIngredient, updateIngredient } from "../../../../shared/api/menuAdmin";
 import { MenuAdminApiError } from "../types";
 import type { IngredientRequest, IngredientTO } from "../types";
@@ -31,8 +33,15 @@ const STORED = makeIngredient({
     manualCost: 4.2,
 });
 
+// The notices the form raises are collected here instead of shown.
+const notify = jest.fn<void, [MenuNotice]>();
+
 function wrapper({ children }: { children: ReactNode }): React.JSX.Element {
-    return <IngredientStoreProvider>{children}</IngredientStoreProvider>;
+    return (
+        <MenuNoticeContext.Provider value={notify}>
+            <IngredientStoreProvider>{children}</IngredientStoreProvider>
+        </MenuNoticeContext.Provider>
+    );
 }
 
 function renderForm(overrides: Partial<FormOptions> = {}) {
@@ -179,6 +188,17 @@ describe("useIngredientForm: saving", () => {
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 20, name: "Truffle oil" }));
         expect(order).toEqual(["saved", "done"]);
         expect(mockUpdate).not.toHaveBeenCalled();
+        expect(notify).toHaveBeenCalledWith({ kind: "created", name: "Truffle oil", warnings: [] });
+    });
+
+    it("notifies a save with the ingredient's warnings", async () => {
+        mockUpdate.mockResolvedValue(makeIngredient({ id: 7, name: "Mozzarella", warnings: [{ code: "RENAMED", message: "Renamed in 3 recipes." }] }));
+        const { result } = renderForm({ ingredient: STORED });
+        act(() => result.current.setField("label", "Shredded"));
+
+        await act(async () => result.current.submit());
+
+        expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Mozzarella", warnings: ["Renamed in 3 recipes."] });
     });
 
     it("updates the stored ingredient by its id", async () => {
@@ -300,6 +320,7 @@ describe("useIngredientForm: deleting", () => {
         expect(mockDelete).toHaveBeenCalledWith(7);
         expect(onDone).toHaveBeenCalledTimes(1);
         expect(onSaved).not.toHaveBeenCalled();
+        expect(notify).toHaveBeenCalledWith({ kind: "deleted", name: "Mozzarella", warnings: [] });
     });
 
     it("keeps a refusal on the confirm, stays open and lets the owner try again", async () => {

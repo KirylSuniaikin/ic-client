@@ -12,6 +12,7 @@ import {
     updateTopping,
     uploadMenuPhoto,
 } from "../../../../../shared/api/menuAdmin";
+import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
 import { MenuAdminApiError } from "../../types";
 import type { ToppingRequest, ToppingTO } from "../../types";
 import { OWN_MENU_PHOTO_PATH } from "../../../../../shared/utils/imageMap";
@@ -52,7 +53,11 @@ const STORED_REQUEST: ToppingRequest = {
 
 function Harness({ topping, onClose }: { topping: ToppingTO | null; onClose: () => void }): React.JSX.Element {
     const addons = useAddons();
-    return <ToppingSheet open topping={topping} addons={addons} onClose={onClose} />;
+    return (
+        <MenuNoticeProvider>
+            <ToppingSheet open topping={topping} addons={addons} onClose={onClose} />
+        </MenuNoticeProvider>
+    );
 }
 
 function renderSheet(topping: ToppingTO | null = null) {
@@ -239,6 +244,7 @@ describe("ToppingSheet: a new drizzle", () => {
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(mockCreate).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId("menu-drizzle-fix")).toBeNull();
+        expect(await screen.findByText(/created$/)).toBeTruthy();
     });
 });
 
@@ -266,6 +272,7 @@ describe("ToppingSheet: a stored drizzle", () => {
         expect(mockUpdate).toHaveBeenCalledTimes(1);
         expect(mockUpdate).toHaveBeenCalledWith(30, STORED_REQUEST);
         expect(mockCreate).not.toHaveBeenCalled();
+        expect(await screen.findByText("Ranch Drizzle saved")).toBeTruthy();
     });
 
     it("sends an edited price and the switch as changed", async () => {
@@ -511,6 +518,7 @@ describe("ToppingSheet: archiving and restoring", () => {
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockArchive).toHaveBeenCalledWith(30);
         expect(mockUpdate).not.toHaveBeenCalled();
+        expect(await screen.findByText("Ranch Drizzle archived")).toBeTruthy();
     });
 
     it("changes nothing when the owner cancels the question", async () => {
@@ -547,7 +555,7 @@ describe("ToppingSheet: archiving and restoring", () => {
         expect(buttonDisabled("menu-drizzle-photo-upload")).toBe(true);
     });
 
-    it("restores it on confirm and stays open on the restored drizzle, editable again", async () => {
+    it("restores it on confirm, closes the sheet and says so", async () => {
         const { onClose } = renderSheet(ARCHIVED);
 
         fireEvent.click(screen.getByTestId("menu-drizzle-restore"));
@@ -555,27 +563,9 @@ describe("ToppingSheet: archiving and restoring", () => {
         expect(textOf("menu-drizzle-restore-sheet")).toContain("“Ranch Drizzle”");
         fireEvent.click(await screen.findByTestId("menu-drizzle-restore-sheet-confirm"));
 
-        await screen.findByTestId("menu-drizzle-save");
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockRestore).toHaveBeenCalledWith(30);
-        expect(onClose).not.toHaveBeenCalled();
-        expect(field("menu-drizzle-name").disabled).toBe(false);
-        expect(screen.getByTestId("menu-drizzle-archive")).toBeTruthy();
-        expect(screen.queryByTestId("menu-drizzle-restore")).toBeNull();
-    });
-
-    it("re-bases the form on what the server answered with, and saves it with a normal update", async () => {
-        mockRestore.mockResolvedValue({ ...STORED, name: "Ranch Dressing", price: 0.6, keetaPrice: 0.65, available: false, archived: false });
-        const { onClose } = renderSheet(ARCHIVED);
-        fireEvent.click(screen.getByTestId("menu-drizzle-restore"));
-        fireEvent.click(await screen.findByTestId("menu-drizzle-restore-sheet-confirm"));
-        await waitFor(() => expect(field("menu-drizzle-name").value).toBe("Ranch Dressing"));
-        expect(field("menu-drizzle-price").value).toBe("0.6");
-        expect(field("menu-drizzle-offered").checked).toBe(false);
-
-        save();
-
-        await waitFor(() => expect(onClose).toHaveBeenCalled());
-        expect(mockUpdate).toHaveBeenCalledWith(30, { ...STORED_REQUEST, name: "Ranch Dressing", price: 0.6, keetaPrice: 0.65, available: false });
+        expect(await screen.findByText("Ranch Drizzle restored")).toBeTruthy();
     });
 
     it("shows the server's refusal of a restore on the question and stays read-only", async () => {

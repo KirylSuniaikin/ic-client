@@ -23,7 +23,8 @@ export type AdminUIState = {
     /** Courier dispatcher panel (DELIVERY_SPEC.md §4). */
     courierDispatcherOpen: boolean; setCourierDispatcherOpen: (v: boolean) => void;
     accountManagerOpen: boolean; setAccountManagerOpen: (v: boolean) => void;
-    keetaOpen: boolean; setKeetaOpen: (v: boolean) => void;
+    menuEditorOpen: boolean; setMenuEditorOpen: (v: boolean) => void;
+    aggregatorsOpen: boolean; setAggregatorsOpen: (v: boolean) => void;
     activeAdminTab: AdminTabKey; setActiveAdminTab: (v: AdminTabKey) => void;
 };
 
@@ -45,7 +46,8 @@ export function useAdminUIState(): AdminUIState {
     const [accountingOpen, setAccountingOpen] = useState(false);
     const [courierDispatcherOpen, setCourierDispatcherOpen] = useState(false);
     const [accountManagerOpen, setAccountManagerOpen] = useState(false);
-    const [keetaOpen, setKeetaOpen] = useState(false);
+    const [menuEditorOpen, setMenuEditorOpen] = useState(false);
+    const [aggregatorsOpen, setAggregatorsOpen] = useState(false);
     const [activeAdminTab, setActiveAdminTab] = useState<AdminTabKey>(() => (isManagerRole(role) ? 'board' : 'orders'));
 
     return {
@@ -65,7 +67,8 @@ export function useAdminUIState(): AdminUIState {
         accountingOpen, setAccountingOpen,
         courierDispatcherOpen, setCourierDispatcherOpen,
         accountManagerOpen, setAccountManagerOpen,
-        keetaOpen, setKeetaOpen,
+        menuEditorOpen, setMenuEditorOpen,
+        aggregatorsOpen, setAggregatorsOpen,
         activeAdminTab, setActiveAdminTab,
     };
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { describeError } from "../../_shared/utils/requestText";
+import { useMenuNotice } from "../context/MenuNoticeContext";
 import { hasErrorCode } from "../types";
 import type { ExtraGroupTO, MenuPhotoTO, MenuSize } from "../types";
 import {
@@ -60,14 +61,15 @@ interface ExtraFormOptions {
 
 /**
  * The extra sheet's state and operations. Validation runs on Save (D3): a click with errors sends nothing. A
- * save and an archive close the sheet; a restore keeps it open on the extra the server answered with.
+ * save, an archive and a restore close the sheet.
  */
 export function useExtraForm({ extra, addons, onDone }: ExtraFormOptions): UseExtraFormResult {
     const { t } = useTranslation("menuAdmin");
     const requestFailed = t("common.requestFailed");
     const { saveExtra, archiveExtra, restoreExtra, uploadPhoto: uploadMenuPhoto } = addons;
-    // The extra the form stands on: the one it opened with, then the server's answer to a restore.
-    const [stored, setStored] = useState<ExtraGroupTO | null>(extra);
+    // The row the form was opened with: a restore closes the sheet, so it never changes.
+    const stored = extra;
+    const notify = useMenuNotice();
     const [draft, setDraft] = useState<ExtraDraft>(() => (extra === null ? emptyExtraDraft() : draftFromExtra(extra)));
     const [attempted, setAttempted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -130,8 +132,9 @@ export function useExtraForm({ extra, addons, onDone }: ExtraFormOptions): UseEx
         setSubmitting(true);
         setError(null);
         setNameServerError(null);
+        let saved: ExtraGroupTO;
         try {
-            await saveExtra(stored?.groupId ?? null, toExtraRequest(draft));
+            saved = await saveExtra(stored?.groupId ?? null, toExtraRequest(draft));
         } catch (failure) {
             if (!mounted.current) return;
             if (hasErrorCode(failure, "NAME_TAKEN")) setNameServerError(describeError(failure, requestFailed));
@@ -140,6 +143,7 @@ export function useExtraForm({ extra, addons, onDone }: ExtraFormOptions): UseEx
             return;
         }
         // `submitting` stays on: the sheet is closing, and a second Save would repeat the write.
+        notify({ kind: creating ? "created" : "saved", name: saved.name, warnings: [] });
         onDone();
     };
 
@@ -147,29 +151,18 @@ export function useExtraForm({ extra, addons, onDone }: ExtraFormOptions): UseEx
         if (confirming === null || stored === null || submitting) return;
         setSubmitting(true);
         setActionError(null);
-        let restored: ExtraGroupTO | null = null;
+        let answer: ExtraGroupTO;
         try {
-            if (confirming === "archive") await archiveExtra(stored.groupId);
-            else restored = await restoreExtra(stored.groupId);
+            answer = confirming === "archive" ? await archiveExtra(stored.groupId) : await restoreExtra(stored.groupId);
         } catch (failure) {
             if (!mounted.current) return;
             setActionError(describeError(failure, requestFailed));
             setSubmitting(false);
             return;
         }
-        if (restored === null) {
-            // `submitting` stays on: an archived extra has left the menu and the sheet is closing.
-            onDone();
-            return;
-        }
-        if (!mounted.current) return;
-        setStored(restored);
-        setDraft(draftFromExtra(restored));
-        setAttempted(false);
-        setError(null);
-        setNameServerError(null);
-        setConfirming(null);
-        setSubmitting(false);
+        // `submitting` stays on: the sheet is closing, and a second click would repeat the write.
+        notify({ kind: confirming === "archive" ? "archived" : "restored", name: answer.name, warnings: [] });
+        onDone();
     };
 
     return {

@@ -20,6 +20,7 @@ import type {
     IngredientTO,
     ItemGroupSaveRequest,
     ItemOrderRequest,
+    KeetaLiveMenuTO,
     MenuItemGroupSummaryTO,
     MenuItemGroupTO,
     MenuItemsQuery,
@@ -276,4 +277,13 @@ export function dryRunKeeta(target: KeetaSyncTarget): Promise<KeetaSyncReportTO>
  */
 export function pushKeeta(shopId: number): Promise<KeetaSyncReportTO> {
     return requestOutcome<KeetaSyncReportTO>(`${BASE}/aggregators/keeta/push?shopId=${shopId}`, { method: "POST" });
+}
+
+/**
+ * Reads what is live on Keeta for one store and compares it with the menu the next push would send. Writes
+ * nothing. A refusal that carries an outcome (404 SHOP_NOT_FOUND, 409 NO_ACTIVE_TOKEN, 502 KEETA_REJECTED ...)
+ * is returned, not thrown.
+ */
+export function fetchKeetaLiveMenu(shopId: number): Promise<KeetaLiveMenuTO> {
+    return requestOutcome<KeetaLiveMenuTO>(`${BASE}/aggregators/keeta/live-menu?shopId=${shopId}`, { method: "GET" });
 }

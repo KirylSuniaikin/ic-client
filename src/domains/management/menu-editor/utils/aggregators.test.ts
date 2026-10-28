@@ -1,5 +1,7 @@
 import { describe, it, expect } from "@jest/globals";
-import { SYNC_COUNT_KEYS, isCleanDryRun, lastSyncStamp, menuIssueLines } from "./aggregators";
+import { SYNC_COUNT_KEYS, isCleanDryRun, lastSyncStamp, liveMenuIsSame, liveProductsByCategory, menuIssueLines } from "./aggregators";
+import { makeLiveMenu } from "../menuEditorFixtures.testutil";
+import type { KeetaLiveMenuDiffTO, KeetaLiveProductTO } from "../types";
 import { makeIssue, makeSyncLog, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
 import type { KeetaSyncCountsTO, KeetaSyncOutcome } from "../../keeta/types";
 
@@ -148,5 +150,54 @@ describe("lastSyncStamp", () => {
 
     it("shows a time it cannot read as it was received", () => {
         expect(lastSyncStamp(makeSyncLog({ requestedAt: "yesterday evening" }))).toBe("yesterday evening");
+    });
+});
+
+describe("liveMenuIsSame", () => {
+    const EMPTY = makeLiveMenu().diff as KeetaLiveMenuDiffTO;
+
+    it("is true when every list of the diff is empty", () => {
+        expect(liveMenuIsSame(EMPTY)).toBe(true);
+    });
+
+    it.each(Object.keys(EMPTY) as (keyof KeetaLiveMenuDiffTO)[])("is false when %s has an entry", key => {
+        const diff = { ...EMPTY, [key]: [{ openItemCode: "x", name: "X" }] } as unknown as KeetaLiveMenuDiffTO;
+
+        expect(liveMenuIsSame(diff)).toBe(false);
+    });
+});
+
+describe("liveProductsByCategory", () => {
+    const product = (code: string, categoryCodes: string[]): KeetaLiveProductTO => ({
+        openItemCode: code,
+        name: code,
+        categoryCodes,
+        onSale: true,
+        skus: [],
+    });
+
+    it("keeps Keeta's order of categories and groups each product under the categories it names", () => {
+        const report = makeLiveMenu({
+            categories: [
+                { openItemCode: "b", name: "B" },
+                { openItemCode: "a", name: "A" },
+            ],
+            products: [product("p1", ["a"]), product("p2", ["b"]), product("p3", ["a", "b"])],
+        });
+
+        const groups = liveProductsByCategory(report);
+
+        expect(groups.map(group => group.category?.openItemCode)).toEqual(["b", "a"]);
+        expect(groups[0].products.map(p => p.openItemCode)).toEqual(["p2", "p3"]);
+        expect(groups[1].products.map(p => p.openItemCode)).toEqual(["p1", "p3"]);
+    });
+
+    it("puts the products that name no listed category last, only when there are any", () => {
+        const none = liveProductsByCategory(makeLiveMenu());
+        const some = liveProductsByCategory(makeLiveMenu({ products: [...makeLiveMenu().products, product("p9", ["gone"]), product("p10", [])] }));
+
+        expect(none.some(group => group.category === null)).toBe(false);
+        expect(some[some.length - 1].category).toBeNull();
+        expect(some[some.length - 1].products.map(p => p.openItemCode)).toEqual(["p9", "p10"]);
     });
 });

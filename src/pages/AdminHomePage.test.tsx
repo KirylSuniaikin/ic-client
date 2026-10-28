@@ -28,16 +28,18 @@ import { makeKeetaOrderFeed } from "../domains/management/keeta/orders/keetaOrde
 
 // Stands in for the nav drawer rows that are the only way into these surfaces now that neither
 // is a tab. `activeTab` is echoed out so the switch's direction can be asserted.
-function mockAdminTopbar({ onAccountManagerOpen, onKeetaOpen, activeTab, onSwitchSurface }: {
+function mockAdminTopbar({ onAccountManagerOpen, onMenuEditorOpen, onAggregatorsOpen, activeTab, onSwitchSurface }: {
     onAccountManagerOpen: () => void;
-    onKeetaOpen: () => void;
+    onMenuEditorOpen: () => void;
+    onAggregatorsOpen: () => void;
     activeTab: string;
     onSwitchSurface: () => void;
 }): JSX.Element {
     return (
         <div data-testid="admin-topbar" data-active-tab={activeTab}>
             <button data-testid="topbar-open-account-manager" onClick={onAccountManagerOpen}>Account Manager</button>
-            <button data-testid="topbar-open-keeta" onClick={onKeetaOpen}>Keeta</button>
+            <button data-testid="topbar-open-menu-editor" onClick={onMenuEditorOpen}>Menu</button>
+            <button data-testid="topbar-open-keeta" onClick={onAggregatorsOpen}>Keeta</button>
             <button data-testid="topbar-switch-surface" onClick={onSwitchSurface}>Switch surface</button>
         </div>
     );
@@ -50,22 +52,26 @@ function mockHistoryComponent(): JSX.Element {
 // Stub AdminPageModals so this file can assert AdminHomePage's own wiring -- whether the
 // Account Manager surface is open, and what role reaches it -- without rendering any of the
 // full-screen management surfaces it hosts. Each of those has its own test file.
-function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, keetaOpen, onKeetaClose, role }: {
+function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, menuEditorOpen, onMenuEditorClose, aggregatorsOpen, onAggregatorsClose, role }: {
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
-    keetaOpen: boolean;
-    onKeetaClose: () => void;
+    menuEditorOpen: boolean;
+    onMenuEditorClose: () => void;
+    aggregatorsOpen: boolean;
+    onAggregatorsClose: () => void;
     role: StaffRoles | null;
 }): JSX.Element {
     return (
         <div
             data-testid="admin-page-modals"
             data-account-manager-open={String(accountManagerOpen)}
-            data-keeta-open={String(keetaOpen)}
+            data-menu-editor-open={String(menuEditorOpen)}
+            data-aggregators-open={String(aggregatorsOpen)}
             data-role={role ?? ""}
         >
             <button data-testid="close-account-manager" onClick={onAccountManagerClose}>close</button>
-            <button data-testid="close-keeta" onClick={onKeetaClose}>close keeta</button>
+            <button data-testid="close-menu-editor" onClick={onMenuEditorClose}>close menu</button>
+            <button data-testid="close-keeta" onClick={onAggregatorsClose}>close keeta</button>
         </div>
     );
 }
@@ -585,18 +591,18 @@ describe("AdminHomePage Account Manager surface", () => {
     });
 });
 
-// The owner's Keeta area opens the same way: a nav action sets the flag, and AdminPageModals gets it
+// The owner's Aggregators screen opens the same way: a nav action sets the flag, and AdminPageModals gets it
 // with the caller's role -- the OWNER-only gate on actually mounting the screen lives there (see
-// AdminPageModals.keeta.test.tsx), so these assert only the wiring.
-describe("AdminHomePage Keeta surface", () => {
+// AdminPageModals.aggregators.test.tsx), so these assert only the wiring.
+describe("AdminHomePage Aggregators surface", () => {
     beforeEach(() => {
         jest.clearAllMocks();
     });
 
-    it("keeps Keeta closed until something opens it", () => {
+    it("keeps Aggregators closed until something opens it", () => {
         renderAdminHomePage(StaffRoles.OWNER);
 
-        expect(screen.getByTestId("admin-page-modals").getAttribute("data-keeta-open")).toBe("false");
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-aggregators-open")).toBe("false");
     });
 
     it("opens it from the nav action and passes the caller's role through", () => {
@@ -605,17 +611,39 @@ describe("AdminHomePage Keeta surface", () => {
         fireEvent.click(screen.getByTestId("topbar-open-keeta"));
 
         const modals = screen.getByTestId("admin-page-modals");
-        expect(modals.getAttribute("data-keeta-open")).toBe("true");
+        expect(modals.getAttribute("data-aggregators-open")).toBe("true");
         expect(modals.getAttribute("data-role")).toBe(StaffRoles.OWNER);
     });
 
-    it("closes it again from onKeetaClose", () => {
+    it("closes it again from onAggregatorsClose", () => {
         renderAdminHomePage(StaffRoles.OWNER);
 
         fireEvent.click(screen.getByTestId("topbar-open-keeta"));
         fireEvent.click(screen.getByTestId("close-keeta"));
 
-        expect(screen.getByTestId("admin-page-modals").getAttribute("data-keeta-open")).toBe("false");
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-aggregators-open")).toBe("false");
+    });
+});
+
+describe("AdminHomePage Menu surface", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("keeps the Menu screen closed until something opens it", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-menu-editor-open")).toBe("false");
+    });
+
+    it("opens it from the nav action and closes it from onMenuEditorClose", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByTestId("topbar-open-menu-editor"));
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-menu-editor-open")).toBe("true");
+
+        fireEvent.click(screen.getByTestId("close-menu-editor"));
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-menu-editor-open")).toBe("false");
     });
 });
 

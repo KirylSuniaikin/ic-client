@@ -10,8 +10,9 @@ import {
 } from "../../../../shared/api/menuAdmin";
 import { describeError } from "../../_shared/utils/requestText";
 import { useIngredientStore } from "../context/IngredientStoreContext";
+import { useMenuNotice } from "../context/MenuNoticeContext";
 import { hasErrorCode } from "../types";
-import type { CostPreviewRequest, IngredientTO, MenuItemGroupTO, MenuPhotoTO, WarningTO } from "../types";
+import type { CostPreviewRequest, IngredientTO, MenuItemGroupTO, MenuPhotoTO } from "../types";
 import {
     draftFromGroup,
     emptyItemDraft,
@@ -33,7 +34,6 @@ import type { RecipeDraft } from "../utils/recipeDraft";
 export type ItemWriteKind = "created" | "updated" | "archived" | "restored";
 
 type ItemConfirm = "archive" | "restore";
-type ItemNotice = "created" | "saved";
 /** The texts and the switch of the basics; everything else has an action of its own. */
 type EditableField = "name" | "nameAr" | "description" | "descriptionAr" | "bestSeller" | "onKeeta";
 
@@ -67,10 +67,6 @@ export interface UseItemFormResult {
     submitError: string | null;
     /** NAME_TAKEN, for the name field. */
     nameServerError: string | null;
-    /** The save that just went through; gone as soon as the form is edited again. */
-    notice: ItemNotice | null;
-    /** What the server remarked on the last write, such as the consequences of a rename. */
-    warnings: WarningTO[];
     submit: () => Promise<void>;
     confirming: ItemConfirm | null;
     askArchive: () => void;
@@ -96,26 +92,24 @@ interface ItemFormOptions {
     groupId: number | null;
     /** The category a new item starts in. */
     initialCategory: MenuCategory;
-    /** Called after every successful write, with the server's answer. */
+    /** Called after every successful write, with the server's answer; the editor closes on it. */
     onSaved: (group: MenuItemGroupTO, kind: ItemWriteKind) => void;
-    /** Called once an archive has gone through and the editor can close. */
-    onArchived: () => void;
 }
 
 /**
- * The item editor's state and operations. Validation runs on Save (D3): a click with errors sends nothing. A
- * save re-bases the form on the server's answer and keeps editing that group, a create included; an archive
- * closes the editor; a restore keeps it open on the group the server answered with.
+ * The item editor's state and operations. Validation runs on Save (D3): a click with errors sends nothing. Every successful write (a create, a save, an archive, a restore)
+ * raises a notice and hands the answer to `onSaved`, and the editor closes on it.
  */
-export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: ItemFormOptions): UseItemFormResult {
+export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptions): UseItemFormResult {
     const { t } = useTranslation("menuAdmin");
     // Through refs, so the actions below always call the latest callbacks and message without being rebuilt.
     const requestFailed = useRef(t("common.requestFailed"));
     requestFailed.current = t("common.requestFailed");
     const onSavedRef = useRef(onSaved);
     onSavedRef.current = onSaved;
-    const onArchivedRef = useRef(onArchived);
-    onArchivedRef.current = onArchived;
+    const notify = useMenuNotice();
+    const notifyRef = useRef(notify);
+    notifyRef.current = notify;
     const ingredientStore = useIngredientStore();
     const ingredientStoreRef = useRef(ingredientStore);
     ingredientStoreRef.current = ingredientStore;
@@ -131,8 +125,6 @@ export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: I
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [nameServerError, setNameServerError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<ItemNotice | null>(null);
-    const [warnings, setWarnings] = useState<WarningTO[]>([]);
     const [confirming, setConfirming] = useState<ItemConfirm | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const mounted = useRef(true);
@@ -177,18 +169,6 @@ export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: I
     const dirty = useMemo(() => isItemDirty(draft, baseline), [draft, baseline]);
     const renamed = isRenamed(draft, group);
     const costRequest = useMemo(() => toCostPreviewRequest(draft), [draft]);
-
-    // The form stands on the server's answer from here: the draft, what "unsaved" is measured against, and the remarks.
-    const rebase = useCallback((answer: MenuItemGroupTO): void => {
-        const answered = draftFromGroup(answer);
-        setGroup(answer);
-        setDraft(answered);
-        setBaseline(answered);
-        setWarnings(answer.warnings);
-        setAttempted(false);
-        setSubmitError(null);
-        setNameServerError(null);
-    }, []);
 
     const setField = useCallback(
         <K extends EditableField>(key: K, value: ItemDraft[K]): void => {
@@ -288,7 +268,7 @@ export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: I
         const kind: ItemWriteKind = group === null ? "created" : "updated";
         let saved: MenuItemGroupTO;
         try {
-            const request = toSaveRequest(draft, creating);
+            const request = toSaveRequest(draft);
             saved = group === null ? await createMenuItem(request) : await updateMenuItem(group.groupId, request);
         } catch (failure) {
             if (!mounted.current) return;
@@ -297,12 +277,9 @@ export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: I
             setSubmitting(false);
             return;
         }
-        if (mounted.current) {
-            rebase(saved);
-            setNotice(kind === "created" ? "created" : "saved");
-            setSubmitting(false);
-        }
-        // The write has happened whether or not the editor is still on screen, so the list must hear about it.
+        // `submitting` stays on: the editor is closing, and a second Save would repeat the write.
+        // The write has happened whether or not the editor is still on screen, so the list and the owner must hear about it.
+        notifyRef.current({ kind: kind === "created" ? "created" : "saved", name: saved.name, warnings: saved.warnings.map(warning => warning.message) });
         onSavedRef.current(saved, kind);
         refreshIngredients();
     };
@@ -321,20 +298,11 @@ export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: I
             setSubmitting(false);
             return;
         }
-        if (action === "archive") {
-            // `submitting` stays on: an archived group has left the menu and the editor is closing.
-            onSavedRef.current(answer, "archived");
-            onArchivedRef.current();
-            return;
-        }
-        if (mounted.current) {
-            rebase(answer);
-            setNotice(null);
-            setConfirming(null);
-            setSubmitting(false);
-        }
-        onSavedRef.current(answer, "restored");
-        refreshIngredients();
+        // `submitting` stays on: the editor is closing, and a second click would repeat the write.
+        const archived = action === "archive";
+        notifyRef.current({ kind: archived ? "archived" : "restored", name: answer.name, warnings: answer.warnings.map(warning => warning.message) });
+        onSavedRef.current(answer, archived ? "archived" : "restored");
+        if (!archived) refreshIngredients();
     };
 
     return {
@@ -357,9 +325,6 @@ export function useItemForm({ groupId, initialCategory, onSaved, onArchived }: I
         submitting,
         submitError,
         nameServerError,
-        // "Saved." describes the form as it was saved: once the owner edits it again it no longer does.
-        notice: dirty ? null : notice,
-        warnings,
         submit,
         confirming,
         askArchive: () => {

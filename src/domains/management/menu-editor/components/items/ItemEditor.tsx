@@ -1,7 +1,7 @@
 // Assumed: the right column scrolls on its own when it is taller than the window (the cost of three sizes is), and the phone strip and the footer share one sticky wrapper.
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Dialog, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Dialog } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
@@ -83,8 +83,8 @@ interface IngredientSheetState {
 
 function ItemEditorBody({ groupId, initialCategory, onSaved, onClose, closeGuard }: ItemEditorBodyProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    // An archive closes the editor by itself: the item has left the menu, so there is nothing left to keep.
-    const form = useItemForm({ groupId, initialCategory, onSaved, onArchived: onClose });
+    // Every successful write closes the editor through onSaved, so ItemsSection decides what happens next.
+    const form = useItemForm({ groupId, initialCategory, onSaved });
     const ingredientStore = useIngredientStore();
     const preview = useCostPreview(form.costRequest, ingredientStore.version);
     const [discarding, setDiscarding] = useState(false);
@@ -272,21 +272,6 @@ function ItemEditorForm({ form, preview, onCreateIngredient, onOpenIngredient }:
             {showFix && (
                 <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-fix">
                     {t("validation.fixFields")}
-                </Alert>
-            )}
-            {form.notice !== null && (
-                <Alert severity="success" sx={{ mb: 2 }} data-testid="menu-item-saved">
-                    {form.notice === "created" ? t("item.created") : t("item.saved")}
-                </Alert>
-            )}
-            {form.warnings.length > 0 && (
-                <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-warnings">
-                    {form.warnings.map((warning, index) => (
-                        // The server may repeat a warning, so the code alone is not a unique key.
-                        <Typography key={`${index}-${warning.code}`} variant="body2">
-                            {warning.message}
-                        </Typography>
-                    ))}
                 </Alert>
             )}
             {form.readOnly && (

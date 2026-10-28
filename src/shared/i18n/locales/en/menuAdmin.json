@@ -1,10 +1,19 @@
 {
   "sections": {
-    "availability": "Availability",
     "items": "Items",
     "extras": "Extras & drizzles",
-    "ingredients": "Ingredients",
-    "aggregators": "Aggregators"
+    "ingredients": "Ingredients"
+  },
+  "screens": {
+    "aggregators": "Aggregators",
+    "menu": "Menu"
+  },
+  "notices": {
+    "created": "{{name}} created",
+    "saved": "{{name}} saved",
+    "archived": "{{name}} archived",
+    "restored": "{{name}} restored",
+    "deleted": "{{name}} deleted"
   },
   "common": {
     "save": "Save",
@@ -23,14 +32,6 @@
     "keepEditing": "Keep editing",
     "showArchived": "Show archived",
     "archived": "Archived"
-  },
-  "availability": {
-    "save": "Save availability",
-    "stale": "The menu changed. Refresh to see it here.",
-    "refresh": "Refresh",
-    "refreshTitle": "Discard availability changes?",
-    "refreshMessage": "Refreshing replaces your unsaved availability and dough changes with the saved menu.",
-    "refreshConfirm": "Discard and refresh"
   },
   "categories": {
     "all": "All",
@@ -229,8 +230,6 @@
     "branchInactive": "Branch inactive",
     "create": "Create",
     "save": "Save",
-    "saved": "Saved.",
-    "created": "Created. Switch it on for the branches that should sell it.",
     "discardTitle": "Discard changes?",
     "discardMessage": "Your edits to this item are not saved.",
     "archiveTitle": "Archive item?",
@@ -277,7 +276,7 @@
   },
   "aggregators": {
     "loadFailed": "Could not load the Keeta stores: {{error}}",
-    "empty": "No Keeta store is linked yet. Link one to a branch in Keeta → Shops.",
+    "empty": "No Keeta store is linked yet. Link one to a branch under Status → Shops.",
     "shopId": "Shop {{id}}",
     "noBranch": "Not linked to a branch",
     "lastSync": "Last sync {{at}}",
@@ -286,14 +285,47 @@
     "notUpToDate": "Changes not sent",
     "check": "Check menu",
     "send": "Send to Keeta",
+    "fetch": "Fetch Keeta menu",
     "submitted": "Keeta task {{taskId}}.",
-    "caption": "Keeta's answer appears in Keeta → Sync history.",
+    "caption": "Keeta's answer appears under Sync history.",
     "review": {
       "title": "Menu check: {{shop}}"
     },
     "confirm": {
       "title": "Send the menu to Keeta?",
       "message": "Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos."
+    },
+    "live": {
+      "title": "Keeta's menu: {{shop}}",
+      "fetchedAt": "Read from Keeta at {{at}}",
+      "followNote": "An item saved in the last few minutes may not be compared yet.",
+      "loadFailed": "Could not read Keeta's menu: {{error}}",
+      "counts": {
+        "keetaCategories": "Categories on Keeta",
+        "keetaProducts": "Products on Keeta",
+        "keetaProductsSoldOut": "Sold out on Keeta",
+        "ourCategories": "Our categories",
+        "ourProducts": "Our products",
+        "ourProductsSoldOut": "Ours sold out"
+      },
+      "same": "Keeta's menu matches ours.",
+      "groups": {
+        "onlyOnKeeta": "Only on Keeta: removed at the next send",
+        "onlyOurs": "Only ours: added at the next send",
+        "price": "Different price",
+        "name": "Different name",
+        "status": "Different status",
+        "categoriesOnlyOnKeeta": "Categories only on Keeta",
+        "categoriesOnlyOurs": "Categories only ours"
+      },
+      "priceLine": "Keeta {{keeta}} · ours {{ours}}",
+      "nameLine": "Keeta \"{{keeta}}\" · ours \"{{ours}}\"",
+      "statusLine": "Keeta {{keeta}} · ours {{ours}}",
+      "onSale": "On sale",
+      "soldOut": "Sold out",
+      "missing": "none",
+      "liveMenu": "Keeta's live menu",
+      "noCategory": "No category"
     }
   }
 }

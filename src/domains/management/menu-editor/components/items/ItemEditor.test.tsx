@@ -6,6 +6,7 @@ import "../../../../../shared/i18n";
 import { ItemEditor } from "./ItemEditor";
 import type { ItemWriteKind } from "../../hooks/useItemForm";
 import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
+import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ManagementBranchScopeProvider } from "../../../_shared/context/ManagementBranchScope";
 import {
@@ -119,17 +120,24 @@ interface RenderOptions {
     open?: boolean;
 }
 
+// Stands in for ItemsSection, which closes the editor once a write has gone through.
 function Editor({ options, onSaved, onClose }: { options: RenderOptions; onSaved: (group: MenuItemGroupTO, kind: ItemWriteKind) => void; onClose: () => void }): React.JSX.Element {
+    const [written, setWritten] = React.useState(false);
     return (
         <ManagementBranchScopeProvider branches={SCOPE_BRANCHES} homeBranch={SCOPE_BRANCHES[0]}>
             <IngredientStoreProvider>
-                <ItemEditor
-                    open={options.open ?? true}
-                    groupId={options.groupId ?? null}
-                    initialCategory={options.initialCategory ?? "Pizzas"}
-                    onSaved={onSaved}
-                    onClose={onClose}
-                />
+                <MenuNoticeProvider>
+                    <ItemEditor
+                        open={(options.open ?? true) && !written}
+                        groupId={options.groupId ?? null}
+                        initialCategory={options.initialCategory ?? "Pizzas"}
+                        onSaved={(group, kind) => {
+                            onSaved(group, kind);
+                            setWritten(true);
+                        }}
+                        onClose={onClose}
+                    />
+                </MenuNoticeProvider>
             </IngredientStoreProvider>
         </ManagementBranchScopeProvider>
     );
@@ -202,6 +210,10 @@ function fillNewPizza(): void {
     change("menu-item-keeta-M", "4.950");
     change("menu-item-price-L", "5.5");
     change("menu-item-keeta-L", "5.99");
+}
+
+async function expectClosed(): Promise<void> {
+    await waitFor(() => expect(screen.queryByTestId("menu-item-name")).toBeNull());
 }
 
 function chooseFile(file: File): void {
@@ -677,17 +689,29 @@ describe("ItemEditor: validation on Save", () => {
 });
 
 describe("ItemEditor: creating an item", () => {
-    it("shows every branch of the owner's scope switched off and locked, with the reason", () => {
+    it("shows every branch of the owner's scope as a live switch, starting off", () => {
         renderEditor();
 
         for (const id of ["branch-a", "branch-b"]) {
             const control = switchOf(`menu-item-branch-${id}`);
             expect(control.checked).toBe(false);
-            expect(control.disabled).toBe(true);
+            expect(control.disabled).toBe(false);
         }
         expect(screen.getByRole("switch", { name: "On the menu at Al Hidd" })).toBeTruthy();
         expect(screen.getByRole("switch", { name: "On the menu at Riffa" })).toBeTruthy();
         expect(textOf("menu-item-branches-hidden")).toBe("Stays hidden until you switch it on");
+    });
+
+    it("sends the branches switched on, sorted, with the create", async () => {
+        renderEditor();
+        fillNewPizza();
+        click("menu-item-branch-branch-b");
+        click("menu-item-branch-branch-a");
+
+        click("menu-item-submit");
+
+        await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+        expect(mockCreate.mock.calls[0][0].visibleBranchIds).toEqual(["branch-a", "branch-b"]);
     });
 
     it("sends the exact create body: the name cleaned, commas read, every size, the photo, hidden", async () => {
@@ -722,53 +746,27 @@ describe("ItemEditor: creating an item", () => {
         await waitFor(() => expect(onSaved).toHaveBeenCalledWith(CREATED, "created"));
     });
 
-    it("stays open on the created item, saying so, with the Save button and live branch switches", async () => {
-        const { onClose, onSaved } = renderEditor();
+    it("closes on Create and shows 'Truffle Pizza created' with the server's remark", async () => {
+        mockCreate.mockResolvedValue({ ...CREATED, warnings: [{ code: "KEETA_PENDING", message: "Keeta picks it up at the next sync." }] });
+        const { onSaved } = renderEditor();
         fillNewPizza();
 
         click("menu-item-submit");
 
-        expect((await screen.findByTestId("menu-item-saved")).textContent).toBe("Created. Switch it on for the branches that should sell it.");
-        expect(onClose).not.toHaveBeenCalled();
+        expect(await screen.findByText("Truffle Pizza created Keeta picks it up at the next sync.")).toBeTruthy();
         expect(onSaved).toHaveBeenCalledTimes(1);
-        expect(submitButton().textContent).toBe("Save");
-        expect(screen.getByRole("heading", { level: 6 }).textContent).toBe("Truffle Pizza");
-        expect(textOf("menu-item-category-fixed")).toBe("Category: Pizzas");
-        expect(screen.queryByTestId("menu-item-category")).toBeNull();
-        expect(screen.queryByTestId("menu-item-branches-hidden")).toBeNull();
-        for (const id of ["branch-a", "branch-b"]) {
-            expect(switchOf(`menu-item-branch-${id}`).disabled).toBe(false);
-            expect(switchOf(`menu-item-branch-${id}`).checked).toBe(false);
-        }
+        await expectClosed();
         expect(mockFetchItem).not.toHaveBeenCalled();
     });
 
-    it("offers Archive on the item it created, since there is now something to archive", async () => {
+    it("shows a plain 'Truffle Pizza created' as a success when the server has nothing to remark", async () => {
         renderEditor();
         fillNewPizza();
-        click("menu-item-submit");
-        await screen.findByTestId("menu-item-saved");
 
-        expect(screen.getByTestId("menu-item-archive")).toBeTruthy();
-        expect(screen.queryByTestId("menu-item-restore")).toBeNull();
-    });
-
-    it("saves the next Save onto the item it created, with its row ids and the branches switched on", async () => {
-        mockUpdate.mockImplementation(async (groupId, request) => makeGroup({ groupId, name: request.name, visibleBranchIds: request.visibleBranchIds }));
-        const { onSaved } = renderEditor();
-        fillNewPizza();
-        click("menu-item-submit");
-        await screen.findByTestId("menu-item-saved");
-
-        click("menu-item-branch-branch-b");
         click("menu-item-submit");
 
-        await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
-        expect(mockCreate).toHaveBeenCalledTimes(1);
-        expect(mockUpdate.mock.calls[0][0]).toBe(77);
-        expect(mockUpdate.mock.calls[0][1].sizes.map(row => row.menuItemId)).toEqual([771, 772, 773]);
-        expect(mockUpdate.mock.calls[0][1].visibleBranchIds).toEqual(["branch-b"]);
-        await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(expect.objectContaining({ groupId: 77 }), "updated"));
+        const message = await screen.findByText("Truffle Pizza created");
+        expect(message.closest(".MuiAlert-root")?.className).toContain("MuiAlert-filledSuccess");
     });
 
     it("shows the taken name on the name field and nowhere else", async () => {
@@ -824,7 +822,7 @@ describe("ItemEditor: creating an item", () => {
             pending.resolve(CREATED);
             await pending.promise;
         });
-        expect(submitButton().hasAttribute("disabled")).toBe(false);
+        await expectClosed();
     });
 });
 
@@ -888,20 +886,20 @@ describe("ItemEditor: saving a stored item", () => {
         await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ groupId: 30 }), "updated"));
     });
 
-    it("says Saved. and goes clean, and shows what the server remarked on the rename", async () => {
+    it("closes on Save and shows the rename remark with the saved name, as a warning", async () => {
         mockUpdate.mockResolvedValue(makeGroup({ name: "Pepperoni Deluxe", warnings: [{ code: "RENAMED", message: "Renamed on 12 past orders." }] }));
-        await renderLoaded(10);
+        const { onSaved } = await renderLoaded(10);
         change("menu-item-name", "Pepperoni Deluxe");
 
         click("menu-item-submit");
 
-        expect((await screen.findByTestId("menu-item-saved")).textContent).toBe("Saved.");
-        expect(textOf("menu-item-warnings")).toBe("Renamed on 12 past orders.");
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
-        expect(screen.getByRole("heading", { level: 6 }).textContent).toBe("Pepperoni Deluxe");
+        const message = await screen.findByText("Pepperoni Deluxe saved Renamed on 12 past orders.");
+        expect(message.closest(".MuiAlert-root")?.className).toContain("MuiAlert-filledWarning");
+        expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ name: "Pepperoni Deluxe" }), "updated");
+        await expectClosed();
     });
 
-    it("lists every remark of the server, and none before a save", async () => {
+    it("lists every remark of the server in the snackbar", async () => {
         mockUpdate.mockResolvedValue(
             makeGroup({
                 warnings: [
@@ -911,15 +909,11 @@ describe("ItemEditor: saving a stored item", () => {
             })
         );
         await renderLoaded(10);
-        expect(screen.queryByTestId("menu-item-warnings")).toBeNull();
         change("menu-item-description", "Spicy");
 
         click("menu-item-submit");
 
-        await screen.findByTestId("menu-item-saved");
-        const warnings = within(screen.getByTestId("menu-item-warnings"));
-        expect(warnings.getByText("Renamed on 12 past orders.")).toBeTruthy();
-        expect(warnings.getByText("Keeta picks it up at the next sync.")).toBeTruthy();
+        expect(await screen.findByText("Pepperoni saved Renamed on 12 past orders. Keeta picks it up at the next sync.")).toBeTruthy();
     });
 
     it("sends the Arabic description trimmed, and a description the owner emptied as null", async () => {
@@ -944,15 +938,16 @@ describe("ItemEditor: saving a stored item", () => {
         expect(mockUpdate.mock.calls[0][1].bestSeller).toBe(false);
     });
 
-    it("withdraws Saved. as soon as the form is edited again", async () => {
+    it("shows no snackbar and keeps the editor when the save is refused", async () => {
+        mockUpdate.mockRejectedValue(new MenuAdminApiError(409, "ARCHIVED", "This item was archived elsewhere"));
         await renderLoaded(10);
         change("menu-item-description", "Spicy");
+
         click("menu-item-submit");
-        await screen.findByTestId("menu-item-saved");
 
-        change("menu-item-description", "Spicier");
-
-        expect(screen.queryByTestId("menu-item-saved")).toBeNull();
+        await screen.findByTestId("menu-item-error");
+        expect(screen.queryByText(/ saved/)).toBeNull();
+        expect(screen.getByTestId("menu-item-name")).toBeTruthy();
     });
 
     it("shows a refusal at the top, such as an item archived elsewhere", async () => {
@@ -1254,17 +1249,6 @@ describe("ItemEditor: the dirty guard", () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it("closes at once after a save, since the saved form is clean again", async () => {
-        const { onClose } = await renderLoaded(10);
-        change("menu-item-description", "Spicy");
-        click("menu-item-submit");
-        await screen.findByTestId("menu-item-saved");
-
-        click("menu-item-cancel");
-
-        expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
     it("cannot be walked away from while a save is in flight", async () => {
         const pending = deferred<MenuItemGroupTO>();
         mockUpdate.mockReturnValue(pending.promise);
@@ -1326,16 +1310,17 @@ describe("ItemEditor: archiving", () => {
         expect(mockArchive).not.toHaveBeenCalled();
     });
 
-    it("archives, reports the write and closes the editor", async () => {
-        const { onClose, onSaved } = await renderLoaded(10);
+    it("archives, reports the write, closes the editor and shows 'Pepperoni archived'", async () => {
+        const { onSaved } = await renderLoaded(10);
         click("menu-item-archive");
         await screen.findByTestId("menu-item-archive-sheet");
 
         click("menu-item-archive-sheet-confirm");
 
-        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText("Pepperoni archived")).toBeTruthy();
         expect(mockArchive).toHaveBeenCalledWith(10);
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ groupId: 10, archived: true }), "archived");
+        await expectClosed();
     });
 
     it("keeps the confirm open with the server's refusal when the archive is refused", async () => {
@@ -1449,21 +1434,17 @@ describe("ItemEditor: an archived item", () => {
         expect(mockRestore).not.toHaveBeenCalled();
     });
 
-    it("restores, stays open and becomes editable again", async () => {
-        const { onClose, onSaved } = await renderLoaded(13);
+    it("restores, closes and shows 'Pepperoni restored'", async () => {
+        const { onSaved } = await renderLoaded(13);
         click("menu-item-restore");
         await screen.findByTestId("menu-item-restore-sheet");
 
         click("menu-item-restore-sheet-confirm");
 
-        await waitFor(() => expect(screen.queryByTestId("menu-item-archived-note")).toBeNull());
+        expect(await screen.findByText("Pepperoni restored")).toBeTruthy();
         expect(mockRestore).toHaveBeenCalledWith(13);
-        expect(onClose).not.toHaveBeenCalled();
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ groupId: 13, archived: false }), "restored");
-        expect(field("menu-item-name").disabled).toBe(false);
-        expect(submitButton().textContent).toBe("Save");
-        expect(screen.getByTestId("menu-item-archive")).toBeTruthy();
-        expect(screen.queryByTestId("menu-item-restore")).toBeNull();
+        await expectClosed();
     });
 
     it("keeps the confirm open with the server's refusal when the restore is refused", async () => {
@@ -1616,7 +1597,7 @@ describe("ItemEditor: the recipe of a stored item", () => {
         expect(switchOf("menu-recipe-shown-7").disabled).toBe(true);
     });
 
-    it("locks the whole recipe while a save is in flight, so an edit cannot be lost to the answer, and frees it again after", async () => {
+    it("locks the whole recipe while a save is in flight, so an edit cannot be lost to the answer", async () => {
         const pending = deferred<MenuItemGroupTO>();
         mockUpdate.mockReturnValue(pending.promise);
         await renderLoaded(10);
@@ -1633,11 +1614,7 @@ describe("ItemEditor: the recipe of a stored item", () => {
             await pending.promise;
         });
 
-        expect(field("menu-recipe-amount-7-S").disabled).toBe(false);
-        expect(field("menu-recipe-add").disabled).toBe(false);
-        expect(screen.getByTestId("menu-recipe-remove-7").hasAttribute("disabled")).toBe(false);
-        expect(switchOf("menu-recipe-shown-7").disabled).toBe(false);
-        expect(switchOf("menu-recipe-removable-8").disabled).toBe(false);
+        await expectClosed();
     });
 });
 

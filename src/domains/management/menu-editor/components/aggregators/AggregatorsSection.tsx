@@ -6,8 +6,10 @@ import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useAggregators } from "../../hooks/useAggregators";
+import { useKeetaLiveMenu } from "../../hooks/useKeetaLiveMenu";
 import { AggregatorReviewSheet } from "./AggregatorReviewSheet";
 import { AggregatorStoreRow } from "./AggregatorStoreRow";
+import { KeetaLiveMenuSheet } from "./KeetaLiveMenuSheet";
 
 /**
  * The store a sheet is about, kept after the sheet closes: the sheet still names its store and shows its
@@ -21,17 +23,18 @@ function useLastShopId(shopId: number | null): number | null {
 
 /**
  * The owner's Keeta stores: when each was last synced, whether its menu is up to date, and the way to check
- * and send our menu to it. Reads the stores when it mounts, which a closed card does not do.
+ * and send our menu to it. Reads the stores when it mounts, which a tab nobody has opened does not do. The
+ * Keeta-off banner is the Keeta tab's, shown above every sub-tab.
  */
 export function AggregatorsSection(): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    // Keeta's vocabulary (its banner) lives in the keetaAdmin namespace.
-    const { t: tKeeta } = useTranslation("keetaAdmin");
     const aggregators = useAggregators();
     const { overview, status, error, working, answers, reviewShopId, confirmShopId, sendError } = aggregators;
     const { ensureLoaded, reload, checkMenu, closeReview, askToSend, cancelSend, confirmSend } = aggregators;
     const reviewedShopId = useLastShopId(reviewShopId);
     const confirmedShopId = useLastShopId(confirmShopId);
+    const live = useKeetaLiveMenu();
+    const liveShopId = useLastShopId(live.shopId);
 
     useEffect(() => {
         ensureLoaded();
@@ -43,11 +46,6 @@ export function AggregatorsSection(): React.JSX.Element {
 
     return (
         <Box data-testid="menu-aggregators">
-            {overview?.keetaEnabled === false && (
-                <Alert severity="warning" sx={{ mb: 1.5 }} data-testid="menu-aggregators-keeta-off">
-                    {tKeeta("disabledBanner")}
-                </Alert>
-            )}
             {status === "error" && error !== null && (
                 <Alert
                     severity="error"
@@ -81,6 +79,9 @@ export function AggregatorsSection(): React.JSX.Element {
                         working={working}
                         onCheck={() => void checkMenu(shop.shopId)}
                         onSend={() => askToSend(shop.shopId)}
+                        onFetch={() => void live.fetchMenu(shop.shopId)}
+                        fetching={live.loading && live.shopId === shop.shopId}
+                        fetchDisabled={live.loading || overview?.keetaEnabled === false}
                     />
                 ))}
             </Box>
@@ -95,6 +96,15 @@ export function AggregatorsSection(): React.JSX.Element {
                 shopLabel={reviewedShopId === null ? "" : shopLabel(reviewedShopId)}
                 report={reviewedShopId === null ? null : answers[reviewedShopId]?.check ?? null}
                 onClose={closeReview}
+            />
+            <KeetaLiveMenuSheet
+                open={live.shopId !== null}
+                shopLabel={liveShopId === null ? "" : shopLabel(liveShopId)}
+                report={live.report}
+                loading={live.loading}
+                error={live.error}
+                onRetry={live.retry}
+                onClose={live.close}
             />
             <ConfirmSheet
                 open={confirmShopId !== null}

@@ -7,7 +7,6 @@ import { KeetaConnectionTestCard } from "./KeetaConnectionTestCard";
 import { KeetaHoursCard } from "./KeetaHoursCard";
 import { KeetaIntegrationCard } from "./KeetaIntegrationCard";
 import { KeetaShopsCard } from "./KeetaShopsCard";
-import { KeetaSyncHistory } from "./KeetaSyncHistory";
 import { KeetaWebhooksCard } from "./KeetaWebhooksCard";
 
 interface KeetaStatusTabProps {
@@ -17,7 +16,6 @@ interface KeetaStatusTabProps {
 
 /**
  * The Status tab: renders the shared status read and wires its actions; it owns no state of its own.
- * The sync history card reads its own list.
  */
 export function KeetaStatusTab({ status, keeta }: KeetaStatusTabProps): React.JSX.Element {
     const { branches } = useManagementBranchScope();
@@ -41,7 +39,6 @@ export function KeetaStatusTab({ status, keeta }: KeetaStatusTabProps): React.JS
             {status.stores.map(store => (
                 <KeetaHoursCard key={store.state.shopId} store={store} onPushed={reloadStatus} />
             ))}
-            <KeetaSyncHistory shops={status.shops} />
         </Box>
     );
 }

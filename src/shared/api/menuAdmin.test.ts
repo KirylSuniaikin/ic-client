@@ -10,6 +10,7 @@ import {
     createTopping,
     deleteIngredient,
     dryRunKeeta,
+    fetchKeetaLiveMenu,
     fetchAggregators,
     fetchExtra,
     fetchExtras,
@@ -47,6 +48,7 @@ import {
     makeGroup,
     makeGroupSummary,
     makeIngredient,
+    makeLiveMenu,
     makeMenuPhoto,
     makeTopping,
 } from "../../domains/management/menu-editor/menuEditorFixtures.testutil";
@@ -201,6 +203,7 @@ const ENDPOINTS: Endpoint[] = [
     { name: "fetchAggregators", run: () => fetchAggregators(), method: "GET", path: "/aggregators", answer: makeAggregators() },
     { name: "dryRunKeeta", run: () => dryRunKeeta({ shopId: 101 }), method: "POST", path: "/aggregators/keeta/dry-run?shopId=101", answer: makeSyncReport() },
     { name: "pushKeeta", run: () => pushKeeta(101), method: "POST", path: "/aggregators/keeta/push?shopId=101", answer: makeSyncReport({ outcome: "SUBMITTED", taskId: 777 }) },
+    { name: "fetchKeetaLiveMenu", run: () => fetchKeetaLiveMenu(101), method: "GET", path: "/aggregators/keeta/live-menu?shopId=101", answer: makeLiveMenu() },
 ];
 
 describe("menuAdmin api: methods, URLs, headers and bodies", () => {
@@ -475,6 +478,7 @@ interface SyncCall {
 const SYNC_CALLS: SyncCall[] = [
     { name: "dryRunKeeta", run: () => dryRunKeeta({ shopId: 101 }) },
     { name: "pushKeeta", run: () => pushKeeta(101) },
+    { name: "fetchKeetaLiveMenu", run: () => fetchKeetaLiveMenu(101) },
 ];
 
 interface OutcomeRefusal {

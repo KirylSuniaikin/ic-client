@@ -12,6 +12,7 @@ import {
     updateExtra,
     uploadMenuPhoto,
 } from "../../../../../shared/api/menuAdmin";
+import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
 import { MenuAdminApiError } from "../../types";
 import type { ExtraGroupRequest, ExtraGroupTO } from "../../types";
 import { OWN_MENU_PHOTO_PATH } from "../../../../../shared/utils/imageMap";
@@ -56,7 +57,11 @@ const STORED_REQUEST: ExtraGroupRequest = {
 
 function Harness({ extra, onClose }: { extra: ExtraGroupTO | null; onClose: () => void }): React.JSX.Element {
     const addons = useAddons();
-    return <ExtraSheet open extra={extra} addons={addons} onClose={onClose} />;
+    return (
+        <MenuNoticeProvider>
+            <ExtraSheet open extra={extra} addons={addons} onClose={onClose} />
+        </MenuNoticeProvider>
+    );
 }
 
 function renderSheet(extra: ExtraGroupTO | null = null) {
@@ -256,6 +261,7 @@ describe("ExtraSheet: a new extra", () => {
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(mockCreate).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId("menu-extra-fix")).toBeNull();
+        expect(await screen.findByText(/created$/)).toBeTruthy();
     });
 });
 
@@ -286,6 +292,7 @@ describe("ExtraSheet: a stored extra", () => {
         expect(mockUpdate).toHaveBeenCalledTimes(1);
         expect(mockUpdate).toHaveBeenCalledWith(20, STORED_REQUEST);
         expect(mockCreate).not.toHaveBeenCalled();
+        expect(await screen.findByText("Extra Cheese saved")).toBeTruthy();
     });
 
     it("sends an edited price and a switch as changed, with a comma read as the decimal point", async () => {
@@ -694,6 +701,7 @@ describe("ExtraSheet: archiving", () => {
         fireEvent.click(await screen.findByTestId("menu-extra-archive-sheet-confirm"));
 
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText("Extra Cheese archived")).toBeTruthy();
         expect(mockArchive).toHaveBeenCalledWith(20);
         expect(mockUpdate).not.toHaveBeenCalled();
     });
@@ -745,50 +753,15 @@ describe("ExtraSheet: an archived extra", () => {
         expect(mockRestore).not.toHaveBeenCalled();
     });
 
-    it("restores it on confirm and stays open on the restored extra, editable again", async () => {
-        mockRestore.mockResolvedValue({ ...STORED, name: "Extra Cheese", archived: false });
+    it("restores it on confirm, closes the sheet and says so", async () => {
         const { onClose } = renderSheet(ARCHIVED);
         fireEvent.click(screen.getByTestId("menu-extra-restore"));
 
         fireEvent.click(await screen.findByTestId("menu-extra-restore-sheet-confirm"));
 
-        await screen.findByTestId("menu-extra-save");
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockRestore).toHaveBeenCalledWith(20);
-        expect(onClose).not.toHaveBeenCalled();
-        expect(field("menu-extra-name").disabled).toBe(false);
-        expect(screen.getByTestId("menu-extra-archive")).toBeTruthy();
-        expect(screen.queryByTestId("menu-extra-restore")).toBeNull();
-        await waitFor(() => expect(screen.queryByTestId("menu-extra-restore-sheet")).toBeNull());
-    });
-
-    it("re-bases the form on what the server answered with", async () => {
-        mockRestore.mockResolvedValue({
-            ...STORED,
-            name: "Extra Cheddar",
-            sizes: [{ extraId: 201, size: "S", price: 0.6, keetaPrice: 0.65, available: false }, STORED.sizes[1], STORED.sizes[2]],
-            archived: false,
-        });
-        renderSheet(ARCHIVED);
-        fireEvent.click(screen.getByTestId("menu-extra-restore"));
-
-        fireEvent.click(await screen.findByTestId("menu-extra-restore-sheet-confirm"));
-
-        await waitFor(() => expect(field("menu-extra-name").value).toBe("Extra Cheddar"));
-        expect(field("menu-extra-price-S").value).toBe("0.6");
-        expect(field("menu-extra-offered-S").checked).toBe(false);
-        expect(screen.queryByTestId("menu-extra-rename-warning")).toBeNull();
-    });
-
-    it("saves the restored extra with a normal update", async () => {
-        const { onClose } = renderSheet(ARCHIVED);
-        fireEvent.click(screen.getByTestId("menu-extra-restore"));
-        fireEvent.click(await screen.findByTestId("menu-extra-restore-sheet-confirm"));
-        await screen.findByTestId("menu-extra-save");
-
-        save();
-
-        await waitFor(() => expect(onClose).toHaveBeenCalled());
-        expect(mockUpdate).toHaveBeenCalledWith(20, STORED_REQUEST);
+        expect(await screen.findByText("Extra Cheese restored")).toBeTruthy();
     });
 
     it("shows the server's refusal on the question and stays read-only", async () => {

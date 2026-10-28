@@ -1,10 +1,19 @@
 {
   "sections": {
-    "availability": "التوفّر",
     "items": "الأصناف",
     "extras": "الإضافات ورشّات الصوص",
-    "ingredients": "المكوّنات",
-    "aggregators": "منصّات التوصيل"
+    "ingredients": "المكوّنات"
+  },
+  "screens": {
+    "aggregators": "المنصّات",
+    "menu": "القائمة"
+  },
+  "notices": {
+    "created": "تم إنشاء {{name}}",
+    "saved": "تم حفظ {{name}}",
+    "archived": "تمت أرشفة {{name}}",
+    "restored": "تمت استعادة {{name}}",
+    "deleted": "تم حذف {{name}}"
   },
   "common": {
     "save": "حفظ",
@@ -23,14 +32,6 @@
     "keepEditing": "متابعة التعديل",
     "showArchived": "عرض المؤرشف",
     "archived": "مؤرشف"
-  },
-  "availability": {
-    "save": "حفظ التوفّر",
-    "stale": "تغيّرت القائمة. حدّث لتراها هنا.",
-    "refresh": "تحديث",
-    "refreshTitle": "تجاهل تغييرات التوفّر؟",
-    "refreshMessage": "التحديث يستبدل تغييراتك غير المحفوظة في التوفّر والعجين بالقائمة المحفوظة.",
-    "refreshConfirm": "تجاهل وتحديث"
   },
   "categories": {
     "all": "الكل",
@@ -229,8 +230,6 @@
     "branchInactive": "الفرع غير نشط",
     "create": "إنشاء",
     "save": "حفظ",
-    "saved": "تم الحفظ.",
-    "created": "تم الإنشاء. فعّله في الفروع التي يجب أن تبيعه.",
     "discardTitle": "تجاهل التغييرات؟",
     "discardMessage": "تعديلاتك على هذا الصنف غير محفوظة.",
     "archiveTitle": "أرشفة الصنف؟",
@@ -277,7 +276,7 @@
   },
   "aggregators": {
     "loadFailed": "تعذّر تحميل متاجر كيتا: {{error}}",
-    "empty": "لا يوجد متجر كيتا مرتبط بعد. اربط متجرًا بفرع من كيتا ← المتاجر.",
+    "empty": "لا يوجد متجر كيتا مرتبط بعد. اربط متجرًا بفرع من الحالة ← المتاجر.",
     "shopId": "المتجر {{id}}",
     "noBranch": "غير مرتبط بفرع",
     "lastSync": "آخر مزامنة {{at}}",
@@ -286,14 +285,47 @@
     "notUpToDate": "تغييرات لم تُرسل",
     "check": "فحص القائمة",
     "send": "إرسال إلى كيتا",
+    "fetch": "جلب قائمة كيتا",
     "submitted": "مهمة كيتا {{taskId}}.",
-    "caption": "يظهر ردّ كيتا في كيتا ← سجل المزامنة.",
+    "caption": "يظهر ردّ كيتا في سجل المزامنة.",
     "review": {
       "title": "فحص القائمة: {{shop}}"
     },
     "confirm": {
       "title": "إرسال القائمة إلى كيتا؟",
       "message": "تُستبدل قائمة كيتا لـ {{shop}} بقائمتنا كما هي الآن: الأصناف والأسعار والخيارات والصور."
+    },
+    "live": {
+      "title": "قائمة كيتا: {{shop}}",
+      "fetchedAt": "قُرئت من كيتا في {{at}}",
+      "followNote": "قد لا تُقارن الأصناف المحفوظة في الدقائق الأخيرة بعد.",
+      "loadFailed": "تعذّرت قراءة قائمة كيتا: {{error}}",
+      "counts": {
+        "keetaCategories": "الفئات على كيتا",
+        "keetaProducts": "المنتجات على كيتا",
+        "keetaProductsSoldOut": "نفدت على كيتا",
+        "ourCategories": "فئاتنا",
+        "ourProducts": "منتجاتنا",
+        "ourProductsSoldOut": "منتجاتنا النافدة"
+      },
+      "same": "قائمة كيتا مطابقة لقائمتنا.",
+      "groups": {
+        "onlyOnKeeta": "على كيتا فقط: تُحذف عند الإرسال التالي",
+        "onlyOurs": "لدينا فقط: تُضاف عند الإرسال التالي",
+        "price": "سعر مختلف",
+        "name": "اسم مختلف",
+        "status": "حالة مختلفة",
+        "categoriesOnlyOnKeeta": "فئات على كيتا فقط",
+        "categoriesOnlyOurs": "فئات لدينا فقط"
+      },
+      "priceLine": "كيتا {{keeta}} · لدينا {{ours}}",
+      "nameLine": "كيتا \"{{keeta}}\" · لدينا \"{{ours}}\"",
+      "statusLine": "كيتا {{keeta}} · لدينا {{ours}}",
+      "onSale": "متاح",
+      "soldOut": "نفد",
+      "missing": "لا يوجد",
+      "liveMenu": "قائمة كيتا الحالية",
+      "noCategory": "بلا فئة"
     }
   }
 }

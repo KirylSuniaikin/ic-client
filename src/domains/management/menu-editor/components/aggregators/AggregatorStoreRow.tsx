@@ -24,10 +24,15 @@ interface AggregatorStoreRowProps {
     working: AggregatorWorking | null;
     onCheck: () => void;
     onSend: () => void;
+    onFetch: () => void;
+    /** A live-menu read is out, or Keeta is off. */
+    fetchDisabled: boolean;
+    /** This store's own live-menu read is out. */
+    fetching: boolean;
 }
 
-/** One Keeta store: its branch, its last sync, whether it is up to date, Check and Send, and what Keeta last answered. */
-export function AggregatorStoreRow({ shop, label, answers, working, onCheck, onSend }: AggregatorStoreRowProps): React.JSX.Element {
+/** One Keeta store: its branch, its last sync, whether it is up to date, Check, Send and Fetch, and what Keeta last answered. */
+export function AggregatorStoreRow({ shop, label, answers, working, onCheck, onSend, onFetch, fetchDisabled, fetching }: AggregatorStoreRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { shopId, lastSync, upToDate } = shop;
     const check = answers?.check ?? null;
@@ -92,6 +97,17 @@ export function AggregatorStoreRow({ shop, label, answers, working, onCheck, onS
                         data-testid={`menu-aggregators-send-${shopId}`}
                     >
                         {t("aggregators.send")}
+                    </Button>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        disabled={fetchDisabled}
+                        onClick={onFetch}
+                        startIcon={fetching ? <CircularProgress size={14} /> : undefined}
+                        sx={ADMIN_PILL_BUTTON_SX}
+                        data-testid={`menu-aggregators-fetch-${shopId}`}
+                    >
+                        {t("aggregators.fetch")}
                     </Button>
                 </Box>
             </Box>

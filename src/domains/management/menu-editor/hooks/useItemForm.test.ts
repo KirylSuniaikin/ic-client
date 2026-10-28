@@ -7,6 +7,8 @@ import "../../../../shared/i18n";
 import { useItemForm } from "./useItemForm";
 import type { ItemWriteKind, UseItemFormResult } from "./useItemForm";
 import { IngredientStoreProvider, useIngredientStore } from "../context/IngredientStoreContext";
+import { MenuNoticeContext } from "../context/MenuNoticeContext";
+import type { MenuNotice } from "../context/MenuNoticeContext";
 import {
     archiveMenuItem,
     createMenuItem,
@@ -32,8 +34,11 @@ const mockUpload = jest.mocked(uploadMenuPhoto);
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 
 // The form reads the shared ingredient store (to keep it fresh after a save), so it needs the provider above it.
+// The notices the form raises are collected here instead of shown.
+const notify = jest.fn<void, [MenuNotice]>();
+
 function Providers({ children }: { children: ReactNode }) {
-    return createElement(IngredientStoreProvider, null, children);
+    return createElement(MenuNoticeContext.Provider, { value: notify }, createElement(IngredientStoreProvider, null, children));
 }
 
 const STORED = makeGroup();
@@ -65,20 +70,18 @@ interface Options {
 
 function setup({ groupId = null, initialCategory = "Pizzas" }: Options = {}) {
     const onSaved = jest.fn<void, [MenuItemGroupTO, ItemWriteKind]>();
-    const onArchived = jest.fn<void, []>();
-    const view = renderHook(() => useItemForm({ groupId, initialCategory, onSaved, onArchived }), { wrapper: Providers });
-    return { ...view, onSaved, onArchived };
+    const view = renderHook(() => useItemForm({ groupId, initialCategory, onSaved }), { wrapper: Providers });
+    return { ...view, onSaved };
 }
 
 /** A form that can be pointed at another group after it mounted, as when the editor is reused for the next item. */
 function setupRepointable(firstGroupId: number) {
     const onSaved = jest.fn<void, [MenuItemGroupTO, ItemWriteKind]>();
-    const onArchived = jest.fn<void, []>();
     const view = renderHook(
-        ({ groupId }: { groupId: number }) => useItemForm({ groupId, initialCategory: "Pizzas", onSaved, onArchived }),
+        ({ groupId }: { groupId: number }) => useItemForm({ groupId, initialCategory: "Pizzas", onSaved }),
         { initialProps: { groupId: firstGroupId }, wrapper: Providers }
     );
-    return { ...view, onSaved, onArchived };
+    return { ...view, onSaved };
 }
 
 async function setupLoaded(groupId = 10): Promise<ReturnType<typeof setup>> {
@@ -126,12 +129,11 @@ const OLIVES = makeIngredient({ id: 9, name: "Olives", unit: "PIECES", label: "B
 /** The form and the ingredient store it keeps fresh, in one render, for what a save does to the store. */
 function setupWithStore({ groupId = null, initialCategory = "Pizzas" }: Options = {}) {
     const onSaved = jest.fn<void, [MenuItemGroupTO, ItemWriteKind]>();
-    const onArchived = jest.fn<void, []>();
     const view = renderHook(
-        () => ({ form: useItemForm({ groupId, initialCategory, onSaved, onArchived }), store: useIngredientStore() }),
+        () => ({ form: useItemForm({ groupId, initialCategory, onSaved }), store: useIngredientStore() }),
         { wrapper: Providers }
     );
-    return { ...view, onSaved, onArchived };
+    return { ...view, onSaved };
 }
 
 /** A line of the Pepperoni pizza's recipe as the update body carries it: shown to customers, removable or not. */
@@ -320,99 +322,35 @@ describe("useItemForm: a new item", () => {
         expect(mockCreate).toHaveBeenCalledTimes(1);
     });
 
-    it("keeps editing the group it created, without reading it back", async () => {
+    it("creates, reports the write and the notice with the server's remarks, and stays busy while the editor closes", async () => {
         const { result, onSaved } = setup();
         fillNewPizza(result);
 
         await submit(result);
 
         expect(mockFetch).not.toHaveBeenCalled();
-        expect(result.current.group).toBe(CREATED);
         expect(onSaved).toHaveBeenCalledTimes(1);
         expect(onSaved).toHaveBeenCalledWith(CREATED, "created");
-        expect(result.current.draft.sizes.map(row => row.menuItemId)).toEqual([771, 772, 773]);
-        expect(result.current.dirty).toBe(false);
-        expect(result.current.attempted).toBe(false);
-        expect(result.current.submitting).toBe(false);
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith({
+            kind: "created",
+            name: "Truffle Pizza",
+            warnings: ["Keeta picks this item up at the next sync."],
+        });
+        expect(result.current.submitting).toBe(true);
     });
 
-    it("says it was created, and shows what the server remarked", async () => {
+    it("sends the branches switched on before it existed, sorted", async () => {
         const { result } = setup();
         fillNewPizza(result);
-
-        await submit(result);
-
-        expect(result.current.notice).toBe("created");
-        expect(result.current.warnings).toEqual([{ code: "KEETA_PENDING", message: "Keeta picks this item up at the next sync." }]);
-    });
-
-    it("saves the next Save as an update of the group it created, with the new row ids", async () => {
-        mockUpdate.mockResolvedValue(makeGroup({ groupId: 77, name: "Truffle Pizza", visibleBranchIds: ["branch-a"] }));
-        const { result, onSaved } = setup();
-        fillNewPizza(result);
-        await submit(result);
         act(() => {
-            result.current.setSizeField("M", "price", "4.6");
+            result.current.toggleBranch("branch-b", true);
             result.current.toggleBranch("branch-a", true);
         });
 
         await submit(result);
 
-        expect(mockCreate).toHaveBeenCalledTimes(1);
-        expect(mockUpdate).toHaveBeenCalledTimes(1);
-        expect(mockUpdate.mock.calls[0][0]).toBe(77);
-        const body = mockUpdate.mock.calls[0][1];
-        expect(body.sizes.map(row => [row.menuItemId, row.price])).toEqual([[771, 3.5], [772, 4.6], [773, 5.5]]);
-        expect(body.visibleBranchIds).toEqual(["branch-a"]);
-        expect(onSaved).toHaveBeenLastCalledWith(expect.objectContaining({ groupId: 77 }), "updated");
-    });
-
-    it("says Saved. for the next save, which is an update, and withdraws the earlier Created.", async () => {
-        mockUpdate.mockResolvedValue(makeGroup({ groupId: 77, name: "Truffle Pizza", visibleBranchIds: ["branch-a"] }));
-        const { result } = setup();
-        fillNewPizza(result);
-        await submit(result);
-        expect(result.current.notice).toBe("created");
-        act(() => result.current.toggleBranch("branch-a", true));
-
-        await submit(result);
-
-        expect(result.current.notice).toBe("saved");
-    });
-
-    it("keeps the category it was created in, since the category is fixed once the item exists", async () => {
-        const { result } = setup();
-        fillNewPizza(result);
-        await submit(result);
-
-        act(() => result.current.setCategory("Sides"));
-
-        expect(result.current.draft.category).toBe("Pizzas");
-        expect(result.current.draft.sizes.map(row => row.key)).toEqual(["S", "M", "L"]);
-        expect(result.current.dirty).toBe(false);
-    });
-
-    it("shows only what the latest write remarked on", async () => {
-        mockUpdate.mockResolvedValue(makeGroup({ groupId: 77, name: "Truffle Pizza", warnings: [] }));
-        const { result } = setup();
-        fillNewPizza(result);
-        await submit(result);
-        expect(result.current.warnings).toHaveLength(1);
-        act(() => result.current.setField("description", "Black truffle"));
-
-        await submit(result);
-
-        expect(result.current.warnings).toEqual([]);
-    });
-
-    it("sends the item hidden even when a branch was switched on before it existed", async () => {
-        const { result } = setup();
-        fillNewPizza(result);
-        act(() => result.current.toggleBranch("branch-a", true));
-
-        await submit(result);
-
-        expect(bodyOf(0, mockCreate).visibleBranchIds).toEqual([]);
+        expect(bodyOf(0, mockCreate).visibleBranchIds).toEqual(["branch-a", "branch-b"]);
     });
 
     it("ignores a second Save while the first is in flight", async () => {
@@ -474,7 +412,7 @@ describe("useItemForm: a new item", () => {
         await submit(result);
 
         expect(result.current.submitError).toBeNull();
-        expect(result.current.group).toBe(CREATED);
+        expect(notify).toHaveBeenCalledTimes(1);
     });
 
     it("tells the list about a create that finished after the editor was closed", async () => {
@@ -496,18 +434,6 @@ describe("useItemForm: a new item", () => {
         expect(onSaved).toHaveBeenCalledWith(CREATED, "created");
     });
 
-    it("shows the created notice only while the form is as it was saved", async () => {
-        const { result } = setup();
-        fillNewPizza(result);
-        await submit(result);
-        expect(result.current.notice).toBe("created");
-
-        act(() => result.current.setField("description", "Black truffle"));
-        expect(result.current.notice).toBeNull();
-
-        act(() => result.current.setField("description", ""));
-        expect(result.current.notice).toBe("created");
-    });
 });
 
 describe("useItemForm: a stored item", () => {
@@ -541,21 +467,17 @@ describe("useItemForm: a stored item", () => {
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ groupId: 10 }), "updated");
     });
 
-    it("re-bases on the server's answer: clean again, saying Saved, with its warnings", async () => {
+    it("reports the update and the notice with the rename warning, and stays busy while the editor closes", async () => {
         const answer = makeGroup({ name: "Pepperoni Deluxe", warnings: [{ code: "RENAMED", message: "Renamed on 12 past orders." }] });
         mockUpdate.mockResolvedValue(answer);
-        const { result } = await setupLoaded();
+        const { result, onSaved } = await setupLoaded();
         act(() => result.current.setField("name", "Pepperoni Deluxe"));
-        expect(result.current.dirty).toBe(true);
 
         await submit(result);
 
-        expect(result.current.group).toBe(answer);
-        expect(result.current.draft.name).toBe("Pepperoni Deluxe");
-        expect(result.current.dirty).toBe(false);
-        expect(result.current.notice).toBe("saved");
-        expect(result.current.warnings).toEqual([{ code: "RENAMED", message: "Renamed on 12 past orders." }]);
-        expect(result.current.renamed).toBe(false);
+        expect(onSaved).toHaveBeenCalledWith(answer, "updated");
+        expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Pepperoni Deluxe", warnings: ["Renamed on 12 past orders."] });
+        expect(result.current.submitting).toBe(true);
     });
 
     it("notices a changed name until it is typed back", async () => {
@@ -673,8 +595,8 @@ describe("useItemForm: archive and restore", () => {
         expect(mockArchive).not.toHaveBeenCalled();
     });
 
-    it("archives, reports the write to the list and then asks the editor to close", async () => {
-        const { result, onSaved, onArchived } = await setupLoaded();
+    it("archives, reports the write to the list and says so", async () => {
+        const { result, onSaved } = await setupLoaded();
         act(() => result.current.askArchive());
 
         await act(async () => {
@@ -683,13 +605,13 @@ describe("useItemForm: archive and restore", () => {
 
         expect(mockArchive).toHaveBeenCalledWith(10);
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ groupId: 10, archived: true }), "archived");
-        expect(onArchived).toHaveBeenCalledTimes(1);
-        expect(onSaved.mock.invocationCallOrder[0]).toBeLessThan(onArchived.mock.invocationCallOrder[0]);
+        expect(notify).toHaveBeenCalledWith({ kind: "archived", name: "Pepperoni", warnings: [] });
+        expect(result.current.submitting).toBe(true);
     });
 
     it("keeps the confirm open with the server's refusal when the archive is refused", async () => {
         mockArchive.mockRejectedValue(new MenuAdminApiError(409, "NOT_ARCHIVABLE", "Combos cannot be archived"));
-        const { result, onSaved, onArchived } = await setupLoaded();
+        const { result, onSaved } = await setupLoaded();
         act(() => result.current.askArchive());
 
         await act(async () => {
@@ -700,7 +622,7 @@ describe("useItemForm: archive and restore", () => {
         expect(result.current.actionError).toBe("Combos cannot be archived");
         expect(result.current.submitting).toBe(false);
         expect(onSaved).not.toHaveBeenCalled();
-        expect(onArchived).not.toHaveBeenCalled();
+        expect(notify).not.toHaveBeenCalled();
     });
 
     it("clears the refusal when the confirm is asked again", async () => {
@@ -717,8 +639,8 @@ describe("useItemForm: archive and restore", () => {
         expect(result.current.actionError).toBeNull();
     });
 
-    it("restores an archived group, keeps the editor open and re-bases on the answer", async () => {
-        const { result, onSaved, onArchived } = await setupLoaded(13);
+    it("restores an archived group, reports the write and says so", async () => {
+        const { result, onSaved } = await setupLoaded(13);
         expect(result.current.readOnly).toBe(true);
         act(() => result.current.askRestore());
         expect(result.current.confirming).toBe("restore");
@@ -728,14 +650,9 @@ describe("useItemForm: archive and restore", () => {
         });
 
         expect(mockRestore).toHaveBeenCalledWith(13);
-        expect(result.current.group).toEqual(expect.objectContaining({ archived: false }));
-        expect(result.current.readOnly).toBe(false);
-        expect(result.current.confirming).toBeNull();
-        expect(result.current.dirty).toBe(false);
-        expect(result.current.notice).toBeNull();
-        expect(result.current.submitting).toBe(false);
+        expect(notify).toHaveBeenCalledWith({ kind: "restored", name: "Pepperoni", warnings: [] });
+        expect(result.current.submitting).toBe(true);
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ archived: false }), "restored");
-        expect(onArchived).not.toHaveBeenCalled();
     });
 
     it("keeps the confirm open with the server's refusal when the restore is refused, and the group archived", async () => {
@@ -771,19 +688,6 @@ describe("useItemForm: archive and restore", () => {
         });
 
         expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ groupId: 13, archived: false }), "restored");
-    });
-
-    it("can save again once the group is restored", async () => {
-        const { result } = await setupLoaded(13);
-        act(() => result.current.askRestore());
-        await act(async () => {
-            await result.current.confirmAction();
-        });
-        act(() => result.current.setField("description", "Back on"));
-
-        await submit(result);
-
-        expect(mockUpdate).toHaveBeenCalledTimes(1);
     });
 
     it("does nothing when there is nothing to confirm", async () => {
@@ -1064,26 +968,6 @@ describe("useItemForm: the recipe", () => {
 
         expect(mockUpdate.mock.calls[0][1].sizes.every(row => row.recipe.length === 0)).toBe(true);
         expect(result.current.errors.recipe.size).toBe(0);
-    });
-
-    it("re-bases the recipe on the server's answer after a save: the grid shows what is stored, and the form is clean", async () => {
-        const { result } = await setupLoaded();
-        // The server stores 125.5 for what the owner typed as 125,5, and echoes it in its own spelling.
-        mockUpdate.mockResolvedValue(
-            makeGroup({
-                sizes: STORED.sizes.map(size =>
-                    size.size === "M" ? { ...size, recipe: size.recipe.map(line => (line.componentId === 7 ? { ...line, amount: 125.5 } : line)) } : size
-                ),
-            })
-        );
-        act(() => result.current.commitAmount(7, "M", "125,5"));
-        expect(result.current.draft.recipe.rows[0].amounts.M).toBe("125,5");
-
-        await submit(result);
-
-        expect(result.current.draft.recipe.rows[0].amounts.M).toBe("125.5");
-        expect(result.current.dirty).toBe(false);
-        expect(result.current.notice).toBe("saved");
     });
 
     it("keeps the recipe actions the same functions across renders and edits, which is what keeps the memoized rows quiet", async () => {

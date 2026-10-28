@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { describeError } from "../../_shared/utils/requestText";
+import { useMenuNotice } from "../context/MenuNoticeContext";
 import { hasErrorCode } from "../types";
 import type { MenuPhotoTO, ToppingTO } from "../types";
 import {
@@ -55,15 +56,15 @@ interface ToppingFormOptions {
 
 /**
  * The drizzle sheet's state and operations, the extra sheet's with a single price. Validation runs on Save
- * (D3): a click with errors sends nothing. A save and an archive close the sheet; a restore keeps it open on
- * the drizzle the server answered with.
+ * (D3): a click with errors sends nothing. A save, an archive and a restore close the sheet.
  */
 export function useToppingForm({ topping, addons, onDone }: ToppingFormOptions): UseToppingFormResult {
     const { t } = useTranslation("menuAdmin");
     const requestFailed = t("common.requestFailed");
     const { saveTopping, archiveTopping, restoreTopping, uploadPhoto: uploadMenuPhoto } = addons;
-    // The drizzle the form stands on: the one it opened with, then the server's answer to a restore.
-    const [stored, setStored] = useState<ToppingTO | null>(topping);
+    // The row the form was opened with: a restore closes the sheet, so it never changes.
+    const stored = topping;
+    const notify = useMenuNotice();
     const [draft, setDraft] = useState<ToppingDraft>(() => (topping === null ? emptyToppingDraft() : draftFromTopping(topping)));
     const [attempted, setAttempted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -111,8 +112,9 @@ export function useToppingForm({ topping, addons, onDone }: ToppingFormOptions):
         setSubmitting(true);
         setError(null);
         setNameServerError(null);
+        let saved: ToppingTO;
         try {
-            await saveTopping(stored?.id ?? null, toToppingRequest(draft));
+            saved = await saveTopping(stored?.id ?? null, toToppingRequest(draft));
         } catch (failure) {
             if (!mounted.current) return;
             if (hasErrorCode(failure, "NAME_TAKEN")) setNameServerError(describeError(failure, requestFailed));
@@ -121,6 +123,7 @@ export function useToppingForm({ topping, addons, onDone }: ToppingFormOptions):
             return;
         }
         // `submitting` stays on: the sheet is closing, and a second Save would repeat the write.
+        notify({ kind: creating ? "created" : "saved", name: saved.name, warnings: [] });
         onDone();
     };
 
@@ -128,29 +131,18 @@ export function useToppingForm({ topping, addons, onDone }: ToppingFormOptions):
         if (confirming === null || stored === null || submitting) return;
         setSubmitting(true);
         setActionError(null);
-        let restored: ToppingTO | null = null;
+        let answer: ToppingTO;
         try {
-            if (confirming === "archive") await archiveTopping(stored.id);
-            else restored = await restoreTopping(stored.id);
+            answer = confirming === "archive" ? await archiveTopping(stored.id) : await restoreTopping(stored.id);
         } catch (failure) {
             if (!mounted.current) return;
             setActionError(describeError(failure, requestFailed));
             setSubmitting(false);
             return;
         }
-        if (restored === null) {
-            // `submitting` stays on: an archived drizzle has left the menu and the sheet is closing.
-            onDone();
-            return;
-        }
-        if (!mounted.current) return;
-        setStored(restored);
-        setDraft(draftFromTopping(restored));
-        setAttempted(false);
-        setError(null);
-        setNameServerError(null);
-        setConfirming(null);
-        setSubmitting(false);
+        // `submitting` stays on: the sheet is closing, and a second click would repeat the write.
+        notify({ kind: confirming === "archive" ? "archived" : "restored", name: answer.name, warnings: [] });
+        onDone();
     };
 
     return {

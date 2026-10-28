@@ -48,12 +48,12 @@ beforeEach(() => {
 });
 
 describe("KeetaStatusTab: what it shows", () => {
-    it("ends with the sync history card, which reads every shop's newest 20", async () => {
+    it("renders no sync history", async () => {
         renderTab();
 
-        const tab = await screen.findByTestId("keeta-status-tab");
-        await waitFor(() => expect(mockHistory).toHaveBeenCalledWith(undefined, 20));
-        expect(tab.lastElementChild).toBe(screen.getByTestId("keeta-sync-history"));
+        await screen.findByTestId("keeta-status-tab");
+        expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
+        expect(mockHistory).not.toHaveBeenCalled();
     });
 
     it("shows the token's state and expiry", async () => {

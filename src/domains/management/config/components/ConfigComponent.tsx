@@ -1,10 +1,8 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useCallback, useEffect, useRef, useState} from "react";
-import {Alert, Box, Typography, Switch, Button, ToggleButton, ToggleButtonGroup, Dialog, DialogTitle, DialogContent, DialogActions, Divider} from "@mui/material";
-import { useTranslation } from "react-i18next";
+import {Box, Typography, Switch, Button, ToggleButton, ToggleButtonGroup, Dialog, DialogTitle, DialogContent, DialogActions, Divider} from "@mui/material";
 import { LoadingIndicator } from "../../../../shared/components/LoadingIndicator";
 import {fetchBaseAppInfo, updateAvailability} from "../../../../shared/api/public";
-import {ConfirmSheet} from "../../_shared/components/ConfirmSheet";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import type { MenuItem } from "../../../menu/types";
 import type { AvailabilityChange } from "../../../order/types";
@@ -12,7 +10,6 @@ import type {DoughInventory, DoughType} from "../../dough/types";
 import {getDoughInventory} from "../../../../shared/api/management";
 import DoughSection from "../../dough/components/DoughSection";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
-import { MenuEditorSections } from "../../menu-editor/components/MenuEditorSections";
 import ScheduleView from "./ScheduleView";
 import DeliverySwitch from "./DeliverySwitch";
 import DeliveryZonesSection from "./DeliveryZonesSection";
@@ -49,7 +46,6 @@ type DoughAvailability = Record<string, boolean>;
 type ConfigTab = "Menu" | "Schedule" | "Delivery" | "Penalties" | "Payroll";
 
 function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponentProps): JSX.Element {
-    const { t } = useTranslation("menuAdmin");
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(selectedBranch);
     const [pendingBranch, setPendingBranch] = useState<IBranch | null>(null);
     const [isLoading, setIsLoading] = useState(false)
@@ -63,28 +59,15 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     // and must stay disabled by zone work, but the branch-switch guard must NOT ignore it -- a
     // half-drawn polygon is the most expensive thing on this screen to lose.
     const [zonesDirty, setZonesDirty] = useState(false);
-    // Raised when the menu changed while the owner holds unsaved availability or dough edits, which a reload
-    // would discard: the owner decides when to refresh.
-    const [menuStale, setMenuStale] = useState(false);
-    const [refreshConfirmOpen, setRefreshConfirmOpen] = useState(false);
     const loadSequence = useRef(0);
     const isSaveDisabled = changes.length === 0 && !inventoryDirty;
     const hasUnsavedChanges = changes.length > 0 || inventoryDirty || zonesDirty;
-    // Save is enabled exactly when the Menu tab holds edits.
-    const hasMenuEdits = !isSaveDisabled;
-    // A silent load answers long after the render that started it, when its own closure still says "no edits":
-    // it asks this ref, kept current on every render, whether the owner has started editing in the meantime.
-    const hasMenuEditsRef = useRef(hasMenuEdits);
-    hasMenuEditsRef.current = hasMenuEdits;
     // "Schedule" and "Delivery" are only available to MANAGER and city-level roles. Delivery
     // shares the gate rather than having one of its own: every control on it calls
     // /api/management/delivery/**, which requires exactly those roles server-side, so a
     // separate rule here could only ever be wrong in one direction.
     const showScheduleToggle =
         role === StaffRoles.MANAGER || hasCityAccess(role);
-    // The menu editor writes through /api/admin/menu, which only the OWNER may call. Every other role
-    // keeps exactly the Menu tab it had, and nothing of the editor mounts for them.
-    const isOwner = role === StaffRoles.OWNER;
     const [activeTab, setActiveTab] = useState<ConfigTab>("Menu");
     const [doughAvailability, setDoughAvailability] = useState<DoughAvailability>({
         S: true,
@@ -94,10 +77,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     });
 
     const loadMenu = useCallback(
-        async (silent: boolean): Promise<void> => {
+        async (): Promise<void> => {
             const sequence = ++loadSequence.current;
-            // A silent load leaves the screen as it is, so the owner's open sections stay mounted while it runs.
-            if (!silent) setIsLoading(true);
+            setIsLoading(true);
             try {
                 // Read availability for the SAME branch we write to, so the switch states
                 // reflect what saving will actually change.
@@ -105,16 +87,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                     fetchBaseAppInfo(null, scopedBranch.id),
                     getDoughInventory(scopedBranch.id),
                 ]);
-                // Only the latest load applies its answer: a slower answer for the previous branch, or for an
-                // earlier reload, must not overwrite the one that came after it.
+                // Only the latest load applies its answer: a slower answer for the branch the user has left
+                // must not overwrite the one that came after it.
                 if (sequence !== loadSequence.current) return;
-                // Applying the answer now would flip back the switches the owner touched and reset the dough counts
-                // they typed, while Save still holds those edits. So a silent load leaves the screen alone and raises
-                // the stale alert, whose Refresh asks before discarding anything.
-                if (silent && hasMenuEditsRef.current) {
-                    setMenuStale(true);
-                    return;
-                }
 
                 function groupItemsByName(data: MenuItem[]): MenuGroup[] {
                     const map = new Map<string, MenuGroup>();
@@ -179,7 +154,6 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                 setDoughAvailability(sizesAvailable);
                 setOriginalDough(sizesAvailable);
                 setInventoryBuffer(inventory);
-                setMenuStale(false);
 
             } catch (e) {
                 logger.error("Error loading menu info", e);
@@ -191,7 +165,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     );
 
     useEffect(() => {
-        void loadMenu(false);
+        void loadMenu();
     }, [loadMenu]);
 
     // useEffect(() => {
@@ -303,31 +277,6 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
 
     const handleCancelBranchSwitch = (): void => setPendingBranch(null);
 
-    // The editor has written to the menu. With nothing unsaved here the Menu tab follows it silently;
-    // otherwise a reload would discard the owner's edits, so the owner is told instead.
-    const handleMenuChanged = (): void => {
-        if (hasMenuEdits) {
-            setMenuStale(true);
-            return;
-        }
-        void loadMenu(true);
-    };
-
-    const handleRefreshMenu = (): void => {
-        if (hasMenuEdits) {
-            setRefreshConfirmOpen(true);
-            return;
-        }
-        void loadMenu(true);
-    };
-
-    const handleConfirmRefreshMenu = (): void => {
-        setRefreshConfirmOpen(false);
-        setChanges([]);
-        setInventoryDirty(false);
-        void loadMenu(true);
-    };
-
     // Held in a variable rather than duplicated into both branches below: the bar must survive the
     // loading state, because switching branch refetches, and replacing the whole screen would take
     // the back button and the branch selector away mid-switch — leaving no way to tell what the
@@ -354,31 +303,6 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
             </Box>
         );
     }
-
-    // Today's Menu tab body, held in one value so the OWNER's editor can fold it into its first card while
-    // every other role renders it exactly as before.
-    const availabilityBody = (
-        <>
-            <DoughSection
-                branchId={scopedBranch.id}
-                inventory={inventoryBuffer}
-                availability={doughAvailability}
-                onInventoryChange={handleInventoryChange}
-                onAvailabilityToggle={handleToggleDough}
-                loading={isLoading}
-            />
-
-            <Typography variant="h5" sx={{ mt: 2, mb: 2, fontWeight: "bold" }}>
-                Menu Availability
-            </Typography>
-            {groups.map(group => (
-                <Box key={group.name} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eee", py: 1 }}>
-                    <Typography variant="body1" sx={{ fontWeight: 500 }}>{group.name}</Typography>
-                    <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
-                </Box>
-            ))}
-        </>
-    );
 
     return (
         <Box sx={{height: "100dvh", display: "flex", flexDirection: "column", backgroundColor: "#fbfaf6" }}>
@@ -506,25 +430,24 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             "&::-webkit-scrollbar": { display: "none" }
                         }}
                     >
-                        {isOwner ? (
-                            <>
-                                {menuStale && (
-                                    <Alert
-                                        severity="info"
-                                        sx={{ mb: 2 }}
-                                        data-testid="menu-stale-alert"
-                                        action={
-                                            <Button color="inherit" size="small" onClick={handleRefreshMenu} data-testid="menu-stale-refresh">
-                                                {t("availability.refresh")}
-                                            </Button>
-                                        }
-                                    >
-                                        {t("availability.stale")}
-                                    </Alert>
-                                )}
-                                <MenuEditorSections availability={availabilityBody} onMenuChanged={handleMenuChanged} />
-                            </>
-                        ) : availabilityBody}
+                        <DoughSection
+                            branchId={scopedBranch.id}
+                            inventory={inventoryBuffer}
+                            availability={doughAvailability}
+                            onInventoryChange={handleInventoryChange}
+                            onAvailabilityToggle={handleToggleDough}
+                            loading={isLoading}
+                        />
+
+                        <Typography variant="h5" sx={{ mt: 2, mb: 2, fontWeight: "bold" }}>
+                            Menu Availability
+                        </Typography>
+                        {groups.map(group => (
+                            <Box key={group.name} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eee", py: 1 }}>
+                                <Typography variant="body1" sx={{ fontWeight: 500 }}>{group.name}</Typography>
+                                <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
+                            </Box>
+                        ))}
                     </Box>
 
                     <Box
@@ -550,7 +473,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                                     backgroundColor: '#c63b3c',
                                 },
                             }}>
-                            {isOwner ? t("availability.save") : "Save"}
+                            Save
                         </Button>
                     </Box>
                 </>
@@ -614,21 +537,6 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                     </Button>
                 </DialogActions>
             </Dialog>
-
-            {isOwner && (
-                <ConfirmSheet
-                    open={refreshConfirmOpen}
-                    title={t("availability.refreshTitle")}
-                    message={t("availability.refreshMessage")}
-                    confirmLabel={t("availability.refreshConfirm")}
-                    cancelLabel={t("common.keepEditing")}
-                    busy={false}
-                    error={null}
-                    onConfirm={handleConfirmRefreshMenu}
-                    onCancel={() => setRefreshConfirmOpen(false)}
-                    testId="menu-refresh-sheet"
-                />
-            )}
         </Box>
     );
 }

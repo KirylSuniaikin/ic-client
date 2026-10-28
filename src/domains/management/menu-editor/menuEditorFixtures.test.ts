@@ -10,6 +10,7 @@ import {
     makeGroup,
     makeGroupSummary,
     makeIngredient,
+    makeLiveMenu,
     makeMenuPhoto,
     makeRecipeLine,
     makeSize,
@@ -145,5 +146,22 @@ describe("menuEditorFixtures: the aggregators", () => {
 
         expect(second.shops).toHaveLength(1);
         expect(second.shops[0].lastSync?.errors).toEqual([]);
+    });
+});
+
+describe("menuEditorFixtures: the default live Keeta menu", () => {
+    it("is a fetched Pepperoni at Medium 4.5 with nothing different from ours", () => {
+        const report = makeLiveMenu();
+
+        expect(report).toMatchObject({ outcome: "FETCHED", shopId: 101 });
+        expect(report.products[0]).toMatchObject({ name: "Pepperoni", onSale: true });
+        expect(Object.values(report.diff ?? {}).every(list => list.length === 0)).toBe(true);
+    });
+
+    it("replaces only the field an override names and hands out new nested objects", () => {
+        expect(makeLiveMenu({ outcome: "KEETA_REJECTED", diff: null }).diff).toBeNull();
+        makeLiveMenu().products.push({ openItemCode: null, name: null, categoryCodes: [], onSale: false, skus: [] });
+
+        expect(makeLiveMenu().products).toHaveLength(1);
     });
 });

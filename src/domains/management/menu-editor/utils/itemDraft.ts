@@ -181,9 +181,9 @@ function requiredMoney(text: string, field: string): number {
 
 /**
  * Precondition: `itemErrors(draft, creating)` has no error. The recipe is sent per size, and a category without
- * a recipe (the combos) sends none. A new item is sent hidden: the owner switches it on per branch afterwards.
+ * a recipe (the combos) sends none. A new item carries the branches the owner switched on (none by default: it stays hidden).
  */
-export function toSaveRequest(draft: ItemDraft, creating: boolean): ItemGroupSaveRequest {
+export function toSaveRequest(draft: ItemDraft): ItemGroupSaveRequest {
     const { hasRecipe } = ruleFor(draft.category);
     return {
         category: draft.category,
@@ -201,7 +201,7 @@ export function toSaveRequest(draft: ItemDraft, creating: boolean): ItemGroupSav
             recipe: hasRecipe ? recipeLinesFor(draft.recipe, row.key) : [],
         })),
         // Sorted as strings, so the body never depends on the order the switches were clicked in.
-        visibleBranchIds: creating ? [] : [...draft.visibleBranchIds].sort(),
+        visibleBranchIds: [...draft.visibleBranchIds].sort(),
         onKeeta: draft.onKeeta,
     };
 }

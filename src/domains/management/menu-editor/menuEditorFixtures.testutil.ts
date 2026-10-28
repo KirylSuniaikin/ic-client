@@ -2,6 +2,7 @@ import { makeSyncLog } from "../keeta/keetaFixtures.testutil";
 import type {
     AggregatorShopTO,
     AggregatorsTO,
+    KeetaLiveMenuTO,
     BranchVisibilityTO,
     CostLineTO,
     CostPreviewResponse,
@@ -254,6 +255,44 @@ export function makeAggregators(overrides: Partial<AggregatorsTO> = {}): Aggrega
     return {
         keetaEnabled: true,
         shops: [makeAggregatorShop()],
+        ...overrides,
+    };
+}
+
+export function makeLiveMenu(overrides: Partial<KeetaLiveMenuTO> = {}): KeetaLiveMenuTO {
+    return {
+        outcome: "FETCHED",
+        shopId: 101,
+        branchId: "branch-a",
+        errors: [],
+        fetchedAt: "2026-10-27T10:00:00Z",
+        counts: {
+            keetaCategories: 1,
+            keetaProducts: 1,
+            keetaProductsSoldOut: 0,
+            ourCategories: 1,
+            ourProducts: 1,
+            ourProductsSoldOut: 0,
+        },
+        categories: [{ openItemCode: "cat-pizzas", name: "Pizzas" }],
+        products: [
+            {
+                openItemCode: "spu-1",
+                name: "Pepperoni",
+                categoryCodes: ["cat-pizzas"],
+                onSale: true,
+                skus: [{ openItemCode: "sku-1-M", spec: "Medium", price: 4.5 }],
+            },
+        ],
+        diff: {
+            onlyOnKeeta: [],
+            onlyOurs: [],
+            priceDifferences: [],
+            nameDifferences: [],
+            statusDifferences: [],
+            categoriesOnlyOnKeeta: [],
+            categoriesOnlyOurs: [],
+        },
         ...overrides,
     };
 }

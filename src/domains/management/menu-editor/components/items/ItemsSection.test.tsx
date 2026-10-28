@@ -87,9 +87,9 @@ const COLA = oneSize(20, "Beverages", 1, "Cola");
 const GELATO = oneSize(40, "Desserts", 1, "Gelato");
 const LIVE = [MARGHERITA, PEPPERONI, HAWAIIAN, BRICK, COMBO, FRIES, WINGS, COLA, GELATO];
 
-function Harness({ onMenuChanged }: { onMenuChanged: () => void }): React.JSX.Element {
+function Harness(): React.JSX.Element {
     const items = useMenuItems();
-    return <ItemsSection items={items} onMenuChanged={onMenuChanged} />;
+    return <ItemsSection items={items} />;
 }
 
 function IngredientWriter(): React.JSX.Element {
@@ -117,16 +117,14 @@ function IngredientWriter(): React.JSX.Element {
 }
 
 function renderSection(branches: IBranch[] = BRANCHES) {
-    const onMenuChanged = jest.fn<void, []>();
     render(
         <ManagementBranchScopeProvider branches={branches} homeBranch={branches[0] ?? null}>
             <IngredientStoreProvider>
-                <Harness onMenuChanged={onMenuChanged} />
+                <Harness />
                 <IngredientWriter />
             </IngredientStoreProvider>
         </ManagementBranchScopeProvider>
     );
-    return { onMenuChanged };
 }
 
 async function renderLoaded(branches: IBranch[] = BRANCHES): Promise<ReturnType<typeof renderSection>> {
@@ -675,9 +673,9 @@ describe("ItemsSection: opening an item", () => {
         expect(screen.getByTestId("menu-item-price-single")).toBeTruthy();
     });
 
-    it("puts a saved item's new fields in its row and tells the screen the menu changed, once", async () => {
+    it("puts a saved item's new fields in its row", async () => {
         mockUpdateMenuItem.mockImplementation(async (groupId, request) => makeGroup({ groupId, name: request.name, category: "Pizzas", position: 2, bestSeller: true }));
-        const { onMenuChanged } = await renderLoaded();
+        await renderLoaded();
         fireEvent.click(screen.getByTestId("menu-item-open-11"));
         const name = await screen.findByTestId("menu-item-name");
 
@@ -686,11 +684,10 @@ describe("ItemsSection: opening an item", () => {
 
         await waitFor(() => expect(within(screen.getByTestId("menu-item-open-11")).getByText("Pepperoni Deluxe")).toBeTruthy());
         expect(mockUpdateMenuItem).toHaveBeenCalledTimes(1);
-        expect(onMenuChanged).toHaveBeenCalledTimes(1);
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(1);
     });
 
-    it("appends a created item to the list and keeps the editor on it, telling the screen once", async () => {
+    it("appends a created item to the list and closes the editor", async () => {
         const created = makeGroup({
             groupId: 77,
             category: "Sides",
@@ -702,7 +699,7 @@ describe("ItemsSection: opening an item", () => {
             sizes: [makeSizeDetail({ menuItemId: 771, size: null, price: 1.5, keetaPrice: 1.6, recipe: [] })],
         });
         mockCreateMenuItem.mockResolvedValue(created);
-        const { onMenuChanged } = await renderLoaded();
+        await renderLoaded();
         choose("sides");
         fireEvent.click(screen.getByTestId("menu-items-add"));
         fireEvent.change(await screen.findByTestId("menu-item-name"), { target: { value: "Onion Rings" } });
@@ -713,9 +710,7 @@ describe("ItemsSection: opening an item", () => {
 
         await screen.findByTestId("menu-item-row-77");
         expect(rowIds()).toEqual(["30", "31", "77"]);
-        expect(onMenuChanged).toHaveBeenCalledTimes(1);
-        // The editor stays on the group it created: the Save button now saves it, and the row opened is not read back.
-        expect(textOf("menu-item-submit")).toBe("Save");
+        await editorClosed();
         expect(mockFetchMenuItem).not.toHaveBeenCalled();
     });
 });
@@ -812,7 +807,6 @@ describe("ItemsSection: the editor's life", () => {
         fireEvent.change(screen.getByTestId("menu-item-keeta-single"), { target: { value: "1.6" } });
         fireEvent.click(screen.getByTestId("menu-item-submit"));
         await screen.findByTestId("menu-item-row-77");
-        fireEvent.click(screen.getByTestId("menu-item-cancel"));
         await editorClosed();
 
         fireEvent.click(screen.getByTestId("menu-items-add"));
@@ -825,9 +819,9 @@ describe("ItemsSection: the editor's life", () => {
         expect(mockCreateMenuItem).toHaveBeenCalledTimes(1);
     });
 
-    it("takes an archived item out of the list, closes the editor and tells the screen once", async () => {
+    it("takes an archived item out of the list and closes the editor", async () => {
         mockArchiveMenuItem.mockImplementation(async groupId => makeGroup({ groupId, name: "Pepperoni", position: 2, archived: true, visibleBranchIds: [] }));
-        const { onMenuChanged } = await renderLoaded();
+        await renderLoaded();
         fireEvent.click(screen.getByTestId("menu-item-open-11"));
         await screen.findByTestId("menu-item-name");
         fireEvent.click(screen.getByTestId("menu-item-archive"));
@@ -837,7 +831,6 @@ describe("ItemsSection: the editor's life", () => {
         await editorClosed();
         expect(mockArchiveMenuItem).toHaveBeenCalledWith(11);
         expect(rowIds()).toEqual(["10", "12", "15", "16", "30", "31", "20", "40"]);
-        expect(onMenuChanged).toHaveBeenCalledTimes(1);
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(1);
     });
 
@@ -856,10 +849,10 @@ describe("ItemsSection: the editor's life", () => {
         expect(textOf("menu-item-archived-11")).toBe("Archived");
     });
 
-    it("restores an archived item in place: the Archived chip goes, the editor stays open and the screen is told once", async () => {
+    it("restores an archived item in place: the Archived chip goes and the editor closes", async () => {
         mockFetchMenuItem.mockResolvedValue(archivedFries(true));
         mockRestoreMenuItem.mockResolvedValue(archivedFries(false));
-        const { onMenuChanged } = await renderLoaded();
+        await renderLoaded();
         fireEvent.click(archivedSwitch());
         await screen.findByTestId("menu-item-row-32");
         expect(textOf("menu-item-archived-32")).toBe("Archived");
@@ -870,21 +863,19 @@ describe("ItemsSection: the editor's life", () => {
 
         await waitFor(() => expect(screen.queryByTestId("menu-item-archived-32")).toBeNull());
         expect(mockRestoreMenuItem).toHaveBeenCalledWith(32);
-        expect(screen.getByTestId("menu-item-editor")).toBeTruthy();
+        await editorClosed();
         expect(screen.getByTestId("menu-item-row-32")).toBeTruthy();
-        expect(onMenuChanged).toHaveBeenCalledTimes(1);
     });
 
-    it("does not tell the screen about an edit that was refused", async () => {
+    it("leaves the list alone when an edit is refused", async () => {
         mockUpdateMenuItem.mockRejectedValue(new MenuAdminApiError(409, "ARCHIVED", "This item was archived elsewhere"));
-        const { onMenuChanged } = await renderLoaded();
+        await renderLoaded();
         fireEvent.click(screen.getByTestId("menu-item-open-11"));
         fireEvent.change(await screen.findByTestId("menu-item-description"), { target: { value: "Spicy" } });
 
         fireEvent.click(screen.getByTestId("menu-item-submit"));
 
         expect((await screen.findByTestId("menu-item-error")).textContent).toBe("This item was archived elsewhere");
-        expect(onMenuChanged).not.toHaveBeenCalled();
         expect(rowIds()).toHaveLength(LIVE.length);
     });
 });
@@ -1011,9 +1002,9 @@ describe("ItemsSection: reordering", () => {
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(2);
     });
 
-    it("does not tell the screen the menu changed when items are only reordered: positions never show in Availability", async () => {
+    it("reorders in place without reading the list again", async () => {
         mockReorderMenuItems.mockResolvedValue([{ ...PEPPERONI, position: 1 }, { ...MARGHERITA, position: 2 }, HAWAIIAN]);
-        const { onMenuChanged } = await renderLoaded();
+        await renderLoaded();
         choose("pizzas");
 
         dragItem(10, ROW_PITCH);
@@ -1021,7 +1012,6 @@ describe("ItemsSection: reordering", () => {
         await waitFor(() => expect(mockReorderMenuItems).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(handleOf(10).disabled).toBe(false));
         expect(rowIds()).toEqual(["11", "10", "12"]);
-        expect(onMenuChanged).not.toHaveBeenCalled();
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(1);
     });
 

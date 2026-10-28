@@ -35,11 +35,20 @@ function placeholders(text: unknown): string[] {
 // placeholder checks below cannot see (a typo in an Arabic label keeps both trees identical).
 const SPECIFIED_ENGLISH = {
     sections: {
-        availability: "Availability",
         items: "Items",
         extras: "Extras & drizzles",
         ingredients: "Ingredients",
+    },
+    screens: {
         aggregators: "Aggregators",
+        menu: "Menu",
+    },
+    notices: {
+        created: "{{name}} created",
+        saved: "{{name}} saved",
+        archived: "{{name}} archived",
+        restored: "{{name}} restored",
+        deleted: "{{name}} deleted",
     },
     common: {
         save: "Save",
@@ -55,11 +64,20 @@ const SPECIFIED_ENGLISH = {
 };
 const SPECIFIED_ARABIC = {
     sections: {
-        availability: "التوفّر",
         items: "الأصناف",
         extras: "الإضافات ورشّات الصوص",
         ingredients: "المكوّنات",
-        aggregators: "منصّات التوصيل",
+    },
+    screens: {
+        aggregators: "المنصّات",
+        menu: "القائمة",
+    },
+    notices: {
+        created: "تم إنشاء {{name}}",
+        saved: "تم حفظ {{name}}",
+        archived: "تمت أرشفة {{name}}",
+        restored: "تمت استعادة {{name}}",
+        deleted: "تم حذف {{name}}",
     },
     common: {
         save: "حفظ",
@@ -161,7 +179,6 @@ const PHASE_B_ENGLISH = {
         showArchived: "Show archived",
         archived: "Archived",
     },
-    availability: { save: "Save availability" },
     validation: {
         required: "Required.",
         tooLong: "Use at most {{max}} characters.",
@@ -344,13 +361,37 @@ const PHASE_E_WORDING_FILES = [
     "components/items/ItemEditor.tsx",
     "hooks/useCostPreview.ts",
     "hooks/useItemForm.ts",
+    "components/MenuEditorScreen.tsx",
 ];
+
+// Names its notice keys through a template literal, so the scan finds none today; it still guards a plain key added later.
+const KEYLESS_WORDING_FILES = ["context/MenuNoticeContext.tsx"];
 
 /** The keys a file names as plain strings in a `t("…")` call; keys built from a template literal are not found. */
 function keysNamedIn(relativePath: string): string[] {
     const source = readFileSync(join(MENU_EDITOR_ROOT, relativePath), "utf8");
     return [...source.matchAll(/\bt\(\s*"([^"$`]+)"/g)].map(match => match[1]);
 }
+
+describe("i18n menuAdmin namespace: the notices", () => {
+    const KINDS = ["created", "saved", "archived", "restored", "deleted"] as const;
+
+    it("names the item in every notice, in both languages", () => {
+        for (const language of LANGUAGES) {
+            for (const kind of KINDS) {
+                expect(i18n.t(`notices.${kind}`, { ns: "menuAdmin", lng: language, name: "Pepperoni" })).toContain("Pepperoni");
+            }
+        }
+        expect(i18n.t("notices.saved", { ns: "menuAdmin", lng: "en", name: "Pepperoni" })).toBe("Pepperoni saved");
+    });
+
+    it("keeps the old inline item notices out of both bundles", () => {
+        for (const bundle of [enMenuAdmin, arMenuAdmin]) {
+            expect(bundle.item).not.toHaveProperty("saved");
+            expect(bundle.item).not.toHaveProperty("created");
+        }
+    });
+});
 
 describe("i18n menuAdmin namespace: the Phase E strings", () => {
     it("ships the English strings the recipe grid and cost panel tests assert word for word", () => {
@@ -397,6 +438,14 @@ describe("i18n menuAdmin namespace: the Phase E strings", () => {
             expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
         }
     });
+
+    it.each(KEYLESS_WORDING_FILES)("finds in both languages every plain key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
 });
 
 // The English the Aggregators section's tests assert, word for word (the Arabic wording waits for the owner's
@@ -404,7 +453,7 @@ describe("i18n menuAdmin namespace: the Phase E strings", () => {
 const PHASE_P5_ENGLISH = {
     aggregators: {
         loadFailed: "Could not load the Keeta stores: {{error}}",
-        empty: "No Keeta store is linked yet. Link one to a branch in Keeta → Shops.",
+        empty: "No Keeta store is linked yet. Link one to a branch under Status → Shops.",
         shopId: "Shop {{id}}",
         noBranch: "Not linked to a branch",
         lastSync: "Last sync {{at}}",
@@ -414,7 +463,7 @@ const PHASE_P5_ENGLISH = {
         check: "Check menu",
         send: "Send to Keeta",
         submitted: "Keeta task {{taskId}}.",
-        caption: "Keeta's answer appears in Keeta → Sync history.",
+        caption: "Keeta's answer appears under Sync history.",
         review: { title: "Menu check: {{shop}}" },
         confirm: {
             title: "Send the menu to Keeta?",
@@ -430,7 +479,54 @@ const PHASE_P5_WORDING_FILES = [
     "components/aggregators/AggregatorStoreRow.tsx",
     "components/aggregators/AggregatorReviewSheet.tsx",
     "hooks/useAggregators.ts",
+    "components/aggregators/KeetaLiveMenuSheet.tsx",
+    "hooks/useKeetaLiveMenu.ts",
 ];
+
+// The English the Fetch Keeta menu sheet's tests assert, word for word (the Arabic waits for the owner's sign-off).
+const PHASE_FETCH_ENGLISH = {
+    aggregators: {
+        fetch: "Fetch Keeta menu",
+        live: {
+            title: "Keeta's menu: {{shop}}",
+            fetchedAt: "Read from Keeta at {{at}}",
+            followNote: "An item saved in the last few minutes may not be compared yet.",
+            loadFailed: "Could not read Keeta's menu: {{error}}",
+            counts: {
+                keetaCategories: "Categories on Keeta",
+                keetaProducts: "Products on Keeta",
+                keetaProductsSoldOut: "Sold out on Keeta",
+                ourCategories: "Our categories",
+                ourProducts: "Our products",
+                ourProductsSoldOut: "Ours sold out",
+            },
+            same: "Keeta's menu matches ours.",
+            groups: {
+                onlyOnKeeta: "Only on Keeta: removed at the next send",
+                onlyOurs: "Only ours: added at the next send",
+                price: "Different price",
+                name: "Different name",
+                status: "Different status",
+                categoriesOnlyOnKeeta: "Categories only on Keeta",
+                categoriesOnlyOurs: "Categories only ours",
+            },
+            priceLine: "Keeta {{keeta}} · ours {{ours}}",
+            nameLine: 'Keeta "{{keeta}}" · ours "{{ours}}"',
+            statusLine: "Keeta {{keeta}} · ours {{ours}}",
+            onSale: "On sale",
+            soldOut: "Sold out",
+            missing: "none",
+            liveMenu: "Keeta's live menu",
+            noCategory: "No category",
+        },
+    },
+};
+
+describe("i18n menuAdmin namespace: the Fetch Keeta menu strings", () => {
+    it("ships the English strings the live menu sheet's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(PHASE_FETCH_ENGLISH);
+    });
+});
 
 describe("i18n menuAdmin namespace: the Aggregators strings", () => {
     it("ships the English strings the Aggregators section's tests assert word for word", () => {

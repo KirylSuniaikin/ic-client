@@ -10,7 +10,8 @@ import ManagementPage from '../../inventory/components/InventoryPage';
 import { ShiftHomePage } from '../../shift/components/ShiftHomePage';
 import { AccountingHomePage } from '../../accounting/components/AccountingHomePage';
 import AccountManagerScreen from '../../staff/components/AccountManagerScreen';
-import { KeetaAdminScreen } from '../../keeta/components/KeetaAdminScreen';
+import { MenuEditorScreen } from '../../menu-editor/components/MenuEditorScreen';
+import { AggregatorsScreen } from '../../aggregators/components/AggregatorsScreen';
 import { StaffRoles } from '../../../auth/types';
 
 type Props = {
@@ -33,8 +34,10 @@ type Props = {
     onCourierDispatcherClose: () => void;
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
-    keetaOpen: boolean;
-    onKeetaClose: () => void;
+    menuEditorOpen: boolean;
+    onMenuEditorClose: () => void;
+    aggregatorsOpen: boolean;
+    onAggregatorsClose: () => void;
     role: StaffRoles | null;
 };
 
@@ -58,8 +61,10 @@ export function AdminPageModals({
     onCourierDispatcherClose,
     accountManagerOpen,
     onAccountManagerClose,
-    keetaOpen,
-    onKeetaClose,
+    menuEditorOpen,
+    onMenuEditorClose,
+    aggregatorsOpen,
+    onAggregatorsClose,
     role,
 }: Props): JSX.Element {
     const currentUser = { userName: username, id: userId };
@@ -89,13 +94,19 @@ export function AdminPageModals({
                 <AccountManagerScreen open={accountManagerOpen} onClose={onAccountManagerClose} role={role} branch={selectedBranch} />
             )}
 
+            {/* OWNER only, like the /api/admin/menu/** gate behind it: the flag alone is not enough, so a
+                stale open flag after a role change can never mount the screen. Its writes follow the
+                branch scope the provider holds. */}
+            {menuEditorOpen && role === StaffRoles.OWNER && (
+                <MenuEditorScreen open={menuEditorOpen} onClose={onMenuEditorClose} />
+            )}
+
             {/* OWNER only, like the /api/keeta/admin/** gate behind it: the flag alone is not enough,
                 so a stale open flag after a role change can never mount the screen. Not
-                branch-scoped -- a Keeta shop is mapped to a branch inside the screen. It holds the
-                integration status and the menu sync history; the menu is sent from
-                Config → Menu → Aggregators. */}
-            {keetaOpen && role === StaffRoles.OWNER && (
-                <KeetaAdminScreen open={keetaOpen} onClose={onKeetaClose} />
+                branch-scoped -- a Keeta shop is mapped to a branch inside the screen. It holds
+                Keeta's status, menu check/send and sync history. */}
+            {aggregatorsOpen && role === StaffRoles.OWNER && (
+                <AggregatorsScreen open={aggregatorsOpen} onClose={onAggregatorsClose} />
             )}
 
             {/* §4. Not branch-scoped like the others: the panel lists every courier across

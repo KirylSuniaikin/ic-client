@@ -41,7 +41,8 @@ const SHARED_LABELS = ["Order History", "Logout"];
 function renderTopbar(
     role: StaffRoles | null,
     activeTab: "orders" | "board" = "orders",
-    onKeetaOpen: () => void = jest.fn()
+    onAggregatorsOpen: () => void = jest.fn(),
+    onMenuEditorOpen: () => void = jest.fn()
 ): void {
     render(
         <AdminTopbar
@@ -67,7 +68,8 @@ function renderTopbar(
             onCashRegisterOpen={jest.fn()}
             onAccountingOpen={jest.fn()}
             onAccountManagerOpen={jest.fn()}
-            onKeetaOpen={onKeetaOpen}
+            onMenuEditorOpen={onMenuEditorOpen}
+            onAggregatorsOpen={onAggregatorsOpen}
             onCourierDispatcherOpen={jest.fn()}
             activeTab={activeTab}
             onSwitchSurface={jest.fn()}
@@ -338,24 +340,36 @@ describe("AdminTopbar — My profile button", () => {
 });
 
 // The nav rows are built from the handlers AdminTopbar forwards, so a handler dropped on the way would
-// leave the Keeta row visible and dead. adminNavItems.test.tsx covers the row; this covers the wiring.
-describe("AdminTopbar — Keeta nav row", () => {
-    it("calls onKeetaOpen when an OWNER taps Keeta in the nav drawer", () => {
-        const onKeetaOpen = jest.fn();
-        renderTopbar(StaffRoles.OWNER, "orders", onKeetaOpen);
+// leave the Aggregators row visible and dead. adminNavItems.test.tsx covers the row; this covers the wiring.
+describe("AdminTopbar — Aggregators nav row", () => {
+    it("calls onAggregatorsOpen when an OWNER taps Aggregators in the nav drawer", () => {
+        const onAggregatorsOpen = jest.fn();
+        renderTopbar(StaffRoles.OWNER, "orders", onAggregatorsOpen);
         openMenu();
 
-        fireEvent.click(screen.getByText("Keeta"));
+        fireEvent.click(screen.getByText("Aggregators"));
 
-        expect(onKeetaOpen).toHaveBeenCalledTimes(1);
+        expect(onAggregatorsOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it("calls onMenuEditorOpen when an OWNER taps Menu in the nav drawer", () => {
+        const onMenuEditorOpen = jest.fn();
+        renderTopbar(StaffRoles.OWNER, "orders", jest.fn(), onMenuEditorOpen);
+        openMenu();
+
+        fireEvent.click(screen.getByText("Menu"));
+
+        expect(onMenuEditorOpen).toHaveBeenCalledTimes(1);
     });
 
     it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
-        "shows no Keeta row in the nav drawer for role %s",
+        "shows no Aggregators row in the nav drawer for role %s",
         role => {
             renderTopbar(role);
             openMenu();
 
+            expect(screen.queryByText("Aggregators")).toBeNull();
+            expect(screen.queryByText("Menu")).toBeNull();
             expect(screen.queryByText("Keeta")).toBeNull();
         }
     );

@@ -10,9 +10,6 @@ import { sizeLabelKey } from "../../utils/menuLabels";
 import { PIZZA_SIZES, sizeKey } from "../../utils/menuRules";
 import { ItemSwitchRow } from "./ItemSwitchRow";
 
-// Outside the component so the disabled switches of a new item get the same function on every render.
-const NO_CHANGE = (): void => undefined;
-
 function sizeRank(letter: string): number {
     const index = PIZZA_SIZES.findIndex(size => size === letter);
     return index === -1 ? PIZZA_SIZES.length : index;
@@ -50,9 +47,9 @@ export function ItemBranchesCard({ form }: { form: UseItemFormResult }): React.J
                             key={branch.id}
                             label={branch.branchName}
                             ariaLabel={t("item.onTheMenu", { branch: branch.branchName })}
-                            checked={false}
-                            disabled
-                            onChange={NO_CHANGE}
+                            checked={draft.visibleBranchIds.includes(branch.id)}
+                            disabled={form.submitting}
+                            onChange={checked => form.toggleBranch(branch.id, checked)}
                             testId={`menu-item-branch-${branch.id}`}
                         />
                     ))

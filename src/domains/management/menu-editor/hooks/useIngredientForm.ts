@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { describeError } from "../../_shared/utils/requestText";
 import { useIngredientStore } from "../context/IngredientStoreContext";
+import { useMenuNotice } from "../context/MenuNoticeContext";
 import { hasErrorCode } from "../types";
 import type { IngredientTO } from "../types";
 import {
@@ -58,6 +59,7 @@ export function useIngredientForm({ ingredient, prefillName, onSaved, onDone }: 
     const { t } = useTranslation("menuAdmin");
     const requestFailed = t("common.requestFailed");
     const store = useIngredientStore();
+    const notify = useMenuNotice();
     const [draft, setDraft] = useState<IngredientDraft>(() =>
         ingredient === null ? emptyIngredientDraft(prefillName) : draftFromIngredient(ingredient)
     );
@@ -108,6 +110,7 @@ export function useIngredientForm({ ingredient, prefillName, onSaved, onDone }: 
             return;
         }
         // `submitting` stays on: the sheet is closing, and a second Save would repeat the write.
+        notify({ kind: ingredient === null ? "created" : "saved", name: saved.name, warnings: saved.warnings.map(warning => warning.message) });
         onSaved?.(saved);
         onDone();
     };
@@ -124,6 +127,7 @@ export function useIngredientForm({ ingredient, prefillName, onSaved, onDone }: 
             setSubmitting(false);
             return;
         }
+        notify({ kind: "deleted", name: ingredient.name, warnings: [] });
         onDone();
     };
 

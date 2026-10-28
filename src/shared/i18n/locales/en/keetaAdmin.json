@@ -1,6 +1,11 @@
 {
     "title": "Keeta",
     "disabledBanner": "Integration disabled — nothing is sent to Keeta",
+    "tabs": {
+        "status": "Status",
+        "menu": "Menu",
+        "history": "Sync history"
+    },
     "keetaAnswer": "Keeta answered {{code}}: {{message}}",
     "keetaAnswerNoCode": "Keeta said: {{message}}",
     "common": {
@@ -40,7 +45,7 @@
         "NO_SCHEDULE": "This branch has no working hours saved, so there is nothing to push.",
         "SHOP_NOT_FOUND": "This shop is not among the authorized Keeta shops.",
         "SHOP_REMOVED": "This shop has left the authorized list, so nothing can be sent for it.",
-        "SHOP_NOT_MAPPED": "This shop is not linked to a branch yet. Link it to a branch in Keeta → Shops first.",
+        "SHOP_NOT_MAPPED": "This shop is not linked to a branch yet. Link it to a branch under Status → Shops first.",
         "BRANCH_NOT_FOUND": "That branch does not exist.",
         "DISABLED": "The Keeta integration is switched off, so nothing was sent.",
         "NO_ACTIVE_TOKEN": "There is no active Keeta authorization. Authorize the brand in Keeta first.",

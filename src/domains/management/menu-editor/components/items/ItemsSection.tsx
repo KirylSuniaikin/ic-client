@@ -45,12 +45,10 @@ function matchesSearch(group: MenuItemGroupSummaryTO, query: string): boolean {
 
 interface ItemsSectionProps {
     items: UseMenuItemsResult;
-    /** Called after every successful item write (not a reorder). */
-    onMenuChanged: () => void;
 }
 
 /** The owner's items: a chip per category, a search, and one row per item, each opening the editor. Reads the list when it mounts. */
-export function ItemsSection({ items, onMenuChanged }: ItemsSectionProps): React.JSX.Element {
+export function ItemsSection({ items }: ItemsSectionProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { ensureLoaded, reload, status, includeArchived } = items;
     const scope = useManagementBranchScope();
@@ -105,7 +103,7 @@ export function ItemsSection({ items, onMenuChanged }: ItemsSectionProps): React
     };
     const handleSaved = (group: MenuItemGroupTO): void => {
         items.applySaved(group);
-        onMenuChanged();
+        setEditor(prev => ({ ...prev, open: false }));
     };
 
     // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.

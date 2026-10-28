@@ -3,6 +3,7 @@
 import type { KeetaIssueLine } from "../../keeta/components/KeetaIssueList";
 import type { KeetaMenuIssueTO, KeetaSyncCountsTO, KeetaSyncLogTO, KeetaSyncReportTO } from "../../keeta/types";
 import { formatStamp } from "../../keeta/utils/keetaFormat";
+import type { KeetaLiveCategoryTO, KeetaLiveMenuDiffTO, KeetaLiveMenuTO, KeetaLiveProductTO } from "../types";
 
 /** The order the review lists Keeta's counts in. */
 export const SYNC_COUNT_KEYS: readonly (keyof KeetaSyncCountsTO)[] = [
@@ -32,4 +33,28 @@ export function menuIssueLines(issues: readonly KeetaMenuIssueTO[]): KeetaIssueL
  */
 export function lastSyncStamp(log: KeetaSyncLogTO): string | null {
     return formatStamp(log.requestedAt ?? log.resultAt);
+}
+
+/** True when Keeta's live menu has nothing that differs from ours: every list of the diff is empty. */
+export function liveMenuIsSame(diff: KeetaLiveMenuDiffTO): boolean {
+    return Object.values(diff).every(list => list.length === 0);
+}
+
+export interface LiveCategoryGroup {
+    /** null: the products that name no listed category. */
+    category: KeetaLiveCategoryTO | null;
+    products: KeetaLiveProductTO[];
+}
+
+/** Keeta's categories in Keeta's order, each with the products that name its code; the uncategorised ones last, only if any. */
+export function liveProductsByCategory(report: KeetaLiveMenuTO): LiveCategoryGroup[] {
+    const listed = new Set(report.categories.map(category => category.openItemCode).filter(code => code !== null));
+    const groups: LiveCategoryGroup[] = report.categories.map(category => ({
+        category,
+        products: report.products.filter(
+            product => category.openItemCode !== null && product.categoryCodes.includes(category.openItemCode)
+        ),
+    }));
+    const uncategorised = report.products.filter(product => !product.categoryCodes.some(code => listed.has(code)));
+    return uncategorised.length === 0 ? groups : [...groups, { category: null, products: uncategorised }];
 }

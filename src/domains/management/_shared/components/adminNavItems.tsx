@@ -13,6 +13,7 @@ import TwoWheelerOutlinedIcon from "@mui/icons-material/TwoWheelerOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import RestaurantMenuOutlinedIcon from "@mui/icons-material/RestaurantMenuOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import { StaffRoles, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
@@ -44,8 +45,10 @@ export type AdminNavHandlers = {
     onCourierDispatcherOpen: () => void;
     onBlacklistopen: () => void;
     onAccountManagerOpen: () => void;
-    /** The owner's Keeta area: integration status and the menu sync history (the menu is sent from Config → Menu). */
-    onKeetaOpen: () => void;
+    /** The owner's Menu screen: items, extras & drizzles and ingredients. */
+    onMenuEditorOpen: () => void;
+    /** The owner's Aggregators screen: Keeta's status, menu check/send and sync history. */
+    onAggregatorsOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -121,7 +124,10 @@ export function buildAdminNavSections(
     // manager item set above and would only be 403'd. It bypasses filterByRole for that reason: the
     // allowlist there is "manager and up", which is wider than this row.
     const ownerOnly: AdminNavItem[] = role === StaffRoles.OWNER
-        ? [{label: "Keeta", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onKeetaOpen}]
+        ? [
+            {label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen},
+            {label: "Aggregators", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen},
+        ]
         : [];
 
     const filterByRole = (items: AdminNavItem[]): AdminNavItem[] =>

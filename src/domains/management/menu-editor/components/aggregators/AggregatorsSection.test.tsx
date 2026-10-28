@@ -132,27 +132,13 @@ describe("AggregatorsSection: reading the stores", () => {
         expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
     });
 
-    it("shows the Keeta-off banner word for word, with Check still enabled", async () => {
+    it("shows no Keeta-off banner of its own, with Check still enabled, while Keeta is off", async () => {
         mockFetchAggregators.mockResolvedValue(makeAggregators({ keetaEnabled: false }));
 
-        await renderLoaded();
-
-        expect(textOf("menu-aggregators-keeta-off")).toBe("Integration disabled — nothing is sent to Keeta");
-        expect(buttonOf("menu-aggregators-check-101").disabled).toBe(false);
-    });
-
-    it("shows no banner while Keeta is on", async () => {
         await renderLoaded();
 
         expect(screen.queryByTestId("menu-aggregators-keeta-off")).toBeNull();
-    });
-
-    it("shows the Keeta-off banner as a warning", async () => {
-        mockFetchAggregators.mockResolvedValue(makeAggregators({ keetaEnabled: false }));
-
-        await renderLoaded();
-
-        expect(screen.getByTestId("menu-aggregators-keeta-off").classList.contains(alertClasses.colorWarning)).toBe(true);
+        expect(buttonOf("menu-aggregators-check-101").disabled).toBe(false);
     });
 
     it("shows a failed read as an error", async () => {
@@ -169,7 +155,7 @@ describe("AggregatorsSection: reading the stores", () => {
         render(<AggregatorsSection />);
 
         expect(await screen.findByTestId("menu-aggregators-empty")).toBeTruthy();
-        expect(textOf("menu-aggregators-empty")).toBe("No Keeta store is linked yet. Link one to a branch in Keeta → Shops.");
+        expect(textOf("menu-aggregators-empty")).toBe("No Keeta store is linked yet. Link one to a branch under Status → Shops.");
         expect(screen.queryByTestId("menu-aggregators-caption")).toBeNull();
         expect(screen.queryByTestId("menu-aggregators-loading")).toBeNull();
     });
@@ -187,7 +173,7 @@ describe("AggregatorsSection: reading the stores", () => {
     it("shows the caption word for word under the stores", async () => {
         await renderLoaded();
 
-        expect(textOf("menu-aggregators-caption")).toBe("Keeta's answer appears in Keeta → Sync history.");
+        expect(textOf("menu-aggregators-caption")).toBe("Keeta's answer appears under Sync history.");
     });
 });
 

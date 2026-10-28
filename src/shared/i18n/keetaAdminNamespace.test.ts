@@ -128,17 +128,22 @@ describe("i18n keetaAdmin namespace registration", () => {
 
     it("keeps only the top-level keys, common keys and sync keys the Keeta screen still reads", () => {
         expect(Object.keys(enKeetaAdmin).sort()).toEqual(
-            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "outcomes", "status", "sync", "title"].sort()
+            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "outcomes", "status", "sync", "tabs", "title"].sort()
         );
         expect(Object.keys(enKeetaAdmin.common).sort()).toEqual(["cancel", "no", "none", "requestFailed", "retry", "yes"]);
         expect(Object.keys(enKeetaAdmin.sync).sort()).toEqual(["counts", "history", "review"]);
         expect(Object.keys(enKeetaAdmin.sync.review).sort()).toEqual(["errors", "fixErrors", "invalid", "valid", "warnings"]);
     });
 
-    it("words SHOP_NOT_MAPPED as pointing to Keeta → Shops", () => {
+    it("words SHOP_NOT_MAPPED as pointing to Status → Shops", () => {
         expect(enKeetaAdmin.outcomes.SHOP_NOT_MAPPED).toBe(
-            "This shop is not linked to a branch yet. Link it to a branch in Keeta → Shops first."
+            "This shop is not linked to a branch yet. Link it to a branch under Status → Shops first."
         );
+    });
+
+    it("words the sub-tabs of the Keeta tab", () => {
+        expect(enKeetaAdmin.tabs).toEqual({ status: "Status", menu: "Menu", history: "Sync history" });
+        expect(arKeetaAdmin.tabs).toEqual({ status: "الحالة", menu: "القائمة", history: "سجل المزامنة" });
     });
 });
 
@@ -146,7 +151,7 @@ const MENU_EDITOR_ROOT = join(__dirname, "..", "..", "domains", "management", "m
 // The Aggregators components read Keeta's vocabulary through a second translator named `tKeeta`, so the menuAdmin
 // wording scan (which matches `t("…")`) never takes a keetaAdmin key for a menuAdmin one. A key typed wrong here
 // would show its raw name on screen, and the tests that read the screen look only at the strings they assert.
-const TKEETA_FILES = ["components/aggregators/AggregatorsSection.tsx", "components/aggregators/AggregatorReviewSheet.tsx"];
+const TKEETA_FILES = ["components/aggregators/AggregatorReviewSheet.tsx"];
 const LANGUAGES = ["en", "ar"] as const;
 
 /** The keys a file names as plain strings in a `tKeeta("…")` call; keys built from a template literal are not found. */
@@ -175,6 +180,33 @@ describe("i18n keetaAdmin namespace: the words the Aggregators section borrows",
     it("labels exactly the counts the review lists, no more and no fewer", () => {
         for (const bundle of [enKeetaAdmin, arKeetaAdmin]) {
             expect(Object.keys(bundle.sync.counts).sort()).toEqual([...SYNC_COUNT_KEYS].sort());
+        }
+    });
+});
+
+const MANAGEMENT_ROOT = join(__dirname, "..", "..", "domains", "management");
+const KEETA_NAMESPACE_FILES = ["keeta/components/KeetaAggregatorTab.tsx", "aggregators/components/AggregatorsScreen.tsx"];
+
+/**
+ * The keetaAdmin keys a file names: `t("…")` calls where the file reads only that namespace (the screen reads
+ * menuAdmin for its title, so it is held to its `labelKey`s alone), and the `labelKey` of an aggregator tab.
+ */
+function keysNamedInKeetaFile(relativePath: string): string[] {
+    const source = readFileSync(join(MANAGEMENT_ROOT, relativePath), "utf8");
+    const plain = relativePath.startsWith("keeta/")
+        ? [...source.matchAll(/\bt\(\s*"([^"$`]+)"/g)].map(match => match[1])
+        : [];
+    const labelKeys = [...source.matchAll(/labelKey:\s*"([^"]+)"/g)].map(match => match[1]);
+    return [...plain, ...labelKeys];
+}
+
+describe("i18n keetaAdmin namespace: the Keeta tab and the Aggregators screen", () => {
+    it.each(KEETA_NAMESPACE_FILES)("finds in both languages every keetaAdmin key %s names", file => {
+        const keys = keysNamedInKeetaFile(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof i18n.getResource(language, "keetaAdmin", key) !== "string")).toEqual([]);
         }
     });
 });

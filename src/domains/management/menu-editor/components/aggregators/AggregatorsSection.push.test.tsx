@@ -362,7 +362,7 @@ describe("AggregatorsSection: confirming the send", () => {
 
         expect((await screen.findByTestId("menu-aggregators-push-result-101")).textContent)
             .toContain("The Keeta integration is switched off, so nothing was sent.");
-        expect(textOf("menu-aggregators-keeta-off")).toBe("Integration disabled — nothing is sent to Keeta");
+        expect(screen.queryByTestId("menu-aggregators-keeta-off")).toBeNull();
     });
 
     it("keeps the confirm open with the message when the push fails outright, and Confirm tries again", async () => {

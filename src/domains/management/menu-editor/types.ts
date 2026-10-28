@@ -1,7 +1,7 @@
 // The owner's menu editor, field for field as /api/admin/menu answers it (MENU_EDITOR_CONTRACT.md).
 // Money is a JSON number; sizes are "S" | "M" | "L", and null is the single size of every non-Pizzas item.
 import type { MeasureUnit } from "../../../shared/utils/unitFormat";
-import type { KeetaSyncLogTO } from "../keeta/types";
+import type { KeetaMenuIssueTO, KeetaSyncLogTO } from "../keeta/types";
 import type { CostSource } from "../statistics/types";
 
 export type MenuSize = "S" | "M" | "L";
@@ -274,6 +274,75 @@ export interface AggregatorsTO {
     /** false: Keeta is switched off. A dry run still works; a push answers DISABLED. */
     keetaEnabled: boolean;
     shops: AggregatorShopTO[];
+}
+
+export interface KeetaLiveMenuCountsTO {
+    keetaCategories: number;
+    keetaProducts: number;
+    keetaProductsSoldOut: number;
+    ourCategories: number;
+    ourProducts: number;
+    ourProductsSoldOut: number;
+}
+export interface KeetaLiveCategoryTO {
+    openItemCode: string | null;
+    name: string | null;
+}
+export interface KeetaLiveSkuTO {
+    openItemCode: string | null;
+    spec: string | null;
+    price: number | null;
+}
+export interface KeetaLiveProductTO {
+    openItemCode: string | null;
+    name: string | null;
+    categoryCodes: string[];
+    onSale: boolean;
+    skus: KeetaLiveSkuTO[];
+}
+export interface KeetaLiveDiffEntryTO {
+    openItemCode: string | null;
+    name: string | null;
+}
+export interface KeetaLivePriceDiffTO {
+    spuOpenItemCode: string;
+    skuOpenItemCode: string | null;
+    name: string | null;
+    spec: string | null;
+    keetaPrice: number | null;
+    ourPrice: number | null;
+}
+export interface KeetaLiveNameDiffTO {
+    openItemCode: string;
+    keetaName: string | null;
+    ourName: string | null;
+}
+export interface KeetaLiveStatusDiffTO {
+    openItemCode: string;
+    name: string | null;
+    keetaOnSale: boolean;
+    ourOnSale: boolean;
+}
+export interface KeetaLiveMenuDiffTO {
+    onlyOnKeeta: KeetaLiveDiffEntryTO[];
+    onlyOurs: KeetaLiveDiffEntryTO[];
+    priceDifferences: KeetaLivePriceDiffTO[];
+    nameDifferences: KeetaLiveNameDiffTO[];
+    statusDifferences: KeetaLiveStatusDiffTO[];
+    categoriesOnlyOnKeeta: KeetaLiveDiffEntryTO[];
+    categoriesOnlyOurs: KeetaLiveDiffEntryTO[];
+}
+/** GET /api/admin/menu/aggregators/keeta/live-menu. outcome: "FETCHED" or one of the sync refusals' names. */
+export interface KeetaLiveMenuTO {
+    outcome: string;
+    shopId: number;
+    branchId: string | null;
+    errors: KeetaMenuIssueTO[];
+    fetchedAt: string | null;
+    counts: KeetaLiveMenuCountsTO | null;
+    categories: KeetaLiveCategoryTO[];
+    products: KeetaLiveProductTO[];
+    diff: KeetaLiveMenuDiffTO | null;
 }
 
 export const MENU_ADMIN_ERROR_CODES = [
