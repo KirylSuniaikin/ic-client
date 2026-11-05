@@ -12,47 +12,6 @@ import { renderIntake } from "./keetaIntake.testutil";
 
 const mockUseAlertAudio = jest.mocked(useAlertAudio);
 
-// Where the admin top bar ends when the page is at the top: the page's own 16 px padding (p-4), then the bar's
-// two 8 px paddings around a 40 px control, and its 1 px border. Once the page scrolls the bar sticks to the top
-// of the screen and ends higher, so this is the lowest it ever reaches.
-const ADMIN_TOPBAR_BOTTOM_PX = 16 + 8 + 40 + 8 + 1;
-
-interface Tier {
-    minWidthPx: number;
-    /** The declarations of the tier; read with getPropertyValue, as jsdom keeps stylesheet rules as plain CSSOM. */
-    style: CSSStyleDeclaration;
-}
-
-function isMediaRule(rule: CSSRule): rule is CSSMediaRule {
-    return "media" in rule && "cssRules" in rule;
-}
-
-function isStyleRule(rule: CSSRule): rule is CSSStyleRule {
-    return "selectorText" in rule && "style" in rule;
-}
-
-/**
- * What the panel's `sx` set for each min-width tier, smallest first. jsdom's getComputedStyle ignores media
- * queries, so the responsive values are read off the stylesheet that emotion filled, by the panel's own class.
- */
-function tiersOf(element: HTMLElement): Tier[] {
-    const emotionClass = Array.from(element.classList).find(name => name.startsWith("css-"));
-    const tiers: Tier[] = [];
-    Array.from(document.styleSheets).forEach(sheet => {
-        Array.from(sheet.cssRules)
-            .filter(isMediaRule)
-            .forEach(media => {
-                const minWidth = /min-width:\s*(\d+)px/.exec(media.media.mediaText);
-                if (minWidth === null) return;
-                Array.from(media.cssRules)
-                    .filter(isStyleRule)
-                    .filter(rule => rule.selectorText === `.${emotionClass}`)
-                    .forEach(rule => tiers.push({ minWidthPx: Number(minWidth[1]), style: rule.style }));
-            });
-    });
-    return tiers.sort((a, b) => a.minWidthPx - b.minWidthPx);
-}
-
 function panel(): HTMLElement {
     return screen.getByTestId("keeta-intake-panel");
 }
@@ -73,41 +32,27 @@ beforeEach(() => {
 });
 
 describe("KeetaOrderIntake: where the panel sits", () => {
-    it("starts below the admin top bar, so that it never covers the bar's menu or branch controls", () => {
-        renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
-
-        expect(parseFloat(window.getComputedStyle(panel()).top)).toBeGreaterThanOrEqual(ADMIN_TOPBAR_BOTTOM_PX);
-    });
-
-    it("never reaches below the bottom of the screen: its height is capped by what is left under its top", () => {
+    it("is an alert at the top centre of the screen, as the Jahez alert is", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
 
         const style = window.getComputedStyle(panel());
-        const cap = /^calc\(100dvh - (\d+)px\)$/.exec(style.maxHeight);
-        expect(cap).not.toBeNull();
-        expect(Number(cap?.[1])).toBeGreaterThanOrEqual(parseFloat(style.top));
+        expect(style.position).toBe("fixed");
+        expect(style.left).toBe("50%");
+        expect(style.transform).toBe("translateX(-50%)");
     });
 
-    it("takes the whole width less an 8 px gutter on each side on a phone", () => {
+    it("is as wide as the Jahez alert: 85% of the screen, at most 600 px", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
 
-        const phone = tiersOf(panel()).find(tier => tier.minWidthPx === 0);
-
-        expect(phone).toBeDefined();
-        expect(phone?.style.getPropertyValue("left")).toBe("8px");
-        expect(phone?.style.getPropertyValue("right")).toBe("8px");
+        const style = window.getComputedStyle(panel());
+        expect(style.width).toBe("85vw");
+        expect(style.maxWidth).toBe("600px");
     });
 
-    it("is a column of a set width against the right edge from the small breakpoint up", () => {
+    it("never reaches below the bottom of the screen: its height is capped by the screen's", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
 
-        const tiers = tiersOf(panel());
-        const wide = tiers[tiers.length - 1];
-
-        expect(wide.minWidthPx).toBeGreaterThan(0);
-        expect(wide.style.getPropertyValue("left")).toBe("auto");
-        expect(wide.style.getPropertyValue("right")).toMatch(/^\d+px$/);
-        expect(parseFloat(wide.style.getPropertyValue("width"))).toBeGreaterThan(0);
+        expect(window.getComputedStyle(panel()).maxHeight).toMatch(/^calc\(100dvh - \d+px\)$/);
     });
 });
 

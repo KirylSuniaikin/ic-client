@@ -145,22 +145,22 @@ describe("KeetaOrderIntake: when it shows", () => {
 });
 
 describe("KeetaOrderIntake: the header", () => {
-    it("names the order Keeta # and the last four digits of Keeta's id", () => {
+    it("names the order like the Jahez alert does: Keeta Order: # and the last four digits of Keeta's id", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState({ orderViewId: "756823555551234" })] }));
 
-        expect(screen.getByText("Keeta #1234")).toBeTruthy();
+        expect(screen.getByText("Keeta Order: #1234")).toBeTruthy();
     });
 
     it("keeps the leading zeros of the number", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState({ orderViewId: "756823555550042" })] }));
 
-        expect(screen.getByText("Keeta #0042")).toBeTruthy();
+        expect(screen.getByText("Keeta Order: #0042")).toBeTruthy();
     });
 
     it("shows the total in BHD, at the scale the backend sent it", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState({ total: "9.480" })] }));
 
-        expect(textOf(`keeta-intake-total-${VIEW_ID}`)).toBe("9.480 BHD");
+        expect(textOf(`keeta-intake-total-${VIEW_ID}`)).toBe("Total price: 9.480 BHD");
     });
 
     it("leaves the total out when there is none", () => {

@@ -1,39 +1,45 @@
 // Assumed: "N item(s)" in the unrecognised-items warning is the literal copy, not a plural to inflect.
-import { Alert, Box, Button, CircularProgress, Divider, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Paper, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
-import { alpha } from "@mui/material/styles";
-import { BRAND_RED } from "../../../../../shared/utils/theme";
-import {
-    KEETA_CARD_SX,
-    KEETA_PILL_BUTTON_SX,
-    KEETA_PRIMARY_BUTTON_SX,
-    KEETA_TEXT,
-    KEETA_TEXT_MUTED,
-} from "../../components/keetaStyles";
+import CancelIcon from "@mui/icons-material/Cancel";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import { KEETA_TEXT_MUTED } from "../../components/keetaStyles";
 import type { KeetaOrderStateTO } from "../types";
 import { KeetaIntakeCountdown } from "./KeetaIntakeCountdown";
 import { KeetaIntakeLines } from "./KeetaIntakeLines";
 import { keetaNumber } from "./keetaNumber";
 
-// DESIGN.md's card (16 px corners, hairline, p 2) with the shadow of ExternalOrderAlert, the popup this stands
-// next to: the card floats over whatever screen is open.
+// The look of the Jahez alert (ExternalOrderAlert), so staff meet one kind of popup for every aggregator's new order.
+const ALERT_RED = "#E44B4C";
+
 const CARD_SX = {
-    ...KEETA_CARD_SX,
+    borderRadius: 3,
+    p: 2,
+    px: 3,
+    backgroundColor: "#fff",
+    boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
     // The panel scrolls when its cards are taller than the screen; they must not be squeezed to fit it.
     flexShrink: 0,
-    boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+} satisfies SxProps<Theme>;
+
+const ACCEPT_BUTTON_SX = {
+    borderRadius: 4,
+    textTransform: "none",
+    flex: 1,
+    backgroundColor: ALERT_RED,
+    color: "white",
+    borderColor: "white",
+    "&:hover": { backgroundColor: "#c73c3d", borderColor: "white" },
 } satisfies SxProps<Theme>;
 
 const REJECT_BUTTON_SX = {
-    ...KEETA_PILL_BUTTON_SX,
+    borderRadius: 4,
+    textTransform: "none",
     flex: 1,
-    py: 1.25,
-    borderColor: BRAND_RED,
-    color: BRAND_RED,
-    "&:hover": { borderColor: BRAND_RED, bgcolor: alpha(BRAND_RED, 0.08) },
+    borderColor: ALERT_RED,
+    color: ALERT_RED,
+    "&:hover": { borderColor: ALERT_RED },
 } satisfies SxProps<Theme>;
-
-const ACCEPT_BUTTON_SX = { ...KEETA_PRIMARY_BUTTON_SX, flex: 1, py: 1.25 } satisfies SxProps<Theme>;
 
 interface KeetaIntakeCardProps {
     state: KeetaOrderStateTO;
@@ -59,22 +65,15 @@ export function KeetaIntakeCard({ state, busy, failure, onAccept, onReject }: Ke
     const locked = sending || state.orderId === null;
 
     return (
-        <Box data-testid={`keeta-intake-card-${id}`} sx={CARD_SX}>
-            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1 }}>
-                <Typography variant="h6" sx={{ fontWeight: 800, color: KEETA_TEXT }}>
-                    {`Keeta ${keetaNumber(id)}`}
+        <Paper elevation={3} data-testid={`keeta-intake-card-${id}`} sx={CARD_SX}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                {`Keeta Order: ${keetaNumber(id)}`}
+            </Typography>
+            {state.total && (
+                <Typography variant="body2" data-testid={`keeta-intake-total-${id}`}>
+                    {`Total price: ${state.total} BHD`}
                 </Typography>
-                {state.total && (
-                    <Typography
-                        variant="subtitle1"
-                        component="span"
-                        data-testid={`keeta-intake-total-${id}`}
-                        sx={{ fontWeight: 700, color: KEETA_TEXT }}
-                    >
-                        {`${state.total} BHD`}
-                    </Typography>
-                )}
-            </Box>
+            )}
 
             {state.autoAcceptAt && (
                 <KeetaIntakeCountdown
@@ -93,9 +92,9 @@ export function KeetaIntakeCard({ state, busy, failure, onAccept, onReject }: Ke
                 />
             )}
 
-            <Divider sx={{ my: 1.5 }} />
-
-            <KeetaIntakeLines lines={state.lines} />
+            <Box sx={{ mt: 2 }}>
+                <KeetaIntakeLines lines={state.lines} />
+            </Box>
 
             {state.unmappedLines > 0 && (
                 <Alert severity="warning" data-testid={`keeta-intake-unmapped-${id}`} sx={{ mt: 1, borderRadius: 3 }}>
@@ -119,19 +118,10 @@ export function KeetaIntakeCard({ state, busy, failure, onAccept, onReject }: Ke
                 </Alert>
             )}
 
-            <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+            <Box sx={{ display: "flex", gap: 2, mt: 1 }}>
                 <Button
                     variant="outlined"
-                    disabled={locked}
-                    onClick={() => onReject(state)}
-                    sx={REJECT_BUTTON_SX}
-                    data-testid={`keeta-intake-reject-${id}`}
-                >
-                    Reject
-                </Button>
-                <Button
-                    variant="contained"
-                    disableElevation
+                    startIcon={<CheckCircleIcon />}
                     disabled={locked}
                     onClick={() => onAccept(state)}
                     sx={ACCEPT_BUTTON_SX}
@@ -139,7 +129,17 @@ export function KeetaIntakeCard({ state, busy, failure, onAccept, onReject }: Ke
                 >
                     Accept
                 </Button>
+                <Button
+                    variant="outlined"
+                    startIcon={<CancelIcon />}
+                    disabled={locked}
+                    onClick={() => onReject(state)}
+                    sx={REJECT_BUTTON_SX}
+                    data-testid={`keeta-intake-reject-${id}`}
+                >
+                    Reject
+                </Button>
             </Box>
-        </Box>
+        </Paper>
     );
 }

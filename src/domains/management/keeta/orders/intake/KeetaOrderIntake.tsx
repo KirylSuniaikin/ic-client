@@ -12,21 +12,21 @@ import { keetaNumber } from "./keetaNumber";
 import { useKeetaIntake } from "./useKeetaIntake";
 
 /**
- * Where the panel starts. The admin top bar is about 57 px tall and starts 16 px down the page (the page's own
- * padding), so this clears it with its menu and branch controls both when the page is at the top and when the
- * bar has stuck to the top of the screen.
+ * Where the panel starts: the top of the screen, as the Jahez alert (ExternalOrderAlert, an MUI Snackbar at the
+ * top centre) does, so a new order is an alert over the top bar and not a card in a corner.
  */
-const PANEL_TOP_PX = 80;
-const PANEL_GUTTER_PX = 8;
+const PANEL_TOP_PX = { xs: 8, sm: 24 };
+const PANEL_BOTTOM_GAP_PX = 32;
 
 const PANEL_SX = {
     position: "fixed",
     top: PANEL_TOP_PX,
-    // Phones: the whole width less a gutter on each side. Wider screens: a column against the right edge.
-    left: { xs: PANEL_GUTTER_PX, sm: "auto" },
-    right: { xs: PANEL_GUTTER_PX, sm: 16 },
-    width: { sm: 380 },
-    maxHeight: `calc(100dvh - ${PANEL_TOP_PX + PANEL_GUTTER_PX}px)`,
+    left: "50%",
+    transform: "translateX(-50%)",
+    // The Jahez alert's width.
+    width: "85vw",
+    maxWidth: 600,
+    maxHeight: `calc(100dvh - ${PANEL_BOTTOM_GAP_PX}px)`,
     overflowY: "auto",
     // One above the full-screen management dialogs, which MUI portals after the page at exactly
     // theme.zIndex.modal (1300) and which would cover a panel at the same level, and below the sheets
