@@ -28,14 +28,17 @@ interface KeetaStoreStatusCardProps {
     shop: KeetaStoreStateTO;
     /** True when there is more than one shop, so each card says which it is. */
     showShopName: boolean;
-    /** Called after Keeta took a pause or a resume, so the status is read again. */
-    onChanged: () => void;
+    /**
+     * Called after Keeta took a pause or a resume, with the state Keeta's answer carried (null when it carried
+     * none), so the caller shows it or reads the status again.
+     */
+    onChanged: (state: KeetaStoreStateTO | null) => void;
 }
 
 /**
  * Whether Keeta is sending a shop orders right now, and the one button that pauses or resumes it, behind a
- * confirm. The rules (what the shop's state says and which action it offers) are the top-bar chip's, which
- * this card replaced: storeBadge.ts.
+ * confirm: above the orders for all staff (KeetaStoreBanner), and in Aggregators → Keeta → Status for the owner.
+ * The rules (what the shop's state says and which action it offers) are in storeBadge.ts.
  */
 export function KeetaStoreStatusCard({ shop, showShopName, onChanged }: KeetaStoreStatusCardProps): React.JSX.Element {
     const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -58,13 +61,14 @@ export function KeetaStoreStatusCard({ shop, showShopName, onChanged }: KeetaSto
         setError(null);
         try {
             const send = sheet.action === "pause" ? pauseKeetaShop : resumeKeetaShop;
-            const refusal = describeStoreActionResult(await send(sheet.shop.shopId));
+            const result = await send(sheet.shop.shopId);
+            const refusal = describeStoreActionResult(result);
             if (refusal !== null) {
                 setError(refusal);
                 return;
             }
             close();
-            onChanged();
+            onChanged(result.state ?? null);
         } catch (failure) {
             setError(describeError(failure, REQUEST_FAILED_TEXT));
         } finally {

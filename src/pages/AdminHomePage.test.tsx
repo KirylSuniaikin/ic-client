@@ -108,6 +108,11 @@ function MockKeetaOrderIntake(): JSX.Element {
     return <div data-testid="keeta-order-intake" data-enabled={String(feed.enabled)} />;
 }
 
+// The Keeta store banner has its own tests (keeta/store); here only that the orders grid mounts it for the branch.
+function MockKeetaStoreBanner({ branchId }: { branchId: string }): JSX.Element {
+    return <div data-testid="keeta-store-banner" data-branch-id={branchId} />;
+}
+
 function MockKeetaOrderNotices(): JSX.Element {
     return <div data-testid="keeta-order-notices" />;
 }
@@ -182,6 +187,9 @@ jest.mock("../domains/management/keeta/orders/intake/KeetaOrderIntake", () => ({
 }));
 jest.mock("../domains/management/keeta/notices/KeetaOrderNotices", () => ({
     KeetaOrderNotices: MockKeetaOrderNotices,
+}));
+jest.mock("../domains/management/keeta/store/KeetaStoreBanner", () => ({
+    KeetaStoreBanner: MockKeetaStoreBanner,
 }));
 
 import { useAuth } from "../domains/auth/context/AuthProvider";
@@ -482,6 +490,21 @@ describe("AdminHomePage Keeta Open-API orders", () => {
         renderAdminHomePage(StaffRoles.COOK);
 
         expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+    });
+
+    it("shows the Keeta store banner first in the orders grid, for the selected branch, to any staff", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        const banner = screen.getByTestId("keeta-store-banner");
+        expect(banner.getAttribute("data-branch-id")).toBe("branch-1");
+        expect(banner.parentElement?.firstElementChild).toBe(banner);
+    });
+
+    it("shows no Keeta store banner on the board tab", () => {
+        renderAdminHomePage(StaffRoles.MANAGER);
+
+        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-store-banner")).toBeNull();
     });
 
     it("follows no branch for a REVIEWER, whom the endpoint denies", () => {

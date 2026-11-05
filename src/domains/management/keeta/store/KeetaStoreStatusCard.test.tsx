@@ -28,7 +28,11 @@ function result(outcome: KeetaStoreActionResultTO["outcome"], extra: Partial<Kee
 // The sheet's fade is ~200 ms; the ceiling leaves room for a busy machine.
 const SHEET_WAIT = { timeout: 3000 };
 
-function renderCard(state: KeetaStoreStateTO, onChanged: () => void = jest.fn(), showShopName = false): void {
+function renderCard(
+    state: KeetaStoreStateTO,
+    onChanged: (next: KeetaStoreStateTO | null) => void = jest.fn(),
+    showShopName = false
+): void {
     render(<KeetaStoreStatusCard shop={state} showShopName={showShopName} onChanged={onChanged} />);
 }
 
@@ -91,16 +95,16 @@ describe("KeetaStoreStatusCard: pausing and resuming", () => {
         expect(mockPause).not.toHaveBeenCalled();
     });
 
-    it("pauses an open shop, closes the sheet and has the status read again", async () => {
+    it("pauses an open shop, closes the sheet and hands over the state Keeta's answer carried", async () => {
         const onChanged = jest.fn();
-        mockPause.mockResolvedValue(result("PAUSED"));
+        mockPause.mockResolvedValue(result("PAUSED", { state: PAUSED_BY_US }));
         renderCard(OPEN, onChanged);
         await openSheet();
         await confirm();
 
         expect(mockPause).toHaveBeenCalledWith(101);
         expect(mockResume).not.toHaveBeenCalled();
-        expect(onChanged).toHaveBeenCalledTimes(1);
+        expect(onChanged).toHaveBeenCalledWith(PAUSED_BY_US);
         await waitFor(() => expect(screen.queryByTestId("keeta-store-sheet-101")).toBeNull(), SHEET_WAIT);
     });
 
@@ -115,7 +119,7 @@ describe("KeetaStoreStatusCard: pausing and resuming", () => {
 
         expect(mockResume).toHaveBeenCalledWith(101);
         expect(mockPause).not.toHaveBeenCalled();
-        expect(onChanged).toHaveBeenCalledTimes(1);
+        expect(onChanged).toHaveBeenCalledWith(null);
     });
 
     it("keeps the sheet open and shows Keeta's refusal, without reading the status again", async () => {

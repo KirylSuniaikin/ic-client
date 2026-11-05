@@ -32,7 +32,7 @@ export function KeetaStatusTab({ status, keeta }: KeetaStatusTabProps): React.JS
                     key={store.state.shopId}
                     shop={store.state}
                     showShopName={status.stores.length > 1}
-                    onChanged={reloadStatus}
+                    onChanged={() => reloadStatus()}
                 />
             ))}
             <KeetaIntegrationCard status={status} />
