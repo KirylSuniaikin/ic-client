@@ -3,7 +3,7 @@ import { formatBahrainClock } from "../../../../shared/utils/timeUtils";
 import type { KeetaStoreActionResultTO, KeetaStoreStateTO } from "../types";
 import { formatStamp } from "../utils/keetaFormat";
 
-/** What a tap on the chip asks for: pausing a shop that takes orders, or resuming one our POS paused. */
+/** What a tap on the chip asks for: pausing a shop that takes orders, or resuming one that is paused. */
 export type KeetaStoreAction = "pause" | "resume";
 
 /** The chip's palette: the brand red, the success green, or a quiet grey. The component maps it to the theme. */
@@ -23,7 +23,8 @@ export interface StoreConfirmCopy {
     confirmLabel: string;
 }
 
-const PLATFORM_OVERRIDE_TOOLTIP = "Keeta's platform or portal stopped delivery orders. Only Keeta can lift this.";
+const PLATFORM_OVERRIDE_TOOLTIP =
+    "Keeta stopped delivery orders itself, for example after an order was not accepted in time. Tap to resume.";
 
 /** What the manager reads when a request fails with nothing better to say, and for an answer nobody planned for. */
 export const REQUEST_FAILED_TEXT = "Request failed";
@@ -56,7 +57,8 @@ function chipRule(state: KeetaStoreStateTO): StoreBadgeView {
             label: "Keeta paused by Keeta (delivery blocked)",
             colour: "brand",
             outlined: true,
-            action: "pause",
+            // Keeta lifts its own pause (a missed order) on our reopen call; when it will not, the refusal is shown.
+            action: "resume",
             tooltip: PLATFORM_OVERRIDE_TOOLTIP,
         };
     }
@@ -80,6 +82,9 @@ export function describeStoreBadge(state: KeetaStoreStateTO, showShopName: boole
 }
 
 function pausedNote(state: KeetaStoreStateTO): string {
+    if (!state.pausedByUs) {
+        return " Keeta paused it itself, for example after an order was not accepted in time.";
+    }
     const stamp = formatStamp(state.pausedAt);
     return ` Paused by ${pausedByLabel(state)}${stamp === null ? "" : ` on ${stamp}`}.`;
 }

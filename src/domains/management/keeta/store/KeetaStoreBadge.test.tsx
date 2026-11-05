@@ -30,7 +30,8 @@ const mockResume = jest.mocked(resumeKeetaShop);
 
 const BRANCH = "branch-1";
 const TOPIC = `/topic/${BRANCH}/keeta-store-state`;
-const PLATFORM_TOOLTIP = "Keeta's platform or portal stopped delivery orders. Only Keeta can lift this.";
+const PLATFORM_TOOLTIP =
+    "Keeta stopped delivery orders itself, for example after an order was not accepted in time. Tap to resume.";
 
 function shop(overrides: Partial<KeetaStoreStateTO> = {}): KeetaStoreStateTO {
     return makeStore(overrides).state;
@@ -238,7 +239,7 @@ describe("KeetaStoreBadge", () => {
             expect(chip().textContent).toBe("Keeta paused by amira at 14:05");
         });
 
-        it("says that Keeta paused the shop, and explains it in a tooltip that only Keeta can lift", async () => {
+        it("says that Keeta paused the shop, and explains it in a tooltip", async () => {
             mockFetchShops.mockResolvedValue([BLOCKED]);
 
             await renderBadge();
@@ -367,17 +368,18 @@ describe("KeetaStoreBadge", () => {
             await waitForSheetToClose();
         });
 
-        it("pauses a shop that Keeta has blocked, which is allowed and recorded", async () => {
+        it("offers to resume a shop Keeta paused itself, and resumes it in one tap", async () => {
             mockFetchShops.mockResolvedValue([BLOCKED]);
-            mockPause.mockResolvedValue(pausedResult(shop({ pausedByUs: true, pausedBy: "amira", platformOverride: true })));
+            mockResume.mockResolvedValue(resumedResult());
             await renderBadge();
             await openSheet();
 
-            expect(sheet().textContent).toContain("Pause Keeta orders?");
+            expect(sheet().textContent).toContain("Resume Keeta orders?");
             await confirm();
 
-            expect(mockPause).toHaveBeenCalledWith(101);
-            expect(chip().textContent).toContain("Keeta paused by amira");
+            expect(mockResume).toHaveBeenCalledWith(101);
+            expect(mockPause).not.toHaveBeenCalled();
+            expect(chip().textContent).toBe("Keeta open");
         });
 
         it("closes without sending anything when the manager cancels", async () => {

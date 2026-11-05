@@ -38,15 +38,16 @@ describe("describeStoreBadge: the rules of the chip", () => {
         expect(view.label).toBe("Keeta paused by amira at 23:05");
     });
 
-    it("reads Keeta's own block as an outlined red chip that offers Pause, with a tooltip saying only Keeta can lift it", () => {
+    it("reads Keeta's own block as an outlined red chip that offers Resume, with a tooltip saying why", () => {
         const view = describeStoreBadge(shop({ platformOverride: true, keetaOpen: false }));
 
         expect(view).toEqual({
             label: "Keeta paused by Keeta (delivery blocked)",
             colour: "brand",
             outlined: true,
-            action: "pause",
-            tooltip: "Keeta's platform or portal stopped delivery orders. Only Keeta can lift this.",
+            action: "resume",
+            tooltip:
+                "Keeta stopped delivery orders itself, for example after an order was not accepted in time. Tap to resume.",
         });
     });
 
@@ -124,6 +125,17 @@ describe("describeStoreBadge: several shops", () => {
 });
 
 describe("storeConfirmCopy", () => {
+    it("asks before resuming a shop Keeta paused, saying Keeta did it", () => {
+        const copy = storeConfirmCopy("resume", shop({ shopName: "IC Pizza Seef", platformOverride: true }));
+
+        expect(copy).toEqual({
+            title: "Resume Keeta orders?",
+            message:
+                "Keeta starts sending new orders to IC Pizza Seef again. Keeta paused it itself, for example after an order was not accepted in time.",
+            confirmLabel: "Resume Keeta",
+        });
+    });
+
     it("asks before pausing, naming the shop", () => {
         const copy = storeConfirmCopy("pause", shop({ shopName: "IC Pizza Seef" }));
 
