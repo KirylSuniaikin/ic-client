@@ -12,16 +12,6 @@ jest.mock("../../../../shared/api/public");
 // The identity block opens MyProfileDrawer, which reads the discipline API; mocked so no call is made.
 jest.mock("../../../../shared/api/management");
 
-// The Keeta store badge has its own tests (keeta/store); here only what AdminTopbar hands it is read. A function
-// named Mock*, not inline JSX: babel-plugin-jest-hoist lets a jest.mock factory reference only such names.
-function MockKeetaStoreBadge({ branchId, role }: { branchId: string; role: StaffRoles | null }): JSX.Element {
-    return <div data-testid="keeta-store-badge" data-branch-id={branchId} data-role={role ?? ""} />;
-}
-
-jest.mock("../../keeta/store/KeetaStoreBadge", () => ({
-    KeetaStoreBadge: MockKeetaStoreBadge,
-}));
-
 const selectedBranch: IBranch = { id: "1", externalId: "ext-1", branchNo: 1, branchName: "Test Branch", locale: "en", latitude: null, longitude: null };
 
 const MANAGER_ONLY_LABELS = [
@@ -375,32 +365,12 @@ describe("AdminTopbar — Aggregators nav row", () => {
     );
 });
 
-// The badge decides for itself whether to show (a manager, a mapped shop, the integration on); AdminTopbar
-// only mounts it, first among the controls on the right, and tells it the branch and the role.
-describe("AdminTopbar — Keeta store badge", () => {
-    it.each(["orders", "board"] as const)("mounts the badge with the branch and the role on the %s tab", tab => {
-        renderTopbar(StaffRoles.MANAGER, tab);
-
-        const badge = screen.getByTestId("keeta-store-badge");
-        expect(badge.getAttribute("data-branch-id")).toBe("1");
-        expect(badge.getAttribute("data-role")).toBe(StaffRoles.MANAGER);
-    });
-
-    it.each([StaffRoles.OWNER, StaffRoles.COOK, null])("hands the role %s to the badge as it is", role => {
+// The Keeta store controls live in Aggregators → Keeta → Status (KeetaStoreStatusCard), not in the top bar.
+describe("AdminTopbar — no Keeta store badge", () => {
+    it.each([StaffRoles.MANAGER, StaffRoles.OWNER])("shows no Keeta store chip for role %s", role => {
         renderTopbar(role);
 
-        expect(screen.getByTestId("keeta-store-badge").getAttribute("data-role")).toBe(role ?? "");
+        expect(screen.queryByTestId("keeta-store-badge")).toBeNull();
+        expect(screen.queryByText(/^Keeta /)).toBeNull();
     });
-
-    it.each([StaffRoles.MANAGER, StaffRoles.OWNER])(
-        "puts the badge first in the right-hand control group, ahead of the other controls, for role %s",
-        role => {
-            renderTopbar(role);
-
-            const badge = screen.getByTestId("keeta-store-badge");
-            const group = badge.parentElement;
-            expect(group?.firstElementChild).toBe(badge);
-            expect(group?.contains(screen.getByTestId("MenuIcon"))).toBe(true);
-        }
-    );
 });

@@ -17,7 +17,6 @@ import {updateWorkload} from "../../../../shared/api/public";
 import MyProfileDrawer from "../../discipline/components/MyProfileDrawer";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import AdminNavDrawer from "../../_shared/components/AdminNavDrawer";
-import {KeetaStoreBadge} from "../../keeta/store/KeetaStoreBadge";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from '../../../auth/types';
 import type { WorkloadLevel } from '../../../order/types';
@@ -210,8 +209,6 @@ export default function AdminTopbar({
             <Box sx={{flexGrow: 1}}/>
 
             <Box sx={{display: "flex", gap: 1, alignItems: "center"}}>
-
-                <KeetaStoreBadge branchId={branchId} role={role}/>
 
                 {hasCityAccess(role) && !onBoard && (
                     <BranchSelectorComponent

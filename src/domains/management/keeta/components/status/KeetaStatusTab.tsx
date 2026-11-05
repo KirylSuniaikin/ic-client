@@ -2,6 +2,7 @@ import * as React from "react";
 import { Box } from "@mui/material";
 import { useManagementBranchScope } from "../../../_shared/context/ManagementBranchScope";
 import type { UseKeetaStatusResult } from "../../hooks/useKeetaStatus";
+import { KeetaStoreStatusCard } from "../../store/KeetaStoreStatusCard";
 import type { KeetaStatusTO } from "../../types";
 import { KeetaConnectionTestCard } from "./KeetaConnectionTestCard";
 import { KeetaHoursCard } from "./KeetaHoursCard";
@@ -26,6 +27,14 @@ export function KeetaStatusTab({ status, keeta }: KeetaStatusTabProps): React.JS
 
     return (
         <Box data-testid="keeta-status-tab" sx={{ display: "grid", gap: 2 }}>
+            {status.stores.map(store => (
+                <KeetaStoreStatusCard
+                    key={store.state.shopId}
+                    shop={store.state}
+                    showShopName={status.stores.length > 1}
+                    onChanged={reloadStatus}
+                />
+            ))}
             <KeetaIntegrationCard status={status} />
             <KeetaShopsCard
                 shops={status.shops}
