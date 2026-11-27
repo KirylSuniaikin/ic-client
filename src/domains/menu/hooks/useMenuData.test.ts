@@ -7,6 +7,7 @@ import {CHOSEN_BRANCH_KEY} from "../../branch/constants";
 import {writeChosenBranch} from "../../branch/utils/customerBranch";
 import {DEFAULT_BRANCH_ID} from "../../../shared/api/client";
 import type {DaySchedule, WorkingHoursSchedule} from "../../../shared/api/management";
+import type {PublicMenuCategory} from "../types";
 import {useMenuData} from "./useMenuData";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/public.ts
@@ -299,6 +300,69 @@ describe("useMenuData — refreshMenu", () => {
     });
 });
 
+describe("useMenuData — snapshot categories", () => {
+    const PIZZAS: PublicMenuCategory = {
+        id: 5, name: "Pizzas", name_ar: "البيتزا", built_in: true, sizes: "SML", removable_shown: true,
+    };
+    const WRAPS: PublicMenuCategory = {
+        id: 9, name: "Wraps", name_ar: "لفائف", built_in: false, sizes: "SML", removable_shown: true,
+    };
+
+    beforeEach(() => {
+        mockFetchPublicBranches.mockResolvedValue([]);
+    });
+
+    afterEach(() => {
+        jest.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it("starts as null", () => {
+        mockFetchBaseAppInfo.mockResolvedValue({ ...MENU_RESPONSE, categories: [PIZZAS] });
+
+        const { result } = renderHook(() => useMenuData(makeParams()));
+
+        expect(result.current.categories).toBeNull();
+    });
+
+    it("exposes the snapshot's categories in their order", async () => {
+        mockFetchBaseAppInfo.mockResolvedValue({ ...MENU_RESPONSE, categories: [WRAPS, PIZZAS] });
+
+        const { result } = renderHook(() => useMenuData(makeParams()));
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+        expect(result.current.categories).toEqual([WRAPS, PIZZAS]);
+    });
+
+    it("stays null when the snapshot has no categories field", async () => {
+        mockFetchBaseAppInfo.mockResolvedValue(MENU_RESPONSE);
+
+        const { result } = renderHook(() => useMenuData(makeParams()));
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+        expect(result.current.categories).toBeNull();
+    });
+
+    it("is updated by refreshMenu", async () => {
+        mockFetchBaseAppInfo.mockResolvedValue({ ...MENU_RESPONSE, categories: [PIZZAS] });
+        const { result } = renderHook(() => useMenuData(makeParams()));
+        await waitFor(() => {
+            expect(result.current.categories).toEqual([PIZZAS]);
+        });
+
+        mockFetchBaseAppInfo.mockResolvedValue({ ...MENU_RESPONSE, categories: [PIZZAS, WRAPS] });
+        await act(async () => {
+            await result.current.refreshMenu();
+        });
+
+        expect(result.current.categories).toEqual([PIZZAS, WRAPS]);
+    });
+});
+
 // task-spec.md §6.1/§6.2 — entry gate + resolveBranchId precedence (ST4).
 describe("useMenuData — customer branch entry gate", () => {
     const CHOSEN_BRANCH: IBranch = {
@@ -474,6 +538,23 @@ describe("useMenuData — customer branch entry gate switched off", () => {
         expect(result.current.menuData.map((item) => item.name)).toEqual(["Margherita"]);
         expect(result.current.isSDoughAvailable).toBe(true);
         expect(result.current.workingHours).toEqual(DEFAULT_HOURS);
+    });
+
+    it("takes the categories from the default branch's reload too", async () => {
+        const WRAPS: PublicMenuCategory = {
+            id: 9, name: "Wraps", name_ar: null, built_in: false, sizes: "ONE", removable_shown: false,
+        };
+        mockFetchBaseAppInfo.mockImplementation(async (_user: string | null, branchId: string) =>
+            branchId === STALE_BRANCH.id ? MENU_RESPONSE : { ...MENU_RESPONSE, categories: [WRAPS] },
+        );
+        writeChosenBranch(STALE_BRANCH);
+
+        const { result } = renderHook(() => useMenuData(makeParams()));
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+        expect(result.current.categories).toEqual([WRAPS]);
     });
 
     it("does not load the menu twice when no stored branch was forgotten", async () => {

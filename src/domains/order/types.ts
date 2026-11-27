@@ -1,4 +1,4 @@
-import type {MenuItem, ExtraIngr, Topping, Customization} from '../menu/types';
+import type {MenuItem, ExtraIngr, Topping, Customization, PublicMenuCategory} from '../menu/types';
 import type { WorkingHoursSchedule } from '../../shared/api/management';
 
 export class ItemsUnavailableError extends Error {
@@ -193,6 +193,8 @@ export type BaseAppInfoResponse = {
   isSDoughAvailable: boolean;
   userInfo: { name: string; phone: string } | null;
   workingHours?: WorkingHoursSchedule | null;
+  // Optional: older backends and cached responses lack it (the menu then falls back to the default order).
+  categories?: PublicMenuCategory[];
 };
 
 export type AdminBaseInfo = {

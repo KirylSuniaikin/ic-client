@@ -788,3 +788,23 @@ describe("OrderCard — split order names the rider (T7)", () => {
         expect(onPartHandOverConflict).not.toHaveBeenCalled();
     });
 });
+
+// The ticket order is the kitchen's and stays fixed; a custom category is simply unknown to it.
+describe("OrderCard — a line of an owner-created category", () => {
+    function line(name: string, category: string): Order["items"][number] {
+        return { name, category, size: "", quantity: 1, amount: 1, description: "" };
+    }
+
+    it("renders a Wraps line after the built-in lines", () => {
+        renderCard(makeOrder({
+            items: [
+                line("Chicken Wrap", "Wraps"),
+                line("Water", "Beverages"),
+                line("Pepperoni", "Pizzas"),
+            ],
+        }));
+
+        const names = screen.getAllByText(/^(Chicken Wrap|Water|Pepperoni)$/).map(element => element.textContent);
+        expect(names).toEqual(["Pepperoni", "Water", "Chicken Wrap"]);
+    });
+});

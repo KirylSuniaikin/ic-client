@@ -3,7 +3,8 @@ import { useState, useEffect, useRef, Dispatch, SetStateAction } from "react";
 import { fetchBaseAppInfo, fetchPublicBranches } from "../../../shared/api/public";
 import { DEFAULT_BRANCH_ID } from "../../../shared/api/client";
 import { menuPhotoFor } from "../../../shared/utils/imageMap";
-import type { MenuItem, ExtraIngr, Topping, CartItem, Customization } from "../types";
+import type { MenuItem, ExtraIngr, Topping, CartItem, Customization, PublicMenuCategory } from "../types";
+import { readSnapshotCategories } from "../../../shared/utils/menuUtils";
 import {
     extrasFromCustomizations,
     parseExtrasNames,
@@ -20,6 +21,8 @@ import { BRANCH_ENTRY_GATE_ENABLED } from "../../branch/constants";
 
 export interface UseMenuDataResult {
     menuData: MenuItem[];
+    /** The snapshot's categories in the owner's order; null when the snapshot carries none. */
+    categories: PublicMenuCategory[] | null;
     extraIngredients: ExtraIngr[];
     toppings: Topping[];
     isSDoughAvailable: boolean;
@@ -132,6 +135,7 @@ export function useMenuData(params: UseMenuDataParams): UseMenuDataResult {
     }
 
     const [menuData, setMenuData] = useState<MenuItem[]>([]);
+    const [categories, setCategories] = useState<PublicMenuCategory[] | null>(null);
     const [extraIngredients, setExtraIngredients] = useState<ExtraIngr[]>([]);
     const [toppings, setToppings] = useState<Topping[]>([]);
     const [isSDoughAvailable, setSDoughAvailable] = useState(false);
@@ -155,6 +159,7 @@ export function useMenuData(params: UseMenuDataParams): UseMenuDataResult {
 
         function applyBaseInfo(baseInfo: BaseAppInfoResponse): void {
             setMenuData(baseInfo.menu);
+            setCategories(readSnapshotCategories(baseInfo.categories));
             setExtraIngredients(baseInfo.extraIngr);
             setToppings(baseInfo.toppings);
             setSDoughAvailable(baseInfo.isSDoughAvailable);
@@ -325,10 +330,11 @@ export function useMenuData(params: UseMenuDataParams): UseMenuDataResult {
     async function refreshMenu(): Promise<void> {
         const baseInfo = await fetchBaseAppInfo(null, resolveBranchId());
         setMenuData(baseInfo.menu);
+        setCategories(readSnapshotCategories(baseInfo.categories));
     }
 
     return {
-        menuData, extraIngredients, toppings, isSDoughAvailable,
+        menuData, categories, extraIngredients, toppings, isSDoughAvailable,
         loading, error, username, phone, availableBranches, branchSelector, setBranchSelector,
         pendingInitialItems, pendingUnavailableNames, refreshMenu, workingHours,
         customerBranchGateOpen, setCustomerBranchGateOpen,

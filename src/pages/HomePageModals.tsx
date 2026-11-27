@@ -1,3 +1,5 @@
+// Assumed: `categories` is an optional prop (default null) so HomePageModals.editState.test.tsx, which
+// W3.1 does not own, compiles unchanged; HomePage always passes it.
 import { Dispatch, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ApplePayNotice from "../domains/order/components/ApplePayNotice";
@@ -49,7 +51,7 @@ import type { UseApplePayCheckoutResult } from "../domains/order/hooks/useAppleP
 import type { UseCardCheckoutResult } from "../domains/order/hooks/useCardCheckout";
 import CardPaymentDrawer from "../domains/order/components/CardPaymentDrawer";
 import { computeSheetTotal } from "../domains/order/utils/applePayRequest";
-import type { CartItem, ExtraIngr, Group, MenuItem, Topping } from "../domains/menu/types";
+import type { CartItem, ExtraIngr, Group, MenuItem, PublicMenuCategory, Topping } from "../domains/menu/types";
 import type { IBranch } from "../domains/management/inventory/types";
 import type { WorkingHoursSchedule } from "../shared/api/management";
 import { confirmBenefitPayPayment } from "../shared/api/public";
@@ -75,6 +77,8 @@ interface HomePageModalsProps {
     brickPizzas: Group[];
     beverages: Group[];
     sauces: Group[];
+    /** The snapshot's categories; the generic popup reads its group's entry for custom behaviour. */
+    categories?: PublicMenuCategory[] | null;
     isAdmin: boolean;
     isKiosk: boolean;
     adminBranchId: string | null;
@@ -92,7 +96,7 @@ export default function HomePageModals({
     cart, checkout, applePay, cardPayment, menuData, toppings, extraIngredients, availableBranches,
     isSDoughAvailable, phone, username,
     branchSelector, setBranchSelector, kiosk, refreshMenu,
-    pizzas, brickPizzas, beverages, sauces, isAdmin, isKiosk, adminBranchId, workingHours,
+    pizzas, brickPizzas, beverages, sauces, categories = null, isAdmin, isKiosk, adminBranchId, workingHours,
     customerBranchGateOpen, onCustomerBranchSelect, branchSwitch, keetaOpen, setKeetaOpen,
 }: HomePageModalsProps): JSX.Element {
     const { t, i18n } = useTranslation("checkout");
@@ -294,6 +298,13 @@ export default function HomePageModals({
         cart.setDetroitComboPopupOpen(true);
     }
 
+    // Every row of a group shares its name and so its category; the first row stands for the group.
+    function snapshotCategoryOf(popupGroup: UseCartResult["popupGroup"]): PublicMenuCategory | null {
+        if (popupGroup === null || Array.isArray(popupGroup) || !("items" in popupGroup)) return null;
+        const category = popupGroup.items[0]?.category;
+        return categories?.find(entry => entry.name === category) ?? null;
+    }
+
     const pickupFulfilment: Fulfilment = {
         title: t("cart:pickupFrom"),
         name: pickupBranch ? branchDisplayName(pickupBranch, i18n.language) : "",
@@ -431,6 +442,7 @@ export default function HomePageModals({
                 <GenericItemPopupContent
                     open={cart.genericPopupOpen}
                     group={cart.popupGroup as Group}
+                    category={snapshotCategoryOf(cart.popupGroup)}
                     onClose={() => { cart.setGenericPopupOpen(false); cart.setPopupGroup(null); }}
                     onAddToCart={cart.handleAddToCart}
                     crossSellItems={checkout.generalCrossSellItems}

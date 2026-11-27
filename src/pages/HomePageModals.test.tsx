@@ -6,7 +6,7 @@ import React from "react";
 import { act, render, screen, waitFor, type RenderResult } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import i18n from "../shared/i18n";
-import type { Group } from "../domains/menu/types";
+import type { Group, PublicMenuCategory } from "../domains/menu/types";
 import { clearMatchMedia, stubMatchMedia } from "../shared/hooks/stubMatchMedia.testutil";
 
 jest.mock("../shared/api/delivery");
@@ -1219,5 +1219,73 @@ describe("HomePageModals — the BenefitPay QR closing", () => {
         expect(setWalletSession).toHaveBeenCalledWith(null);
         expect(isPageLeaving()).toBe(false);
         expect(mockConfirmBenefitPay).not.toHaveBeenCalled();
+    });
+});
+
+describe("HomePageModals — the generic popup's snapshot category", () => {
+    const WRAPS: PublicMenuCategory = {
+        id: 9, name: "Wraps", name_ar: "لفائف", built_in: false, sizes: "SML", removable_shown: true,
+    };
+    const SIDES: PublicMenuCategory = {
+        id: 6, name: "Sides", name_ar: null, built_in: true, sizes: "ONE", removable_shown: false,
+    };
+
+    // An S/M/L group: the popup shows its size switch only when it was handed a custom category,
+    // so the switch is how this file sees which entry (or null) the popup received.
+    function wrapGroup(category: string): Group {
+        const row = (id: number, size: string, price: number): Group["items"][number] => ({
+            id, name: "Chicken Wrap", category, available: true, is_best_seller: false,
+            photo: "", price, size, description: "",
+        });
+        return { name: "Chicken Wrap", items: [row(1, "S", 2), row(2, "M", 3)] };
+    }
+
+    function renderGenericPopup(group: Group, categories: PublicMenuCategory[] | null): RenderResult {
+        return renderModals(
+            {
+                cartOpen: false,
+                genericPopupOpen: true,
+                popupGroup: group,
+                setGenericPopupOpen: jest.fn(),
+                setPopupGroup: jest.fn(),
+                handleAddToCart: jest.fn(),
+            },
+            { generalCrossSellItems: [] },
+            { categories },
+        );
+    }
+
+    function sizeSwitchShown(): boolean {
+        return screen.queryByRole("button", { name: "M" }) !== null;
+    }
+
+    beforeEach(() => {
+        // The generic popup's mount effect bootstraps the TikTok pixel through a <script> tag
+        // jsdom does not have; a seeded window.ttq skips that branch.
+        window.ttq = { track: jest.fn() };
+    });
+
+    it("hands the popup the snapshot entry named like the group's category", () => {
+        renderGenericPopup(wrapGroup("Wraps"), [SIDES, WRAPS]);
+
+        expect(sizeSwitchShown()).toBe(true);
+    });
+
+    it("hands it a built-in entry, which changes nothing", () => {
+        renderGenericPopup(wrapGroup("Sides"), [SIDES, WRAPS]);
+
+        expect(sizeSwitchShown()).toBe(false);
+    });
+
+    it("hands it null when the snapshot does not list the category", () => {
+        renderGenericPopup(wrapGroup("Bowls"), [SIDES, WRAPS]);
+
+        expect(sizeSwitchShown()).toBe(false);
+    });
+
+    it("hands it null when the snapshot has no categories", () => {
+        renderGenericPopup(wrapGroup("Wraps"), null);
+
+        expect(sizeSwitchShown()).toBe(false);
     });
 });

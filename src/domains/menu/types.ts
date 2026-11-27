@@ -110,3 +110,13 @@ export type Group = {
     name: string;
     items: MenuItem[];
 }
+
+// A row of the public snapshot's `categories` list (GET /api/get_base_app_info), in the owner's order.
+export type PublicMenuCategory = {
+    id: number;
+    name: string;
+    name_ar: string | null;
+    built_in: boolean;
+    sizes: "SML" | "ONE";
+    removable_shown: boolean;
+}
