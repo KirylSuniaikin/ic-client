@@ -407,7 +407,8 @@ export function RecipeGrid({
         <FoldableCard title={t("recipe.title")} testId="menu-recipe">
             {!showFlags && (
                 <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }} data-testid="menu-recipe-flags-hint">
-                    {t("recipe.flagsHidden")}
+                    {/* The built-in wording explains Sides, Sauces and Beverages (one-tap adds); a custom category is the owner's choice. */}
+                    {rule.builtIn ? t("recipe.flagsHidden") : t("recipe.flagsHiddenCustom")}
                 </Typography>
             )}
 

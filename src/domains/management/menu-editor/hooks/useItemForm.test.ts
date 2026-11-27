@@ -20,8 +20,7 @@ import {
 } from "../../../../shared/api/menuAdmin";
 import { MenuAdminApiError } from "../types";
 import type { ItemGroupSaveRequest, MenuItemGroupTO } from "../types";
-import type { MenuCategory } from "../utils/menuRules";
-import { makeGroup, makeIngredient, makeMenuPhoto, makeSizeDetail } from "../menuEditorFixtures.testutil";
+import { BUILT_IN_CATEGORIES, makeCategory, makeGroup, makeIngredient, makeMenuPhoto, makeSizeDetail } from "../menuEditorFixtures.testutil";
 
 jest.mock("../../../../shared/api/menuAdmin");
 
@@ -63,14 +62,17 @@ const CREATED = makeGroup({
     warnings: [{ code: "KEETA_PENDING", message: "Keeta picks this item up at the next sync." }],
 });
 
+/** The live categories the form is given: the 8 built-ins, then the custom S/M/L "Wraps". */
+const CATEGORIES = [...BUILT_IN_CATEGORIES, makeCategory()];
+
 interface Options {
     groupId?: number | null;
-    initialCategory?: MenuCategory;
+    initialCategory?: string;
 }
 
 function setup({ groupId = null, initialCategory = "Pizzas" }: Options = {}) {
     const onSaved = jest.fn<void, [MenuItemGroupTO, ItemWriteKind]>();
-    const view = renderHook(() => useItemForm({ groupId, initialCategory, onSaved }), { wrapper: Providers });
+    const view = renderHook(() => useItemForm({ groupId, initialCategory, categories: CATEGORIES, onSaved }), { wrapper: Providers });
     return { ...view, onSaved };
 }
 
@@ -78,7 +80,7 @@ function setup({ groupId = null, initialCategory = "Pizzas" }: Options = {}) {
 function setupRepointable(firstGroupId: number) {
     const onSaved = jest.fn<void, [MenuItemGroupTO, ItemWriteKind]>();
     const view = renderHook(
-        ({ groupId }: { groupId: number }) => useItemForm({ groupId, initialCategory: "Pizzas", onSaved }),
+        ({ groupId }: { groupId: number }) => useItemForm({ groupId, initialCategory: "Pizzas", categories: CATEGORIES, onSaved }),
         { initialProps: { groupId: firstGroupId }, wrapper: Providers }
     );
     return { ...view, onSaved };
@@ -130,7 +132,7 @@ const OLIVES = makeIngredient({ id: 9, name: "Olives", unit: "PIECES", label: "B
 function setupWithStore({ groupId = null, initialCategory = "Pizzas" }: Options = {}) {
     const onSaved = jest.fn<void, [MenuItemGroupTO, ItemWriteKind]>();
     const view = renderHook(
-        () => ({ form: useItemForm({ groupId, initialCategory, onSaved }), store: useIngredientStore() }),
+        () => ({ form: useItemForm({ groupId, initialCategory, categories: CATEGORIES, onSaved }), store: useIngredientStore() }),
         { wrapper: Providers }
     );
     return { ...view, onSaved };
@@ -266,6 +268,35 @@ describe("useItemForm: a new item", () => {
         expect(result.current.draft.category).toBe("Beverages");
         expect(result.current.draft.sizes.map(row => row.key)).toEqual(["single"]);
         expect(result.current.dirty).toBe(true);
+    });
+
+    it("takes the rule of the chosen category from the categories it was given", () => {
+        const { result } = setup({ initialCategory: "Sauces" });
+        expect(result.current.rule).toMatchObject({ sizes: "ONE", keetaDecimals: 2, builtIn: true });
+
+        act(() => result.current.setCategory("Wraps"));
+
+        expect(result.current.rule).toMatchObject({ sizes: "SML", hasRecipe: true, removableShown: true, keetaDecimals: 3, builtIn: false });
+        expect(result.current.draft.sizes.map(row => row.key)).toEqual(["S", "M", "L"]);
+    });
+
+    it("creates an item in a custom category under the category's exact name, with its three sizes", async () => {
+        const { result } = setup({ initialCategory: "Wraps" });
+        act(() => {
+            result.current.setField("name", "Chicken Wrap");
+            result.current.setSizeField("S", "price", "2");
+            result.current.setSizeField("S", "keetaPrice", "2.2");
+            result.current.setSizeField("M", "price", "2.5");
+            result.current.setSizeField("M", "keetaPrice", "2.75");
+            result.current.setSizeField("L", "price", "3");
+            result.current.setSizeField("L", "keetaPrice", "3.3");
+        });
+
+        await submit(result);
+
+        expect(mockCreate).toHaveBeenCalledTimes(1);
+        expect(bodyOf(0, mockCreate)).toMatchObject({ category: "Wraps", name: "Chicken Wrap" });
+        expect(bodyOf(0, mockCreate).sizes.map(row => row.size)).toEqual(["S", "M", "L"]);
     });
 
     it("sends the exact create body once the owner has typed the item in", async () => {

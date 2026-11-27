@@ -9,8 +9,8 @@ import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { fetchIngredients } from "../../../../../shared/api/menuAdmin";
 import { MenuAdminApiError } from "../../types";
 import type { IngredientTO } from "../../types";
-import { CATEGORY_RULES } from "../../utils/menuRules";
-import type { MenuCategory, SizeKey } from "../../utils/menuRules";
+import { ruleFromCategory } from "../../utils/menuRules";
+import type { CategoryRule, MenuCategory, SizeKey } from "../../utils/menuRules";
 import {
     EMPTY_RECIPE,
     addRecipeRow,
@@ -22,9 +22,19 @@ import {
     setRecipeShown,
 } from "../../utils/recipeDraft";
 import type { RecipeDraft } from "../../utils/recipeDraft";
-import { makeGroup, makeIngredient } from "../../menuEditorFixtures.testutil";
+import { BUILT_IN_CATEGORIES, makeCategory, makeGroup, makeIngredient } from "../../menuEditorFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
+
+/** A custom category whose customers may not remove ingredients. */
+const NO_REMOVAL_CUSTOM = makeCategory({ id: 10, category: "Bowls", sizes: "ONE", removableShown: false });
+
+/** The rule the editor hands the grid: from the category's API row. */
+function ruleOf(category: MenuCategory | "Bowls"): CategoryRule {
+    const row = [...BUILT_IN_CATEGORIES, NO_REMOVAL_CUSTOM].find(candidate => candidate.category === category);
+    if (row === undefined) throw new Error(`No category fixture named ${category}`);
+    return ruleFromCategory(row);
+}
 
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 
@@ -47,7 +57,7 @@ function StoreStatus(): React.JSX.Element {
 }
 
 interface HarnessProps {
-    category?: MenuCategory;
+    category?: MenuCategory | "Bowls";
     sizeKeys?: SizeKey[];
     initial?: RecipeDraft;
     showErrors?: boolean;
@@ -70,7 +80,7 @@ function Harness({ category = "Pizzas", sizeKeys = PIZZA_KEYS, initial = STORED_
             <RecipeGrid
                 recipe={recipe}
                 sizeKeys={sizeKeys}
-                rule={CATEGORY_RULES[category]}
+                rule={ruleOf(category)}
                 errors={recipeErrors(recipe, sizeKeys)}
                 showErrors={showErrors}
                 disabled={disabled}
@@ -434,6 +444,15 @@ describe("RecipeGrid: the categories whose customers never see removal options",
 
         expect(screen.getAllByRole("switch")).toHaveLength(2);
         expect(screen.queryByTestId("menu-recipe-flags-hint")).toBeNull();
+    });
+
+    it("explains a custom category without removal in its own words, not the one-tap wording", async () => {
+        await renderGrid({ category: "Bowls", sizeKeys: ["single"], initial: SIDES });
+
+        expect(screen.queryAllByRole("switch")).toHaveLength(0);
+        expect(screen.getByTestId("menu-recipe-flags-hint").textContent).toBe(
+            "Customers cannot remove ingredients from items in this category, so there are no switches here."
+        );
     });
 });
 

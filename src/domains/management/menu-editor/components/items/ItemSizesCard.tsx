@@ -8,7 +8,7 @@ import { ItemSwitchRow } from "./ItemSwitchRow";
 import type { UseItemFormResult } from "../../hooks/useItemForm";
 import { shownError } from "../../utils/addonDraft";
 import { sizeLabelKey } from "../../utils/menuLabels";
-import { OUR_PRICE_DECIMALS, ruleFor } from "../../utils/menuRules";
+import { OUR_PRICE_DECIMALS } from "../../utils/menuRules";
 import type { MoneyError } from "../../utils/menuRules";
 
 /** One row per size, each with our price and the Keeta price. Sizes follow the category and cannot be added or removed here. */
@@ -16,7 +16,7 @@ export function ItemSizesCard({ form }: { form: UseItemFormResult }): React.JSX.
     const { t } = useTranslation("menuAdmin");
     const { draft, errors, attempted } = form;
     const locked = form.readOnly || form.submitting;
-    const keetaDecimals = ruleFor(draft.category).keetaDecimals;
+    const keetaDecimals = form.rule.keetaDecimals;
 
     // D3: "required" waits for the first Save; a malformed figure shows as typed.
     const figureText = (error: MoneyError | null, decimals: number): string | undefined => {

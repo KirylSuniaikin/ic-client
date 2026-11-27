@@ -18,7 +18,7 @@ import {
     unitLabelKey,
     unitNameKey,
 } from "../../domains/management/menu-editor/utils/menuLabels";
-import { CATEGORY_RULES, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
+import { BUILT_IN_TRAITS, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
 import type { ItemSize } from "../../domains/management/menu-editor/types";
 
 function keyTree(value: unknown, prefix = ""): string[] {
@@ -241,7 +241,8 @@ function nonNull(keys: Array<string | null>): string[] {
     return keys.filter((key): key is string => key !== null);
 }
 
-const CATEGORY_LABEL_KEYS = ["categories.all", ...nonNull(MENU_CATEGORIES.map(category => CATEGORY_RULES[category].labelKey))];
+// The built-in traits overlay is the only place a category label key lives; a custom category shows its own name.
+const CATEGORY_LABEL_KEYS = ["categories.all", ...MENU_CATEGORIES.map(category => BUILT_IN_TRAITS[category].labelKey)];
 const SIZE_LABEL_KEYS = SIZE_VALUES.map(sizeLabelKey);
 const UNIT_LABEL_KEYS = nonNull(MEASURE_UNITS.flatMap(unit => [unitLabelKey(unit), unitNameKey(unit), costBasisKey(unit)]));
 const COST_SOURCE_LABEL_KEYS = nonNull(COST_SOURCES.map(costSourceLabelKey));
@@ -583,6 +584,37 @@ describe("i18n menuAdmin namespace: the Categories strings", () => {
 
         // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
         expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the item editor's tests assert for a custom category, word for word (the Arabic waits for the
+// owner's sign-off).
+const CATEGORIES_W2_ENGLISH = {
+    recipe: {
+        flagsHiddenCustom: "Customers cannot remove ingredients from items in this category, so there are no switches here.",
+    },
+};
+
+// The files of the item editor that name a key for the first time in W2.
+const CATEGORIES_W2_WORDING_FILES = ["components/items/ItemsSection.tsx", "components/recipe/RecipeGrid.tsx"];
+
+describe("i18n menuAdmin namespace: the item editor's category strings", () => {
+    it("ships the English strings the item editor's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(CATEGORIES_W2_ENGLISH);
+    });
+
+    it("keeps the built-in wording for the built-in categories beside the custom one", () => {
+        expect(enMenuAdmin.recipe.flagsHidden).toBe(PHASE_E_ENGLISH.recipe.flagsHidden);
+        expect(typeof arMenuAdmin.recipe.flagsHiddenCustom).toBe("string");
+    });
+
+    it.each(CATEGORIES_W2_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys).toEqual(expect.arrayContaining(file.endsWith("ItemsSection.tsx") ? ["categoryList.loadFailed"] : ["recipe.flagsHiddenCustom"]));
         for (const language of LANGUAGES) {
             expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
         }

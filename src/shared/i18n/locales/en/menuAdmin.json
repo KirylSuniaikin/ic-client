@@ -275,6 +275,7 @@
     "create": "Create “{{name}}”…",
     "noOptions": "No ingredients left to add.",
     "flagsHidden": "Customers add these in one tap and never see removal options, so there are no switches here.",
+    "flagsHiddenCustom": "Customers cannot remove ingredients from items in this category, so there are no switches here.",
     "comboNote": "Combo deals have no recipe: their cost comes from the items the customer picks.",
     "rowEmpty": "Enter an amount for at least one size, or remove the ingredient."
   },

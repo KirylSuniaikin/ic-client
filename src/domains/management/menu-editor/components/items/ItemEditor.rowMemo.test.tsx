@@ -9,7 +9,7 @@ import { ManagementBranchScopeProvider } from "../../../_shared/context/Manageme
 import { fetchIngredients, fetchMenuItem, previewMenuCost } from "../../../../../shared/api/menuAdmin";
 import type { IBranch } from "../../../inventory/types";
 import type { SizeKey } from "../../utils/menuRules";
-import { makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
+import { BUILT_IN_CATEGORIES, makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 
@@ -52,7 +52,14 @@ function Editor(): React.JSX.Element {
     return (
         <ManagementBranchScopeProvider branches={SCOPE_BRANCHES} homeBranch={SCOPE_BRANCHES[0]}>
             <IngredientStoreProvider>
-                <ItemEditor open groupId={10} initialCategory="Pizzas" onSaved={() => undefined} onClose={() => undefined} />
+                <ItemEditor
+                    open
+                    groupId={10}
+                    initialCategory="Pizzas"
+                    categories={BUILT_IN_CATEGORIES}
+                    onSaved={() => undefined}
+                    onClose={() => undefined}
+                />
             </IngredientStoreProvider>
         </ManagementBranchScopeProvider>
     );

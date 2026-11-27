@@ -10,9 +10,12 @@ import type { UseMenuItemsResult } from "./useMenuItems";
 import { fetchMenuItems, reorderMenuItems } from "../../../../shared/api/menuAdmin";
 import { MenuAdminApiError } from "../types";
 import type { MenuItemGroupSummaryTO } from "../types";
-import { makeGroup, makeGroupSummary, makeSizeDetail } from "../menuEditorFixtures.testutil";
+import { BUILT_IN_CATEGORIES, makeGroup, makeGroupSummary, makeSizeDetail } from "../menuEditorFixtures.testutil";
 
 jest.mock("../../../../shared/api/menuAdmin");
+
+/** The built-ins in their order at deploy (Ramadan … Beverages), then the custom Wraps: what GET /categories answers. */
+const ORDER: readonly string[] = [...BUILT_IN_CATEGORIES.map(category => category.category), "Wraps"];
 
 const mockFetchMenuItems = jest.mocked(fetchMenuItems);
 const mockReorderMenuItems = jest.mocked(reorderMenuItems);
@@ -41,7 +44,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 }
 
 async function renderLoaded(): Promise<RenderHookResult<UseMenuItemsResult, unknown>> {
-    const view = renderHook(() => useMenuItems());
+    const view = renderHook(() => useMenuItems(ORDER));
     act(() => view.result.current.ensureLoaded());
     await waitFor(() => expect(view.result.current.status).toBe("ready"));
     return view;
@@ -61,7 +64,7 @@ afterEach(() => {
 
 describe("useMenuItems: loading", () => {
     it("requests nothing until the section asks", () => {
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
 
         expect(result.current.status).toBe("idle");
         expect(result.current.groups).toEqual([]);
@@ -81,7 +84,7 @@ describe("useMenuItems: loading", () => {
 
     it("reads once when asked twice, and once under StrictMode, which runs every effect twice", async () => {
         const wrapper = ({ children }: { children: ReactNode }) => createElement(StrictMode, null, children);
-        const { result } = renderHook(() => useMenuItems(), { wrapper });
+        const { result } = renderHook(() => useMenuItems(ORDER), { wrapper });
 
         act(() => {
             result.current.ensureLoaded();
@@ -95,7 +98,7 @@ describe("useMenuItems: loading", () => {
 
     it("shows loading while the first read is out", () => {
         mockFetchMenuItems.mockReturnValue(new Promise(() => undefined));
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
 
         act(() => result.current.ensureLoaded());
 
@@ -103,7 +106,7 @@ describe("useMenuItems: loading", () => {
     });
 
     it("asks for nothing more from ensureLoaded once reload has made the first read", async () => {
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
 
         await act(async () => {
             await result.current.reload();
@@ -117,7 +120,7 @@ describe("useMenuItems: loading", () => {
 
     it("does not repeat a failed first read by itself: ensureLoaded asks once and reload is the retry", async () => {
         mockFetchMenuItems.mockRejectedValueOnce(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
         act(() => result.current.ensureLoaded());
         await waitFor(() => expect(result.current.status).toBe("error"));
 
@@ -146,7 +149,7 @@ describe("useMenuItems: loading", () => {
 });
 
 describe("useMenuItems: the order of the list", () => {
-    it("lists categories in the contract's order, then position, whatever order the server answers in", async () => {
+    it("lists categories in the given order, then position, whatever order the server answers in", async () => {
         mockFetchMenuItems.mockResolvedValue([
             summary(1, "Beverages", 1),
             summary(2, "Pizzas", 2),
@@ -155,28 +158,43 @@ describe("useMenuItems: the order of the list", () => {
             summary(5, "Combo Deals", 1),
             summary(6, "Ramadan", 1),
             summary(7, "Brick Pizzas", 1),
+            summary(8, "Wraps", 1),
         ]);
 
         const { result } = await renderLoaded();
 
         expect(result.current.groups.map(group => group.category)).toEqual([
-            "Pizzas",
-            "Pizzas",
+            "Ramadan",
             "Brick Pizzas",
             "Combo Deals",
+            "Pizzas",
+            "Pizzas",
             "Sides",
             "Beverages",
-            "Ramadan",
+            "Wraps",
         ]);
-        expect(ids(result.current).slice(0, 2)).toEqual([4, 2]);
+        expect(ids(result.current).slice(3, 5)).toEqual([4, 2]);
     });
 
-    it("puts a category the web does not know last", async () => {
+    it("puts a category missing from the order last", async () => {
         mockFetchMenuItems.mockResolvedValue([summary(1, "Desserts", 1), summary(2, "Ramadan", 1), summary(3, "Pizzas", 1)]);
 
         const { result } = await renderLoaded();
 
-        expect(ids(result.current)).toEqual([3, 2, 1]);
+        expect(ids(result.current)).toEqual([2, 3, 1]);
+    });
+
+    it("sorts the list again when the order changes, without reading it again", async () => {
+        mockFetchMenuItems.mockResolvedValue([summary(1, "Wraps", 1), summary(2, "Ramadan", 1), summary(3, "Pizzas", 1)]);
+        const view = renderHook(({ order }: { order: readonly string[] }) => useMenuItems(order), { initialProps: { order: ORDER } });
+        act(() => view.result.current.ensureLoaded());
+        await waitFor(() => expect(view.result.current.status).toBe("ready"));
+        expect(ids(view.result.current)).toEqual([2, 3, 1]);
+
+        view.rerender({ order: ["Wraps", ...ORDER.filter(category => category !== "Wraps")] });
+
+        expect(ids(view.result.current)).toEqual([1, 2, 3]);
+        expect(mockFetchMenuItems).toHaveBeenCalledTimes(1);
     });
 
     it("keeps groups of equal position in the order the server gave them", async () => {
@@ -191,7 +209,7 @@ describe("useMenuItems: the order of the list", () => {
 describe("useMenuItems: failures", () => {
     it("reports a failed first read, with the server's words, and no rows", async () => {
         mockFetchMenuItems.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
 
         act(() => result.current.ensureLoaded());
 
@@ -202,7 +220,7 @@ describe("useMenuItems: failures", () => {
 
     it("words a failure that carries no message in our own words", async () => {
         mockFetchMenuItems.mockRejectedValue(new Error(""));
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
 
         act(() => result.current.ensureLoaded());
 
@@ -214,7 +232,7 @@ describe("useMenuItems: failures", () => {
         const earlier = deferred<MenuItemGroupSummaryTO[]>();
         const newer = deferred<MenuItemGroupSummaryTO[]>();
         mockFetchMenuItems.mockReturnValueOnce(earlier.promise).mockReturnValueOnce(newer.promise);
-        const { result } = renderHook(() => useMenuItems());
+        const { result } = renderHook(() => useMenuItems(ORDER));
         act(() => result.current.ensureLoaded());
         act(() => {
             void result.current.reload();
@@ -377,6 +395,21 @@ describe("useMenuItems: reorder", () => {
 
         await waitFor(() => expect(ids(result.current)).toEqual([10, 11, 12, 30, 20]));
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(2);
+    });
+
+    it("reorders a custom category by its exact name, and keeps it in its place in the order", async () => {
+        const wrapA = summary(40, "Wraps", 1, "Chicken Wrap");
+        const wrapB = summary(41, "Wraps", 2, "Falafel Wrap");
+        mockFetchMenuItems.mockResolvedValue([...LIVE, wrapA, wrapB]);
+        mockReorderMenuItems.mockResolvedValue([{ ...wrapB, position: 1 }, { ...wrapA, position: 2 }]);
+        const { result } = await renderLoaded();
+
+        await act(async () => {
+            await result.current.reorder("Wraps", [41, 40]);
+        });
+
+        expect(mockReorderMenuItems).toHaveBeenCalledWith({ category: "Wraps", groupIds: [41, 40] });
+        expect(ids(result.current)).toEqual([10, 11, 30, 20, 41, 40]);
     });
 });
 

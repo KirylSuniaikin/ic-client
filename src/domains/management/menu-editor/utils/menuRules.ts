@@ -1,12 +1,12 @@
-// The rules the rest of the system depends on, mirrored from the contract's category table
-// (MENU_EDITOR_CONTRACT.md). They live here, not behind GET /categories: they must hold before any
-// request (a new item validates offline), and a new category needs app updates anyway. The server
-// re-validates everything; this table only makes the common refusal instant.
+// The rules the rest of the system depends on. A category's sizes, creatable, hasRecipe and removableShown come
+// from its row in GET /categories (MENU_EDITOR_CONTRACT.md, "Categories"); the few traits the API does not carry
+// for the 8 built-ins sit in BUILT_IN_TRAITS below. The server re-validates everything; these rules only make the
+// common refusal instant.
 import { normalizeDecimal } from "../../../../shared/utils/decimalUtils";
 import { cleanProductName } from "../../_shared/utils/productName";
-import type { ItemSize, MenuSize } from "../types";
+import type { CategoryTO, ItemSize, MenuSize } from "../types";
 
-/** The eight categories, in the contract's order. */
+/** The 8 built-in categories, by their exact string. Not the owner's order: that comes from GET /categories. */
 export const MENU_CATEGORIES = [
     "Pizzas",
     "Brick Pizzas",
@@ -35,31 +35,53 @@ export interface CategoryRule {
     hasRecipe: boolean;
     removableShown: boolean;
     keetaDecimals: 2 | 3;
+    /** One of the 8 built-in categories, as the API says. */
+    builtIn: boolean;
 }
 
-// The category is chosen when an item is created and fixed afterwards: the apps pick the item's popup by
-// category, and the statistics and the Keeta category follow it. Each rule below names why the rest of the
-// system depends on it.
-export const CATEGORY_RULES: Readonly<Record<MenuCategory, CategoryRule>> = {
-    // S/M/L: the pizza popups price three rows, and dough stock and the Keeta SKUs read the size letter.
-    Pizzas: { labelKey: "categories.pizzas", sizes: "SML", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
-    // One null size: every popup other than the pizza ones takes a single row.
-    "Brick Pizzas": { labelKey: "categories.brickPizzas", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
-    "Baguette Pizzas": { labelKey: "categories.baguettePizzas", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
-    // Not creatable: PizzaComboPopup and DetroitComboPopup are wired to the combos by name in React, so a new
-    // combo would have no popup. No recipe: a combo's cost comes from the items the customer picks.
-    "Combo Deals": { labelKey: "categories.comboDeals", sizes: "EXISTING", creatable: false, hasRecipe: false, removableShown: false, keetaDecimals: 3 },
-    // Flags hidden (removableShown false): Sides, Sauces and Beverages are added in one tap and customers never
-    // see removal options, so the per-item removal switches would only mislead.
-    Sides: { labelKey: "categories.sides", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: false, keetaDecimals: 3 },
+export interface BuiltInTraits {
+    labelKey: string;
+    keetaDecimals: 2 | 3;
+    /** The category's items keep the sizes they are stored with, whatever the API row says (Combo Deals). */
+    keepsStoredSizes: boolean;
+}
+
+// What a built-in category's API row does not carry, keyed by its exact name. Everything else (sizes, creatable,
+// hasRecipe, removableShown) is the API's. Each trait names why the rest of the system depends on it.
+export const BUILT_IN_TRAITS: Readonly<Record<MenuCategory, BuiltInTraits>> = {
+    Pizzas: { labelKey: "categories.pizzas", keetaDecimals: 3, keepsStoredSizes: false },
+    "Brick Pizzas": { labelKey: "categories.brickPizzas", keetaDecimals: 3, keepsStoredSizes: false },
+    "Baguette Pizzas": { labelKey: "categories.baguettePizzas", keetaDecimals: 3, keepsStoredSizes: false },
+    // PizzaComboPopup and DetroitComboPopup are wired to the stored combos by name, so a combo keeps its rows as stored.
+    "Combo Deals": { labelKey: "categories.comboDeals", keetaDecimals: 3, keepsStoredSizes: true },
+    Sides: { labelKey: "categories.sides", keetaDecimals: 3, keepsStoredSizes: false },
     // Two Keeta decimals: Keeta sells sauces as BETTER_TOGETHER options too, and options carry two.
-    Sauces: { labelKey: "categories.sauces", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: false, keetaDecimals: 2 },
-    Beverages: { labelKey: "categories.beverages", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: false, keetaDecimals: 3 },
-    Ramadan: { labelKey: "categories.ramadan", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
+    Sauces: { labelKey: "categories.sauces", keetaDecimals: 2, keepsStoredSizes: false },
+    Beverages: { labelKey: "categories.beverages", keetaDecimals: 3, keepsStoredSizes: false },
+    Ramadan: { labelKey: "categories.ramadan", keetaDecimals: 3, keepsStoredSizes: false },
 };
 
-// An item of a category this table does not know (one the apps gained after this web build) is shown and edited
-// with the cautious rule: its sizes as stored, its recipe and flags shown. It is never created from here.
+/** The menuAdmin label key of a built-in category by its exact name; null for any other, which shows as spelled. */
+export function builtInLabelKey(category: string): string | null {
+    return isMenuCategory(category) ? BUILT_IN_TRAITS[category].labelKey : null;
+}
+
+/** The rule of one category row of GET /categories: the API's values plus, for a built-in, its traits. */
+export function ruleFromCategory(category: CategoryTO): CategoryRule {
+    const traits = isMenuCategory(category.category) ? BUILT_IN_TRAITS[category.category] : null;
+    return {
+        labelKey: traits?.labelKey ?? null,
+        sizes: traits?.keepsStoredSizes ? "EXISTING" : category.sizes,
+        creatable: category.creatable,
+        hasRecipe: category.hasRecipe,
+        removableShown: category.removableShown,
+        keetaDecimals: traits?.keetaDecimals ?? 3,
+        builtIn: category.builtIn,
+    };
+}
+
+// An item of a category missing from the API's list (legacy data) is shown and edited with the cautious rule:
+// its sizes as stored, its recipe and flags shown. It is never created from here.
 const UNKNOWN_CATEGORY_RULE: CategoryRule = {
     labelKey: null,
     sizes: "EXISTING",
@@ -67,22 +89,24 @@ const UNKNOWN_CATEGORY_RULE: CategoryRule = {
     hasRecipe: true,
     removableShown: true,
     keetaDecimals: 2,
+    builtIn: false,
 };
 
-/** MENU_CATEGORIES without Combo Deals, same order. */
-export const CREATABLE_CATEGORIES: readonly MenuCategory[] = MENU_CATEGORIES.filter(
-    category => CATEGORY_RULES[category].creatable
-);
+function sameCategoryName(first: string, second: string): boolean {
+    return first.trim().toLowerCase() === second.trim().toLowerCase();
+}
 
-export function ruleFor(category: string): CategoryRule {
-    return isMenuCategory(category) ? CATEGORY_RULES[category] : UNKNOWN_CATEGORY_RULE;
+/** The rule of the category of that name (ignoring case and surrounding spaces), or the cautious one when the list has none. */
+export function ruleFor(category: string, categories: readonly CategoryTO[]): CategoryRule {
+    const match = categories.find(known => sameCategoryName(known.category, category));
+    return match === undefined ? UNKNOWN_CATEGORY_RULE : ruleFromCategory(match);
 }
 
 export const PIZZA_SIZES: readonly MenuSize[] = ["S", "M", "L"];
 
-/** The size rows a new item of this category starts with. */
-export function sizesForNewItem(category: MenuCategory): ItemSize[] {
-    const { sizes } = CATEGORY_RULES[category];
+/** The size rows a new item of a category with this rule starts with. */
+export function sizesForNewItem(rule: CategoryRule): ItemSize[] {
+    const { sizes } = rule;
     if (sizes === "SML") return [...PIZZA_SIZES];
     if (sizes === "ONE") return [null];
     return [];

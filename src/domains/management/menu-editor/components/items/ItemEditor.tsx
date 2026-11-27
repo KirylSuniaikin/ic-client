@@ -17,10 +17,8 @@ import { useCostPreview } from "../../hooks/useCostPreview";
 import type { UseCostPreviewResult } from "../../hooks/useCostPreview";
 import { useItemForm } from "../../hooks/useItemForm";
 import type { ItemWriteKind, UseItemFormResult } from "../../hooks/useItemForm";
-import type { IngredientTO, MenuItemGroupTO } from "../../types";
+import type { CategoryTO, IngredientTO, MenuItemGroupTO } from "../../types";
 import { hasItemErrors } from "../../utils/itemDraft";
-import { ruleFor } from "../../utils/menuRules";
-import type { MenuCategory } from "../../utils/menuRules";
 import { canRemovePhoto, itemPhotoPreview } from "../../utils/photoDraft";
 import { IngredientSheet } from "../ingredients/IngredientSheet";
 import { MenuPhotoField } from "../MenuPhotoField";
@@ -34,8 +32,10 @@ interface ItemEditorProps {
     open: boolean;
     /** The group to edit; null for a new item. A create leaves it null: the form keeps the group it created. */
     groupId: number | null;
-    /** The category a new item starts in. */
-    initialCategory: MenuCategory;
+    /** The category a new item starts in: the exact `category` of one of `categories`. */
+    initialCategory: string;
+    /** The live categories in the owner's order, which every category rule of the editor comes from. */
+    categories: readonly CategoryTO[];
     /** Called after every successful write, with the server's answer. */
     onSaved: (group: MenuItemGroupTO, kind: ItemWriteKind) => void;
     onClose: () => void;
@@ -45,7 +45,7 @@ interface ItemEditorProps {
  * The full-screen editor of one item: everything the system needs in a single save. Closing with unsaved
  * changes asks first, whether through Back, Cancel or Escape.
  */
-export function ItemEditor({ open, groupId, initialCategory, onSaved, onClose }: ItemEditorProps): React.JSX.Element {
+export function ItemEditor({ open, groupId, initialCategory, categories, onSaved, onClose }: ItemEditorProps): React.JSX.Element {
     // The body puts its guarded close here, so the dialog's own Escape goes through the same check as Back.
     const closeGuard = useRef<(() => void) | null>(null);
     return (
@@ -60,6 +60,7 @@ export function ItemEditor({ open, groupId, initialCategory, onSaved, onClose }:
             <ItemEditorBody
                 groupId={groupId}
                 initialCategory={initialCategory}
+                categories={categories}
                 onSaved={onSaved}
                 onClose={onClose}
                 closeGuard={closeGuard}
@@ -81,10 +82,10 @@ interface IngredientSheetState {
     prefillName: string | undefined;
 }
 
-function ItemEditorBody({ groupId, initialCategory, onSaved, onClose, closeGuard }: ItemEditorBodyProps): React.JSX.Element {
+function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose, closeGuard }: ItemEditorBodyProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     // Every successful write closes the editor through onSaved, so ItemsSection decides what happens next.
-    const form = useItemForm({ groupId, initialCategory, onSaved });
+    const form = useItemForm({ groupId, initialCategory, categories, onSaved });
     const ingredientStore = useIngredientStore();
     const preview = useCostPreview(form.costRequest, ingredientStore.version);
     const [discarding, setDiscarding] = useState(false);
@@ -119,7 +120,7 @@ function ItemEditorBody({ groupId, initialCategory, onSaved, onClose, closeGuard
     if (group !== null) title = group.name;
     else if (groupId === null) title = t("item.newTitle");
     const ready = !form.loading && form.loadError === null;
-    const rule = ruleFor(form.draft.category);
+    const { rule } = form;
 
     return (
         <>
@@ -156,7 +157,15 @@ function ItemEditorBody({ groupId, initialCategory, onSaved, onClose, closeGuard
                         {t("item.loadFailed", { error: form.loadError })}
                     </Alert>
                 )}
-                {ready && <ItemEditorForm form={form} preview={preview} onCreateIngredient={createIngredient} onOpenIngredient={openIngredient} />}
+                {ready && (
+                    <ItemEditorForm
+                        form={form}
+                        categories={categories}
+                        preview={preview}
+                        onCreateIngredient={createIngredient}
+                        onOpenIngredient={openIngredient}
+                    />
+                )}
             </Box>
 
             {/* The strip and the footer stick together, so on a phone the cost stays in view while the form is edited. */}
@@ -245,6 +254,7 @@ function ItemEditorBody({ groupId, initialCategory, onSaved, onClose, closeGuard
 
 interface ItemEditorFormProps {
     form: UseItemFormResult;
+    categories: readonly CategoryTO[];
     preview: UseCostPreviewResult;
     /** The owner asked to create the ingredient with this name, from the recipe's picker. */
     onCreateIngredient: (typedName: string) => void;
@@ -253,10 +263,9 @@ interface ItemEditorFormProps {
 }
 
 /** What the editor shows once the group is read (or at once for a new item): its notices, then the two columns. */
-function ItemEditorForm({ form, preview, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
+function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    const { group, draft } = form;
-    const rule = ruleFor(draft.category);
+    const { group, draft, rule } = form;
     const locked = form.readOnly || form.submitting;
     const showFix = form.attempted && hasItemErrors(form.errors);
     const photo = itemPhotoPreview(draft.name, group?.photo ?? null, draft.photo);
@@ -282,7 +291,7 @@ function ItemEditorForm({ form, preview, onCreateIngredient, onOpenIngredient }:
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 360px" }, gap: 2, alignItems: "start" }}>
                 <Box data-testid="menu-item-column-left" sx={{ display: "grid", gap: 2, minWidth: 0 }}>
-                    <ItemBasicsCard form={form} />
+                    <ItemBasicsCard form={form} categories={categories} />
                     <ItemSizesCard form={form} />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../_shared/components/FoldableCard";
@@ -6,7 +7,9 @@ import { knownCount } from "../../_shared/utils/requestText";
 import { IngredientStoreProvider, useIngredientStore } from "../context/IngredientStoreContext";
 import { useAddons } from "../hooks/useAddons";
 import { useMenuCategories } from "../hooks/useMenuCategories";
+import type { UseMenuCategoriesResult } from "../hooks/useMenuCategories";
 import { useMenuItems } from "../hooks/useMenuItems";
+import type { CategoryRenameRequest, CategoryTO } from "../types";
 import { AddonsSection } from "./addons/AddonsSection";
 import { CategoriesSection } from "./categories/CategoriesSection";
 import { IngredientsSection } from "./ingredients/IngredientsSection";
@@ -28,9 +31,32 @@ export function MenuEditorSections(): React.JSX.Element {
 function Sections(): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const ingredients = useIngredientStore();
-    const categories = useMenuCategories();
-    const items = useMenuItems();
+    const menuCategories = useMenuCategories();
+    const categoryOrder = useMemo(() => menuCategories.categories.map(category => category.category), [menuCategories.categories]);
+    const items = useMenuItems(categoryOrder);
     const addons = useAddons();
+
+    // A rename moves the category's items to the new name and a delete takes its archived items away, so an Items
+    // list that has been read is read again. Through a ref, so the wrapped actions stay the same functions.
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+    const { rename: renameCategory, remove: removeCategory } = menuCategories;
+    const rename = useCallback(
+        async (id: number, request: CategoryRenameRequest): Promise<CategoryTO> => {
+            const saved = await renameCategory(id, request);
+            if (itemsRef.current.status !== "idle") void itemsRef.current.reload();
+            return saved;
+        },
+        [renameCategory]
+    );
+    const remove = useCallback(
+        async (id: number): Promise<void> => {
+            await removeCategory(id);
+            if (itemsRef.current.status !== "idle") void itemsRef.current.reload();
+        },
+        [removeCategory]
+    );
+    const categories = useMemo<UseMenuCategoriesResult>(() => ({ ...menuCategories, rename, remove }), [menuCategories, rename, remove]);
 
     return (
         <Box data-testid="menu-editor-sections" sx={{ display: "grid", gap: 2 }}>
@@ -52,7 +78,7 @@ function Sections(): React.JSX.Element {
                 testId="menu-section-items"
                 count={knownCount(items.groups.length, items.status !== "ready", items.status === "error")}
             >
-                <ItemsSection items={items} />
+                <ItemsSection items={items} categories={categories} />
             </FoldableCard>
             <FoldableCard
                 title={t("sections.extras")}

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import "../../../../../shared/i18n";
 
 import { ItemsSection } from "./ItemsSection";
+import { useMenuCategories } from "../../hooks/useMenuCategories";
 import { useMenuItems } from "../../hooks/useMenuItems";
 import { IngredientStoreProvider, useIngredientStore } from "../../context/IngredientStoreContext";
 import { ManagementBranchScopeProvider } from "../../../_shared/context/ManagementBranchScope";
@@ -12,6 +13,7 @@ import {
     createIngredient,
     createMenuItem,
     fetchIngredients,
+    fetchMenuCategories,
     fetchMenuItem,
     fetchMenuItems,
     reorderMenuItems,
@@ -23,6 +25,8 @@ import type { MenuItemGroupSummaryTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
 import { OWN_MENU_PHOTO_PATH } from "../../../../../shared/utils/imageMap";
 import {
+    BUILT_IN_CATEGORIES,
+    makeCategory,
     makeCostSummary,
     makeGroup,
     makeGroupSummary,
@@ -45,6 +49,10 @@ const mockArchiveMenuItem = jest.mocked(archiveMenuItem);
 const mockRestoreMenuItem = jest.mocked(restoreMenuItem);
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 const mockCreateIngredient = jest.mocked(createIngredient);
+const mockFetchMenuCategories = jest.mocked(fetchMenuCategories);
+
+/** GET /categories: the 8 built-ins in their order at deploy (Ramadan … Beverages), then the custom "Wraps" (id 9). */
+const CATEGORIES = [...BUILT_IN_CATEGORIES, makeCategory()];
 
 const OWN_PHOTO = `https://api.example.com${OWN_MENU_PHOTO_PATH}12.jpg`;
 const LEGACY_LINK = "https://i.postimg.cc/abc123/old-photo.jpg";
@@ -85,11 +93,15 @@ const WINGS = oneSize(31, "Sides", 2, "Wings", {
 const OLD_FRIES = oneSize(32, "Sides", 3, "Old Fries", { archived: true });
 const COLA = oneSize(20, "Beverages", 1, "Cola");
 const GELATO = oneSize(40, "Desserts", 1, "Gelato");
-const LIVE = [MARGHERITA, PEPPERONI, HAWAIIAN, BRICK, COMBO, FRIES, WINGS, COLA, GELATO];
+const WRAP = oneSize(50, "Wraps", 1, "Chicken Wrap");
+const LIVE = [MARGHERITA, PEPPERONI, HAWAIIAN, BRICK, COMBO, FRIES, WINGS, COLA, GELATO, WRAP];
 
+// Wired as the Menu screen wires it: the items follow the categories' order.
 function Harness(): React.JSX.Element {
-    const items = useMenuItems();
-    return <ItemsSection items={items} />;
+    const categories = useMenuCategories();
+    const order = React.useMemo(() => categories.categories.map(category => category.category), [categories.categories]);
+    const items = useMenuItems(order);
+    return <ItemsSection items={items} categories={categories} />;
 }
 
 function IngredientWriter(): React.JSX.Element {
@@ -198,6 +210,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 
 beforeEach(() => {
     window.localStorage.clear();
+    mockFetchMenuCategories.mockResolvedValue(CATEGORIES);
     mockFetchMenuItems.mockImplementation(async query => (query?.includeArchived === true ? [...LIVE, OLD_FRIES] : LIVE));
     mockFetchMenuItem.mockImplementation(async groupId => makeGroup({ groupId, name: LIVE.find(group => group.groupId === groupId)?.name ?? "Item" }));
     mockFetchIngredients.mockResolvedValue([]);
@@ -249,40 +262,89 @@ describe("ItemsSection: reading", () => {
 });
 
 describe("ItemsSection: the category chips", () => {
-    it("starts on All, then lists the eight categories in the contract's order", async () => {
+    it("starts on All, then lists the categories in the owner's order, a custom one after Beverages", async () => {
         await renderLoaded();
 
         const chips = screen.getAllByTestId(/^menu-items-chip-/);
         expect(chips.map(chip => chip.textContent)).toEqual([
             "All",
-            "Pizzas",
-            "Brick Pizzas",
+            "Ramadan",
             "Baguette Pizzas",
+            "Brick Pizzas",
             "Combo Deals",
+            "Pizzas",
             "Sides",
             "Sauces",
             "Beverages",
-            "Ramadan",
+            "Wraps",
         ]);
         expect(chips.map(chip => chip.getAttribute("data-testid"))).toEqual([
             "menu-items-chip-all",
-            "menu-items-chip-pizzas",
-            "menu-items-chip-brickPizzas",
+            "menu-items-chip-ramadan",
             "menu-items-chip-baguettePizzas",
+            "menu-items-chip-brickPizzas",
             "menu-items-chip-comboDeals",
+            "menu-items-chip-pizzas",
             "menu-items-chip-sides",
             "menu-items-chip-sauces",
             "menu-items-chip-beverages",
-            "menu-items-chip-ramadan",
+            "menu-items-chip-custom-9",
         ]);
         expect(screen.getByTestId("menu-items-chip-all").getAttribute("aria-pressed")).toBe("true");
         expect(screen.getByTestId("menu-items-chip-pizzas").getAttribute("aria-pressed")).toBe("false");
     });
 
-    it("lists every item under All, in the contract's category order with an unknown category last", async () => {
+    it("follows the owner's order when it changes", async () => {
+        mockFetchMenuCategories.mockResolvedValue([makeCategory({ position: 5 }), ...BUILT_IN_CATEGORIES]);
         await renderLoaded();
 
-        expect(rowIds()).toEqual(["10", "11", "12", "15", "16", "30", "31", "20", "40"]);
+        expect(screen.getAllByTestId(/^menu-items-chip-/).map(chip => chip.textContent).slice(0, 3)).toEqual(["All", "Wraps", "Ramadan"]);
+        expect(rowIds()[0]).toBe("50");
+    });
+
+    it("lists every item under All, in the owner's category order with an unknown category last", async () => {
+        await renderLoaded();
+
+        expect(rowIds()).toEqual(["15", "16", "10", "11", "12", "30", "31", "20", "50", "40"]);
+    });
+
+    it("lists only a custom category's items on its chip", async () => {
+        await renderLoaded();
+
+        choose("custom-9");
+
+        expect(rowIds()).toEqual(["50"]);
+        expect(screen.getByTestId("menu-items-chip-custom-9").getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("reads the categories once, with the items", async () => {
+        await renderLoaded();
+
+        expect(mockFetchMenuCategories).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the loader, and no chip or row, until the categories are read", async () => {
+        mockFetchMenuCategories.mockReturnValue(new Promise(() => undefined));
+        renderSection();
+
+        await waitFor(() => expect(mockFetchMenuItems).toHaveBeenCalledTimes(1));
+        expect(screen.getByTestId("menu-items-loading")).toBeTruthy();
+        expect(screen.queryAllByTestId(/^menu-items-chip-/)).toHaveLength(0);
+        expect(screen.queryAllByTestId(/^menu-item-row-/)).toHaveLength(0);
+    });
+
+    it("shows a failed read of the categories, and no row, with a Retry that reads them again", async () => {
+        mockFetchMenuCategories.mockRejectedValueOnce(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
+        renderSection();
+
+        const alert = await screen.findByText("Could not load the categories: Request failed (HTTP 500)");
+        expect(screen.queryAllByTestId(/^menu-item-row-/)).toHaveLength(0);
+        expect(screen.queryAllByTestId(/^menu-items-chip-/)).toHaveLength(0);
+        fireEvent.click(within(screen.getByTestId("menu-items")).getByRole("button", { name: "Retry" }));
+
+        await screen.findByTestId("menu-item-row-10");
+        expect(alert.isConnected).toBe(false);
+        expect(mockFetchMenuCategories).toHaveBeenCalledTimes(2);
     });
 
     it("lists only the items of the chosen category, and marks the chip", async () => {
@@ -341,7 +403,7 @@ describe("ItemsSection: search", () => {
 
         search("  PEPP ");
 
-        expect(rowIds()).toEqual(["11", "15"]);
+        expect(rowIds()).toEqual(["15", "11"]);
     });
 
     it("matches the Arabic name", async () => {
@@ -633,14 +695,105 @@ describe("ItemsSection: adding an item", () => {
         expect(mockFetchMenuItem).not.toHaveBeenCalled();
     });
 
-    it("opens the editor on the first category that can be created when All is chosen", async () => {
+    it("opens the editor in Pizzas when All is chosen, though Pizzas is not first in the owner's order", async () => {
         await renderLoaded();
 
         fireEvent.click(screen.getByTestId("menu-items-add"));
 
         await screen.findByTestId("menu-item-editor");
+        expect(within(screen.getByTestId("menu-item-category")).getByRole("combobox").textContent).toBe("Pizzas");
         expect(screen.getByTestId("menu-item-price-S")).toBeTruthy();
         expect(screen.getByTestId("menu-item-price-L")).toBeTruthy();
+    });
+
+    it("opens the editor in the first creatable category of the owner's order when Pizzas is gone", async () => {
+        mockFetchMenuCategories.mockResolvedValue([...BUILT_IN_CATEGORIES.filter(category => category.category !== "Pizzas"), makeCategory()]);
+        await renderLoaded();
+
+        fireEvent.click(screen.getByTestId("menu-items-add"));
+
+        await screen.findByTestId("menu-item-editor");
+        expect(within(screen.getByTestId("menu-item-category")).getByRole("combobox").textContent).toBe("Ramadan");
+    });
+
+    it("opens the editor on a new item in a custom category, with its sizes", async () => {
+        await renderLoaded();
+        choose("custom-9");
+        expect(screen.getByTestId("menu-items-add").hasAttribute("disabled")).toBe(false);
+
+        fireEvent.click(screen.getByTestId("menu-items-add"));
+
+        await screen.findByTestId("menu-item-editor");
+        expect(within(screen.getByTestId("menu-item-category")).getByRole("combobox").textContent).toBe("Wraps");
+        for (const key of ["S", "M", "L"]) {
+            expect(screen.getByTestId(`menu-item-price-${key}`)).toBeTruthy();
+        }
+    });
+
+    it("creates an item in a custom category end to end: the request carries its exact name, and the row joins its chip", async () => {
+        mockCreateMenuItem.mockResolvedValue(
+            makeGroup({
+                groupId: 78,
+                category: "Wraps",
+                name: "Falafel Wrap",
+                nameAr: null,
+                position: 2,
+                bestSeller: false,
+                visibleBranchIds: [],
+                sizes: [
+                    makeSizeDetail({ menuItemId: 781, size: "S", price: 2, keetaPrice: 2.2, recipe: [] }),
+                    makeSizeDetail({ menuItemId: 782, size: "M", price: 2.5, keetaPrice: 2.75, recipe: [] }),
+                    makeSizeDetail({ menuItemId: 783, size: "L", price: 3, keetaPrice: 3.3, recipe: [] }),
+                ],
+            })
+        );
+        await renderLoaded();
+        choose("custom-9");
+        fireEvent.click(screen.getByTestId("menu-items-add"));
+        fireEvent.change(await screen.findByTestId("menu-item-name"), { target: { value: "Falafel Wrap" } });
+        for (const [key, price, keeta] of [["S", "2", "2.2"], ["M", "2.5", "2.75"], ["L", "3", "3.3"]]) {
+            fireEvent.change(screen.getByTestId(`menu-item-price-${key}`), { target: { value: price } });
+            fireEvent.change(screen.getByTestId(`menu-item-keeta-${key}`), { target: { value: keeta } });
+        }
+
+        fireEvent.click(screen.getByTestId("menu-item-submit"));
+
+        await screen.findByTestId("menu-item-row-78");
+        expect(mockCreateMenuItem.mock.calls[0][0]).toMatchObject({ category: "Wraps", name: "Falafel Wrap" });
+        expect(mockCreateMenuItem.mock.calls[0][0].sizes.map(row => row.size)).toEqual(["S", "M", "L"]);
+        expect(rowIds()).toEqual(["50", "78"]);
+        await editorClosed();
+    });
+
+    it("reads the categories again after a create, so their item counts stay true", async () => {
+        mockCreateMenuItem.mockResolvedValue(
+            makeGroup({ groupId: 77, category: "Sides", name: "Onion Rings", position: 5, sizes: [makeSizeDetail({ menuItemId: 771, size: null, recipe: [] })] })
+        );
+        await renderLoaded();
+        choose("sides");
+        fireEvent.click(screen.getByTestId("menu-items-add"));
+        fireEvent.change(await screen.findByTestId("menu-item-name"), { target: { value: "Onion Rings" } });
+        fireEvent.change(screen.getByTestId("menu-item-price-single"), { target: { value: "1.5" } });
+        fireEvent.change(screen.getByTestId("menu-item-keeta-single"), { target: { value: "1.6" } });
+
+        fireEvent.click(screen.getByTestId("menu-item-submit"));
+
+        await screen.findByTestId("menu-item-row-77");
+        await waitFor(() => expect(mockFetchMenuCategories).toHaveBeenCalledTimes(2));
+        await editorClosed();
+    });
+
+    it("does not read the categories again after a plain save, which changes no count", async () => {
+        mockUpdateMenuItem.mockImplementation(async (groupId, request) => makeGroup({ groupId, name: request.name, category: "Pizzas", position: 2 }));
+        await renderLoaded();
+        fireEvent.click(screen.getByTestId("menu-item-open-11"));
+        fireEvent.change(await screen.findByTestId("menu-item-name"), { target: { value: "Pepperoni Deluxe" } });
+
+        fireEvent.click(screen.getByTestId("menu-item-submit"));
+
+        await editorClosed();
+        expect(mockUpdateMenuItem).toHaveBeenCalledTimes(1);
+        expect(mockFetchMenuCategories).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -748,7 +901,7 @@ describe("ItemsSection: the editor's life", () => {
         fireEvent.click(screen.getByTestId("menu-item-cancel"));
 
         await editorClosed();
-        expect(rowIds()).toEqual(["10", "11", "12", "15", "16", "30", "31", "20", "40"]);
+        expect(rowIds()).toEqual(["15", "16", "10", "11", "12", "30", "31", "20", "50", "40"]);
         expect(mockUpdateMenuItem).not.toHaveBeenCalled();
     });
 
@@ -830,7 +983,7 @@ describe("ItemsSection: the editor's life", () => {
 
         await editorClosed();
         expect(mockArchiveMenuItem).toHaveBeenCalledWith(11);
-        expect(rowIds()).toEqual(["10", "12", "15", "16", "30", "31", "20", "40"]);
+        expect(rowIds()).toEqual(["15", "16", "10", "12", "30", "31", "20", "50", "40"]);
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(1);
     });
 

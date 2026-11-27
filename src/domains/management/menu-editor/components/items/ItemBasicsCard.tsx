@@ -6,20 +6,28 @@ import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_TEXT } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../../_shared/components/roundedSelect";
 import type { UseItemFormResult } from "../../hooks/useItemForm";
+import type { CategoryTO } from "../../types";
 import { shownError } from "../../utils/addonDraft";
-import { CREATABLE_CATEGORIES, NAME_MAX_LENGTH, isMenuCategory } from "../../utils/menuRules";
+import { NAME_MAX_LENGTH } from "../../utils/menuRules";
 import { categoryLabel } from "./categoryLabel";
 import { ItemSwitchRow } from "./ItemSwitchRow";
 
 // The category list opens from inside the full-screen editor, whose sheets sit at SHEET_Z_INDEX.
 const CATEGORY_MENU_PROPS = roundedMenuProps(SHEET_Z_INDEX + 10);
 
+interface ItemBasicsCardProps {
+    form: UseItemFormResult;
+    /** The live categories in the owner's order; a new item may go into any creatable one. */
+    categories: readonly CategoryTO[];
+}
+
 /** The names, the category, the descriptions and the best-seller flag of the item. */
-export function ItemBasicsCard({ form }: { form: UseItemFormResult }): React.JSX.Element {
+export function ItemBasicsCard({ form, categories }: ItemBasicsCardProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { draft, errors, attempted, group } = form;
     const locked = form.readOnly || form.submitting;
     const nameLocked = group !== null && group.nameLocked;
+    const creatable = categories.filter(category => category.creatable);
 
     // D3: "required" waits for the first Save; a name that is too long shows as typed.
     const shownName = shownError(errors.name, attempted);
@@ -37,7 +45,7 @@ export function ItemBasicsCard({ form }: { form: UseItemFormResult }): React.JSX
                     value={draft.category}
                     onChange={event => {
                         const next = event.target.value;
-                        if (isMenuCategory(next)) form.setCategory(next);
+                        if (creatable.some(category => category.category === next)) form.setCategory(next);
                     }}
                     SelectProps={{ MenuProps: CATEGORY_MENU_PROPS }}
                     InputLabelProps={{ shrink: true }}
@@ -45,9 +53,9 @@ export function ItemBasicsCard({ form }: { form: UseItemFormResult }): React.JSX
                     sx={{ mb: 2, ...ROUNDED_FIELD_SX }}
                     data-testid="menu-item-category"
                 >
-                    {CREATABLE_CATEGORIES.map(category => (
-                        <MenuItem key={category} value={category}>
-                            {categoryLabel(category, key => t(key))}
+                    {creatable.map(category => (
+                        <MenuItem key={category.id} value={category.category}>
+                            {categoryLabel(category.category, key => t(key))}
                         </MenuItem>
                     ))}
                 </TextField>

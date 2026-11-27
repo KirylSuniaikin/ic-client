@@ -9,12 +9,11 @@ import {
     moneyError,
     nameError,
     parseMoney,
-    ruleFor,
     sizeKey,
     sizesForNewItem,
     sortBySize,
 } from "./menuRules";
-import type { MenuCategory, MoneyError, NameError, SizeKey } from "./menuRules";
+import type { CategoryRule, MoneyError, NameError, SizeKey } from "./menuRules";
 import { UNCHANGED_PHOTO, photoRequestFields } from "./photoDraft";
 import type { PhotoDraft } from "./photoDraft";
 import {
@@ -40,7 +39,7 @@ export interface SizeDraft {
 }
 
 export interface ItemDraft {
-    /** A string, not a MenuCategory: a stored item may belong to a category this web build does not know. */
+    /** The category's exact string: a built-in, a custom one, or a legacy one missing from the API's list. */
     category: string;
     name: string;
     nameAr: string;
@@ -71,7 +70,8 @@ function emptySizeDraft(size: ItemSize): SizeDraft {
     return { key: sizeKey(size), size, menuItemId: null, price: "", keetaPrice: "", storedKeetaPrice: null };
 }
 
-export function emptyItemDraft(category: MenuCategory): ItemDraft {
+/** `rule` is the rule of `category`. */
+export function emptyItemDraft(category: string, rule: CategoryRule): ItemDraft {
     return {
         category,
         name: "",
@@ -81,20 +81,21 @@ export function emptyItemDraft(category: MenuCategory): ItemDraft {
         bestSeller: false,
         onKeeta: true,
         photo: UNCHANGED_PHOTO,
-        sizes: sizesForNewItem(category).map(emptySizeDraft),
+        sizes: sizesForNewItem(rule).map(emptySizeDraft),
         recipe: EMPTY_RECIPE,
         visibleBranchIds: [],
     };
 }
 
-/** D6: a stored pizza group must have S, M and L, so a missing one becomes a new row the save adds. */
-function withMissingPizzaSizes(category: string, rows: SizeDraft[]): SizeDraft[] {
-    if (ruleFor(category).sizes !== "SML") return rows;
+/** D6: a stored group of an S/M/L category must have S, M and L, so a missing one becomes a new row the save adds. */
+function withMissingPizzaSizes(rule: CategoryRule, rows: SizeDraft[]): SizeDraft[] {
+    if (rule.sizes !== "SML") return rows;
     const missing = PIZZA_SIZES.filter(size => !rows.some(row => row.size === size)).map(emptySizeDraft);
     return [...rows, ...missing];
 }
 
-export function draftFromGroup(group: MenuItemGroupTO): ItemDraft {
+/** `rule` is the rule of the group's category. */
+export function draftFromGroup(group: MenuItemGroupTO, rule: CategoryRule): ItemDraft {
     const stored = group.sizes.map(
         (row): SizeDraft => ({
             key: sizeKey(row.size),
@@ -114,7 +115,7 @@ export function draftFromGroup(group: MenuItemGroupTO): ItemDraft {
         bestSeller: group.bestSeller,
         onKeeta: group.onKeeta,
         photo: UNCHANGED_PHOTO,
-        sizes: sortBySize(withMissingPizzaSizes(group.category, stored)),
+        sizes: sortBySize(withMissingPizzaSizes(rule, stored)),
         recipe: recipeFromSizes(group.sizes),
         visibleBranchIds: [...group.visibleBranchIds],
     };
@@ -124,9 +125,9 @@ export function draftFromGroup(group: MenuItemGroupTO): ItemDraft {
  * Create only: the size rows are rebuilt for the new category, keeping what was typed into a size the category
  * shares with the old one. The recipe keeps its ingredients but loses the amounts of sizes that are gone.
  */
-export function withCategory(draft: ItemDraft, category: MenuCategory): ItemDraft {
+export function withCategory(draft: ItemDraft, category: string, rule: CategoryRule): ItemDraft {
     const typed = new Map(draft.sizes.map(row => [row.key, row]));
-    const sizes = sizesForNewItem(category).map(size => typed.get(sizeKey(size)) ?? emptySizeDraft(size));
+    const sizes = sizesForNewItem(rule).map(size => typed.get(sizeKey(size)) ?? emptySizeDraft(size));
     return { ...draft, category, sizes, recipe: keepSizeKeys(draft.recipe, sizes.map(row => row.key)) };
 }
 
@@ -150,8 +151,9 @@ function keetaRequired(row: SizeDraft, creating: boolean): boolean {
     return creating || row.menuItemId === null || row.storedKeetaPrice !== null;
 }
 
-export function itemErrors(draft: ItemDraft, creating: boolean): ItemDraftErrors {
-    const { hasRecipe, keetaDecimals } = ruleFor(draft.category);
+/** `rule` is the rule of the draft's category. */
+export function itemErrors(draft: ItemDraft, creating: boolean, rule: CategoryRule): ItemDraftErrors {
+    const { hasRecipe, keetaDecimals } = rule;
     const sizes: Partial<Record<SizeKey, SizeErrors>> = {};
     for (const row of draft.sizes) {
         sizes[row.key] = {
@@ -183,8 +185,8 @@ function requiredMoney(text: string, field: string): number {
  * Precondition: `itemErrors(draft, creating)` has no error. The recipe is sent per size, and a category without
  * a recipe (the combos) sends none. A new item carries the branches the owner switched on (none by default: it stays hidden).
  */
-export function toSaveRequest(draft: ItemDraft): ItemGroupSaveRequest {
-    const { hasRecipe } = ruleFor(draft.category);
+export function toSaveRequest(draft: ItemDraft, rule: CategoryRule): ItemGroupSaveRequest {
+    const { hasRecipe } = rule;
     return {
         category: draft.category,
         name: cleanName(draft.name),
@@ -215,8 +217,8 @@ function previewPrice(text: string, decimals: number): number | null {
  * What the live cost panel asks about: the sizes that have at least one good recipe line, each with the prices
  * typed so far. Null when there is nothing to cost: a category without a recipe, or no good line in any size.
  */
-export function toCostPreviewRequest(draft: ItemDraft): CostPreviewRequest | null {
-    const { hasRecipe, keetaDecimals } = ruleFor(draft.category);
+export function toCostPreviewRequest(draft: ItemDraft, rule: CategoryRule): CostPreviewRequest | null {
+    const { hasRecipe, keetaDecimals } = rule;
     if (!hasRecipe) return null;
     const sizes: CostPreviewSizeRequest[] = [];
     for (const row of draft.sizes) {

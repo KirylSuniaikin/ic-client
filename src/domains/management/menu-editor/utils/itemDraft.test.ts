@@ -12,16 +12,56 @@ import {
     toSaveRequest,
     withCategory,
 } from "./itemDraft";
-import type { ItemDraft, SizeDraft } from "./itemDraft";
-import { MENU_CATEGORIES } from "./menuRules";
-import type { MenuCategory, SizeKey } from "./menuRules";
+import type { ItemDraft, ItemDraftErrors, SizeDraft } from "./itemDraft";
+import { MENU_CATEGORIES, ruleFor } from "./menuRules";
+import type { CategoryRule, MenuCategory, SizeKey } from "./menuRules";
 import { CLEARED_PHOTO, uploadedPhoto } from "./photoDraft";
 import { EMPTY_RECIPE, addRecipeRow, setRecipeAmount, setRecipeShown } from "./recipeDraft";
 import type { RecipeDraft } from "./recipeDraft";
 import type { CostPreviewRequest, ItemGroupSaveRequest, MenuItemGroupTO, SizeDetailTO } from "../types";
-import { makeGroup, makeIngredient, makeMenuPhoto, makeRecipeLine, makeSizeDetail } from "../menuEditorFixtures.testutil";
+import {
+    BUILT_IN_CATEGORIES,
+    makeCategory,
+    makeGroup,
+    makeIngredient,
+    makeMenuPhoto,
+    makeRecipeLine,
+    makeSizeDetail,
+} from "../menuEditorFixtures.testutil";
 
 const ONE_SIZE_CATEGORIES: MenuCategory[] = ["Brick Pizzas", "Baguette Pizzas", "Sides", "Sauces", "Beverages", "Ramadan"];
+
+/** The live categories: the 8 built-ins, the custom "Wraps" (S/M/L) and the custom "Bowls" (one size). */
+const CATEGORIES = [...BUILT_IN_CATEGORIES, makeCategory(), makeCategory({ id: 10, category: "Bowls", position: 100, sizes: "ONE", removableShown: false })];
+
+/** The rule each function below is handed, as the form hands it: from the live categories. */
+function ruleOf(category: string): CategoryRule {
+    return ruleFor(category, CATEGORIES);
+}
+
+function emptyDraft(category: string): ItemDraft {
+    return emptyItemDraft(category, ruleOf(category));
+}
+
+function fromGroup(group: MenuItemGroupTO): ItemDraft {
+    return draftFromGroup(group, ruleOf(group.category));
+}
+
+function toCategory(draft: ItemDraft, category: string): ItemDraft {
+    return withCategory(draft, category, ruleOf(category));
+}
+
+function errorsOf(draft: ItemDraft, creating: boolean): ItemDraftErrors {
+    return itemErrors(draft, creating, ruleOf(draft.category));
+}
+
+function saveRequest(draft: ItemDraft): ItemGroupSaveRequest {
+    return toSaveRequest(draft, ruleOf(draft.category));
+}
+
+function previewRequest(draft: ItemDraft): CostPreviewRequest | null {
+    return toCostPreviewRequest(draft, ruleOf(draft.category));
+}
 
 /** A draft with the size rows' fields replaced by key. */
 function withSizes(draft: ItemDraft, patches: Partial<Record<SizeKey, Partial<SizeDraft>>>): ItemDraft {
@@ -35,7 +75,7 @@ function keys(draft: ItemDraft): SizeKey[] {
 /** A pizza draft with a valid name and every price filled in. */
 function validNewPizza(): ItemDraft {
     return withSizes(
-        { ...emptyItemDraft("Pizzas"), name: "Truffle Pizza" },
+        { ...emptyDraft("Pizzas"), name: "Truffle Pizza" },
         { S: { price: "3.5", keetaPrice: "3.9" }, M: { price: "4.5", keetaPrice: "4.95" }, L: { price: "5.5", keetaPrice: "5.99" } }
     );
 }
@@ -65,7 +105,7 @@ function sidesGroup(overrides: Partial<MenuItemGroupTO> = {}): MenuItemGroupTO {
 
 describe("emptyItemDraft", () => {
     it("starts a pizza with its three sizes, every row new and every figure empty", () => {
-        const draft = emptyItemDraft("Pizzas");
+        const draft = emptyDraft("Pizzas");
 
         expect(draft.category).toBe("Pizzas");
         expect(draft.sizes).toEqual([
@@ -77,18 +117,18 @@ describe("emptyItemDraft", () => {
 
     it("starts every other creatable category with one size, which is null", () => {
         for (const category of ONE_SIZE_CATEGORIES) {
-            expect(emptyItemDraft(category).sizes).toEqual([
+            expect(emptyDraft(category).sizes).toEqual([
                 { key: "single", size: null, menuItemId: null, price: "", keetaPrice: "", storedKeetaPrice: null },
             ]);
         }
     });
 
     it("starts a combo with no size rows at all, since combos are never created here", () => {
-        expect(emptyItemDraft("Combo Deals").sizes).toEqual([]);
+        expect(emptyDraft("Combo Deals").sizes).toEqual([]);
     });
 
     it("starts empty and hidden: no text, not a best seller, no photo change, no recipe, on no branch", () => {
-        expect(emptyItemDraft("Sides")).toMatchObject({
+        expect(emptyDraft("Sides")).toMatchObject({
             name: "",
             nameAr: "",
             description: "",
@@ -101,7 +141,7 @@ describe("emptyItemDraft", () => {
     });
 
     it.each(MENU_CATEGORIES)("starts %s in its own category", category => {
-        expect(emptyItemDraft(category).category).toBe(category);
+        expect(emptyDraft(category).category).toBe(category);
     });
 });
 
@@ -109,7 +149,7 @@ describe("withCategory", () => {
     it("rebuilds the size rows for the new category and keeps the other fields", () => {
         const typed: ItemDraft = { ...validNewPizza(), nameAr: "ترافل", bestSeller: true };
 
-        const draft = withCategory(typed, "Sides");
+        const draft = toCategory(typed, "Sides");
 
         expect(draft.category).toBe("Sides");
         expect(keys(draft)).toEqual(["single"]);
@@ -117,29 +157,29 @@ describe("withCategory", () => {
     });
 
     it("drops the prices of sizes the new category does not have", () => {
-        const draft = withCategory(validNewPizza(), "Sides");
+        const draft = toCategory(validNewPizza(), "Sides");
 
         expect(draft.sizes[0]).toMatchObject({ key: "single", price: "", keetaPrice: "" });
     });
 
     it("keeps the prices of a size the two categories share", () => {
-        const sides = withSizes(emptyItemDraft("Sides"), { single: { price: "1,8", keetaPrice: "1.9" } });
+        const sides = withSizes(emptyDraft("Sides"), { single: { price: "1,8", keetaPrice: "1.9" } });
 
-        const draft = withCategory(sides, "Brick Pizzas");
+        const draft = toCategory(sides, "Brick Pizzas");
 
         expect(draft.sizes).toEqual([{ key: "single", size: null, menuItemId: null, price: "1,8", keetaPrice: "1.9", storedKeetaPrice: null }]);
     });
 
     it("keeps every price when the category does not change its sizes", () => {
-        const draft = withCategory(validNewPizza(), "Pizzas");
+        const draft = toCategory(validNewPizza(), "Pizzas");
 
         expect(draft.sizes.map(row => [row.price, row.keetaPrice])).toEqual([["3.5", "3.9"], ["4.5", "4.95"], ["5.5", "5.99"]]);
     });
 
     it("gives a one-size item the three pizza sizes, empty, when it becomes a pizza", () => {
-        const sides = withSizes(emptyItemDraft("Sides"), { single: { price: "1.8", keetaPrice: "1.9" } });
+        const sides = withSizes(emptyDraft("Sides"), { single: { price: "1.8", keetaPrice: "1.9" } });
 
-        const draft = withCategory(sides, "Pizzas");
+        const draft = toCategory(sides, "Pizzas");
 
         expect(keys(draft)).toEqual(["S", "M", "L"]);
         expect(draft.sizes.every(row => row.price === "" && row.keetaPrice === "")).toBe(true);
@@ -148,19 +188,19 @@ describe("withCategory", () => {
 
 describe("draftFromGroup", () => {
     it("starts a new item on Keeta, and copies a stored item's switch", () => {
-        expect(emptyItemDraft("Pizzas").onKeeta).toBe(true);
-        expect(draftFromGroup(makeGroup({ onKeeta: false })).onKeeta).toBe(false);
+        expect(emptyDraft("Pizzas").onKeeta).toBe(true);
+        expect(fromGroup(makeGroup({ onKeeta: false })).onKeeta).toBe(false);
     });
 
     it("always sends the switch as a boolean, for a new item and a stored one", () => {
-        const stored = draftFromGroup(makeGroup({ onKeeta: false }));
+        const stored = fromGroup(makeGroup({ onKeeta: false }));
 
-        expect(toSaveRequest(validNewPizza()).onKeeta).toBe(true);
-        expect(toSaveRequest(stored).onKeeta).toBe(false);
+        expect(saveRequest(validNewPizza()).onKeeta).toBe(true);
+        expect(saveRequest(stored).onKeeta).toBe(false);
     });
 
     it("turns the stored group into the form's texts", () => {
-        const draft = draftFromGroup(makeGroup());
+        const draft = fromGroup(makeGroup());
 
         expect(draft).toMatchObject({
             category: "Pizzas",
@@ -187,7 +227,7 @@ describe("draftFromGroup", () => {
             sizes: [makeSizeDetail({ menuItemId: 101, size: "S", keetaPrice: null }), makeSizeDetail({ menuItemId: 102, size: "M" }), makeSizeDetail({ menuItemId: 103, size: "L" })],
         });
 
-        const draft = draftFromGroup(group);
+        const draft = fromGroup(group);
 
         expect(draft).toMatchObject({ nameAr: "", description: "", descriptionAr: "" });
         expect(draft.sizes[0]).toMatchObject({ keetaPrice: "", storedKeetaPrice: null });
@@ -196,7 +236,7 @@ describe("draftFromGroup", () => {
     it("puts the sizes in the order S, M, L whatever order they arrive in", () => {
         const sizes = makeGroup().sizes;
 
-        const draft = draftFromGroup(makeGroup({ sizes: [sizes[2], sizes[0], sizes[1]] }));
+        const draft = fromGroup(makeGroup({ sizes: [sizes[2], sizes[0], sizes[1]] }));
 
         expect(keys(draft)).toEqual(["S", "M", "L"]);
     });
@@ -204,7 +244,7 @@ describe("draftFromGroup", () => {
     it("adds a size a stored pizza lacks as a new row, so the group can be saved with all three (D6)", () => {
         const sizes = makeGroup().sizes;
 
-        const draft = draftFromGroup(makeGroup({ sizes: [sizes[0], sizes[2]] }));
+        const draft = fromGroup(makeGroup({ sizes: [sizes[0], sizes[2]] }));
 
         expect(draft.sizes).toEqual([
             expect.objectContaining({ key: "S", menuItemId: 101 }),
@@ -214,22 +254,22 @@ describe("draftFromGroup", () => {
     });
 
     it("adds all three sizes to a stored pizza that has just one of them", () => {
-        const draft = draftFromGroup(makeGroup({ sizes: [makeGroup().sizes[1]] }));
+        const draft = fromGroup(makeGroup({ sizes: [makeGroup().sizes[1]] }));
 
         expect(keys(draft)).toEqual(["S", "M", "L"]);
         expect(draft.sizes.map(row => row.menuItemId)).toEqual([null, 102, null]);
     });
 
     it("adds nothing to a group of another category: its sizes are as stored", () => {
-        expect(keys(draftFromGroup(sidesGroup()))).toEqual(["single"]);
+        expect(keys(fromGroup(sidesGroup()))).toEqual(["single"]);
         const combo = makeGroup({ category: "Combo Deals", name: "Pizza Combo", sizes: [makeGroup().sizes[0], makeGroup().sizes[2]] });
-        expect(keys(draftFromGroup(combo))).toEqual(["S", "L"]);
+        expect(keys(fromGroup(combo))).toEqual(["S", "L"]);
         const unknown = makeGroup({ category: "Desserts", sizes: [makeGroup().sizes[1]] });
-        expect(keys(draftFromGroup(unknown))).toEqual(["M"]);
+        expect(keys(fromGroup(unknown))).toEqual(["M"]);
     });
 
     it("reads the recipe of every size into the grid", () => {
-        const draft = draftFromGroup(makeGroup());
+        const draft = fromGroup(makeGroup());
 
         expect(draft.recipe.rows.map(row => row.name)).toEqual(["Mozzarella", "Pepperoni"]);
         expect(draft.recipe.rows[0].amounts).toEqual({ S: "90", M: "120", L: "160" });
@@ -238,7 +278,7 @@ describe("draftFromGroup", () => {
     it("does not share the group's list of branch ids", () => {
         const group = makeGroup();
 
-        const draft = draftFromGroup(group);
+        const draft = fromGroup(group);
         draft.visibleBranchIds.push("branch-b");
 
         expect(group.visibleBranchIds).toEqual(["branch-a"]);
@@ -247,26 +287,26 @@ describe("draftFromGroup", () => {
 
 describe("itemErrors: the name", () => {
     it("requires a name, however many spaces are typed", () => {
-        expect(itemErrors({ ...validNewPizza(), name: "" }, true).name).toBe("required");
-        expect(itemErrors({ ...validNewPizza(), name: "    " }, true).name).toBe("required");
+        expect(errorsOf({ ...validNewPizza(), name: "" }, true).name).toBe("required");
+        expect(errorsOf({ ...validNewPizza(), name: "    " }, true).name).toBe("required");
     });
 
     it("accepts 255 characters and refuses 256", () => {
-        expect(itemErrors({ ...validNewPizza(), name: "a".repeat(255) }, true).name).toBeNull();
-        expect(itemErrors({ ...validNewPizza(), name: "a".repeat(256) }, true).name).toBe("tooLong");
+        expect(errorsOf({ ...validNewPizza(), name: "a".repeat(255) }, true).name).toBeNull();
+        expect(errorsOf({ ...validNewPizza(), name: "a".repeat(256) }, true).name).toBe("tooLong");
     });
 
     it("counts the name as it will be sent, with its spaces collapsed", () => {
         const padded = `${"a".repeat(255)}   `;
 
-        expect(itemErrors({ ...validNewPizza(), name: padded }, true).name).toBeNull();
+        expect(errorsOf({ ...validNewPizza(), name: padded }, true).name).toBeNull();
     });
 });
 
 describe("itemErrors: our price", () => {
     function priceError(text: string): string | null {
         const draft = withSizes(validNewPizza(), { S: { price: text } });
-        return itemErrors(draft, true).sizes.S?.price ?? null;
+        return errorsOf(draft, true).sizes.S?.price ?? null;
     }
 
     it("is required, and a comma is the decimal point", () => {
@@ -290,7 +330,7 @@ describe("itemErrors: our price", () => {
     it("is checked on every size of the draft by its key", () => {
         const draft = withSizes(validNewPizza(), { M: { price: "" }, L: { price: "x" } });
 
-        const errors = itemErrors(draft, true);
+        const errors = errorsOf(draft, true);
 
         expect(errors.sizes.S).toEqual({ price: null, keetaPrice: null });
         expect(errors.sizes.M?.price).toBe("required");
@@ -300,9 +340,9 @@ describe("itemErrors: our price", () => {
 
 describe("itemErrors: the Keeta price", () => {
     function keetaError(category: MenuCategory, text: string, creating = true, patch: Partial<SizeDraft> = {}): string | null {
-        const base = emptyItemDraft(category);
+        const base = emptyDraft(category);
         const draft: ItemDraft = { ...base, name: "Item", sizes: base.sizes.map(row => ({ ...row, price: "1", keetaPrice: text, ...patch })) };
-        return itemErrors(draft, creating).sizes[base.sizes[0].key]?.keetaPrice ?? null;
+        return errorsOf(draft, creating).sizes[base.sizes[0].key]?.keetaPrice ?? null;
     }
 
     it("allows three decimals for a pizza and for most other items", () => {
@@ -342,10 +382,10 @@ describe("itemErrors: the Keeta price", () => {
     });
 
     it("allows two decimals, the cautious rule, for a category the web does not know", () => {
-        const draft = draftFromGroup(makeGroup({ category: "Desserts", name: "Tiramisu" }));
+        const draft = fromGroup(makeGroup({ category: "Desserts", name: "Tiramisu" }));
 
-        expect(itemErrors(withSizes(draft, { S: { keetaPrice: "3.95" } }), false).sizes.S?.keetaPrice).toBeNull();
-        expect(itemErrors(withSizes(draft, { S: { keetaPrice: "3.955" } }), false).sizes.S?.keetaPrice).toBe("tooManyDecimals");
+        expect(errorsOf(withSizes(draft, { S: { keetaPrice: "3.95" } }), false).sizes.S?.keetaPrice).toBeNull();
+        expect(errorsOf(withSizes(draft, { S: { keetaPrice: "3.955" } }), false).sizes.S?.keetaPrice).toBe("tooManyDecimals");
     });
 });
 
@@ -358,14 +398,14 @@ describe("itemErrors: a group as it was stored", () => {
     ];
 
     it.each(STORED)("has no error for %s, so saving it untouched is allowed", (_, group) => {
-        expect(hasItemErrors(itemErrors(draftFromGroup(group), false))).toBe(false);
+        expect(hasItemErrors(errorsOf(fromGroup(group), false))).toBe(false);
     });
 
     it("holds a stored pizza that lacks a size to filling it in first (D6)", () => {
         const sizes = makeGroup().sizes;
-        const draft = draftFromGroup(makeGroup({ sizes: [sizes[0], sizes[2]] }));
+        const draft = fromGroup(makeGroup({ sizes: [sizes[0], sizes[2]] }));
 
-        const errors = itemErrors(draft, false);
+        const errors = errorsOf(draft, false);
 
         expect(errors.sizes.M).toEqual({ price: "required", keetaPrice: "required" });
         expect(errors.sizes.S).toEqual({ price: null, keetaPrice: null });
@@ -375,13 +415,13 @@ describe("itemErrors: a group as it was stored", () => {
 
 describe("hasItemErrors", () => {
     it("is false for a draft that is ready to send", () => {
-        expect(hasItemErrors(itemErrors(validNewPizza(), true))).toBe(false);
+        expect(hasItemErrors(errorsOf(validNewPizza(), true))).toBe(false);
     });
 
     it("is true for a name error, an error in our price and an error in the Keeta price", () => {
-        expect(hasItemErrors(itemErrors({ ...validNewPizza(), name: "" }, true))).toBe(true);
-        expect(hasItemErrors(itemErrors(withSizes(validNewPizza(), { M: { price: "" } }), true))).toBe(true);
-        expect(hasItemErrors(itemErrors(withSizes(validNewPizza(), { L: { keetaPrice: "" } }), true))).toBe(true);
+        expect(hasItemErrors(errorsOf({ ...validNewPizza(), name: "" }, true))).toBe(true);
+        expect(hasItemErrors(errorsOf(withSizes(validNewPizza(), { M: { price: "" } }), true))).toBe(true);
+        expect(hasItemErrors(errorsOf(withSizes(validNewPizza(), { L: { keetaPrice: "" } }), true))).toBe(true);
     });
 });
 
@@ -389,7 +429,7 @@ describe("toSaveRequest: a new item", () => {
     it("sends the exact create body: the name cleaned, commas read, every size, the photo, no recipe, the switched-on branch", () => {
         const draft: ItemDraft = withSizes(
             {
-                ...emptyItemDraft("Pizzas"),
+                ...emptyDraft("Pizzas"),
                 name: "  Truffle   Pizza ",
                 nameAr: "بيتزا ترافل",
                 bestSeller: true,
@@ -399,7 +439,7 @@ describe("toSaveRequest: a new item", () => {
             { S: { price: "3,5", keetaPrice: "3.9" }, M: { price: "4.5", keetaPrice: "4.950" }, L: { price: "5.5", keetaPrice: "5.99" } }
         );
 
-        const request = toSaveRequest(draft);
+        const request = saveRequest(draft);
 
         const expected: ItemGroupSaveRequest = {
             category: "Pizzas",
@@ -422,30 +462,30 @@ describe("toSaveRequest: a new item", () => {
     });
 
     it("sends one null-size row for a one-size category", () => {
-        const draft = withSizes({ ...emptyItemDraft("Sides"), name: "Fries" }, { single: { price: "1.2", keetaPrice: "1.3" } });
+        const draft = withSizes({ ...emptyDraft("Sides"), name: "Fries" }, { single: { price: "1.2", keetaPrice: "1.3" } });
 
-        expect(toSaveRequest(draft).sizes).toEqual([{ menuItemId: null, size: null, price: 1.2, keetaPrice: 1.3, recipe: [] }]);
+        expect(saveRequest(draft).sizes).toEqual([{ menuItemId: null, size: null, price: 1.2, keetaPrice: 1.3, recipe: [] }]);
     });
 
     it("sends blank optional texts as null and trims the others", () => {
         const draft: ItemDraft = { ...validNewPizza(), nameAr: "   ", description: "  Hand stretched  ", descriptionAr: "" };
 
-        expect(toSaveRequest(draft)).toMatchObject({ nameAr: null, description: "Hand stretched", descriptionAr: null });
+        expect(saveRequest(draft)).toMatchObject({ nameAr: null, description: "Hand stretched", descriptionAr: null });
     });
 
     it("refuses to build a request from a figure that is not one", () => {
         const draft = withSizes(validNewPizza(), { S: { price: "abc" } });
 
-        expect(() => toSaveRequest(draft)).toThrow(ItemDraftInvalidError);
-        expect(() => toSaveRequest(withSizes(validNewPizza(), { M: { price: "" } }))).toThrow(ItemDraftInvalidError);
+        expect(() => saveRequest(draft)).toThrow(ItemDraftInvalidError);
+        expect(() => saveRequest(withSizes(validNewPizza(), { M: { price: "" } }))).toThrow(ItemDraftInvalidError);
     });
 });
 
 describe("toSaveRequest: a stored item", () => {
     it("sends the exact update body when only the price changed, the recipe unchanged", () => {
-        const draft = withSizes(draftFromGroup(sidesGroup()), { single: { price: "1.8" } });
+        const draft = withSizes(fromGroup(sidesGroup()), { single: { price: "1.8" } });
 
-        const request = toSaveRequest(draft);
+        const request = saveRequest(draft);
 
         const expected: ItemGroupSaveRequest = {
             category: "Sides",
@@ -474,7 +514,7 @@ describe("toSaveRequest: a stored item", () => {
     it("sends the recipe of a stored pizza back exactly as stored, for every size", () => {
         const group = makeGroup();
 
-        const request = toSaveRequest(draftFromGroup(group));
+        const request = saveRequest(fromGroup(group));
 
         expect(request.sizes.map(row => row.recipe)).toEqual(
             group.sizes.map((sized: SizeDetailTO) =>
@@ -487,97 +527,97 @@ describe("toSaveRequest: a stored item", () => {
 
     it("sends the id of every row it knows and null for a row it adds (D6)", () => {
         const sizes = makeGroup().sizes;
-        const draft = withSizes(draftFromGroup(makeGroup({ sizes: [sizes[0], sizes[2]] })), { M: { price: "4.5", keetaPrice: "4.95" } });
+        const draft = withSizes(fromGroup(makeGroup({ sizes: [sizes[0], sizes[2]] })), { M: { price: "4.5", keetaPrice: "4.95" } });
 
-        expect(toSaveRequest(draft).sizes.map(row => [row.size, row.menuItemId])).toEqual([["S", 101], ["M", null], ["L", 103]]);
+        expect(saveRequest(draft).sizes.map(row => [row.size, row.menuItemId])).toEqual([["S", 101], ["M", null], ["L", 103]]);
     });
 
     it("sends a null Keeta price when the owner left it empty and none is stored: leave it as it is", () => {
-        const draft = withSizes(draftFromGroup(sidesGroup({ sizes: [makeSizeDetail({ menuItemId: 301, size: null, price: 1.7, keetaPrice: null, recipe: [] })] })), {});
+        const draft = withSizes(fromGroup(sidesGroup({ sizes: [makeSizeDetail({ menuItemId: 301, size: null, price: 1.7, keetaPrice: null, recipe: [] })] })), {});
 
-        expect(toSaveRequest(draft).sizes[0].keetaPrice).toBeNull();
+        expect(saveRequest(draft).sizes[0].keetaPrice).toBeNull();
     });
 
     it("keeps the stored name of a group whose name is locked", () => {
         const locked = makeGroup({ name: "Margherita", nameLocked: true });
 
-        expect(toSaveRequest(draftFromGroup(locked)).name).toBe("Margherita");
+        expect(saveRequest(fromGroup(locked)).name).toBe("Margherita");
     });
 
     it("sends the branches that are on, sorted as strings, so the body never depends on the click order", () => {
-        const draft: ItemDraft = { ...draftFromGroup(makeGroup()), visibleBranchIds: ["branch-b", "9", "branch-a", "10"] };
+        const draft: ItemDraft = { ...fromGroup(makeGroup()), visibleBranchIds: ["branch-b", "9", "branch-a", "10"] };
 
-        expect(toSaveRequest(draft).visibleBranchIds).toEqual(["10", "9", "branch-a", "branch-b"]);
+        expect(saveRequest(draft).visibleBranchIds).toEqual(["10", "9", "branch-a", "branch-b"]);
     });
 
     it("sends the switched-on branches, sorted, for a draft being created", () => {
-        expect(toSaveRequest({ ...validNewPizza(), visibleBranchIds: ["branch-b", "branch-a"] }).visibleBranchIds).toEqual(["branch-a", "branch-b"]);
+        expect(saveRequest({ ...validNewPizza(), visibleBranchIds: ["branch-b", "branch-a"] }).visibleBranchIds).toEqual(["branch-a", "branch-b"]);
     });
 
     it("leaves the draft's own list of branches in the order it was clicked in", () => {
-        const draft: ItemDraft = { ...draftFromGroup(makeGroup()), visibleBranchIds: ["branch-b", "branch-a"] };
+        const draft: ItemDraft = { ...fromGroup(makeGroup()), visibleBranchIds: ["branch-b", "branch-a"] };
 
-        toSaveRequest(draft);
+        saveRequest(draft);
 
         expect(draft.visibleBranchIds).toEqual(["branch-b", "branch-a"]);
     });
 
     it("sends a photo upload as its id, a removal as clearPhoto, and no change as neither", () => {
-        const base = draftFromGroup(makeGroup());
+        const base = fromGroup(makeGroup());
 
-        expect(toSaveRequest({ ...base, photo: uploadedPhoto(makeMenuPhoto({ id: 41 })) })).toMatchObject({ photoId: 41, clearPhoto: false });
-        expect(toSaveRequest({ ...base, photo: CLEARED_PHOTO })).toMatchObject({ photoId: null, clearPhoto: true });
-        expect(toSaveRequest(base)).toMatchObject({ photoId: null, clearPhoto: false });
+        expect(saveRequest({ ...base, photo: uploadedPhoto(makeMenuPhoto({ id: 41 })) })).toMatchObject({ photoId: 41, clearPhoto: false });
+        expect(saveRequest({ ...base, photo: CLEARED_PHOTO })).toMatchObject({ photoId: null, clearPhoto: true });
+        expect(saveRequest(base)).toMatchObject({ photoId: null, clearPhoto: false });
     });
 
     it("sends no recipe for a combo, whatever the draft holds, since a combo's cost comes from what the customer picks", () => {
         const combo = makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true });
-        const draft = draftFromGroup(combo);
+        const draft = fromGroup(combo);
         expect(draft.recipe.rows.length).toBeGreaterThan(0);
 
-        expect(toSaveRequest(draft).sizes.every(row => row.recipe.length === 0)).toBe(true);
+        expect(saveRequest(draft).sizes.every(row => row.recipe.length === 0)).toBe(true);
     });
 
     it("sends the recipe of a category the web does not know, as stored", () => {
         const unknown = makeGroup({ category: "Desserts", name: "Tiramisu" });
 
-        expect(toSaveRequest(draftFromGroup(unknown)).sizes[0].recipe).toHaveLength(2);
+        expect(saveRequest(fromGroup(unknown)).sizes[0].recipe).toHaveLength(2);
     });
 });
 
 describe("isRenamed", () => {
     it("is false for a new item, whatever it is called", () => {
-        expect(isRenamed({ ...emptyItemDraft("Pizzas"), name: "Anything" }, null)).toBe(false);
+        expect(isRenamed({ ...emptyDraft("Pizzas"), name: "Anything" }, null)).toBe(false);
     });
 
     it("is false while the name is the stored one, however it is spaced", () => {
         const group = makeGroup();
 
-        expect(isRenamed(draftFromGroup(group), group)).toBe(false);
-        expect(isRenamed({ ...draftFromGroup(group), name: "  Pepperoni " }, group)).toBe(false);
+        expect(isRenamed(fromGroup(group), group)).toBe(false);
+        expect(isRenamed({ ...fromGroup(group), name: "  Pepperoni " }, group)).toBe(false);
     });
 
     it("is true once the name differs from the stored one, in a letter or in case", () => {
         const group = makeGroup();
 
-        expect(isRenamed({ ...draftFromGroup(group), name: "Pepperoni Deluxe" }, group)).toBe(true);
-        expect(isRenamed({ ...draftFromGroup(group), name: "pepperoni" }, group)).toBe(true);
+        expect(isRenamed({ ...fromGroup(group), name: "Pepperoni Deluxe" }, group)).toBe(true);
+        expect(isRenamed({ ...fromGroup(group), name: "pepperoni" }, group)).toBe(true);
     });
 
     it("is false again when the name is typed back", () => {
         const group = makeGroup();
-        const renamed = { ...draftFromGroup(group), name: "Pepperoni X" };
+        const renamed = { ...fromGroup(group), name: "Pepperoni X" };
 
         expect(isRenamed({ ...renamed, name: "Pepperoni" }, group)).toBe(false);
     });
 });
 
 describe("isItemDirty", () => {
-    const baseline = draftFromGroup(makeGroup());
+    const baseline = fromGroup(makeGroup());
 
     it("is false for the baseline itself and for a copy of it", () => {
         expect(isItemDirty(baseline, baseline)).toBe(false);
-        expect(isItemDirty(draftFromGroup(makeGroup()), baseline)).toBe(false);
+        expect(isItemDirty(fromGroup(makeGroup()), baseline)).toBe(false);
     });
 
     const CHANGES: Array<[string, Partial<ItemDraft>]> = [
@@ -659,27 +699,27 @@ describe("withCategory: the recipe", () => {
     it("drops the amounts of the sizes the new category lacks and keeps the ingredients, to be filled in or removed", () => {
         const pizza: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "90"], [7, "L", "160"], [8, "M", "55"]]) };
 
-        const sides = withCategory(pizza, "Sides");
+        const sides = toCategory(pizza, "Sides");
 
         expect(sides.recipe.rows.map(row => [row.componentId, row.amounts])).toEqual([[7, {}], [8, {}]]);
     });
 
     it("keeps the amounts of a size both categories have", () => {
-        const sides: ItemDraft = { ...emptyItemDraft("Sides"), recipe: recipeOf([[7, "single", "120"]]) };
+        const sides: ItemDraft = { ...emptyDraft("Sides"), recipe: recipeOf([[7, "single", "120"]]) };
 
-        expect(withCategory(sides, "Beverages").recipe.rows[0].amounts).toEqual({ single: "120" });
+        expect(toCategory(sides, "Beverages").recipe.rows[0].amounts).toEqual({ single: "120" });
     });
 
     it("drops the single size's amounts when a one-size item becomes a pizza", () => {
-        const sides: ItemDraft = { ...emptyItemDraft("Sides"), recipe: recipeOf([[7, "single", "120"]]) };
+        const sides: ItemDraft = { ...emptyDraft("Sides"), recipe: recipeOf([[7, "single", "120"]]) };
 
-        expect(withCategory(sides, "Pizzas").recipe.rows[0].amounts).toEqual({});
+        expect(toCategory(sides, "Pizzas").recipe.rows[0].amounts).toEqual({});
     });
 
     it("leaves the recipe the very same object when no size is lost", () => {
         const pizza: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "90"]]) };
 
-        expect(withCategory(pizza, "Pizzas").recipe).toBe(pizza.recipe);
+        expect(toCategory(pizza, "Pizzas").recipe).toBe(pizza.recipe);
     });
 });
 
@@ -687,14 +727,14 @@ describe("itemErrors: the recipe", () => {
     it("has no error for rows that each have a good amount, and none for an empty recipe", () => {
         const draft: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "90"], [7, "M", "120"], [8, "M", "55"]]) };
 
-        expect(itemErrors(draft, true).recipe.size).toBe(0);
-        expect(itemErrors(validNewPizza(), true).recipe.size).toBe(0);
+        expect(errorsOf(draft, true).recipe.size).toBe(0);
+        expect(errorsOf(validNewPizza(), true).recipe.size).toBe(0);
     });
 
     it("reports a row with no amount in any size, and a row with a bad figure, by ingredient id", () => {
         const draft: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "0"], [7, "M", "120"]]) };
 
-        const errors = itemErrors(draft, true);
+        const errors = errorsOf(draft, true);
 
         expect(errors.recipe.get(7)).toEqual({ empty: false, invalid: ["S"] });
         expect(errors.recipe.get(8)).toEqual({ empty: true, invalid: [] });
@@ -702,25 +742,25 @@ describe("itemErrors: the recipe", () => {
     });
 
     it("looks at the sizes the draft has", () => {
-        const sides: ItemDraft = { ...emptyItemDraft("Sides"), name: "Fries", recipe: recipeOf([[7, "S", "90"], [8, "single", "40"]]) };
+        const sides: ItemDraft = { ...emptyDraft("Sides"), name: "Fries", recipe: recipeOf([[7, "S", "90"], [8, "single", "40"]]) };
 
-        const errors = itemErrors(sides, true);
+        const errors = errorsOf(sides, true);
 
         expect(errors.recipe.get(7)).toEqual({ empty: true, invalid: [] });
         expect(errors.recipe.has(8)).toBe(false);
     });
 
     it("has nothing to report for a category without a recipe, whatever the draft holds", () => {
-        const combo = draftFromGroup(makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true }));
+        const combo = fromGroup(makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true }));
         const broken: ItemDraft = { ...combo, recipe: recipeOf([]) };
 
-        expect(itemErrors(broken, false).recipe.size).toBe(0);
-        expect(hasItemErrors(itemErrors(broken, false))).toBe(false);
+        expect(errorsOf(broken, false).recipe.size).toBe(0);
+        expect(hasItemErrors(errorsOf(broken, false))).toBe(false);
     });
 
     it("has no error for the recipe of a group as it was stored", () => {
-        expect(itemErrors(draftFromGroup(makeGroup()), false).recipe.size).toBe(0);
-        expect(itemErrors(draftFromGroup(sidesGroup()), false).recipe.size).toBe(0);
+        expect(errorsOf(fromGroup(makeGroup()), false).recipe.size).toBe(0);
+        expect(errorsOf(fromGroup(sidesGroup()), false).recipe.size).toBe(0);
     });
 });
 
@@ -729,13 +769,13 @@ describe("hasItemErrors: the recipe", () => {
         const draft: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "90"]]) };
 
         // Pepperoni (8) has no amount anywhere.
-        expect(hasItemErrors(itemErrors(draft, true))).toBe(true);
+        expect(hasItemErrors(errorsOf(draft, true))).toBe(true);
     });
 
     it("is false once every row has an amount", () => {
         const draft: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "90"], [8, "L", "75"]]) };
 
-        expect(hasItemErrors(itemErrors(draft, true))).toBe(false);
+        expect(hasItemErrors(errorsOf(draft, true))).toBe(false);
     });
 });
 
@@ -743,7 +783,7 @@ describe("toSaveRequest: the recipe", () => {
     it("sends the exact create body with recipe lines: the array order is the position and the flags ride on every size", () => {
         const draft: ItemDraft = withSizes(
             {
-                ...emptyItemDraft("Pizzas"),
+                ...emptyDraft("Pizzas"),
                 name: "  Truffle   Pizza ",
                 nameAr: "بيتزا ترافل",
                 bestSeller: true,
@@ -753,7 +793,7 @@ describe("toSaveRequest: the recipe", () => {
             { S: { price: "3,5", keetaPrice: "3.9" }, M: { price: "4.5", keetaPrice: "4.950" }, L: { price: "5.5", keetaPrice: "5.99" } }
         );
 
-        const request = toSaveRequest(draft);
+        const request = saveRequest(draft);
 
         const expected: ItemGroupSaveRequest = {
             category: "Pizzas",
@@ -796,13 +836,13 @@ describe("toSaveRequest: the recipe", () => {
     it("leaves an ingredient out of the sizes it has no amount in", () => {
         const draft: ItemDraft = { ...validNewPizza(), recipe: recipeOf([[7, "S", "90"], [8, "M", "55"], [8, "L", "75"]]) };
 
-        expect(toSaveRequest(draft).sizes.map(row => row.recipe.map(line => line.componentId))).toEqual([[7], [8], [8]]);
+        expect(saveRequest(draft).sizes.map(row => row.recipe.map(line => line.componentId))).toEqual([[7], [8], [8]]);
     });
 
     it("sends the flags a row was given in the grid, a hidden ingredient included", () => {
         const recipe = setRecipeShown(recipeOf([[7, "S", "90"], [8, "S", "40"]]), 8, false);
 
-        const request = toSaveRequest({ ...validNewPizza(), recipe });
+        const request = saveRequest({ ...validNewPizza(), recipe });
 
         expect(request.sizes[0].recipe).toEqual([
             { componentId: 7, amount: 90, deletable: false, showToCustomer: true },
@@ -811,9 +851,9 @@ describe("toSaveRequest: the recipe", () => {
     });
 
     it("sends no recipe for a combo even when the draft holds rows", () => {
-        const combo = draftFromGroup(makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true }));
+        const combo = fromGroup(makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true }));
 
-        expect(toSaveRequest({ ...combo, recipe: recipeOf([[7, "S", "90"]]) }).sizes.every(row => row.recipe.length === 0)).toBe(true);
+        expect(saveRequest({ ...combo, recipe: recipeOf([[7, "S", "90"]]) }).sizes.every(row => row.recipe.length === 0)).toBe(true);
     });
 });
 
@@ -823,22 +863,22 @@ describe("toCostPreviewRequest", () => {
     }
 
     it("is null for a draft with no recipe line at all", () => {
-        expect(toCostPreviewRequest(validNewPizza())).toBeNull();
-        expect(toCostPreviewRequest(emptyItemDraft("Sides"))).toBeNull();
+        expect(previewRequest(validNewPizza())).toBeNull();
+        expect(previewRequest(emptyDraft("Sides"))).toBeNull();
     });
 
     it("is null while the only amounts typed are not good ones", () => {
-        expect(toCostPreviewRequest(pizzaWith([[7, "S", "0"], [8, "M", "lots"]]))).toBeNull();
+        expect(previewRequest(pizzaWith([[7, "S", "0"], [8, "M", "lots"]]))).toBeNull();
     });
 
     it("is null for a category without a recipe, whatever the draft holds", () => {
-        const combo = draftFromGroup(makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true }));
+        const combo = fromGroup(makeGroup({ category: "Combo Deals", name: "Pizza Combo", nameLocked: true }));
 
-        expect(toCostPreviewRequest(combo)).toBeNull();
+        expect(previewRequest(combo)).toBeNull();
     });
 
     it("asks about the sizes that have a good line and leaves the others out", () => {
-        const request = toCostPreviewRequest(pizzaWith([[7, "M", "120"], [8, "M", "55"], [8, "L", "0"]]));
+        const request = previewRequest(pizzaWith([[7, "M", "120"], [8, "M", "55"], [8, "L", "0"]]));
 
         const expected: CostPreviewRequest = {
             sizes: [
@@ -856,7 +896,7 @@ describe("toCostPreviewRequest", () => {
     it("carries a size's prices as figures, a comma read as the point", () => {
         const draft = withSizes(pizzaWith([[7, "S", "90"]]), { S: { price: "3,5", keetaPrice: "3,9" } });
 
-        expect(toCostPreviewRequest(draft)?.sizes[0]).toMatchObject({ key: "S", price: 3.5, keetaPrice: 3.9 });
+        expect(previewRequest(draft)?.sizes[0]).toMatchObject({ key: "S", price: 3.5, keetaPrice: 3.9 });
     });
 
     it("sends null for a price that is empty or not a figure the server would accept, and still asks", () => {
@@ -866,7 +906,7 @@ describe("toCostPreviewRequest", () => {
             L: { price: "5.555", keetaPrice: "5.9999" },
         });
 
-        const request = toCostPreviewRequest(draft);
+        const request = previewRequest(draft);
 
         expect(request?.sizes.map(row => [row.key, row.price, row.keetaPrice])).toEqual([
             ["S", null, null],
@@ -876,21 +916,21 @@ describe("toCostPreviewRequest", () => {
     });
 
     it("counts the Keeta decimals of the category: two for a sauce", () => {
-        const sauce: ItemDraft = withSizes({ ...emptyItemDraft("Sauces"), recipe: recipeOf([[7, "single", "30"]]) }, { single: { price: "0.5", keetaPrice: "0.355" } });
-        const beverage: ItemDraft = withSizes({ ...emptyItemDraft("Beverages"), recipe: recipeOf([[7, "single", "330"]]) }, { single: { price: "0.5", keetaPrice: "0.355" } });
+        const sauce: ItemDraft = withSizes({ ...emptyDraft("Sauces"), recipe: recipeOf([[7, "single", "30"]]) }, { single: { price: "0.5", keetaPrice: "0.355" } });
+        const beverage: ItemDraft = withSizes({ ...emptyDraft("Beverages"), recipe: recipeOf([[7, "single", "330"]]) }, { single: { price: "0.5", keetaPrice: "0.355" } });
 
-        expect(toCostPreviewRequest(sauce)?.sizes[0].keetaPrice).toBeNull();
-        expect(toCostPreviewRequest(beverage)?.sizes[0].keetaPrice).toBe(0.355);
+        expect(previewRequest(sauce)?.sizes[0].keetaPrice).toBeNull();
+        expect(previewRequest(beverage)?.sizes[0].keetaPrice).toBe(0.355);
     });
 
     it("files a one-size item under single", () => {
-        const sides: ItemDraft = withSizes({ ...emptyItemDraft("Sides"), recipe: recipeOf([[7, "single", "120"]]) }, { single: { price: "1.8", keetaPrice: "1.9" } });
+        const sides: ItemDraft = withSizes({ ...emptyDraft("Sides"), recipe: recipeOf([[7, "single", "120"]]) }, { single: { price: "1.8", keetaPrice: "1.9" } });
 
-        expect(toCostPreviewRequest(sides)).toEqual({ sizes: [{ key: "single", price: 1.8, keetaPrice: 1.9, lines: [{ componentId: 7, amount: 120 }] }] });
+        expect(previewRequest(sides)).toEqual({ sizes: [{ key: "single", price: 1.8, keetaPrice: 1.9, lines: [{ componentId: 7, amount: 120 }] }] });
     });
 
     it("asks about a stored pizza exactly as it is stored", () => {
-        const request = toCostPreviewRequest(draftFromGroup(makeGroup()));
+        const request = previewRequest(fromGroup(makeGroup()));
 
         const expected: CostPreviewRequest = {
             sizes: [
@@ -903,8 +943,57 @@ describe("toCostPreviewRequest", () => {
     });
 
     it("follows the sizes of the draft: no entry for a size the item does not have", () => {
-        const sides: ItemDraft = { ...emptyItemDraft("Sides"), recipe: recipeOf([[7, "S", "90"], [7, "single", "120"]]) };
+        const sides: ItemDraft = { ...emptyDraft("Sides"), recipe: recipeOf([[7, "S", "90"], [7, "single", "120"]]) };
 
-        expect(toCostPreviewRequest(sides)?.sizes.map(row => row.key)).toEqual(["single"]);
+        expect(previewRequest(sides)?.sizes.map(row => row.key)).toEqual(["single"]);
+    });
+});
+
+describe("a custom category", () => {
+    it("starts a new item of an S/M/L custom category with S, M and L, every row new", () => {
+        const draft = emptyDraft("Wraps");
+
+        expect(draft.category).toBe("Wraps");
+        expect(draft.sizes).toEqual([
+            { key: "S", size: "S", menuItemId: null, price: "", keetaPrice: "", storedKeetaPrice: null },
+            { key: "M", size: "M", menuItemId: null, price: "", keetaPrice: "", storedKeetaPrice: null },
+            { key: "L", size: "L", menuItemId: null, price: "", keetaPrice: "", storedKeetaPrice: null },
+        ]);
+    });
+
+    it("moves a new pizza into a one-size custom category with one null row, keeping the other fields", () => {
+        const draft = toCategory({ ...validNewPizza(), nameAr: "ترافل" }, "Bowls");
+
+        expect(draft.category).toBe("Bowls");
+        expect(draft.sizes).toEqual([{ key: "single", size: null, menuItemId: null, price: "", keetaPrice: "", storedKeetaPrice: null }]);
+        expect(draft).toMatchObject({ name: "Truffle Pizza", nameAr: "ترافل" });
+    });
+
+    it("takes a recipe, checked as in any category with one: a line needs an amount", () => {
+        const draft: ItemDraft = { ...emptyDraft("Wraps"), name: "Chicken Wrap", recipe: recipeOf([[7, "S", "90"]]) };
+
+        expect(errorsOf(draft, true).recipe.get(8)).toEqual({ empty: true, invalid: [] });
+    });
+
+    it("allows three Keeta decimals", () => {
+        const draft = withSizes({ ...emptyDraft("Wraps"), name: "Chicken Wrap" }, { S: { price: "2", keetaPrice: "2.255" } });
+
+        expect(errorsOf(draft, true).sizes.S?.keetaPrice).toBeNull();
+    });
+
+    it("sends the category's exact name with its three sizes and their recipe", () => {
+        const draft = withSizes(
+            { ...emptyDraft("Wraps"), name: "Chicken Wrap", recipe: recipeOf([[7, "S", "90"], [7, "M", "120"], [7, "L", "160"], [8, "M", "40"]]) },
+            { S: { price: "2", keetaPrice: "2.2" }, M: { price: "2.5", keetaPrice: "2.7" }, L: { price: "3", keetaPrice: "3.3" } }
+        );
+
+        const request = saveRequest(draft);
+
+        expect(request.category).toBe("Wraps");
+        expect(request.sizes.map(row => [row.size, row.price, row.recipe.map(line => line.componentId)])).toEqual([
+            ["S", 2, [7]],
+            ["M", 2.5, [7, 8]],
+            ["L", 3, [7]],
+        ]);
     });
 });

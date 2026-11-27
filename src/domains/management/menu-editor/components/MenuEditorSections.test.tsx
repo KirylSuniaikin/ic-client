@@ -10,6 +10,7 @@ import {
     createMenuCategory,
     createMenuItem,
     createTopping,
+    deleteMenuCategory,
     fetchExtras,
     fetchIngredients,
     fetchMenuCategories,
@@ -17,6 +18,7 @@ import {
     fetchMenuItems,
     fetchToppings,
     previewMenuCost,
+    renameMenuCategory,
     updateIngredient,
     updateMenuItem,
 } from "../../../../shared/api/menuAdmin";
@@ -54,6 +56,8 @@ const mockFetchToppings = jest.mocked(fetchToppings);
 const mockFetchProducts = jest.mocked(fetchProducts);
 const mockFetchCategories = jest.mocked(fetchMenuCategories);
 const mockCreateCategory = jest.mocked(createMenuCategory);
+const mockRenameCategory = jest.mocked(renameMenuCategory);
+const mockDeleteCategory = jest.mocked(deleteMenuCategory);
 
 const INGREDIENTS = [
     makeIngredient({ id: 7, name: "Mozzarella" }),
@@ -455,7 +459,7 @@ describe("MenuEditorSections: Items", () => {
         expect(menuAdminCalls()).toBe(0);
     });
 
-    it("keeps the sections independent: opening Items reads nothing of the others", async () => {
+    it("keeps the sections independent: opening Items reads nothing of the others but the categories its chips come from", async () => {
         renderSections();
 
         fireEvent.click(toggleOf("menu-section-items"));
@@ -464,6 +468,64 @@ describe("MenuEditorSections: Items", () => {
         expect(mockFetchExtras).not.toHaveBeenCalled();
         expect(mockFetchToppings).not.toHaveBeenCalled();
         expect(mockFetchIngredients).not.toHaveBeenCalled();
+        await waitFor(() => expect(mockFetchCategories).toHaveBeenCalledTimes(1));
+    });
+
+    it("shares one category read between the Categories and Items cards", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+        await screen.findByRole("heading", { level: 2, name: "Categories (9)" });
+        fireEvent.click(toggleOf("menu-section-items"));
+        await screen.findByTestId("menu-item-row-10");
+
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("menu-items-chip-custom-9")).toBeTruthy();
+    });
+
+    it("reads the items again after a category rename, which moves its items to the new name", async () => {
+        mockRenameCategory.mockResolvedValue(makeCategory({ category: "Rolls" }));
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-items"));
+        await screen.findByTestId("menu-item-row-10");
+        fireEvent.click(toggleOf("menu-section-categories"));
+        fireEvent.click(await screen.findByTestId("menu-category-open-9"));
+        fireEvent.change(await screen.findByTestId("menu-category-name"), { target: { value: "Rolls" } });
+
+        fireEvent.click(screen.getByTestId("menu-category-save"));
+
+        await waitFor(() => expect(mockFetchMenuItems).toHaveBeenCalledTimes(2));
+        expect(mockRenameCategory).toHaveBeenCalledWith(9, { name: "Rolls", nameAr: "لفائف" });
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the items again after a category delete", async () => {
+        mockDeleteCategory.mockResolvedValue(undefined);
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-items"));
+        await screen.findByTestId("menu-item-row-10");
+        fireEvent.click(toggleOf("menu-section-categories"));
+        fireEvent.click(await screen.findByTestId("menu-category-open-9"));
+        fireEvent.click(await screen.findByTestId("menu-category-delete"));
+
+        fireEvent.click(await screen.findByTestId("menu-category-delete-sheet-confirm"));
+
+        await waitFor(() => expect(mockFetchMenuItems).toHaveBeenCalledTimes(2));
+        expect(mockDeleteCategory).toHaveBeenCalledWith(9);
+    });
+
+    it("reads nothing of the items after a category rename while Items was never opened", async () => {
+        mockRenameCategory.mockResolvedValue(makeCategory({ category: "Rolls" }));
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-categories"));
+        fireEvent.click(await screen.findByTestId("menu-category-open-9"));
+        fireEvent.change(await screen.findByTestId("menu-category-name"), { target: { value: "Rolls" } });
+
+        fireEvent.click(screen.getByTestId("menu-category-save"));
+
+        await waitFor(() => expect(mockRenameCategory).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.getByTestId("menu-category-name-9").textContent).toBe("Rolls"));
+        expect(mockFetchMenuItems).not.toHaveBeenCalled();
     });
 
     it("counts an item created in the card's own editor as soon as it is saved, without reading again", async () => {
@@ -492,6 +554,34 @@ describe("MenuEditorSections: Items", () => {
         await waitFor(() => expect(screen.getByTestId("menu-section-items-count").textContent).toBe("(4)"));
         expect(screen.getByTestId("menu-item-row-77")).toBeTruthy();
         expect(mockFetchMenuItems).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the categories again after an item create, so the Categories card's item counts stay true", async () => {
+        mockCreateMenuItem.mockResolvedValue(
+            makeGroup({
+                groupId: 77,
+                category: "Sides",
+                name: "Onion Rings",
+                position: 5,
+                visibleBranchIds: [],
+                sizes: [makeSizeDetail({ menuItemId: 771, size: null, price: 1.5, keetaPrice: 1.6, recipe: [] })],
+            })
+        );
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-items"));
+        await screen.findByTestId("menu-item-row-10");
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+        mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES.map(category => (category.category === "Sides" ? { ...category, itemCount: 2 } : category)), makeCategory()]);
+
+        fireEvent.click(screen.getByTestId("menu-items-chip-sides"));
+        fireEvent.click(screen.getByTestId("menu-items-add"));
+        fireEvent.change(await screen.findByTestId("menu-item-name"), { target: { value: "Onion Rings" } });
+        fireEvent.change(screen.getByTestId("menu-item-price-single"), { target: { value: "1.5" } });
+        fireEvent.change(screen.getByTestId("menu-item-keeta-single"), { target: { value: "1.6" } });
+        fireEvent.click(screen.getByTestId("menu-item-submit"));
+
+        await waitFor(() => expect(mockFetchCategories).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.getByTestId("menu-item-row-77")).toBeTruthy());
     });
 });
 

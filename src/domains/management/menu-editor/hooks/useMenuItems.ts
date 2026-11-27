@@ -4,11 +4,9 @@ import { fetchMenuItems, reorderMenuItems } from "../../../../shared/api/menuAdm
 import { describeError } from "../../_shared/utils/requestText";
 import { hasErrorCode } from "../types";
 import type { LoadStatus, MenuItemGroupSummaryTO, MenuItemGroupTO } from "../types";
-import { MENU_CATEGORIES } from "../utils/menuRules";
-import type { MenuCategory } from "../utils/menuRules";
 
 export interface UseMenuItemsResult {
-    /** Category order (the contract's), a category the web does not know last, then position. */
+    /** The given category order, a category missing from it last, then position. */
     groups: MenuItemGroupSummaryTO[];
     status: LoadStatus;
     error: string | null;
@@ -20,20 +18,21 @@ export interface UseMenuItemsResult {
     /** Reads the list again; the rows already shown stay on screen meanwhile. */
     reload: () => Promise<void>;
     /** Rejects with the MenuAdminApiError of a refusal, for the caller to show. `groupIds` is every live group of the category, in the wanted order; a STALE_LIST refusal also reads the list again. */
-    reorder: (category: MenuCategory, groupIds: number[]) => Promise<void>;
+    reorder: (category: string, groupIds: number[]) => Promise<void>;
     /** Puts a group the editor has just written into the list, so a save never needs a second read. */
     applySaved: (group: MenuItemGroupTO) => void;
 }
 
-function categoryRank(category: string): number {
-    const index = MENU_CATEGORIES.findIndex(known => known === category);
-    return index === -1 ? MENU_CATEGORIES.length : index;
+function categoryRank(category: string, categoryOrder: readonly string[]): number {
+    const index = categoryOrder.indexOf(category);
+    return index === -1 ? categoryOrder.length : index;
 }
 
 // A stable sort, so groups the server gave equal positions keep the order it gave them.
-function sortedGroups(rows: readonly MenuItemGroupSummaryTO[]): MenuItemGroupSummaryTO[] {
+function sortedGroups(rows: readonly MenuItemGroupSummaryTO[], categoryOrder: readonly string[]): MenuItemGroupSummaryTO[] {
     return [...rows].sort(
-        (first, second) => categoryRank(first.category) - categoryRank(second.category) || first.position - second.position
+        (first, second) =>
+            categoryRank(first.category, categoryOrder) - categoryRank(second.category, categoryOrder) || first.position - second.position
     );
 }
 
@@ -60,13 +59,15 @@ function toSummary(group: MenuItemGroupTO): MenuItemGroupSummaryTO {
  * The owner's menu items, every category read in one request (the chips filter on the client). Nothing is
  * requested until the section asks (`ensureLoaded`), so a closed card costs nothing. A write patches the list from
  * the server's answer, so an edit never needs a second read; the list is the server's, never the form's.
+ * `categoryOrder` is the categories' exact names in the owner's order; the groups follow it, and follow a change to it.
  */
-export function useMenuItems(): UseMenuItemsResult {
+export function useMenuItems(categoryOrder: readonly string[]): UseMenuItemsResult {
     const { t } = useTranslation("menuAdmin");
     // Through a ref, so the actions below stay the same functions when the language changes.
     const requestFailed = useRef(t("common.requestFailed"));
     requestFailed.current = t("common.requestFailed");
-    const [groups, setGroups] = useState<MenuItemGroupSummaryTO[]>([]);
+    // As the server gave them; `groups` below is this list in the category order.
+    const [rows, setRows] = useState<MenuItemGroupSummaryTO[]>([]);
     const [status, setStatus] = useState<LoadStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const [includeArchived, setIncludeArchivedState] = useState(false);
@@ -91,9 +92,9 @@ export function useMenuItems(): UseMenuItemsResult {
         setStatus("loading");
         setError(null);
         try {
-            const rows = await fetchMenuItems({ includeArchived: withArchived });
+            const read = await fetchMenuItems({ includeArchived: withArchived });
             if (!mounted.current || sequence !== loadSequence.current) return;
-            setGroups(sortedGroups(rows));
+            setRows(read);
             setStatus("ready");
         } catch (failure) {
             if (!mounted.current || sequence !== loadSequence.current) return;
@@ -121,11 +122,11 @@ export function useMenuItems(): UseMenuItemsResult {
     );
 
     const reorder = useCallback(
-        async (category: MenuCategory, groupIds: number[]): Promise<void> => {
+        async (category: string, groupIds: number[]): Promise<void> => {
             try {
-                const rows = await reorderMenuItems({ category, groupIds });
+                const answer = await reorderMenuItems({ category, groupIds });
                 // The answer is that category's groups; the others are not the order's to touch.
-                if (mounted.current) setGroups(prev => sortedGroups([...prev.filter(group => group.category !== category), ...rows]));
+                if (mounted.current) setRows(prev => [...prev.filter(group => group.category !== category), ...answer]);
             } catch (failure) {
                 // Another screen changed the category since it was read: show what is really there.
                 if (hasErrorCode(failure, "STALE_LIST")) void reload();
@@ -139,12 +140,14 @@ export function useMenuItems(): UseMenuItemsResult {
         if (!mounted.current) return;
         const summary = toSummary(saved);
         const isSame = (row: MenuItemGroupSummaryTO): boolean => row.groupId === summary.groupId;
-        setGroups(prev => {
+        setRows(prev => {
             // An archived group leaves a list that hides archived groups.
             if (summary.archived && !includeArchivedRef.current) return prev.filter(row => !isSame(row));
-            return sortedGroups(prev.some(isSame) ? prev.map(row => (isSame(row) ? summary : row)) : [...prev, summary]);
+            return prev.some(isSame) ? prev.map(row => (isSame(row) ? summary : row)) : [...prev, summary];
         });
     }, []);
+
+    const groups = useMemo(() => sortedGroups(rows, categoryOrder), [rows, categoryOrder]);
 
     // Handed to a prop, so a fresh object per render would re-render every consumer on every render.
     return useMemo(

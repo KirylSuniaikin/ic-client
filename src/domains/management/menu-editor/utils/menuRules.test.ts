@@ -1,7 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import {
-    CATEGORY_RULES,
-    CREATABLE_CATEGORIES,
+    BUILT_IN_TRAITS,
     MANUAL_COST_DECIMALS,
     MENU_CATEGORIES,
     NAME_MAX_LENGTH,
@@ -10,6 +9,7 @@ import {
     PIZZA_SIZES,
     RECIPE_AMOUNT_DECIMALS,
     blankToNull,
+    builtInLabelKey,
     cleanName,
     isMenuCategory,
     moneyError,
@@ -17,15 +17,20 @@ import {
     parseDecimalText,
     parseMoney,
     ruleFor,
+    ruleFromCategory,
     sizeKey,
     sizesForNewItem,
     sortBySize,
 } from "./menuRules";
 import type { CategoryRule, MenuCategory } from "./menuRules";
-import type { ItemSize } from "../types";
+import type { CategoryTO, ItemSize } from "../types";
+import { BUILT_IN_CATEGORIES, makeCategory } from "../menuEditorFixtures.testutil";
 
-/** The contract's category table, written out a second time so a slip in the rules cannot also slip in the test. */
-const CONTRACT_TABLE: Record<MenuCategory, CategoryRule> = {
+/**
+ * The built-in rules as they were before the categories came from the API, written out a second time so a slip
+ * in the rules cannot also slip in the test. Every built-in must still behave exactly so.
+ */
+const CONTRACT_TABLE: Record<MenuCategory, Omit<CategoryRule, "builtIn">> = {
     Pizzas: { labelKey: "categories.pizzas", sizes: "SML", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
     "Brick Pizzas": { labelKey: "categories.brickPizzas", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
     "Baguette Pizzas": { labelKey: "categories.baguettePizzas", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
@@ -36,8 +41,14 @@ const CONTRACT_TABLE: Record<MenuCategory, CategoryRule> = {
     Ramadan: { labelKey: "categories.ramadan", sizes: "ONE", creatable: true, hasRecipe: true, removableShown: true, keetaDecimals: 3 },
 };
 
-describe("menuRules: the category table", () => {
-    it("lists the eight categories in the contract's order", () => {
+function categoryNamed(name: MenuCategory): CategoryTO {
+    const found = BUILT_IN_CATEGORIES.find(category => category.category === name);
+    if (found === undefined) throw new Error(`No built-in fixture named ${name}`);
+    return found;
+}
+
+describe("menuRules: the built-in categories", () => {
+    it("lists the eight built-in categories by their exact strings", () => {
         expect([...MENU_CATEGORIES]).toEqual([
             "Pizzas",
             "Brick Pizzas",
@@ -50,13 +61,23 @@ describe("menuRules: the category table", () => {
         ]);
     });
 
-    it.each(MENU_CATEGORIES)("holds the contract's rules for %s", (category: MenuCategory) => {
-        expect(CATEGORY_RULES[category]).toEqual(CONTRACT_TABLE[category]);
-        expect(ruleFor(category)).toEqual(CONTRACT_TABLE[category]);
+    it("covers each of the 8 contract rows with a fixture", () => {
+        expect(BUILT_IN_CATEGORIES.map(category => category.category).sort()).toEqual([...MENU_CATEGORIES].sort());
     });
 
-    it("lets every category but Combo Deals be created, in the same order", () => {
-        expect([...CREATABLE_CATEGORIES]).toEqual(MENU_CATEGORIES.filter(category => category !== "Combo Deals"));
+    it.each(MENU_CATEGORIES)("derives from the API row of %s exactly the rule it had before, built in", (name: MenuCategory) => {
+        const expected: CategoryRule = { ...CONTRACT_TABLE[name], builtIn: true };
+
+        expect(ruleFromCategory(categoryNamed(name))).toEqual(expected);
+        expect(ruleFor(name, BUILT_IN_CATEGORIES)).toEqual(expected);
+    });
+
+    it("labels each built-in with its key, and nothing else", () => {
+        for (const name of MENU_CATEGORIES) {
+            expect(builtInLabelKey(name)).toBe(BUILT_IN_TRAITS[name].labelKey);
+        }
+        expect(builtInLabelKey("Wraps")).toBeNull();
+        expect(builtInLabelKey("pizzas")).toBeNull();
     });
 
     it("recognises exactly the eight categories", () => {
@@ -65,16 +86,44 @@ describe("menuRules: the category table", () => {
         expect(isMenuCategory("Desserts")).toBe(false);
         expect(isMenuCategory("")).toBe(false);
     });
+});
 
-    it("falls back to a cautious rule for a category the web does not know", () => {
-        expect(ruleFor("Desserts")).toEqual({
+describe("menuRules: custom and unknown categories", () => {
+    it("takes a custom category's rule from its API row", () => {
+        expect(ruleFromCategory(makeCategory())).toEqual({
+            labelKey: null,
+            sizes: "SML",
+            creatable: true,
+            hasRecipe: true,
+            removableShown: true,
+            keetaDecimals: 3,
+            builtIn: false,
+        });
+        expect(ruleFromCategory(makeCategory({ category: "Bowls", sizes: "ONE", removableShown: false }))).toMatchObject({
+            sizes: "ONE",
+            removableShown: false,
+            builtIn: false,
+        });
+    });
+
+    it("finds a category ignoring case and surrounding spaces", () => {
+        const categories = [...BUILT_IN_CATEGORIES, makeCategory()];
+
+        expect(ruleFor("  wraps ", categories)).toEqual(ruleFromCategory(makeCategory()));
+        expect(ruleFor("SAUCES", categories).keetaDecimals).toBe(2);
+    });
+
+    it("falls back to a cautious rule for a category missing from the list", () => {
+        expect(ruleFor("Desserts", [...BUILT_IN_CATEGORIES, makeCategory()])).toEqual({
             labelKey: null,
             sizes: "EXISTING",
             creatable: false,
             hasRecipe: true,
             removableShown: true,
             keetaDecimals: 2,
+            builtIn: false,
         });
+        expect(ruleFor("Pizzas", [])).toMatchObject({ labelKey: null, sizes: "EXISTING", creatable: false });
     });
 });
 
@@ -84,27 +133,33 @@ interface SizedRow {
 }
 
 describe("menuRules: sizes", () => {
-    it("starts a new Pizzas item with S, M and L", () => {
-        expect(sizesForNewItem("Pizzas")).toEqual(["S", "M", "L"]);
+    it("starts a new item of an SML category (Pizzas, or a custom one) with S, M and L", () => {
+        expect(sizesForNewItem(ruleFromCategory(categoryNamed("Pizzas")))).toEqual(["S", "M", "L"]);
+        expect(sizesForNewItem(ruleFromCategory(makeCategory({ sizes: "SML" })))).toEqual(["S", "M", "L"]);
         expect([...PIZZA_SIZES]).toEqual(["S", "M", "L"]);
     });
 
     it.each(["Brick Pizzas", "Baguette Pizzas", "Sides", "Sauces", "Beverages", "Ramadan"] as const)(
         "starts a new %s item with the single null size",
         category => {
-            expect(sizesForNewItem(category)).toEqual([null]);
+            expect(sizesForNewItem(ruleFromCategory(categoryNamed(category)))).toEqual([null]);
         }
     );
 
+    it("starts a new item of a custom ONE category with the single null size", () => {
+        expect(sizesForNewItem(ruleFromCategory(makeCategory({ sizes: "ONE" })))).toEqual([null]);
+    });
+
     it("starts no sizes for a category whose sizes are whatever the stored item has", () => {
-        expect(sizesForNewItem("Combo Deals")).toEqual([]);
+        expect(sizesForNewItem(ruleFromCategory(categoryNamed("Combo Deals")))).toEqual([]);
     });
 
     it("hands out a fresh list each time", () => {
-        const first = sizesForNewItem("Pizzas");
+        const rule = ruleFromCategory(categoryNamed("Pizzas"));
+        const first = sizesForNewItem(rule);
         first.pop();
 
-        expect(sizesForNewItem("Pizzas")).toEqual(["S", "M", "L"]);
+        expect(sizesForNewItem(rule)).toEqual(["S", "M", "L"]);
     });
 
     it.each([

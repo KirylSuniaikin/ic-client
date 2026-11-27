@@ -7,7 +7,7 @@ import { RecipeGrid } from "./RecipeGrid";
 import { IngredientStoreProvider, useIngredientStore } from "../../context/IngredientStoreContext";
 import { fetchIngredients } from "../../../../../shared/api/menuAdmin";
 import type { IngredientTO } from "../../types";
-import { CATEGORY_RULES } from "../../utils/menuRules";
+import { ruleFor } from "../../utils/menuRules";
 import type { SizeKey } from "../../utils/menuRules";
 import {
     EMPTY_RECIPE,
@@ -19,7 +19,7 @@ import {
     setRecipeShown,
 } from "../../utils/recipeDraft";
 import type { RecipeDraft } from "../../utils/recipeDraft";
-import { makeIngredient } from "../../menuEditorFixtures.testutil";
+import { BUILT_IN_CATEGORIES, makeIngredient } from "../../menuEditorFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 
@@ -53,6 +53,8 @@ const PEPPERONI = makeIngredient({ id: 8, name: "Pepperoni", defaultDeletable: t
 const BASIL = makeIngredient({ id: 10, name: "Basil" });
 const OLIVES = makeIngredient({ id: 9, name: "Olives", unit: "PIECES" });
 const KEYS: SizeKey[] = ["S", "M", "L"];
+/** Once, outside the harness: the editor hands the grid the same rule object on every render. */
+const PIZZA_RULE = ruleFor("Pizzas", BUILT_IN_CATEGORIES);
 
 function recipeOfThree(): RecipeDraft {
     let recipe = EMPTY_RECIPE;
@@ -85,7 +87,7 @@ function Harness({ initial, showErrors = false }: { initial: RecipeDraft; showEr
             <RecipeGrid
                 recipe={recipe}
                 sizeKeys={KEYS}
-                rule={CATEGORY_RULES.Pizzas}
+                rule={PIZZA_RULE}
                 errors={recipeErrors(recipe, KEYS)}
                 showErrors={showErrors}
                 disabled={false}

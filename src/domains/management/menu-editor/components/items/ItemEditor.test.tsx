@@ -25,10 +25,12 @@ import { fetchProducts } from "../../../../../shared/api/management";
 import { MenuAdminApiError } from "../../types";
 import type { CostPreviewRequest, IngredientRequest, IngredientTO, ItemGroupSaveRequest, MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
-import type { MenuCategory, SizeKey } from "../../utils/menuRules";
+import type { SizeKey } from "../../utils/menuRules";
 import { OWN_MENU_PHOTO_PATH } from "../../../../../shared/utils/imageMap";
 import {
+    BUILT_IN_CATEGORIES,
     makeBranchVisibility,
+    makeCategory,
     makeCostLine,
     makeCostSummary,
     makeGroup,
@@ -114,9 +116,27 @@ const CREATED = makeGroup({
     warnings: [],
 });
 
+/** GET /categories: the 8 built-ins, then the custom "Wraps" (S/M/L, removable) and "Bowls" (one size, no removal). */
+const CATEGORIES = [
+    ...BUILT_IN_CATEGORIES,
+    makeCategory(),
+    makeCategory({ id: 10, category: "Bowls", nameAr: null, position: 100, sizes: "ONE", removableShown: false }),
+];
+
+const WRAP = makeGroup({
+    groupId: 40,
+    category: "Wraps",
+    name: "Chicken Wrap",
+    sizes: [
+        makeSizeDetail({ menuItemId: 401, size: "S", price: 2, keetaPrice: 2.2, recipe: [] }),
+        makeSizeDetail({ menuItemId: 402, size: "M", price: 2.5, keetaPrice: 2.75, recipe: [] }),
+        makeSizeDetail({ menuItemId: 403, size: "L", price: 3, keetaPrice: 3.3, recipe: [] }),
+    ],
+});
+
 interface RenderOptions {
     groupId?: number | null;
-    initialCategory?: MenuCategory;
+    initialCategory?: string;
     open?: boolean;
 }
 
@@ -131,6 +151,7 @@ function Editor({ options, onSaved, onClose }: { options: RenderOptions; onSaved
                         open={(options.open ?? true) && !written}
                         groupId={options.groupId ?? null}
                         initialCategory={options.initialCategory ?? "Pizzas"}
+                        categories={CATEGORIES}
                         onSaved={(group, kind) => {
                             onSaved(group, kind);
                             setWritten(true);
@@ -230,7 +251,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
     return { promise, resolve, reject };
 }
 
-const GROUPS = [PEPPERONI, LOCKED, ARCHIVED, COMBO, SIDES];
+const GROUPS = [PEPPERONI, LOCKED, ARCHIVED, COMBO, SIDES, WRAP];
 
 beforeEach(() => {
     window.localStorage.clear();
@@ -406,19 +427,21 @@ describe("ItemEditor: reading a stored item", () => {
 });
 
 describe("ItemEditor: the basics of a new item", () => {
-    it("offers every category that can be created and not Combo Deals", () => {
+    it("offers every category that can be created, custom ones included, in the owner's order, and not Combo Deals", () => {
         renderEditor();
 
         fireEvent.mouseDown(selectOf("menu-item-category"));
 
         expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual([
-            "Pizzas",
-            "Brick Pizzas",
+            "Ramadan",
             "Baguette Pizzas",
+            "Brick Pizzas",
+            "Pizzas",
             "Sides",
             "Sauces",
             "Beverages",
-            "Ramadan",
+            "Wraps",
+            "Bowls",
         ]);
     });
 
@@ -469,6 +492,42 @@ describe("ItemEditor: the basics of a new item", () => {
         expect(screen.queryByTestId("menu-item-price-single")).toBeNull();
     });
 
+    it("gives a custom S/M/L category the three price rows, and creates the item in it with its three sizes", async () => {
+        renderEditor({ initialCategory: "Sides" });
+
+        chooseCategory("Wraps");
+        for (const key of ["S", "M", "L"]) {
+            expect(screen.getByTestId(`menu-item-price-${key}`)).toBeTruthy();
+        }
+        expect(screen.queryByTestId("menu-item-price-single")).toBeNull();
+        change("menu-item-name", "Chicken Wrap");
+        change("menu-item-price-S", "2");
+        change("menu-item-keeta-S", "2.2");
+        change("menu-item-price-M", "2.5");
+        change("menu-item-keeta-M", "2.75");
+        change("menu-item-price-L", "3");
+        change("menu-item-keeta-L", "3.3");
+        fireEvent.click(submitButton());
+
+        await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+        const body = mockCreate.mock.calls[0][0];
+        expect(body.category).toBe("Wraps");
+        expect(body.sizes.map(row => [row.size, row.price, row.keetaPrice])).toEqual([
+            ["S", 2, 2.2],
+            ["M", 2.5, 2.75],
+            ["L", 3, 3.3],
+        ]);
+    });
+
+    it("hides the removal switches of a custom category without removal, and says why in its own words", () => {
+        renderEditor({ initialCategory: "Bowls" });
+
+        expect(screen.getByTestId("menu-item-price-single")).toBeTruthy();
+        expect(textOf("menu-recipe-flags-hint")).toBe(
+            "Customers cannot remove ingredients from items in this category, so there are no switches here."
+        );
+    });
+
     it("types the Arabic name and description right to left, and not the English ones", () => {
         renderEditor();
 
@@ -508,6 +567,13 @@ describe("ItemEditor: the name of a stored item", () => {
 
         expect(textOf("menu-item-category-fixed")).toBe("Category: Pizzas");
         expect(screen.queryByTestId("menu-item-category")).toBeNull();
+    });
+
+    it("names a custom category as the owner spelled it", async () => {
+        await renderLoaded(40);
+
+        expect(textOf("menu-item-category-fixed")).toBe("Category: Wraps");
+        expect(screen.getByTestId("menu-item-price-M")).toBeTruthy();
     });
 
     it("is editable, with no warning, until it is changed", async () => {

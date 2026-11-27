@@ -12,7 +12,7 @@ import { describeError } from "../../_shared/utils/requestText";
 import { useIngredientStore } from "../context/IngredientStoreContext";
 import { useMenuNotice } from "../context/MenuNoticeContext";
 import { hasErrorCode } from "../types";
-import type { CostPreviewRequest, IngredientTO, MenuItemGroupTO, MenuPhotoTO } from "../types";
+import type { CategoryTO, CostPreviewRequest, IngredientTO, MenuItemGroupTO, MenuPhotoTO } from "../types";
 import {
     draftFromGroup,
     emptyItemDraft,
@@ -25,7 +25,8 @@ import {
     withCategory,
 } from "../utils/itemDraft";
 import type { ItemDraft, ItemDraftErrors } from "../utils/itemDraft";
-import type { MenuCategory, SizeKey } from "../utils/menuRules";
+import { ruleFor } from "../utils/menuRules";
+import type { CategoryRule, SizeKey } from "../utils/menuRules";
 import { CLEARED_PHOTO, uploadedPhoto } from "../utils/photoDraft";
 import { addRecipeRow, removeRecipeRow, setRecipeAmount, setRecipeRemovable, setRecipeShown } from "../utils/recipeDraft";
 import type { RecipeDraft } from "../utils/recipeDraft";
@@ -45,11 +46,13 @@ export interface UseItemFormResult {
     loadError: string | null;
     retryLoad: () => void;
     draft: ItemDraft;
+    /** The rule of the draft's category, from the categories the form was given. */
+    rule: CategoryRule;
     /** The group is archived: nothing can be edited or saved until it is restored. */
     readOnly: boolean;
     setField: <K extends EditableField>(key: K, value: ItemDraft[K]) => void;
-    /** Create only. */
-    setCategory: (category: MenuCategory) => void;
+    /** Create only: the exact `category` of one of the form's categories. */
+    setCategory: (category: string) => void;
     setSizeField: (key: SizeKey, field: "price" | "keetaPrice", value: string) => void;
     toggleBranch: (branchId: string, on: boolean) => void;
     /** Rejects with the server's refusal, which the photo field shows; the draft photo stays as it was. */
@@ -90,8 +93,10 @@ export interface UseItemFormResult {
 interface ItemFormOptions {
     /** The group to edit; null for a new item. A create does not change it: the form keeps the group it created. */
     groupId: number | null;
-    /** The category a new item starts in. */
-    initialCategory: MenuCategory;
+    /** The category a new item starts in: the exact `category` of one of `categories`. */
+    initialCategory: string;
+    /** The live categories (GET /categories): every rule the form applies comes from them. */
+    categories: readonly CategoryTO[];
     /** Called after every successful write, with the server's answer; the editor closes on it. */
     onSaved: (group: MenuItemGroupTO, kind: ItemWriteKind) => void;
 }
@@ -100,7 +105,7 @@ interface ItemFormOptions {
  * The item editor's state and operations. Validation runs on Save (D3): a click with errors sends nothing. Every successful write (a create, a save, an archive, a restore)
  * raises a notice and hands the answer to `onSaved`, and the editor closes on it.
  */
-export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptions): UseItemFormResult {
+export function useItemForm({ groupId, initialCategory, categories, onSaved }: ItemFormOptions): UseItemFormResult {
     const { t } = useTranslation("menuAdmin");
     // Through refs, so the actions below always call the latest callbacks and message without being rebuilt.
     const requestFailed = useRef(t("common.requestFailed"));
@@ -113,12 +118,15 @@ export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptio
     const ingredientStore = useIngredientStore();
     const ingredientStoreRef = useRef(ingredientStore);
     ingredientStoreRef.current = ingredientStore;
+    // Through a ref, so the read of the group is not repeated when the category list is read again.
+    const categoriesRef = useRef(categories);
+    categoriesRef.current = categories;
 
     const [group, setGroup] = useState<MenuItemGroupTO | null>(null);
     const [loading, setLoading] = useState(groupId !== null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [loadAttempt, setLoadAttempt] = useState(0);
-    const [initialDraft] = useState<ItemDraft>(() => emptyItemDraft(initialCategory));
+    const [initialDraft] = useState<ItemDraft>(() => emptyItemDraft(initialCategory, ruleFor(initialCategory, categories)));
     const [draft, setDraft] = useState<ItemDraft>(initialDraft);
     const [baseline, setBaseline] = useState<ItemDraft>(initialDraft);
     const [attempted, setAttempted] = useState(false);
@@ -146,7 +154,7 @@ export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptio
             try {
                 const loaded = await fetchMenuItem(groupId);
                 if (cancelled) return;
-                const loadedDraft = draftFromGroup(loaded);
+                const loadedDraft = draftFromGroup(loaded, ruleFor(loaded.category, categoriesRef.current));
                 setGroup(loaded);
                 setDraft(loadedDraft);
                 setBaseline(loadedDraft);
@@ -165,10 +173,11 @@ export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptio
     const creating = groupId === null && group === null;
     const readOnly = group !== null && group.archived;
     const nameLocked = group !== null && group.nameLocked;
-    const errors = useMemo(() => itemErrors(draft, creating), [draft, creating]);
+    const rule = useMemo(() => ruleFor(draft.category, categories), [draft.category, categories]);
+    const errors = useMemo(() => itemErrors(draft, creating, rule), [draft, creating, rule]);
     const dirty = useMemo(() => isItemDirty(draft, baseline), [draft, baseline]);
     const renamed = isRenamed(draft, group);
-    const costRequest = useMemo(() => toCostPreviewRequest(draft), [draft]);
+    const costRequest = useMemo(() => toCostPreviewRequest(draft, rule), [draft, rule]);
 
     const setField = useCallback(
         <K extends EditableField>(key: K, value: ItemDraft[K]): void => {
@@ -182,9 +191,10 @@ export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptio
     );
 
     const setCategory = useCallback(
-        (category: MenuCategory): void => {
+        (category: string): void => {
             if (!creating) return;
-            setDraft(prev => withCategory(prev, category));
+            const nextRule = ruleFor(category, categoriesRef.current);
+            setDraft(prev => withCategory(prev, category, nextRule));
         },
         [creating]
     );
@@ -268,7 +278,7 @@ export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptio
         const kind: ItemWriteKind = group === null ? "created" : "updated";
         let saved: MenuItemGroupTO;
         try {
-            const request = toSaveRequest(draft);
+            const request = toSaveRequest(draft, rule);
             saved = group === null ? await createMenuItem(request) : await updateMenuItem(group.groupId, request);
         } catch (failure) {
             if (!mounted.current) return;
@@ -311,6 +321,7 @@ export function useItemForm({ groupId, initialCategory, onSaved }: ItemFormOptio
         loadError,
         retryLoad,
         draft,
+        rule,
         readOnly,
         setField,
         setCategory,
