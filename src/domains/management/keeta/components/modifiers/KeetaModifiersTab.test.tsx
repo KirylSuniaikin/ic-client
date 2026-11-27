@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "../../../../../shared/i18n";
 import {
     compareKeetaHours,
@@ -27,7 +27,7 @@ import {
     updateKeetaGroup,
     updateKeetaOption,
 } from "../../../../../shared/api/keeta";
-import { makeGroup } from "../../keetaCatalogFixtures.testutil";
+import { makeGroup, makeKeetaCategory, makeProductSummary } from "../../keetaCatalogFixtures.testutil";
 import { KeetaModifiersTab } from "./KeetaModifiersTab";
 
 jest.mock("../../../../../shared/api/keeta");
@@ -107,5 +107,52 @@ describe("KeetaModifiersTab", () => {
 
         expect(screen.getByTestId("keeta-modifiers-groups-body").hidden).toBe(true);
         expect(mockGroups).not.toHaveBeenCalled();
+    });
+});
+
+describe("KeetaModifiersTab: the Products card", () => {
+    beforeEach(() => {
+        jest.mocked(fetchKeetaProducts).mockResolvedValue([
+            makeProductSummary({ id: 12, categoryId: 1, displayName: "Margherita Medium" }),
+            makeProductSummary({ id: 30, categoryId: 1, displayName: "Cola" }),
+        ]);
+        jest.mocked(fetchKeetaCategories).mockResolvedValue([makeKeetaCategory({ id: 1 })]);
+    });
+
+    it("starts folded and reads no product or category", async () => {
+        render(<KeetaModifiersTab />);
+
+        await screen.findByTestId("keeta-group-row-41");
+        expect(screen.getByTestId("keeta-modifiers-products-toggle").textContent).toContain("Products");
+        expect(screen.getByTestId("keeta-modifiers-products-body").hidden).toBe(true);
+        expect(fetchKeetaProducts).not.toHaveBeenCalled();
+        expect(fetchKeetaCategories).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("keeta-modifiers-products-count")).toBeNull();
+    });
+
+    it("reads the products and categories once when opened, StrictMode too, and the groups no second time", async () => {
+        render(
+            <React.StrictMode>
+                <KeetaModifiersTab />
+            </React.StrictMode>
+        );
+        await screen.findByTestId("keeta-group-row-41");
+
+        fireEvent.click(screen.getByTestId("keeta-modifiers-products-toggle"));
+
+        await screen.findByTestId("keeta-product-row-12");
+        expect(fetchKeetaProducts).toHaveBeenCalledTimes(1);
+        expect(fetchKeetaCategories).toHaveBeenCalledTimes(1);
+        expect(mockGroups).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("keeta-modifiers-products-count").textContent).toBe("(2)");
+    });
+
+    it("reads the groups for the product sheet when only the Products card is open", async () => {
+        window.localStorage.setItem("keetaAdmin.modifiers.groups", "collapsed");
+        window.localStorage.setItem("keetaAdmin.modifiers.products", "expanded");
+        render(<KeetaModifiersTab />);
+
+        await screen.findByTestId("keeta-product-row-12");
+        await waitFor(() => expect(mockGroups).toHaveBeenCalledTimes(1));
     });
 });

@@ -314,6 +314,25 @@
             "priceLocked": "Follows the menu editor's Keeta price.",
             "deleteTitle": "Delete option?",
             "deleteMessage": "Delete “{{name}}”? It leaves the Keeta menu at the next send."
+        },
+        "products": {
+            "title": "Products",
+            "hint": "Pick a Keeta product to choose which groups it offers, and in which order.",
+            "loadFailed": "Could not load the Keeta products: {{error}}",
+            "empty": "No Keeta product yet.",
+            "uncategorised": "No category"
+        },
+        "productLinks": {
+            "title": "Choice groups offered",
+            "loadFailed": "Could not load the product: {{error}}",
+            "hint": "Customers see the groups in this order. Drag to change it."
+        },
+        "groupLinks": {
+            "empty": "No choice group is linked.",
+            "add": "Add a choice group",
+            "unknown": "Group {{id}}",
+            "remove": "Remove {{name}}",
+            "option": "{{name}} ({{role}})"
         }
     }
 }

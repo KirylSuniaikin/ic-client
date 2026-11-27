@@ -297,7 +297,9 @@ describe("GroupSheet: presentation", () => {
 
         await openSheet(SAUCE);
 
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(document.querySelector(".MuiDialog-root")).toBeTruthy();
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(document.querySelector(".MuiDrawer-root")).toBeNull();
     });
 
@@ -306,7 +308,9 @@ describe("GroupSheet: presentation", () => {
 
         await openSheet(SAUCE);
 
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(document.querySelector(".MuiDrawer-root")).toBeTruthy();
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(document.querySelector(".MuiDialog-root")).toBeNull();
         expect(field("keeta-group-name").value).toBe("Sauce choice");
         expect(screen.getByTestId("keeta-group-save")).toBeTruthy();

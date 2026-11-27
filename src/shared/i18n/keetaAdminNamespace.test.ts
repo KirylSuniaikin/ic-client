@@ -197,6 +197,10 @@ const KEETA_NAMESPACE_FILES = [
     "keeta/components/modifiers/OptionSheet.tsx",
     "keeta/hooks/useKeetaGroups.ts",
     "keeta/hooks/useKeetaOptionForm.ts",
+    "keeta/components/modifiers/GroupLinkPicker.tsx",
+    "keeta/components/modifiers/ProductList.tsx",
+    "keeta/components/modifiers/ProductLinksSheet.tsx",
+    "keeta/hooks/useKeetaProductList.ts",
 ];
 
 /**
@@ -299,10 +303,36 @@ const MODIFIERS_W2_ENGLISH = {
     },
 };
 
+// The English the product-link tests assert, word for word.
+const MODIFIERS_W3_ENGLISH = {
+    modifiers: {
+        products: {
+            title: "Products",
+            hint: "Pick a Keeta product to choose which groups it offers, and in which order.",
+            loadFailed: "Could not load the Keeta products: {{error}}",
+            empty: "No Keeta product yet.",
+            uncategorised: "No category",
+        },
+        productLinks: {
+            title: "Choice groups offered",
+            loadFailed: "Could not load the product: {{error}}",
+            hint: "Customers see the groups in this order. Drag to change it.",
+        },
+        groupLinks: {
+            empty: "No choice group is linked.",
+            add: "Add a choice group",
+            unknown: "Group {{id}}",
+            remove: "Remove {{name}}",
+            option: "{{name}} ({{role}})",
+        },
+    },
+};
+
 describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
     it("ships the English strings the Modifiers tab's tests assert word for word", () => {
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W2_ENGLISH);
+        expect(enKeetaAdmin).toMatchObject(MODIFIERS_W3_ENGLISH);
     });
 
     it("has a role label for every Keeta group role in both languages", () => {

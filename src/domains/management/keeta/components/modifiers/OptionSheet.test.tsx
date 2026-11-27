@@ -283,7 +283,9 @@ describe("OptionSheet: presentation", () => {
 
         await openOption(SAUCE, 501);
 
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(sheet().closest(".MuiDialog-root")).toBeTruthy();
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(sheet().closest(".MuiDrawer-root")).toBeNull();
     });
 
@@ -292,7 +294,9 @@ describe("OptionSheet: presentation", () => {
 
         await openOption(SAUCE, 501);
 
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(sheet().closest(".MuiDrawer-root")).toBeTruthy();
+        // eslint-disable-next-line testing-library/no-node-access -- only the Dialog or Drawer root class tells the two sheet shapes apart; it has no role or test id
         expect(sheet().closest(".MuiDialog-root")).toBeNull();
         expect(field("keeta-option-name").value).toBe("Garlic mayo");
         expect(screen.getByTestId("keeta-option-delete")).toBeTruthy();

@@ -147,6 +147,7 @@ describe("GroupList: the list", () => {
         expect(window.getComputedStyle(nameAr).wordBreak).toBe("break-word");
         // A flex child keeps its content's width unless told otherwise, which is what lets a long name overflow.
         expect(window.getComputedStyle(screen.getByTestId("keeta-group-open-41")).minWidth).toBe("0");
+        // eslint-disable-next-line testing-library/no-node-access -- the name's flex wrapper carries the min-width and has no test id of its own
         const nameBox = name.parentElement;
         if (nameBox === null) throw new Error("the name has no parent");
         expect(window.getComputedStyle(nameBox).minWidth).toBe("0");
