@@ -1,5 +1,6 @@
 {
   "sections": {
+    "categories": "Categories",
     "items": "Items",
     "extras": "Extras & drizzles",
     "ingredients": "Ingredients"
@@ -43,6 +44,29 @@
     "sauces": "Sauces",
     "beverages": "Beverages",
     "ramadan": "Ramadan"
+  },
+  "categoryList": {
+    "add": "Add category",
+    "loadFailed": "Could not load the categories: {{error}}",
+    "builtIn": "Built-in",
+    "builtInHint": "Built-in categories can be moved but not renamed or deleted.",
+    "items": "Items: {{items}}"
+  },
+  "category": {
+    "addTitle": "Add category",
+    "editTitle": "Edit category",
+    "name": "Name",
+    "nameAr": "Name (Arabic)",
+    "sizes": "Sizes",
+    "sizesSml": "S, M, L",
+    "removable": "Customers may remove ingredients",
+    "removableOn": "Ingredients removable",
+    "removableOff": "No ingredient removal",
+    "fixedHint": "Sizes and ingredient removal cannot be changed after the category is created.",
+    "renameWarning": "Its items move with it, and Keeta shows the new name after the next send.",
+    "create": "Create",
+    "deleteTitle": "Delete category?",
+    "deleteMessage": "Delete “{{name}}”? It leaves the menu, and Keeta drops it at the next send. Its name cannot be used again."
   },
   "sizes": {
     "S": "S",

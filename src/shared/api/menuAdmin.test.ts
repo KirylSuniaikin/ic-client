@@ -6,9 +6,11 @@ import {
     archiveTopping,
     createExtra,
     createIngredient,
+    createMenuCategory,
     createMenuItem,
     createTopping,
     deleteIngredient,
+    deleteMenuCategory,
     dryRunKeeta,
     fetchKeetaLiveMenu,
     fetchAggregators,
@@ -21,7 +23,9 @@ import {
     fetchToppings,
     previewMenuCost,
     pushKeeta,
+    renameMenuCategory,
     reorderExtras,
+    reorderMenuCategories,
     reorderMenuItems,
     reorderToppings,
     restoreExtra,
@@ -35,6 +39,8 @@ import {
 } from "./menuAdmin";
 import { MENU_ADMIN_ERROR_CODES, MenuAdminApiError, hasErrorCode } from "../../domains/management/menu-editor/types";
 import type {
+    CategoryCreateRequest,
+    CategoryRenameRequest,
     CostPreviewRequest,
     ExtraGroupRequest,
     IngredientRequest,
@@ -42,7 +48,9 @@ import type {
     ToppingRequest,
 } from "../../domains/management/menu-editor/types";
 import {
+    BUILT_IN_CATEGORIES,
     makeAggregators,
+    makeCategory,
     makeCostPreview,
     makeExtraGroup,
     makeGroup,
@@ -164,6 +172,10 @@ interface Endpoint {
     status?: number;
 }
 
+const CATEGORY_REQUEST: CategoryCreateRequest = { name: "Wraps", nameAr: "لفائف", sizes: "SML", removableShown: true };
+const RENAME_REQUEST: CategoryRenameRequest = { name: "Rolls", nameAr: "لفائف" };
+const CATEGORY = makeCategory();
+
 const GROUP = makeGroup();
 const SUMMARY = makeGroupSummary();
 const INGREDIENT = makeIngredient();
@@ -172,6 +184,18 @@ const TOPPING = makeTopping();
 
 const ENDPOINTS: Endpoint[] = [
     { name: "fetchMenuCategories", run: () => fetchMenuCategories(), method: "GET", path: "/categories", answer: [] },
+    { name: "createMenuCategory", run: () => createMenuCategory(CATEGORY_REQUEST), method: "POST", path: "/categories", body: CATEGORY_REQUEST, answer: CATEGORY, status: 201 },
+    { name: "renameMenuCategory", run: () => renameMenuCategory(9, RENAME_REQUEST), method: "PUT", path: "/categories/9", body: RENAME_REQUEST, answer: { ...CATEGORY, category: "Rolls" } },
+    {
+        name: "reorderMenuCategories",
+        run: () => reorderMenuCategories([9, 1]),
+        method: "PUT",
+        path: "/categories/order",
+        body: { ids: [9, 1] },
+        answer: [CATEGORY, BUILT_IN_CATEGORIES[0]],
+    },
+    // A 204 carries no body: the call resolves with nothing.
+    { name: "deleteMenuCategory", run: () => deleteMenuCategory(9), method: "DELETE", path: "/categories/9", answer: undefined, status: 204 },
     { name: "fetchMenuItem", run: () => fetchMenuItem(10), method: "GET", path: "/items/10", answer: GROUP },
     { name: "createMenuItem", run: () => createMenuItem(ITEM_REQUEST), method: "POST", path: "/items", body: ITEM_REQUEST, answer: GROUP, status: 201 },
     { name: "updateMenuItem", run: () => updateMenuItem(10, ITEM_REQUEST), method: "PUT", path: "/items/10", body: ITEM_REQUEST, answer: GROUP },
@@ -437,6 +461,52 @@ describe("menuAdmin api: refusals", () => {
         const error = await caught(deleteIngredient(7));
 
         expect(error).toBe(failure);
+    });
+});
+
+describe("menuAdmin api: categories", () => {
+    it("sends the create body exactly as the contract words it", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json(CATEGORY, 201));
+
+        await createMenuCategory(CATEGORY_REQUEST);
+
+        expect(sentBody()).toEqual({ name: "Wraps", nameAr: "لفائف", sizes: "SML", removableShown: true });
+    });
+
+    it.each([
+        {
+            label: "a delete while items remain",
+            run: () => deleteMenuCategory(9),
+            status: 409,
+            code: "IN_USE",
+            message: "'Wraps' still has 2 item(s). Archive them before deleting the category.",
+        },
+        { label: "a delete of a built-in", run: () => deleteMenuCategory(1), status: 409, code: "BUILT_IN", message: "'Ramadan' is a built-in category and cannot be deleted" },
+        { label: "a rename of a built-in", run: () => renameMenuCategory(1, RENAME_REQUEST), status: 409, code: "BUILT_IN", message: "'Ramadan' is a built-in category and cannot be renamed" },
+        { label: "a taken name", run: () => createMenuCategory(CATEGORY_REQUEST), status: 409, code: "NAME_TAKEN", message: "Another category is already called 'Wraps'" },
+        { label: "a reorder of a list out of date", run: () => reorderMenuCategories([9, 1]), status: 409, code: "STALE_LIST", message: "The list is out of date; reload and try again" },
+        {
+            label: "a reserved name",
+            run: () => createMenuCategory({ ...CATEGORY_REQUEST, name: "Best Sellers" }),
+            status: 422,
+            code: "INVALID",
+            message: "'Best Sellers' is reserved for the website's best-seller section",
+        },
+    ])("throws $label with its status, code and the server's words", async ({ run, status, code, message }) => {
+        mockAuthFetch.mockResolvedValueOnce(json({ message, code }, status));
+
+        const error = await caught(run());
+
+        expect(error).toBeInstanceOf(MenuAdminApiError);
+        expect(error).toMatchObject({ name: "MenuAdminApiError", status, code, message });
+    });
+
+    it("throws an unknown category's 404, which carries no code, with the server's words", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ message: "The category 9 was not found" }, 404));
+
+        const error = await caught(deleteMenuCategory(9));
+
+        expect(error).toMatchObject({ status: 404, code: null, message: "The category 9 was not found" });
     });
 });
 

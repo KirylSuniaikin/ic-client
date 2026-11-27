@@ -11,6 +11,9 @@ import { MenuAdminApiError } from "../../domains/management/menu-editor/types";
 import type { KeetaSyncReportTO, KeetaSyncTarget } from "../../domains/management/keeta/types";
 import type {
     AggregatorsTO,
+    CategoryCreateRequest,
+    CategoryOrderRequest,
+    CategoryRenameRequest,
     CategoryTO,
     CostPreviewRequest,
     CostPreviewResponse,
@@ -107,9 +110,30 @@ function jsonBody(method: "POST" | "PUT", body: unknown): RequestInit {
 
 // ---- Categories ----
 
-/** The eight categories the apps render, with their rules. */
+/** Every live category in the owner's order, with its rules. */
 export function fetchMenuCategories(): Promise<CategoryTO[]> {
     return requestJson<CategoryTO[]>(`${BASE}/categories`, { method: "GET" });
+}
+
+/** Answers 201 with the new category, placed last. A taken name is 409 NAME_TAKEN. */
+export function createMenuCategory(request: CategoryCreateRequest): Promise<CategoryTO> {
+    return requestJson<CategoryTO>(`${BASE}/categories`, jsonBody("POST", request));
+}
+
+/** Its items move with it. A built-in is refused with 409 BUILT_IN. */
+export function renameMenuCategory(id: number, request: CategoryRenameRequest): Promise<CategoryTO> {
+    return requestJson<CategoryTO>(`${BASE}/categories/${id}`, jsonBody("PUT", request));
+}
+
+/** `ids` must be exactly the live categories, else 409 STALE_LIST; answers the full list in the new order. */
+export function reorderMenuCategories(ids: number[]): Promise<CategoryTO[]> {
+    const request: CategoryOrderRequest = { ids };
+    return requestJson<CategoryTO[]>(`${BASE}/categories/order`, jsonBody("PUT", request));
+}
+
+/** 204 on success; 409 IN_USE while live items remain, 409 BUILT_IN for a built-in. */
+export function deleteMenuCategory(id: number): Promise<void> {
+    return requestVoid(`${BASE}/categories/${id}`, { method: "DELETE" });
 }
 
 // ---- Items ----

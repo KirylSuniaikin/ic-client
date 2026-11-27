@@ -11,13 +11,37 @@ export type ItemSize = MenuSize | null;
 export type IngredientUnit = MeasureUnit;
 export type { CostSource };
 
+export type CategorySizes = "SML" | "ONE";
 export interface CategoryTO {
+    id: number;
+    /** The English name: the exact menu_items.category string, and the value ItemGroupSaveRequest.category takes. */
     category: string;
-    sizes: "SML" | "ONE";
+    nameAr: string | null;
+    /** One of the 8 built-ins: reorderable, never renamed or deleted. */
+    builtIn: boolean;
+    /** The owner's order, ascending; lists come sorted by it. */
+    position: number;
+    sizes: CategorySizes;
     creatable: boolean;
     hasRecipe: boolean;
     removableShown: boolean;
+    /** Live (non-archived) item groups in the category. */
     itemCount: number;
+}
+export interface CategoryCreateRequest {
+    name: string;
+    nameAr: string | null;
+    sizes: CategorySizes;
+    removableShown: boolean;
+}
+/** A full replace of both names; a null nameAr clears it. */
+export interface CategoryRenameRequest {
+    name: string;
+    nameAr: string | null;
+}
+/** Every live category, built-in and custom, in the new order. */
+export interface CategoryOrderRequest {
+    ids: number[];
 }
 
 export interface CostWarningTO {

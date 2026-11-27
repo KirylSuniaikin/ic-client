@@ -7,10 +7,12 @@ import { MenuEditorSections } from "./MenuEditorSections";
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import {
     createIngredient,
+    createMenuCategory,
     createMenuItem,
     createTopping,
     fetchExtras,
     fetchIngredients,
+    fetchMenuCategories,
     fetchMenuItem,
     fetchMenuItems,
     fetchToppings,
@@ -22,6 +24,8 @@ import { fetchProducts } from "../../../../shared/api/management";
 import { MenuAdminApiError } from "../types";
 import type { IngredientRequest } from "../types";
 import {
+    BUILT_IN_CATEGORIES,
+    makeCategory,
     makeCostLine,
     makeCostSummary,
     makeExtraGroup,
@@ -48,6 +52,8 @@ const mockUpdateMenuItem = jest.mocked(updateMenuItem);
 const mockFetchExtras = jest.mocked(fetchExtras);
 const mockFetchToppings = jest.mocked(fetchToppings);
 const mockFetchProducts = jest.mocked(fetchProducts);
+const mockFetchCategories = jest.mocked(fetchMenuCategories);
+const mockCreateCategory = jest.mocked(createMenuCategory);
 
 const INGREDIENTS = [
     makeIngredient({ id: 7, name: "Mozzarella" }),
@@ -92,21 +98,24 @@ beforeEach(() => {
     mockFetchToppings.mockResolvedValue(TOPPINGS);
     mockFetchMenuItems.mockResolvedValue(ITEMS);
     mockFetchProducts.mockResolvedValue([]);
+    mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
     mockCreateIngredient.mockImplementation(async (request: IngredientRequest) => makeIngredient({ id: 20, ...request, productName: null, usedByLines: 0 }));
 });
 
 describe("MenuEditorSections: the cards", () => {
-    it("lists the sections in a grid: Items, then Extras & drizzles, then Ingredients", () => {
+    it("lists the sections in a grid: Categories, then Items, then Extras & drizzles, then Ingredients", () => {
         renderSections();
 
         const grid = screen.getByTestId("menu-editor-sections");
         const cards = within(grid).getAllByTestId(/^menu-section-[a-z]+$/);
         expect(cards.map(card => card.getAttribute("data-testid"))).toEqual([
+            "menu-section-categories",
             "menu-section-items",
             "menu-section-addons",
             "menu-section-ingredients",
         ]);
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
+            "Categories",
             "Items",
             "Extras & drizzles",
             "Ingredients",
@@ -216,6 +225,124 @@ describe("MenuEditorSections: nothing is requested until a card is opened", () =
         expect((await screen.findByTestId("menu-ingredients-error")).textContent).toContain("Request failed (HTTP 500)");
         expect(screen.getByRole("heading", { level: 2, name: "Ingredients" })).toBeTruthy();
         expect(screen.queryByTestId("menu-section-ingredients-count")).toBeNull();
+    });
+});
+
+describe("MenuEditorSections: Categories", () => {
+    it("starts folded, with nothing of it mounted and nothing requested", () => {
+        renderSections();
+
+        expect(expandedOf("menu-section-categories")).toBe("false");
+        expect(screen.queryByTestId("menu-categories")).toBeNull();
+        expect(mockFetchCategories).not.toHaveBeenCalled();
+        expect(menuAdminCalls()).toBe(0);
+    });
+
+    it("reads the categories once when first opened, and counts them", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+
+        expect(await screen.findByRole("heading", { level: 2, name: "Categories (9)" })).toBeTruthy();
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("menu-category-row-9")).toBeTruthy();
+    });
+
+    it("shows no count while the first read is out", async () => {
+        mockFetchCategories.mockReturnValue(new Promise(() => undefined));
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+
+        await waitFor(() => expect(mockFetchCategories).toHaveBeenCalledTimes(1));
+        expect(screen.getByRole("heading", { level: 2, name: "Categories" })).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-categories-count")).toBeNull();
+    });
+
+    it("shows no count, only the error, when the read fails", async () => {
+        mockFetchCategories.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+
+        expect((await screen.findByTestId("menu-categories-error")).textContent).toContain("Request failed (HTTP 500)");
+        expect(screen.getByRole("heading", { level: 2, name: "Categories" })).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-categories-count")).toBeNull();
+    });
+
+    it("reads nothing more when folded and opened again, and keeps the rows mounted", async () => {
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-categories"));
+        await screen.findByRole("heading", { level: 2, name: "Categories (9)" });
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+        fireEvent.click(toggleOf("menu-section-categories"));
+
+        expect(expandedOf("menu-section-categories")).toBe("true");
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("menu-category-row-9")).toBeTruthy();
+    });
+
+    it("remembers the fold under menuAdmin.section.categories", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+        expect(window.localStorage.getItem("menuAdmin.section.categories")).toBe("expanded");
+        await screen.findByRole("heading", { level: 2, name: "Categories (9)" });
+        fireEvent.click(toggleOf("menu-section-categories"));
+
+        expect(window.localStorage.getItem("menuAdmin.section.categories")).toBe("collapsed");
+    });
+
+    it("loads at mount when the owner left it open", async () => {
+        window.localStorage.setItem("menuAdmin.section.categories", "expanded");
+
+        renderSections();
+
+        expect(expandedOf("menu-section-categories")).toBe("true");
+        expect(await screen.findByRole("heading", { level: 2, name: "Categories (9)" })).toBeTruthy();
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads once when the app mounts under StrictMode, which runs every effect twice", async () => {
+        window.localStorage.setItem("menuAdmin.section.categories", "expanded");
+
+        render(
+            <React.StrictMode>
+                <MenuEditorSections />
+            </React.StrictMode>
+        );
+
+        expect(await screen.findByRole("heading", { level: 2, name: "Categories (9)" })).toBeTruthy();
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the sections independent: opening Categories reads nothing of the others", async () => {
+        renderSections();
+
+        fireEvent.click(toggleOf("menu-section-categories"));
+        await screen.findByRole("heading", { level: 2, name: "Categories (9)" });
+
+        expect(menuAdminCalls()).toBe(1);
+        expect(mockFetchMenuItems).not.toHaveBeenCalled();
+        expect(mockFetchExtras).not.toHaveBeenCalled();
+        expect(mockFetchToppings).not.toHaveBeenCalled();
+        expect(mockFetchIngredients).not.toHaveBeenCalled();
+    });
+
+    it("counts a category created in the card's own sheet as soon as it is saved, without reading again", async () => {
+        mockCreateCategory.mockResolvedValue(makeCategory({ id: 10, category: "Desserts", position: 100 }));
+        renderSections();
+        fireEvent.click(toggleOf("menu-section-categories"));
+        await screen.findByRole("heading", { level: 2, name: "Categories (9)" });
+
+        fireEvent.click(screen.getByTestId("menu-categories-add"));
+        fireEvent.change(await screen.findByTestId("menu-category-name"), { target: { value: "Desserts" } });
+        fireEvent.click(screen.getByTestId("menu-category-save"));
+
+        // The sheet is still fading out and hides the page from assistive technology: read the count by its id.
+        await waitFor(() => expect(screen.getByTestId("menu-section-categories-count").textContent).toBe("(10)"));
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
     });
 });
 

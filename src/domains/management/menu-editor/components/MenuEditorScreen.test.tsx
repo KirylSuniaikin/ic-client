@@ -5,10 +5,10 @@ import i18n from "../../../../shared/i18n";
 import LtrBoundary from "../../../../shared/components/LtrBoundary";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
-import { createMenuItem, fetchExtras, fetchIngredients, fetchMenuItems, fetchToppings } from "../../../../shared/api/menuAdmin";
+import { createMenuItem, fetchExtras, fetchIngredients, fetchMenuCategories, fetchMenuItems, fetchToppings } from "../../../../shared/api/menuAdmin";
 import { fetchProducts } from "../../../../shared/api/management";
 import type { IBranch } from "../../inventory/types";
-import { makeGroup, makeGroupSummary, makeSizeDetail } from "../menuEditorFixtures.testutil";
+import { BUILT_IN_CATEGORIES, makeCategory, makeGroup, makeGroupSummary, makeSizeDetail } from "../menuEditorFixtures.testutil";
 import { MenuEditorScreen } from "./MenuEditorScreen";
 
 jest.mock("../../../../shared/api/menuAdmin");
@@ -20,6 +20,7 @@ const mockFetchToppings = jest.mocked(fetchToppings);
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 const mockCreateMenuItem = jest.mocked(createMenuItem);
 const mockFetchProducts = jest.mocked(fetchProducts);
+const mockFetchCategories = jest.mocked(fetchMenuCategories);
 
 const BRANCH: IBranch = { id: "branch-a", externalId: "A", branchNo: 1, branchName: "Al Hidd", locale: "en", latitude: null, longitude: null };
 
@@ -46,14 +47,16 @@ beforeEach(() => {
     mockFetchToppings.mockResolvedValue([]);
     mockFetchIngredients.mockResolvedValue([]);
     mockFetchProducts.mockResolvedValue([]);
+    mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
 });
 
 describe("MenuEditorScreen", () => {
-    it("is titled Menu and shows the three cards in order", () => {
+    it("is titled Menu and shows the four cards in order", () => {
         renderScreen();
 
         expect(screen.getByTestId("menu-editor-screen")).toBeTruthy();
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
+            "Categories",
             "Items",
             "Extras & drizzles",
             "Ingredients",
@@ -65,6 +68,18 @@ describe("MenuEditorScreen", () => {
         renderScreen();
 
         expect(menuAdminCalls()).toBe(0);
+    });
+
+    it("starts Categories folded and reads the categories once when it is opened", async () => {
+        renderScreen();
+        expect(screen.getByTestId("menu-section-categories-toggle").getAttribute("aria-expanded")).toBe("false");
+        expect(mockFetchCategories).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByTestId("menu-section-categories-toggle"));
+
+        await waitFor(() => expect(within(screen.getByTestId("menu-categories")).getByText("Wraps")).toBeTruthy());
+        expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+        expect(menuAdminCalls()).toBe(1);
     });
 
     it("reads the items once when Items is opened", async () => {

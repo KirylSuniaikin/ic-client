@@ -522,6 +522,73 @@ const PHASE_FETCH_ENGLISH = {
     },
 };
 
+// The English the Categories section's tests assert, word for word (the Arabic wording waits for the owner's
+// sign-off, so it is held to the parity checks above and not pinned here). Nothing is added under the top-level
+// `categories`, which holds the category labels only: "labels exactly the categories" above proves it.
+const CATEGORIES_W1_ENGLISH = {
+    sections: { categories: "Categories" },
+    categoryList: {
+        add: "Add category",
+        loadFailed: "Could not load the categories: {{error}}",
+        builtIn: "Built-in",
+        builtInHint: "Built-in categories can be moved but not renamed or deleted.",
+        items: "Items: {{items}}",
+    },
+    category: {
+        addTitle: "Add category",
+        editTitle: "Edit category",
+        name: "Name",
+        nameAr: "Name (Arabic)",
+        sizes: "Sizes",
+        sizesSml: "S, M, L",
+        removable: "Customers may remove ingredients",
+        removableOn: "Ingredients removable",
+        removableOff: "No ingredient removal",
+        fixedHint: "Sizes and ingredient removal cannot be changed after the category is created.",
+        renameWarning: "Its items move with it, and Keeta shows the new name after the next send.",
+        create: "Create",
+        deleteTitle: "Delete category?",
+        deleteMessage: "Delete “{{name}}”? It leaves the menu, and Keeta drops it at the next send. Its name cannot be used again.",
+    },
+};
+
+// The files of the Categories section that ask this namespace for words.
+const CATEGORIES_W1_WORDING_FILES = [
+    "components/categories/CategoriesSection.tsx",
+    "components/categories/CategorySheet.tsx",
+    "components/MenuEditorSections.tsx",
+    "hooks/useMenuCategories.ts",
+    "hooks/useCategoryForm.ts",
+];
+
+describe("i18n menuAdmin namespace: the Categories strings", () => {
+    it("ships the English strings the Categories section's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(CATEGORIES_W1_ENGLISH);
+    });
+
+    it("interpolates the item count, the error and the name in both languages", () => {
+        expect(i18n.t("categoryList.items", { ns: "menuAdmin", lng: "en", items: 2 })).toBe("Items: 2");
+        expect(i18n.t("categoryList.loadFailed", { ns: "menuAdmin", lng: "en", error: "Request failed (HTTP 500)" })).toBe(
+            "Could not load the categories: Request failed (HTTP 500)"
+        );
+        expect(i18n.t("category.deleteMessage", { ns: "menuAdmin", lng: "en", name: "Wraps" })).toBe(
+            "Delete “Wraps”? It leaves the menu, and Keeta drops it at the next send. Its name cannot be used again."
+        );
+        expect(i18n.t("categoryList.items", { ns: "menuAdmin", lng: "ar", items: 2 })).toContain("2");
+        expect(i18n.t("category.deleteMessage", { ns: "menuAdmin", lng: "ar", name: "Wraps" })).toContain("Wraps");
+    });
+
+    it.each(CATEGORIES_W1_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
 describe("i18n menuAdmin namespace: the Fetch Keeta menu strings", () => {
     it("ships the English strings the live menu sheet's tests assert word for word", () => {
         expect(enMenuAdmin).toMatchObject(PHASE_FETCH_ENGLISH);

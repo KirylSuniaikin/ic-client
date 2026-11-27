@@ -1,6 +1,8 @@
 import { describe, it, expect } from "@jest/globals";
 import {
+    BUILT_IN_CATEGORIES,
     makeAggregatorShop,
+    makeCategory,
     makeAggregators,
     makeBranchVisibility,
     makeCostLine,
@@ -146,6 +148,69 @@ describe("menuEditorFixtures: the aggregators", () => {
 
         expect(second.shops).toHaveLength(1);
         expect(second.shops[0].lastSync?.errors).toEqual([]);
+    });
+});
+
+describe("menuEditorFixtures: the categories", () => {
+    it("builds the custom Wraps category by default: S/M/L, removable, creatable, with no items", () => {
+        expect(makeCategory()).toEqual({
+            id: 9,
+            category: "Wraps",
+            nameAr: "لفائف",
+            builtIn: false,
+            position: 90,
+            sizes: "SML",
+            creatable: true,
+            hasRecipe: true,
+            removableShown: true,
+            itemCount: 0,
+        });
+    });
+
+    it("replaces only the field an override names", () => {
+        expect(makeCategory({ itemCount: 2, nameAr: null })).toEqual({ ...makeCategory(), itemCount: 2, nameAr: null });
+    });
+
+    it("lists the contract's 8 built-ins in their order at deploy, ids 1 to 8 at positions 10 to 80", () => {
+        expect(BUILT_IN_CATEGORIES.map(category => category.category)).toEqual([
+            "Ramadan",
+            "Baguette Pizzas",
+            "Brick Pizzas",
+            "Combo Deals",
+            "Pizzas",
+            "Sides",
+            "Sauces",
+            "Beverages",
+        ]);
+        expect(BUILT_IN_CATEGORIES.map(category => category.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+        expect(BUILT_IN_CATEGORIES.map(category => category.position)).toEqual([10, 20, 30, 40, 50, 60, 70, 80]);
+        expect(BUILT_IN_CATEGORIES.every(category => category.builtIn)).toBe(true);
+    });
+
+    it("carries the contract's rules for every built-in", () => {
+        expect(BUILT_IN_CATEGORIES.map(({ category, sizes, creatable, hasRecipe, removableShown }) => [category, sizes, creatable, hasRecipe, removableShown])).toEqual([
+            ["Ramadan", "ONE", true, true, true],
+            ["Baguette Pizzas", "ONE", true, true, true],
+            ["Brick Pizzas", "ONE", true, true, true],
+            ["Combo Deals", "ONE", false, false, false],
+            ["Pizzas", "SML", true, true, true],
+            ["Sides", "ONE", true, true, false],
+            ["Sauces", "ONE", true, true, false],
+            ["Beverages", "ONE", true, true, false],
+        ]);
+    });
+
+    it("gives every built-in the Arabic name the backend seeds", () => {
+        expect(BUILT_IN_CATEGORIES.map(category => category.nameAr)).toEqual([
+            "عروض رمضان",
+            "بيتزا الباغيت",
+            "بيتزا ديترويت بريك",
+            "عروض الكومبو",
+            "البيتزا",
+            "الأطباق الجانبية",
+            "الصوصات",
+            "المشروبات",
+        ]);
     });
 });
 

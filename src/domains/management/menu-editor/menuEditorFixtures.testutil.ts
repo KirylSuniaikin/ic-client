@@ -4,6 +4,7 @@ import type {
     AggregatorsTO,
     KeetaLiveMenuTO,
     BranchVisibilityTO,
+    CategoryTO,
     CostLineTO,
     CostPreviewResponse,
     CostSummaryTO,
@@ -26,7 +27,48 @@ import type {
  * linked to branch-a (Al Hidd), whose newest sync is the Keeta fixtures' `makeSyncLog()` (completed) and whose
  * menu is up to date, on a Keeta that is switched on. A Keeta report, issue or sync log comes from
  * `../keeta/keetaFixtures.testutil` (`makeSyncReport`, `makeIssue`, `makeSyncLog`), not from here.
+ * The default category is the custom "Wraps" (id 9, S/M/L, removable, no items); `BUILT_IN_CATEGORIES` are the
+ * contract's 8 built-ins, ids 1–8 at positions 10–80, with the Arabic names the backend seeds.
  */
+
+export function makeCategory(overrides: Partial<CategoryTO> = {}): CategoryTO {
+    return {
+        id: 9,
+        category: "Wraps",
+        nameAr: "لفائف",
+        builtIn: false,
+        position: 90,
+        sizes: "SML",
+        creatable: true,
+        hasRecipe: true,
+        removableShown: true,
+        itemCount: 0,
+        ...overrides,
+    };
+}
+
+function builtIn(
+    id: number,
+    category: string,
+    nameAr: string,
+    sizes: CategoryTO["sizes"],
+    creatable: boolean,
+    removableShown: boolean
+): CategoryTO {
+    return { id, category, nameAr, builtIn: true, position: id * 10, sizes, creatable, hasRecipe: creatable, removableShown, itemCount: 0 };
+}
+
+/** The contract's table of the 8 built-ins, in their order at deploy. Combo Deals is the only one without a recipe or a create. */
+export const BUILT_IN_CATEGORIES: CategoryTO[] = [
+    builtIn(1, "Ramadan", "عروض رمضان", "ONE", true, true),
+    builtIn(2, "Baguette Pizzas", "بيتزا الباغيت", "ONE", true, true),
+    builtIn(3, "Brick Pizzas", "بيتزا ديترويت بريك", "ONE", true, true),
+    builtIn(4, "Combo Deals", "عروض الكومبو", "ONE", false, false),
+    builtIn(5, "Pizzas", "البيتزا", "SML", true, true),
+    builtIn(6, "Sides", "الأطباق الجانبية", "ONE", true, false),
+    builtIn(7, "Sauces", "الصوصات", "ONE", true, false),
+    builtIn(8, "Beverages", "المشروبات", "ONE", true, false),
+];
 
 export function makeCostSummary(overrides: Partial<CostSummaryTO> = {}): CostSummaryTO {
     return {
