@@ -4,6 +4,7 @@
     "tabs": {
         "status": "Status",
         "menu": "Menu",
+        "modifiers": "Modifiers",
         "history": "Sync history"
     },
     "keetaAnswer": "Keeta answered {{code}}: {{message}}",
@@ -209,5 +210,8 @@
             "productErrors": "Products Keeta could not apply ({{total}})",
             "pictureErrors": "Pictures Keeta could not bind ({{total}})"
         }
+    },
+    "modifiers": {
+        "hint": "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you Check and Send on the Menu tab."
     }
 }

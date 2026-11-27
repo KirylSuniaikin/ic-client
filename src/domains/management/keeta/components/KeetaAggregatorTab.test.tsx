@@ -6,7 +6,16 @@ import LtrBoundary from "../../../../shared/components/LtrBoundary";
 
 import { KeetaAggregatorTab } from "./KeetaAggregatorTab";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
-import { fetchKeetaStatus, fetchKeetaSyncs } from "../../../../shared/api/keeta";
+import {
+    fetchKeetaCategories,
+    fetchKeetaGroup,
+    fetchKeetaGroups,
+    fetchKeetaGroupUsage,
+    fetchKeetaProduct,
+    fetchKeetaProducts,
+    fetchKeetaStatus,
+    fetchKeetaSyncs,
+} from "../../../../shared/api/keeta";
 import { dryRunKeeta, fetchAggregators } from "../../../../shared/api/menuAdmin";
 import { makeAggregators } from "../../menu-editor/menuEditorFixtures.testutil";
 import { KeetaApiError } from "../types";
@@ -38,13 +47,19 @@ beforeEach(() => {
 });
 
 describe("KeetaAggregatorTab", () => {
-    it("shows three sub-tabs with Status selected, the status cards and no sync history", async () => {
+    it("shows four sub-tabs with Status selected, the status cards and no sync history", async () => {
         renderScreen();
 
         expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
-        expect(screen.getByTestId("keeta-tab-status").textContent).toBe("Status");
-        expect(screen.getByTestId("keeta-tab-menu").textContent).toBe("Menu");
-        expect(screen.getByTestId("keeta-tab-history").textContent).toBe("Sync history");
+        const tabs = screen.getAllByTestId(/^keeta-tab-/);
+        expect(tabs.map(tab => tab.textContent)).toEqual(["Status", "Menu", "Modifiers", "Sync history"]);
+        expect(tabs.map(tab => tab.getAttribute("data-testid"))).toEqual([
+            "keeta-tab-status",
+            "keeta-tab-menu",
+            "keeta-tab-modifiers",
+            "keeta-tab-history",
+        ]);
+        expect(screen.queryByTestId("keeta-panel-modifiers")).toBeNull();
         expect(screen.getByTestId("keeta-tab-status").getAttribute("aria-pressed")).toBe("true");
         expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
         expect(mockHistory).not.toHaveBeenCalled();
@@ -60,6 +75,55 @@ describe("KeetaAggregatorTab", () => {
         expect(await screen.findByTestId("menu-aggregators")).toBeTruthy();
         expect(mockAggregators).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("keeta-panel-status").hidden).toBe(true);
+    });
+
+    it("mounts Modifiers at its first visit, keeps it mounted while hidden, and requests nothing", async () => {
+        renderScreen();
+        await screen.findByTestId("keeta-status-tab");
+        expect(screen.queryByTestId("keeta-panel-modifiers")).toBeNull();
+
+        fireEvent.click(screen.getByTestId("keeta-tab-modifiers"));
+
+        const panel = screen.getByTestId("keeta-panel-modifiers");
+        expect(panel.hidden).toBe(false);
+        expect(within(panel).getByTestId("keeta-modifiers")).toBeTruthy();
+        expect(screen.getByTestId("keeta-tab-modifiers").getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByTestId("keeta-panel-status").hidden).toBe(true);
+
+        fireEvent.click(screen.getByTestId("keeta-tab-status"));
+
+        expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(true);
+        for (const read of [fetchKeetaGroups, fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
+            expect(jest.mocked(read)).not.toHaveBeenCalled();
+        }
+        expect(mockHistory).not.toHaveBeenCalled();
+        expect(mockStatus).toHaveBeenCalledTimes(1);
+        expect(mockAggregators).not.toHaveBeenCalled();
+    });
+
+    it("switches between Menu and Modifiers, keeping both mounted and showing only the selected one", async () => {
+        renderScreen();
+        await screen.findByTestId("keeta-status-tab");
+
+        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
+        await screen.findByTestId("menu-aggregators-shop-101");
+        fireEvent.click(screen.getByTestId("keeta-tab-modifiers"));
+
+        expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(false);
+        expect(screen.getByTestId("keeta-panel-menu").hidden).toBe(true);
+        expect(screen.getByTestId("keeta-tab-modifiers").getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByTestId("keeta-tab-menu").getAttribute("aria-pressed")).toBe("false");
+
+        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
+
+        expect(screen.getByTestId("keeta-panel-menu").hidden).toBe(false);
+        expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(true);
+        expect(within(screen.getByTestId("keeta-panel-modifiers")).getByTestId("keeta-modifiers")).toBeTruthy();
+        expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(mockAggregators).toHaveBeenCalledTimes(1);
+        for (const read of [fetchKeetaGroups, fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
+            expect(jest.mocked(read)).not.toHaveBeenCalled();
+        }
     });
 
     it("works on the Menu tab when the status read failed", async () => {
@@ -122,7 +186,7 @@ describe("KeetaAggregatorTab", () => {
         renderScreen();
         await screen.findByTestId("keeta-disabled-banner");
 
-        for (const tab of ["menu", "history", "status"]) {
+        for (const tab of ["menu", "modifiers", "history", "status"]) {
             fireEvent.click(screen.getByTestId(`keeta-tab-${tab}`));
             expect(screen.getByTestId("keeta-disabled-banner")).toBeTruthy();
         }

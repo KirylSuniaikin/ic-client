@@ -2,14 +2,31 @@ import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { authFetch, BASE_URL } from "./client";
 import {
     compareKeetaHours,
+    createKeetaGroup,
+    createKeetaOption,
+    deleteKeetaGroup,
+    deleteKeetaOption,
+    fetchKeetaCategories,
+    fetchKeetaGroup,
+    fetchKeetaGroups,
+    fetchKeetaGroupUsage,
+    fetchKeetaProduct,
+    fetchKeetaProducts,
     fetchKeetaStatus,
     fetchKeetaSyncs,
     mapKeetaShopToBranch,
     pushKeetaHours,
+    reorderKeetaOptions,
+    replaceKeetaOptionGroups,
+    replaceKeetaProductGroups,
     runKeetaConnectionTest,
+    setKeetaOptionRelatedProduct,
     syncKeetaMenu,
+    updateKeetaGroup,
+    updateKeetaOption,
 } from "./keeta";
 import { KeetaApiError } from "../../domains/management/keeta/types";
+import type { GroupRequest, OptionCreateRequest } from "../../domains/management/keeta/types";
 
 // Uses the manual mock at __mocks__/client.ts, like dispatcher.test.ts and management.test.ts.
 jest.mock("./client");
@@ -288,5 +305,120 @@ describe("keeta api: a successful outcome body", () => {
         const result = await compareKeetaHours(7);
 
         expect(result).toEqual(body);
+    });
+});
+
+describe("keeta api: catalog modifier URLs, methods and bodies", () => {
+    const CATALOG = `${BASE}/menu/catalog`;
+    const groupRequest: GroupRequest = { name: "Sauce choice", nameAr: "اختيار الصوص", minNumber: 1, maxNumber: 1, repeatable: 0 };
+    const optionRequest: OptionCreateRequest = { name: "Garlic mayo", nameAr: null, keetaPrice: 0.2, source: null };
+
+    // One row per catalog function: [label, call, url, method, body sent (undefined for none)].
+    const rows: [string, () => Promise<unknown>, string, string, unknown][] = [
+        ["fetchKeetaCategories", () => fetchKeetaCategories(), `${CATALOG}/categories`, "GET", undefined],
+        ["fetchKeetaProducts of one category", () => fetchKeetaProducts(4), `${CATALOG}/products?categoryId=4`, "GET", undefined],
+        ["fetchKeetaProducts of all categories", () => fetchKeetaProducts(), `${CATALOG}/products`, "GET", undefined],
+        ["fetchKeetaProduct", () => fetchKeetaProduct(12), `${CATALOG}/products/12`, "GET", undefined],
+        ["replaceKeetaProductGroups", () => replaceKeetaProductGroups(12, [3, 9, 41]), `${CATALOG}/products/12/groups`, "PUT", { groupIds: [3, 9, 41] }],
+        ["fetchKeetaGroups", () => fetchKeetaGroups(), `${CATALOG}/groups`, "GET", undefined],
+        ["fetchKeetaGroup", () => fetchKeetaGroup(41), `${CATALOG}/groups/41`, "GET", undefined],
+        ["createKeetaGroup", () => createKeetaGroup(groupRequest), `${CATALOG}/groups`, "POST", groupRequest],
+        ["updateKeetaGroup", () => updateKeetaGroup(41, groupRequest), `${CATALOG}/groups/41`, "PUT", groupRequest],
+        ["fetchKeetaGroupUsage", () => fetchKeetaGroupUsage(41), `${CATALOG}/groups/41/usage`, "GET", undefined],
+        ["createKeetaOption", () => createKeetaOption(41, optionRequest), `${CATALOG}/groups/41/options`, "POST", optionRequest],
+        ["reorderKeetaOptions", () => reorderKeetaOptions(41, [502, 501]), `${CATALOG}/groups/41/options/order`, "PUT", { ids: [502, 501] }],
+        [
+            "updateKeetaOption",
+            () => updateKeetaOption(501, { name: "Ranch", nameAr: null, keetaPrice: 0.25 }),
+            `${CATALOG}/options/501`,
+            "PUT",
+            { name: "Ranch", nameAr: null, keetaPrice: 0.25 },
+        ],
+        [
+            "setKeetaOptionRelatedProduct",
+            () => setKeetaOptionRelatedProduct(501, { productId: 12, kind: "SKU" }),
+            `${CATALOG}/options/501/related-product`,
+            "PUT",
+            { productId: 12, kind: "SKU" },
+        ],
+        [
+            "setKeetaOptionRelatedProduct clearing the relation",
+            () => setKeetaOptionRelatedProduct(501, { productId: null, kind: null }),
+            `${CATALOG}/options/501/related-product`,
+            "PUT",
+            { productId: null, kind: null },
+        ],
+        ["replaceKeetaOptionGroups", () => replaceKeetaOptionGroups(501, [3]), `${CATALOG}/options/501/groups`, "PUT", { groupIds: [3] }],
+    ];
+
+    it.each(rows)("%s calls the right URL with the right method and body", async (_label, call, url, method, body) => {
+        mockAuthFetch.mockResolvedValueOnce(json({ id: 1 }));
+
+        const result = await call();
+
+        expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+        expect(calledUrl()).toBe(url);
+        expect(calledInit().method).toBe(method);
+        const sent = calledInit().body;
+        expect(sent === undefined ? undefined : JSON.parse(String(sent))).toEqual(body);
+        expect(new Headers(calledInit().headers).get("Content-Type")).toBe(body === undefined ? null : "application/json");
+        expect(result).toEqual({ id: 1 });
+    });
+
+    const deletes: [string, () => Promise<void>, string][] = [
+        ["deleteKeetaGroup", () => deleteKeetaGroup(41), `${CATALOG}/groups/41`],
+        ["deleteKeetaOption", () => deleteKeetaOption(501), `${CATALOG}/options/501`],
+    ];
+
+    it.each(deletes)("%s sends a DELETE and resolves undefined on the empty 204", async (_label, call, url) => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+        await expect(call()).resolves.toBeUndefined();
+
+        expect(calledUrl()).toBe(url);
+        expect(calledInit().method).toBe("DELETE");
+    });
+});
+
+describe("keeta api: catalog modifier refusals", () => {
+    it("throws a 409 from a related product on an option that opens nested groups, with the server's message", async () => {
+        const message =
+            "The option opens nested groups, and Keeta allows either nested groups or a related product, not both; remove the nested groups first";
+        mockAuthFetch.mockResolvedValueOnce(json({ timestamp: "2026-11-27T10:00:00Z", status: 409, error: "Conflict", message, path: "/x" }, 409));
+
+        const error = await caught(setKeetaOptionRelatedProduct(501, { productId: 12, kind: "SPU" }));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 409, outcome: null, keetaCode: null });
+    });
+
+    it("throws a 422 from nested groups that go too deep, with the server's message", async () => {
+        const message = "That would make more than two layers of groups, and Keeta allows two";
+        mockAuthFetch.mockResolvedValueOnce(json({ status: 422, error: "Unprocessable Entity", message }, 422));
+
+        const error = await caught(replaceKeetaOptionGroups(501, [3]));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 422, outcome: null });
+    });
+
+    it("throws a 409 ConflictResponse body (a lost race) with its message", async () => {
+        const message = "This change conflicts with another edit; reload and try again";
+        mockAuthFetch.mockResolvedValueOnce(json({ message }, 409));
+
+        const error = await caught(updateKeetaGroup(41, { name: null, nameAr: null, minNumber: 0, maxNumber: null, repeatable: 0 }));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 409, outcome: null });
+    });
+
+    it("throws the 409 of a delete refused on its empty-success path, reading the refusal body", async () => {
+        const message = "The minimum (2) cannot be more than the number of options in the group (1)";
+        mockAuthFetch.mockResolvedValueOnce(json({ message }, 409));
+
+        const error = await caught(deleteKeetaOption(501));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 409 });
     });
 });

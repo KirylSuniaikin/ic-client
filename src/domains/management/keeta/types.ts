@@ -292,3 +292,205 @@ export interface KeetaSyncLogTO {
 
 /** What a sync is aimed at: a live sync needs the shop, a dry run may name just a branch. */
 export type KeetaSyncTarget = { shopId: number } | { branchId: string };
+
+// ---- Catalog modifiers (/api/keeta/admin/menu/catalog) ----
+// Mirrors KeetaCatalogTOs field for field.
+
+/**
+ * Keeta's `availableTime`. Code 0 (all day) is stored as null by the server, so a value read from it is
+ * never code 0; the member is kept because Keeta's schema has it.
+ */
+export type KeetaAvailableTimeTO =
+    | { code: 0 }
+    /** Seven strings Monday to Sunday: `""` is a day not sold, else `HH:mm-HH:mm` periods joined by `", "`. */
+    | { code: 1; values: string[] }
+    | { code: 2; available: KeetaTimeRangeTO[] };
+
+/** A date range in epoch milliseconds; a missing end means "from the start, with no end". */
+export interface KeetaTimeRangeTO {
+    startTimestamp: number;
+    endTimestamp?: number | null;
+}
+
+export interface KeetaCategoryTO {
+    id: number;
+    code: string;
+    sourceCategory: string | null;
+    /** The overrides as stored. */
+    name: string | null;
+    nameAr: string | null;
+    /** What the next sync sends. */
+    displayName: string | null;
+    displayNameAr: string | null;
+    sequence: number | null;
+    availableTime: KeetaAvailableTimeTO | null;
+    productCount: number;
+}
+
+export interface KeetaProductSummaryTO {
+    id: number;
+    code: string;
+    skuCode: string;
+    menuItemId: number | null;
+    categoryId: number | null;
+    displayName: string | null;
+    displayNameAr: string | null;
+    keetaPrice: number | null;
+    specialty: boolean;
+    enabled: boolean;
+    pictureUrl: string | null;
+    sequence: number | null;
+}
+
+export interface KeetaLinkedGroupTO {
+    groupId: number;
+    code: string;
+    displayName: string | null;
+    sequence: number | null;
+}
+
+export interface KeetaProductSourceTO {
+    name: string | null;
+    nameAr: string | null;
+    size: string | null;
+    category: string | null;
+    description: string | null;
+    descriptionAr: string | null;
+    photo: string | null;
+    bestSeller: boolean;
+}
+
+export interface KeetaProductTO extends KeetaProductSummaryTO {
+    name: string | null;
+    nameAr: string | null;
+    description: string | null;
+    descriptionAr: string | null;
+    isSpecialty: boolean | null;
+    availableTime: KeetaAvailableTimeTO | null;
+    /** Keeta's allergen names, as the backend's List<String>. */
+    allergens: string[];
+    /** The menu item the product stands for; null for a Keeta-only product. */
+    source: KeetaProductSourceTO | null;
+    pictureOverrideUrl: string | null;
+    pictureRemoved: boolean;
+    groups: KeetaLinkedGroupTO[];
+}
+
+export type KeetaGroupRole =
+    | "EXTRAS_S"
+    | "EXTRAS_M"
+    | "EXTRAS_L"
+    | "DRIZZLE"
+    | "DOUGH"
+    | "GARLIC"
+    | "CHERRY"
+    | "REMOVE"
+    | "BETTER_TOGETHER"
+    | "COMBO_PIZZA_S"
+    | "COMBO_PIZZA_M"
+    | "COMBO_PIZZA_L"
+    | "COMBO_BRICK"
+    | "COMBO_DRINK"
+    | "COMBO_SAUCE"
+    | "CUSTOM";
+
+export interface KeetaGroupSummaryTO {
+    id: number;
+    code: string;
+    role: KeetaGroupRole;
+    name: string | null;
+    nameAr: string | null;
+    displayName: string | null;
+    displayNameAr: string | null;
+    minNumber: number;
+    maxNumber: number | null;
+    repeatable: number;
+    optionCount: number;
+    productCount: number;
+    nestingOptionCount: number;
+}
+
+export interface GroupRequest {
+    name: string | null;
+    nameAr: string | null;
+    minNumber: number;
+    /** Null means "as many as there are options". */
+    maxNumber: number | null;
+    /** 1 lets a customer pick the same option more than once. */
+    repeatable: 0 | 1;
+}
+
+export type KeetaOptionSourceKind = "FLAG" | "EXTRA" | "TOPPING" | "COMPONENT" | "MENU_ITEM";
+
+/** The seed's synthetic options, which have no row in our own menu to come from. */
+export type KeetaOptionFlag = "THIN" | "TRADITIONAL" | "GARLIC_YES" | "GARLIC_NO" | "CHERRY";
+
+/** Which Keeta field a related product goes in: a whole product (SPU) or one size of it (SKU). */
+export type KeetaRelatedKind = "SPU" | "SKU";
+
+export interface OptionSourceRequest {
+    /** A FLAG option is made by the seed alone. */
+    kind: Exclude<KeetaOptionSourceKind, "FLAG">;
+    id: number;
+}
+
+export interface OptionCreateRequest {
+    name: string | null;
+    nameAr: string | null;
+    keetaPrice: number | null;
+    /** Null makes a free option, which needs a name. */
+    source: OptionSourceRequest | null;
+}
+
+export interface OptionUpdateRequest {
+    name: string | null;
+    nameAr: string | null;
+    keetaPrice: number | null;
+}
+
+/** Both members null clears the relation. */
+export interface RelatedProductRequest {
+    productId: number | null;
+    kind: KeetaRelatedKind | null;
+}
+
+export interface KeetaOptionTO {
+    id: number;
+    code: string;
+    groupId: number;
+    /** Null for a free option. */
+    sourceKind: KeetaOptionSourceKind | null;
+    sourceId: number | null;
+    /** Set only for the seed's synthetic options. */
+    flag: KeetaOptionFlag | null;
+    /** The overrides as stored. */
+    name: string | null;
+    nameAr: string | null;
+    /** What the next sync sends. */
+    displayName: string | null;
+    displayNameAr: string | null;
+    keetaPrice: number | null;
+    sequence: number | null;
+    relatedProductId: number | null;
+    relatedKind: KeetaRelatedKind | null;
+    relatedProductName: string | null;
+    nestedGroups: KeetaLinkedGroupTO[];
+}
+
+export interface KeetaGroupDetailTO {
+    group: KeetaGroupSummaryTO;
+    options: KeetaOptionTO[];
+}
+
+export interface KeetaUsageRefTO {
+    id: number;
+    code: string;
+    displayName: string | null;
+}
+
+/** What would lose a group if it were deleted. */
+export interface KeetaGroupUsageTO {
+    groupId: number;
+    products: KeetaUsageRefTO[];
+    options: KeetaUsageRefTO[];
+}

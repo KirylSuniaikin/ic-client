@@ -6,16 +6,17 @@ import { LoadingIndicator } from "../../../../shared/components/LoadingIndicator
 import { ADMIN_TABS_SX } from "../../_shared/components/adminStyles";
 import { AggregatorsSection } from "../../menu-editor/components/aggregators/AggregatorsSection";
 import { useKeetaStatus } from "../hooks/useKeetaStatus";
+import { KeetaModifiersTab } from "./modifiers/KeetaModifiersTab";
 import { KeetaStatusTab } from "./status/KeetaStatusTab";
 import { KeetaSyncHistory } from "./status/KeetaSyncHistory";
 
-type KeetaSubTab = "status" | "menu" | "history";
+type KeetaSubTab = "status" | "menu" | "modifiers" | "history";
 
-const SUB_TABS: ReadonlyArray<KeetaSubTab> = ["status", "menu", "history"];
+const SUB_TABS: ReadonlyArray<KeetaSubTab> = ["status", "menu", "modifiers", "history"];
 
 /**
- * The Keeta tab of the Aggregators screen: Status, Menu (check, send) and Sync history. The status is read
- * once here for Status and Sync history; Menu reads its own stores. A panel mounts at its first visit and
+ * The Keeta tab of the Aggregators screen: Status, Menu (check, send), Modifiers (choice groups) and Sync
+ * history. The status is read once here for Status and Sync history; Menu and Modifiers read their own data. A panel mounts at its first visit and
  * stays mounted while hidden, so a check or a review survives a switch of sub-tab. OWNER-only is decided by
  * whoever mounts this.
  */
@@ -85,6 +86,11 @@ export function KeetaAggregatorTab(): React.JSX.Element {
             {visited.has("menu") && (
                 <Box hidden={tab !== "menu"} data-testid="keeta-panel-menu">
                     <AggregatorsSection />
+                </Box>
+            )}
+            {visited.has("modifiers") && (
+                <Box hidden={tab !== "modifiers"} data-testid="keeta-panel-modifiers">
+                    <KeetaModifiersTab />
                 </Box>
             )}
             {visited.has("history") && (

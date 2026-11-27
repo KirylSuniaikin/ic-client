@@ -128,7 +128,7 @@ describe("i18n keetaAdmin namespace registration", () => {
 
     it("keeps only the top-level keys, common keys and sync keys the Keeta screen still reads", () => {
         expect(Object.keys(enKeetaAdmin).sort()).toEqual(
-            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "outcomes", "status", "sync", "tabs", "title"].sort()
+            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "modifiers", "outcomes", "status", "sync", "tabs", "title"].sort()
         );
         expect(Object.keys(enKeetaAdmin.common).sort()).toEqual(["cancel", "no", "none", "requestFailed", "retry", "yes"]);
         expect(Object.keys(enKeetaAdmin.sync).sort()).toEqual(["counts", "history", "review"]);
@@ -142,8 +142,8 @@ describe("i18n keetaAdmin namespace registration", () => {
     });
 
     it("words the sub-tabs of the Keeta tab", () => {
-        expect(enKeetaAdmin.tabs).toEqual({ status: "Status", menu: "Menu", history: "Sync history" });
-        expect(arKeetaAdmin.tabs).toEqual({ status: "الحالة", menu: "القائمة", history: "سجل المزامنة" });
+        expect(enKeetaAdmin.tabs).toEqual({ status: "Status", menu: "Menu", modifiers: "Modifiers", history: "Sync history" });
+        expect(arKeetaAdmin.tabs).toEqual({ status: "الحالة", menu: "القائمة", modifiers: "الخيارات الإضافية", history: "سجل المزامنة" });
     });
 });
 
@@ -185,7 +185,11 @@ describe("i18n keetaAdmin namespace: the words the Aggregators section borrows",
 });
 
 const MANAGEMENT_ROOT = join(__dirname, "..", "..", "domains", "management");
-const KEETA_NAMESPACE_FILES = ["keeta/components/KeetaAggregatorTab.tsx", "aggregators/components/AggregatorsScreen.tsx"];
+const KEETA_NAMESPACE_FILES = [
+    "keeta/components/KeetaAggregatorTab.tsx",
+    "aggregators/components/AggregatorsScreen.tsx",
+    "keeta/components/modifiers/KeetaModifiersTab.tsx",
+];
 
 /**
  * The keetaAdmin keys a file names: `t("…")` calls where the file reads only that namespace (the screen reads
@@ -208,5 +212,20 @@ describe("i18n keetaAdmin namespace: the Keeta tab and the Aggregators screen", 
         for (const language of LANGUAGES) {
             expect(keys.filter(key => typeof i18n.getResource(language, "keetaAdmin", key) !== "string")).toEqual([]);
         }
+    });
+});
+
+// The English the Modifiers tab's tests assert, word for word (the Arabic waits for the owner's sign-off, so it is
+// held to the parity checks above and not pinned here).
+const MODIFIERS_W1_ENGLISH = {
+    tabs: { modifiers: "Modifiers" },
+    modifiers: {
+        hint: "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you Check and Send on the Menu tab.",
+    },
+};
+
+describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
+    it("ships the English strings the Modifiers tab's tests assert word for word", () => {
+        expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
     });
 });
