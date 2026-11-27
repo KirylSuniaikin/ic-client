@@ -11,7 +11,9 @@ import { KEETA_OUTCOMES, outcomeLabelKey } from "../../domains/management/keeta/
 import { SYNC_COUNT_KEYS } from "../../domains/management/menu-editor/utils/aggregators";
 import type {
     KeetaConnectionFailure,
+    KeetaGroupRole,
     KeetaHoursOutcome,
+    KeetaOptionSourceKind,
     KeetaSyncOutcome,
 } from "../../domains/management/keeta/types";
 
@@ -189,6 +191,12 @@ const KEETA_NAMESPACE_FILES = [
     "keeta/components/KeetaAggregatorTab.tsx",
     "aggregators/components/AggregatorsScreen.tsx",
     "keeta/components/modifiers/KeetaModifiersTab.tsx",
+    "keeta/components/modifiers/GroupList.tsx",
+    "keeta/components/modifiers/GroupSheet.tsx",
+    "keeta/components/modifiers/OptionList.tsx",
+    "keeta/components/modifiers/OptionSheet.tsx",
+    "keeta/hooks/useKeetaGroups.ts",
+    "keeta/hooks/useKeetaOptionForm.ts",
 ];
 
 /**
@@ -224,8 +232,107 @@ const MODIFIERS_W1_ENGLISH = {
     },
 };
 
+// The English the group and option tests assert, word for word.
+const MODIFIERS_W2_ENGLISH = {
+    modifiers: {
+        save: "Save",
+        delete: "Delete",
+        create: "Create",
+        builtFromMenu: "Built from your menu",
+        lockedReason: "Built from your menu — follows the menu editor.",
+        validation: {
+            required: "Required",
+            tooLong: "At most {{max}} characters",
+            notNumber: "Enter an amount such as 0.50",
+            negative: "Cannot be negative",
+            tooManyDecimals: "At most {{decimals}} decimals",
+        },
+        roles: { CUSTOM: "Custom", REMOVE: "Remove ingredients" },
+        groups: {
+            title: "Choice groups",
+            hint: "The option lists a product can offer, such as extras or a sauce choice. Open a group to edit its options and limits.",
+            loadFailed: "Could not load the choice groups: {{error}}",
+            empty: "No choice group yet.",
+            custom: "Your groups",
+            seeded: "Built from your menu",
+            required: "Required",
+            optional: "Optional",
+            optionTotal: "Options: {{total}}",
+            usedBy: "Used by: {{total}}",
+            limitsAny: "Choose any number",
+            limitsExactly: "Choose exactly {{min}}",
+        },
+        group: {
+            addTitle: "Add choice group",
+            editTitle: "Edit choice group",
+            loadFailed: "Could not load the choice group: {{error}}",
+            created: "The group is saved. Add its options below.",
+            nameStandard: "Empty keeps the standard wording for this group.",
+            minInvalid: "Enter a whole number, 0 or more.",
+            maxInvalid: "Enter a whole number, 1 or more, or leave it empty.",
+            requiredHint: "A minimum of 1 or more makes the group required: the customer must choose. 0 makes it optional.",
+            lockedDelete: "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed.",
+            emptyRequired: "This group is required but has no options yet. Check will refuse the menu until it has one.",
+            deleteTitle: "Delete choice group?",
+            deleteUsed:
+                "Used by {{products}} product(s) and {{options}} option(s). Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
+            deleteUnused: "Nothing uses “{{name}}”. It leaves the Keeta menu at the next send.",
+            usageFailed: "Could not check what uses this group: {{error}}",
+        },
+        options: {
+            saveFirst: "Save the group first, then add its options.",
+            empty: "This group has no options yet.",
+            noPrice: "No Keeta price",
+            price: "BD {{price}}",
+            reorderLocked: "The order of ingredient-removal options follows the menu editor.",
+            sourceKinds: { EXTRA: "Extra", FREE: "Free option" },
+        },
+        option: {
+            addTitle: "Add option",
+            editTitle: "Edit option",
+            madeFromFixed: "Made from: {{kind}}. This cannot be changed.",
+            nameInherited: "Empty keeps the wording taken from the item the option is made from.",
+            priceLocked: "Follows the menu editor's Keeta price.",
+            deleteTitle: "Delete option?",
+            deleteMessage: "Delete “{{name}}”? It leaves the Keeta menu at the next send.",
+        },
+    },
+};
+
 describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
     it("ships the English strings the Modifiers tab's tests assert word for word", () => {
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
+        expect(enKeetaAdmin).toMatchObject(MODIFIERS_W2_ENGLISH);
+    });
+
+    it("has a role label for every Keeta group role in both languages", () => {
+        const roles: Record<KeetaGroupRole, true> = {
+            EXTRAS_S: true,
+            EXTRAS_M: true,
+            EXTRAS_L: true,
+            DRIZZLE: true,
+            DOUGH: true,
+            GARLIC: true,
+            CHERRY: true,
+            REMOVE: true,
+            BETTER_TOGETHER: true,
+            COMBO_PIZZA_S: true,
+            COMBO_PIZZA_M: true,
+            COMBO_PIZZA_L: true,
+            COMBO_BRICK: true,
+            COMBO_DRINK: true,
+            COMBO_SAUCE: true,
+            CUSTOM: true,
+        };
+        for (const bundle of [enKeetaAdmin, arKeetaAdmin]) {
+            expect(Object.keys(bundle.modifiers.roles).sort()).toEqual(Object.keys(roles).sort());
+        }
+    });
+
+    it("has a source label for every option source kind, and for a free option, in both languages", () => {
+        const kinds: Record<KeetaOptionSourceKind | "FREE", true> = { FLAG: true, EXTRA: true, TOPPING: true, COMPONENT: true, MENU_ITEM: true, FREE: true };
+        for (const bundle of [enKeetaAdmin, arKeetaAdmin]) {
+            expect(Object.keys(bundle.modifiers.options.sourceKinds).sort()).toEqual(Object.keys(kinds).sort());
+        }
     });
 });

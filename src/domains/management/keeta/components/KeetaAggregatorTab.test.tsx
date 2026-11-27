@@ -77,7 +77,8 @@ describe("KeetaAggregatorTab", () => {
         expect(screen.getByTestId("keeta-panel-status").hidden).toBe(true);
     });
 
-    it("mounts Modifiers at its first visit, keeps it mounted while hidden, and requests nothing", async () => {
+    it("mounts Modifiers at its first visit, keeps it mounted while hidden, and reads only the choice groups, once", async () => {
+        jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
         renderScreen();
         await screen.findByTestId("keeta-status-tab");
         expect(screen.queryByTestId("keeta-panel-modifiers")).toBeNull();
@@ -93,7 +94,8 @@ describe("KeetaAggregatorTab", () => {
         fireEvent.click(screen.getByTestId("keeta-tab-status"));
 
         expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(true);
-        for (const read of [fetchKeetaGroups, fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
+        await waitFor(() => expect(jest.mocked(fetchKeetaGroups)).toHaveBeenCalledTimes(1));
+        for (const read of [fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
             expect(jest.mocked(read)).not.toHaveBeenCalled();
         }
         expect(mockHistory).not.toHaveBeenCalled();
@@ -102,6 +104,7 @@ describe("KeetaAggregatorTab", () => {
     });
 
     it("switches between Menu and Modifiers, keeping both mounted and showing only the selected one", async () => {
+        jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
         renderScreen();
         await screen.findByTestId("keeta-status-tab");
 
@@ -121,7 +124,9 @@ describe("KeetaAggregatorTab", () => {
         expect(within(screen.getByTestId("keeta-panel-modifiers")).getByTestId("keeta-modifiers")).toBeTruthy();
         expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
         expect(mockAggregators).toHaveBeenCalledTimes(1);
-        for (const read of [fetchKeetaGroups, fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
+        // Switching sub-tabs reads nothing again: the groups were read once, at the first visit.
+        await waitFor(() => expect(jest.mocked(fetchKeetaGroups)).toHaveBeenCalledTimes(1));
+        for (const read of [fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
             expect(jest.mocked(read)).not.toHaveBeenCalled();
         }
     });
