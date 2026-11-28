@@ -203,7 +203,7 @@ describe("GroupSheet: the options", () => {
         expect(rows).toEqual(["keeta-option-row-501", "keeta-option-row-502"]);
         expect(screen.getByTestId("keeta-option-code-501").textContent).toBe("opt-501");
         expect(screen.getByTestId("keeta-option-price-501").textContent).toBe("BD 0.200");
-        expect(screen.getByTestId("keeta-option-source-501").textContent).toBe("Free option");
+        expect(screen.getByTestId("keeta-option-source-501").textContent).toBe("Keeta-only option");
         expect(screen.getByTestId("keeta-option-no-price-502").textContent).toBe("No Keeta price");
         expect(screen.queryByTestId("keeta-group-empty-required")).toBeNull();
         expect(screen.queryByTestId("keeta-options-reorder-locked")).toBeNull();

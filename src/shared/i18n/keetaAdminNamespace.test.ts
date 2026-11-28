@@ -322,7 +322,7 @@ const MODIFIERS_W2_ENGLISH = {
             emptyRequired: "This group is required but has no options yet. Check will refuse the menu until it has one.",
             deleteTitle: "Delete choice group?",
             deleteUsed:
-                "Used by {{products}} product(s) and {{options}} option(s). Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
+                "Products using it: {{products}}. Options opening it: {{options}}. Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
             deleteUnused: "Nothing uses “{{name}}”. It leaves the Keeta menu at the next send.",
             usageFailed: "Could not check what uses this group: {{error}}",
         },
@@ -332,7 +332,7 @@ const MODIFIERS_W2_ENGLISH = {
             noPrice: "No Keeta price",
             price: "BD {{price}}",
             reorderLocked: "The order of ingredient-removal options follows the menu editor.",
-            sourceKinds: { EXTRA: "Extra", FREE: "Free option" },
+            sourceKinds: { EXTRA: "Extra", FREE: "Keeta-only option" },
         },
         option: {
             addTitle: "Add option",

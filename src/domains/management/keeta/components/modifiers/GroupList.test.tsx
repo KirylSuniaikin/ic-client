@@ -283,7 +283,7 @@ describe("GroupList: deleting a custom group", () => {
 
         expect(mockUsage).toHaveBeenCalledWith(41);
         expect(screen.getByTestId("keeta-group-delete-sheet").textContent).toContain(
-            "Used by 1 product(s) and 0 option(s). Deleting “Sauce choice” removes it from all of them, and it leaves the Keeta menu at the next send."
+            "Products using it: 1. Options opening it: 0. Deleting “Sauce choice” removes it from all of them, and it leaves the Keeta menu at the next send."
         );
         fireEvent.click(screen.getByTestId("keeta-group-delete-sheet-confirm"));
 
