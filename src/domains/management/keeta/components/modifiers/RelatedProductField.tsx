@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Alert, Box, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, MenuItem, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../../_shared/components/roundedSelect";
@@ -8,11 +9,6 @@ import type { KeetaRelatedKind } from "../../types";
 
 const NO_PRODUCT = "";
 const MENU_PROPS = roundedMenuProps(SHEET_Z_INDEX + 10);
-const KINDS: KeetaRelatedKind[] = ["SPU", "SKU"];
-
-function toKind(value: unknown): KeetaRelatedKind | null {
-    return KINDS.find(kind => kind === value) ?? null;
-}
 
 export interface ProductChoice {
     id: number;
@@ -85,27 +81,16 @@ export function RelatedProductField({
             </TextField>
             {productId !== null && (
                 <Box sx={{ mt: 1.5 }}>
-                    <ToggleButtonGroup
-                        exclusive
-                        size="small"
-                        aria-label={t("modifiers.option.relatedTitle")}
+                    <AdminSegmentedControl<KeetaRelatedKind>
+                        ariaLabel={t("modifiers.option.relatedTitle")}
                         value={kind}
+                        onChange={onKindChange}
                         disabled={disabled}
-                        // MUI types the emitted value as `any`; narrowed by toKind, and a click on the selected button
-                        // emits null, which keeps the choice where it is.
-                        onChange={(_, next: unknown) => {
-                            const chosen = toKind(next);
-                            if (chosen !== null) onKindChange(chosen);
-                        }}
-                        sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { textTransform: "none", px: 2 } }}
-                    >
-                        <ToggleButton value="SPU" data-testid="keeta-option-related-kind-spu">
-                            {t("modifiers.option.kindSpu")}
-                        </ToggleButton>
-                        <ToggleButton value="SKU" data-testid="keeta-option-related-kind-sku">
-                            {t("modifiers.option.kindSku")}
-                        </ToggleButton>
-                    </ToggleButtonGroup>
+                        options={[
+                            { value: "SPU", label: t("modifiers.option.kindSpu"), testId: "keeta-option-related-kind-spu" },
+                            { value: "SKU", label: t("modifiers.option.kindSku"), testId: "keeta-option-related-kind-sku" },
+                        ]}
+                    />
                     <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
                         {t(kind === "SKU" ? "modifiers.option.kindHintSku" : "modifiers.option.kindHintSpu")}
                     </Typography>

@@ -196,19 +196,30 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
                 />
             </Box>
 
-            <Box sx={{ mb: 2.5 }}>
-                <Typography variant="caption" sx={SECTION_TITLE_SX}>
-                    {t("modifiers.option.nestedTitle")}
+            {/* An option that already has both (legacy data) keeps the block: it is the only way to remove the groups. */}
+            {draft.relatedProductId !== null && draft.nestedGroupIds.length === 0 ? (
+                <Typography
+                    variant="caption"
+                    sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 2.5 }}
+                    data-testid="keeta-option-groups-hidden"
+                >
+                    {t("modifiers.option.nestedHiddenByProduct")}
                 </Typography>
-                <NestedGroupsField
-                    groups={groups.groups}
-                    optionGroup={group}
-                    linkedIds={draft.nestedGroupIds}
-                    onChange={ids => setField("nestedGroupIds", ids)}
-                    blocked={form.nestedBlocked}
-                    disabled={form.submitting}
-                />
-            </Box>
+            ) : (
+                <Box sx={{ mb: 2.5 }}>
+                    <Typography variant="caption" sx={SECTION_TITLE_SX}>
+                        {t("modifiers.option.nestedTitle")}
+                    </Typography>
+                    <NestedGroupsField
+                        groups={groups.groups}
+                        optionGroup={group}
+                        linkedIds={draft.nestedGroupIds}
+                        onChange={ids => setField("nestedGroupIds", ids)}
+                        blocked={form.nestedBlocked}
+                        disabled={form.submitting}
+                    />
+                </Box>
+            )}
 
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
                 <Box>

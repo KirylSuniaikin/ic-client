@@ -1,17 +1,18 @@
 // Assumed: the wide row layout starts at `lg` (the editor's left column is only 444-644 px wide from `md` up); the test ids of the switches and the bin are not named in the spec.
 import * as React from "react";
 import { memo, useEffect, useMemo, useState } from "react";
-import { Alert, Autocomplete, Box, Button, IconButton, Switch, TextField, Typography, createFilterOptions } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, IconButton, TextField, Typography, createFilterOptions } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import { useTranslation } from "react-i18next";
 import { DecimalCellInput } from "../../../../../shared/components/DecimalCellInput";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
+import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { normalizeProductName } from "../../../_shared/utils/productName";
 import { useIngredientStore } from "../../context/IngredientStoreContext";
 import type { IngredientTO, ItemSize } from "../../types";
@@ -126,18 +127,6 @@ function RecipeRowViewInner({ row, sizeKeys, showFlags, error, disabled, onCommi
         }
     }
 
-    // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-    const removableInput = {
-        role: "switch",
-        "aria-label": t("recipe.mayRemoveLabel", { name: row.name }),
-        "data-testid": `menu-recipe-removable-${row.componentId}`,
-    };
-    const shownInput = {
-        role: "switch",
-        "aria-label": t("recipe.shownLabel", { name: row.name }),
-        "data-testid": `menu-recipe-shown-${row.componentId}`,
-    };
-
     return (
         <Box
             data-testid={`menu-recipe-row-${row.componentId}`}
@@ -210,28 +199,27 @@ function RecipeRowViewInner({ row, sizeKeys, showFlags, error, disabled, onCommi
                         gridRow: { xs: 3 },
                     }}
                 >
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, justifySelf: { [WIDE]: "center" } }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, justifySelf: { [WIDE]: "center" } }}>
                         <Typography component="span" data-caption={t("recipe.mayRemove")} sx={NARROW_CAPTION_SX} />
-                        <Switch
+                        <AdminSwitch
                             size="small"
                             checked={row.deletable}
                             // The server refuses a removable line that customers cannot see.
                             disabled={disabled || !row.showToCustomer}
-                            onChange={(_, checked) => onRemovable(row.componentId, checked)}
-                            // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                            slotProps={{ input: removableInput }}
-                            sx={BRAND_SWITCH_SX}
+                            onChange={checked => onRemovable(row.componentId, checked)}
+                            ariaLabel={t("recipe.mayRemoveLabel", { name: row.name })}
+                            testId={`menu-recipe-removable-${row.componentId}`}
                         />
                     </Box>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, justifySelf: { [WIDE]: "center" } }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, justifySelf: { [WIDE]: "center" } }}>
                         <Typography component="span" data-caption={t("recipe.shown")} sx={NARROW_CAPTION_SX} />
-                        <Switch
+                        <AdminSwitch
                             size="small"
                             checked={row.showToCustomer}
                             disabled={disabled}
-                            onChange={(_, checked) => onShown(row.componentId, checked)}
-                            slotProps={{ input: shownInput }}
-                            sx={BRAND_SWITCH_SX}
+                            onChange={checked => onShown(row.componentId, checked)}
+                            ariaLabel={t("recipe.shownLabel", { name: row.name })}
+                            testId={`menu-recipe-shown-${row.componentId}`}
                         />
                     </Box>
                 </Box>

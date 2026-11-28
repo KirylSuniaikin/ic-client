@@ -8,14 +8,13 @@ import {
     Button,
     Chip,
     CircularProgress,
-    Switch,
     TextField,
-    ToggleButton,
-    ToggleButtonGroup,
     Typography,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { MEASURE_UNITS } from "../../../../../shared/utils/unitFormat";
+import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
+import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet, { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -25,7 +24,7 @@ import {
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { ProductTO } from "../../../inventory/types";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
 import { useIngredientForm } from "../../hooks/useIngredientForm";
@@ -202,25 +201,16 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                 <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
                     {t("ingredient.unit")}
                 </Typography>
-                <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    aria-label={t("ingredient.unit")}
+                <AdminSegmentedControl
+                    ariaLabel={t("ingredient.unit")}
                     value={draft.unit}
-                    // MUI types the emitted value as `any`; narrowed by asUnit, and a click on the selected
-                    // button emits null, which keeps the unit where it is.
-                    onChange={(_, next: unknown) => {
-                        const unit = asUnit(next);
-                        if (unit !== null) form.setField("unit", unit);
-                    }}
-                    sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { textTransform: "none", px: 2 } }}
-                >
-                    {MEASURE_UNITS.map(unit => (
-                        <ToggleButton key={unit} value={unit} data-testid={`menu-ingredient-unit-option-${unit}`}>
-                            {t(unitNameKey(unit))}
-                        </ToggleButton>
-                    ))}
-                </ToggleButtonGroup>
+                    onChange={unit => form.setField("unit", unit)}
+                    options={MEASURE_UNITS.map(unit => ({
+                        value: unit,
+                        label: t(unitNameKey(unit)),
+                        testId: `menu-ingredient-unit-option-${unit}`,
+                    }))}
+                />
             </Box>
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
@@ -248,13 +238,13 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                     {t("ingredient.defaults")}
                 </Typography>
                 <Box sx={{ display: "grid", gap: 1 }}>
-                    <SwitchRow
+                    <AdminSwitchRow
                         label={t("ingredient.defaultShown")}
                         checked={draft.defaultShowToCustomer}
                         onChange={form.setDefaultShown}
                         testId="menu-ingredient-default-shown"
                     />
-                    <SwitchRow
+                    <AdminSwitchRow
                         label={t("ingredient.defaultRemovable")}
                         checked={draft.defaultDeletable}
                         disabled={!draft.defaultShowToCustomer}
@@ -431,43 +421,6 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                 onConfirm={() => void form.confirmDelete()}
                 onCancel={form.cancelDelete}
                 testId="menu-ingredient-delete-sheet"
-            />
-        </Box>
-    );
-}
-
-interface SwitchRowProps {
-    label: string;
-    checked: boolean;
-    disabled?: boolean;
-    onChange: (checked: boolean) => void;
-    testId: string;
-}
-
-function SwitchRow({ label, checked, disabled, onChange, testId }: SwitchRowProps): React.JSX.Element {
-    // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-    const inputProps = { role: "switch", "aria-label": label, "data-testid": testId };
-    return (
-        <Box
-            sx={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 2,
-                border: `1px solid ${ADMIN_HAIRLINE}`,
-                borderRadius: 3,
-                px: 2,
-                py: 0.5,
-            }}
-        >
-            <Typography sx={{ fontWeight: 600, fontSize: "0.95rem", color: ADMIN_TEXT }}>{label}</Typography>
-            <Switch
-                checked={checked}
-                disabled={disabled}
-                onChange={(_, next) => onChange(next)}
-                // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                slotProps={{ input: inputProps }}
-                sx={BRAND_SWITCH_SX}
             />
         </Box>
     );

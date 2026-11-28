@@ -1,7 +1,8 @@
 import * as React from "react";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -11,7 +12,7 @@ import {
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { shownError } from "../../../menu-editor/utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../../menu-editor/utils/menuRules";
 import { useKeetaGroupLoad, useKeetaGroupSheet } from "../../hooks/useKeetaGroups";
@@ -132,8 +133,6 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
     const nameArText = errors.nameAr !== null ? t(`modifiers.validation.${errors.nameAr}`, { max: NAME_MAX_LENGTH }) : undefined;
     const standardName = group !== null && group.name === null ? group.displayName : null;
     const standardNameAr = group !== null && group.nameAr === null ? group.displayNameAr : null;
-    // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-    const repeatableInput = { role: "switch", "aria-label": t("modifiers.group.repeatable"), "data-testid": "keeta-group-repeatable" };
 
     // The preview the owner reads before confirming: what loses the group if it goes.
     const { usage } = sheet;
@@ -220,26 +219,13 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                 </Typography>
             </Box>
 
-            <Box
-                sx={{
-                    ...BOX_SX,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 2,
-                    px: 2,
-                    py: 0.5,
-                    mb: 2,
-                }}
-            >
-                <Typography sx={{ fontWeight: 600, fontSize: "0.95rem", color: ADMIN_TEXT, minWidth: 0 }}>{t("modifiers.group.repeatable")}</Typography>
-                <Switch
+            <Box sx={{ mb: 2 }}>
+                <AdminSwitchRow
+                    label={t("modifiers.group.repeatable")}
                     checked={draft.repeatable}
                     disabled={sheet.submitting}
-                    onChange={(_, next) => setField("repeatable", next)}
-                    // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                    slotProps={{ input: repeatableInput }}
-                    sx={BRAND_SWITCH_SX}
+                    onChange={next => setField("repeatable", next)}
+                    testId="keeta-group-repeatable"
                 />
             </Box>
 

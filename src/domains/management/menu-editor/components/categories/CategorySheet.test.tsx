@@ -57,6 +57,23 @@ describe("CategorySheet: add mode", () => {
         expect(textOf("menu-category-sizes-SML")).toBe("S, M, L");
     });
 
+    it("switches the sizes from one size to S, M, L through aria-pressed", () => {
+        renderSheet();
+
+        fireEvent.click(screen.getByTestId("menu-category-sizes-SML"));
+
+        expect(screen.getByTestId("menu-category-sizes-SML").getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByTestId("menu-category-sizes-ONE").getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("turns removal on when the removable row's label text is clicked", () => {
+        renderSheet();
+
+        fireEvent.click(screen.getByText("Customers may remove ingredients"));
+
+        expect(field("menu-category-removable").checked).toBe(true);
+    });
+
     it("keeps the sizes chosen when the chosen button is clicked again", () => {
         renderSheet();
         fireEvent.click(screen.getByTestId("menu-category-sizes-SML"));

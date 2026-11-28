@@ -1,17 +1,12 @@
 // Assumed: the "customers see it only while it is offered" hint shows on create only, as in the extra sheet (the spec words it for extras).
 import * as React from "react";
-import { Alert, Box, Button, CircularProgress, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
-import {
-    ADMIN_HAIRLINE,
-    ADMIN_PILL_BUTTON_SX,
-    ADMIN_PRIMARY_BUTTON_SX,
-    ADMIN_TEXT,
-    ADMIN_TEXT_MUTED,
-} from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { UseAddonsResult } from "../../hooks/useAddons";
 import { useToppingForm } from "../../hooks/useToppingForm";
 import type { ToppingTO } from "../../types";
@@ -69,8 +64,6 @@ function ToppingForm({ topping, addons, onDone }: ToppingFormProps): React.JSX.E
     const priceText = figureText(errors.price, OUR_PRICE_DECIMALS);
     const keetaText = figureText(errors.keetaPrice, OPTION_KEETA_DECIMALS);
     const showFix = attempted && hasToppingErrors(errors);
-    // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-    const offeredInput = { role: "switch", "aria-label": t("drizzle.offered"), "data-testid": "menu-drizzle-offered" };
 
     return (
         <Box data-testid="menu-drizzle-form">
@@ -147,28 +140,13 @@ function ToppingForm({ topping, addons, onDone }: ToppingFormProps): React.JSX.E
             </Box>
 
             <Box sx={{ mb: 2 }}>
-                <Box
-                    sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 2,
-                        border: `1px solid ${ADMIN_HAIRLINE}`,
-                        borderRadius: 3,
-                        px: 2,
-                        py: 0.5,
-                    }}
-                >
-                    <Typography sx={{ fontWeight: 600, fontSize: "0.95rem", color: ADMIN_TEXT }}>{t("drizzle.offered")}</Typography>
-                    <Switch
-                        checked={draft.available}
-                        disabled={locked}
-                        onChange={(_, next) => form.setField("available", next)}
-                        // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                        slotProps={{ input: offeredInput }}
-                        sx={BRAND_SWITCH_SX}
-                    />
-                </Box>
+                <AdminSwitchRow
+                    label={t("drizzle.offered")}
+                    checked={draft.available}
+                    disabled={locked}
+                    onChange={next => form.setField("available", next)}
+                    testId="menu-drizzle-offered"
+                />
                 {form.creating && (
                     <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }} data-testid="menu-drizzle-offered-hint">
                         {t("drizzle.offeredHint")}

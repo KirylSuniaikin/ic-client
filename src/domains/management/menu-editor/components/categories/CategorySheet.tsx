@@ -1,6 +1,8 @@
 import * as React from "react";
-import { Alert, Box, Button, CircularProgress, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
+import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -10,7 +12,7 @@ import {
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useCategoryForm } from "../../hooks/useCategoryForm";
 import type { UseMenuCategoriesResult } from "../../hooks/useMenuCategories";
 import type { CategorySizes, CategoryTO } from "../../types";
@@ -44,10 +46,6 @@ export function CategorySheet({ open, category, categories, onClose }: CategoryS
 
 const CATEGORY_SIZES: readonly CategorySizes[] = ["ONE", "SML"];
 
-function asCategorySizes(value: unknown): CategorySizes | null {
-    return CATEGORY_SIZES.find(sizes => sizes === value) ?? null;
-}
-
 interface CategoryFormProps {
     category: CategoryTO | null;
     categories: UseMenuCategoriesResult;
@@ -66,8 +64,6 @@ function CategoryForm({ category, categories, onDone }: CategoryFormProps): Reac
         ?? (shownName !== null ? t(`validation.${shownName}`, { max: NAME_MAX_LENGTH }) : undefined);
     const nameArText = errors.nameAr !== null ? t(`validation.${errors.nameAr}`, { max: NAME_MAX_LENGTH }) : undefined;
     const sizesText = (sizes: CategorySizes): string => (sizes === "SML" ? t("category.sizesSml") : t("sizes.single"));
-    // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-    const removableInput = { role: "switch", "aria-label": t("category.removable"), "data-testid": "menu-category-removable" };
 
     return (
         <Box>
@@ -108,50 +104,26 @@ function CategoryForm({ category, categories, onDone }: CategoryFormProps): Reac
                         <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
                             {t("category.sizes")}
                         </Typography>
-                        <ToggleButtonGroup
-                            exclusive
-                            size="small"
-                            aria-label={t("category.sizes")}
+                        <AdminSegmentedControl
+                            ariaLabel={t("category.sizes")}
                             value={draft.sizes}
-                            // MUI types the emitted value as `any`; narrowed by asCategorySizes, and a click on the
-                            // selected button emits null, which keeps the sizes where they are.
-                            onChange={(_, next: unknown) => {
-                                const sizes = asCategorySizes(next);
-                                if (sizes !== null) form.setField("sizes", sizes);
-                            }}
+                            onChange={sizes => form.setField("sizes", sizes)}
                             disabled={form.submitting}
-                            sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { textTransform: "none", px: 2 } }}
-                            data-testid="menu-category-sizes"
-                        >
-                            {CATEGORY_SIZES.map(sizes => (
-                                <ToggleButton key={sizes} value={sizes} data-testid={`menu-category-sizes-${sizes}`}>
-                                    {sizesText(sizes)}
-                                </ToggleButton>
-                            ))}
-                        </ToggleButtonGroup>
-                    </Box>
-                    <Box
-                        sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 2,
-                            border: `1px solid ${ADMIN_HAIRLINE}`,
-                            borderRadius: 3,
-                            px: 2,
-                            py: 0.5,
-                        }}
-                    >
-                        <Typography sx={{ fontWeight: 600, fontSize: "0.95rem", color: ADMIN_TEXT }}>{t("category.removable")}</Typography>
-                        <Switch
-                            checked={draft.removableShown}
-                            disabled={form.submitting}
-                            onChange={(_, next) => form.setField("removableShown", next)}
-                            // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                            slotProps={{ input: removableInput }}
-                            sx={BRAND_SWITCH_SX}
+                            testId="menu-category-sizes"
+                            options={CATEGORY_SIZES.map(sizes => ({
+                                value: sizes,
+                                label: sizesText(sizes),
+                                testId: `menu-category-sizes-${sizes}`,
+                            }))}
                         />
                     </Box>
+                    <AdminSwitchRow
+                        label={t("category.removable")}
+                        checked={draft.removableShown}
+                        disabled={form.submitting}
+                        onChange={next => form.setField("removableShown", next)}
+                        testId="menu-category-removable"
+                    />
                     <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
                         {t("category.fixedHint")}
                     </Typography>

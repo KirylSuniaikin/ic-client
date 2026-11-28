@@ -1,8 +1,9 @@
 import * as React from "react";
-import { Alert, Box, Button, CircularProgress, IconButton, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, IconButton, TextField, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import { useTranslation } from "react-i18next";
+import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import {
     ADMIN_HAIRLINE,
@@ -45,10 +46,6 @@ export function KeetaSellingTimeSheet({ open, stored, itemName, save, onClose }:
 
 type ChosenMode = "all" | "weekly";
 
-function asChosenMode(value: unknown): ChosenMode | null {
-    return value === "all" || value === "weekly" ? value : null;
-}
-
 interface SellingTimeFormProps {
     stored: KeetaAvailableTimeTO | null;
     itemName: string;
@@ -84,27 +81,16 @@ function SellingTimeForm({ stored, itemName, save, onDone }: SellingTimeFormProp
             )}
 
             <Box sx={{ mb: 2 }}>
-                <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    aria-label={t("item.keetaTime.title")}
+                <AdminSegmentedControl<ChosenMode>
+                    ariaLabel={t("item.keetaTime.title")}
                     value={mode === "ranges" ? null : mode}
-                    // MUI types the emitted value as `any`; narrowed by asChosenMode, and a click on the selected
-                    // button emits null, which keeps the mode where it is.
-                    onChange={(_, next: unknown) => {
-                        const chosen = asChosenMode(next);
-                        if (chosen !== null) form.setMode(chosen);
-                    }}
+                    onChange={form.setMode}
                     disabled={submitting}
-                    sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { textTransform: "none", px: 2 } }}
-                >
-                    <ToggleButton value="all" data-testid={`${TEST_ID}-mode-all`}>
-                        {t("item.keetaTime.allDay")}
-                    </ToggleButton>
-                    <ToggleButton value="weekly" data-testid={`${TEST_ID}-mode-weekly`}>
-                        {t("item.keetaTime.weekly")}
-                    </ToggleButton>
-                </ToggleButtonGroup>
+                    options={[
+                        { value: "all", label: t("item.keetaTime.allDay"), testId: `${TEST_ID}-mode-all` },
+                        { value: "weekly", label: t("item.keetaTime.weekly"), testId: `${TEST_ID}-mode-weekly` },
+                    ]}
+                />
             </Box>
 
             {mode === "weekly" && (

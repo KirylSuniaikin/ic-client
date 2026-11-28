@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Alert, Box, Button, CircularProgress, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -10,7 +11,7 @@ import {
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { UseAddonsResult } from "../../hooks/useAddons";
 import { useExtraForm } from "../../hooks/useExtraForm";
 import type { ExtraGroupTO } from "../../types";
@@ -148,12 +149,6 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                         const sizeName = t(sizeLabelKey(size));
                         const priceText = figureText(sizeErrors.price, OUR_PRICE_DECIMALS);
                         const keetaText = figureText(sizeErrors.keetaPrice, OPTION_KEETA_DECIMALS);
-                        // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-                        const offeredInput = {
-                            role: "switch",
-                            "aria-label": t("extra.offeredLabel", { size: sizeName }),
-                            "data-testid": `menu-extra-offered-${size}`,
-                        };
                         return (
                             <React.Fragment key={size}>
                                 <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, lineHeight: "40px" }}>{sizeName}</Typography>
@@ -185,14 +180,16 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                                         "data-testid": `menu-extra-keeta-${size}`,
                                     }}
                                 />
-                                <Switch
-                                    checked={row.available}
-                                    disabled={locked}
-                                    onChange={(_, next) => form.setOffered(size, next)}
-                                    // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                                    slotProps={{ input: offeredInput }}
-                                    sx={BRAND_SWITCH_SX}
-                                />
+                                {/* As tall as a small field, so the switch stays level with its prices when a helper text grows the row. */}
+                                <Box sx={{ height: 40, display: "flex", alignItems: "center" }}>
+                                    <AdminSwitch
+                                        checked={row.available}
+                                        disabled={locked}
+                                        onChange={next => form.setOffered(size, next)}
+                                        ariaLabel={t("extra.offeredLabel", { size: sizeName })}
+                                        testId={`menu-extra-offered-${size}`}
+                                    />
+                                </Box>
                             </React.Fragment>
                         );
                     })}

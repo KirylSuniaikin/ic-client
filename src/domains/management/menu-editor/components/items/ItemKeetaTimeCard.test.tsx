@@ -203,6 +203,16 @@ describe("ItemKeetaTimeCard: saving from the sheet", () => {
         expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Keeta selling time of Pepperoni", warnings: [] });
     });
 
+    it("opens a weekday when its row's label is clicked", async () => {
+        await renderReady();
+        await openSheet();
+
+        click(`${P}-mode-weekly`);
+        fireEvent.click(within(screen.getByTestId(`${P}-switch-tue-row`)).getByText("Tuesday"));
+
+        expect(input(`${P}-switch-tue`).checked).toBe(true);
+    });
+
     it("sends null when All day replaces a weekly time", async () => {
         await renderReady({ availableTime: WEEKLY });
         await openSheet();

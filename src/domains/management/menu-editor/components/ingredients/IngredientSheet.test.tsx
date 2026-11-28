@@ -166,6 +166,15 @@ describe("IngredientSheet: a new ingredient", () => {
         expect(screen.queryByTestId("menu-ingredient-rename-warning")).toBeNull();
     });
 
+    it("switches the unit through the segments' aria-pressed", async () => {
+        await renderSheet();
+
+        fireEvent.click(screen.getByTestId("menu-ingredient-unit-option-PIECES"));
+
+        expect(pressed("menu-ingredient-unit-option-PIECES")).toBe("true");
+        expect(pressed("menu-ingredient-unit-option-GRAMS")).toBe("false");
+    });
+
     it("names the unit options in words", async () => {
         await renderSheet();
 

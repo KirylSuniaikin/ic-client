@@ -64,6 +64,7 @@ const NESTED_CONFLICT =
     "The option opens nested groups, and Keeta allows either nested groups or a related product, not both; remove the nested groups first";
 const CONTAINS_ITSELF = "The product offers the group this option is in, so the option would contain itself";
 const RELATION_FAILED = "The option was saved, but its related product or nested groups were not: ";
+const NESTED_HIDDEN = "Remove the product to add nested groups instead.";
 
 let details: Record<number, KeetaGroupDetailTO>;
 
@@ -138,10 +139,7 @@ describe("OptionSheet: binding a related product", () => {
         fireEvent.click(screen.getByTestId("keeta-option-related-kind-sku"));
 
         expect(screen.getByTestId("keeta-option-related-kind-sku").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByTestId("keeta-option-groups-blocked").textContent).toBe(
-            "The option is bound to a product, and Keeta allows either a related product or nested groups, not both; clear the product first"
-        );
-        expect(nestedSelect().getAttribute("aria-disabled")).toBe("true");
+        expect(screen.getByTestId("keeta-option-groups-hidden").textContent).toBe(NESTED_HIDDEN);
         save();
 
         await waitFor(() => expect(mockRelated).toHaveBeenCalledWith(501, { productId: 12, kind: "SKU" }));
@@ -165,13 +163,80 @@ describe("OptionSheet: binding a related product", () => {
         sauceWith(BOUND);
         mockRelated.mockResolvedValue(GARLIC);
         await openOption(SAUCE, 501);
-        expect(screen.getByTestId("keeta-option-groups-blocked")).toBeTruthy();
+        expect(screen.getByTestId("keeta-option-groups-hidden")).toBeTruthy();
 
         await chooseProduct("None");
-        expect(screen.queryByTestId("keeta-option-groups-blocked")).toBeNull();
+        expect(screen.queryByTestId("keeta-option-groups-hidden")).toBeNull();
         save();
 
         await waitFor(() => expect(mockRelated).toHaveBeenCalledWith(501, { productId: null, kind: null }));
+    });
+});
+
+describe("OptionSheet: the nested groups block next to a related product", () => {
+    it("hides the nested groups block and shows the muted line when a product is chosen", async () => {
+        await openOption(SAUCE, 501);
+        expect(screen.getByTestId("keeta-option-groups")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-option-groups-hidden")).toBeNull();
+
+        await chooseProduct("Margherita M · Pizza");
+
+        expect(screen.getByTestId("keeta-option-groups-hidden").textContent).toBe(NESTED_HIDDEN);
+        expect(screen.queryByTestId("keeta-option-groups")).toBeNull();
+        expect(screen.queryByTestId("keeta-option-groups-add")).toBeNull();
+        expect(screen.queryByTestId("keeta-option-groups-blocked")).toBeNull();
+        expect(screen.queryByText("Nested groups")).toBeNull();
+    });
+
+    it("shows the nested groups block again when the product is cleared", async () => {
+        sauceWith(BOUND);
+        await openOption(SAUCE, 501);
+        expect(screen.queryByTestId("keeta-option-groups")).toBeNull();
+
+        await chooseProduct("None");
+
+        expect(screen.queryByTestId("keeta-option-groups-hidden")).toBeNull();
+        expect(screen.getByTestId("keeta-option-groups")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-option-groups-blocked")).toBeNull();
+        expect(nestedSelect().getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("keeps both blocks for an option that has a product and nested groups", async () => {
+        sauceWith({ ...BOUND, nestedGroups: [linked(EXTRAS, 1)] });
+        await openOption(SAUCE, 501);
+
+        expect(screen.queryByTestId("keeta-option-groups-hidden")).toBeNull();
+        expect(screen.getByTestId("keeta-option-groups-row-3")).toBeTruthy();
+        expect(screen.getByTestId("keeta-option-groups-remove-3")).toBeTruthy();
+        expect(screen.getByTestId("keeta-option-groups-blocked")).toBeTruthy();
+        expect(screen.getByTestId("keeta-option-related-blocked")).toBeTruthy();
+    });
+
+    it("labels the segments Whole product and One size, and the sheet shows no Keeta jargon", async () => {
+        await openOption(SAUCE, 501);
+        await chooseProduct("Margherita M · Pizza");
+
+        expect(screen.getByTestId("keeta-option-related-kind-spu").textContent).toBe("Whole product");
+        expect(screen.getByTestId("keeta-option-related-kind-sku").textContent).toBe("One size");
+        expect(screen.getByTestId("keeta-option-form").textContent).not.toMatch(/SPU|SKU|RELATION_CONFLICT|NESTING_TOO_DEEP/);
+    });
+
+    it("shows no Keeta jargon on an option without a product, where the nested groups hint is visible", async () => {
+        await openOption(SAUCE, 501);
+
+        expect(screen.getByText("Groups the customer sees once this option is chosen. Keeta allows two layers of choices.")).toBeTruthy();
+        expect(screen.getByTestId("keeta-option-form").textContent).not.toMatch(/SPU|SKU|RELATION_CONFLICT|NESTING_TOO_DEEP/);
+    });
+
+    it("still saves One size as a SKU binding", async () => {
+        mockRelated.mockResolvedValue(BOUND);
+        await openOption(SAUCE, 501);
+        await chooseProduct("Margherita M · Pizza");
+        fireEvent.click(screen.getByTestId("keeta-option-related-kind-spu"));
+        fireEvent.click(screen.getByTestId("keeta-option-related-kind-sku"));
+        save();
+
+        await waitFor(() => expect(mockRelated).toHaveBeenCalledWith(501, { productId: 12, kind: "SKU" }));
     });
 });
 

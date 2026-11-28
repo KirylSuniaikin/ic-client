@@ -1,12 +1,13 @@
 // Assumed: "until categories are ready" means until they are first read; a later re-read (after an item write) keeps the chips and rows on screen.
 import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Box, Button, Chip, CircularProgress, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, TextField, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import { useTranslation } from "react-i18next";
+import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { BRAND_SWITCH_SX, ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useManagementBranchScope } from "../../../_shared/context/ManagementBranchScope";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
@@ -141,8 +142,6 @@ export function ItemsSection({ items, categories }: ItemsSectionProps): React.JS
         if (kind !== "updated" && categories.status !== "idle") void categories.reload();
     };
 
-    // A variable, not an inline literal: the typed slot has no index signature, so a literal would refuse data-testid.
-    const archivedInput = { role: "switch", "aria-label": t("common.showArchived"), "data-testid": "menu-items-show-archived" };
     const addDisabled = chosen !== null ? !chosen.rule.creatable : newCategory === null;
 
     // Until the categories are read there is no chip to show and no rule to open a row with. Once read they stay on
@@ -204,14 +203,14 @@ export function ItemsSection({ items, categories }: ItemsSectionProps): React.JS
                     sx={{ flexGrow: 1, minWidth: 180, ...ROUNDED_FIELD_SX }}
                     inputProps={{ "aria-label": t("items.search"), "data-testid": "menu-items-search" }}
                 />
-                <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 0.5, cursor: "pointer" }}>
-                    <Switch
+                {/* A wider gap than before: the old switch carried its own padding, the admin switch does not. */}
+                <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer" }}>
+                    <AdminSwitch
                         size="small"
                         checked={includeArchived}
-                        onChange={(_, on) => items.setIncludeArchived(on)}
-                        // Passing slotProps.input replaces MUI's own role="switch", so it is restated.
-                        slotProps={{ input: archivedInput }}
-                        sx={BRAND_SWITCH_SX}
+                        onChange={on => items.setIncludeArchived(on)}
+                        ariaLabel={t("common.showArchived")}
+                        testId="menu-items-show-archived"
                     />
                     <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>{t("common.showArchived")}</Typography>
                 </Box>

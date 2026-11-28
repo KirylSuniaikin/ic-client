@@ -388,15 +388,15 @@ const MODIFIERS_W5_ENGLISH = {
             relatedLoadFailed: "Could not load the products: {{error}}",
             relatedBlocked:
                 "The option opens nested groups, and Keeta allows either nested groups or a related product, not both; remove the nested groups first",
-            kindSpu: "As a product (SPU)",
-            kindSku: "As a size (SKU)",
+            kindSpu: "Whole product",
+            kindSku: "One size",
             kindHintSpu: "Bound as the whole product.",
             kindHintSku: "Bound as one size of the product. The product's own choice groups come with it.",
             nestedTitle: "Nested groups",
-            nestedHint:
-                "Groups the customer sees once this option is chosen. Keeta allows two layers. If Check reports RELATION_CONFLICT or NESTING_TOO_DEEP, find the option by the code on its row.",
+            nestedHint: "Groups the customer sees once this option is chosen. Keeta allows two layers of choices.",
             nestedBlocked:
                 "The option is bound to a product, and Keeta allows either a related product or nested groups, not both; clear the product first",
+            nestedHiddenByProduct: "Remove the product to add nested groups instead.",
             relationFailed: "The option was saved, but its related product or nested groups were not: {{error}}",
         },
     },
@@ -426,6 +426,14 @@ describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W3_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W5_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W6_ENGLISH);
+    });
+
+    it("keeps Keeta's codes out of every option sheet string in both languages", () => {
+        for (const bundle of [enKeetaAdmin, arKeetaAdmin]) {
+            const jargon = Object.entries(bundle.modifiers.option).filter(([, text]) => /SPU|SKU|RELATION_CONFLICT|NESTING_TOO_DEEP/.test(String(text)));
+
+            expect(jargon).toEqual([]);
+        }
     });
 
     it("counts an option's nested groups in the plural form of the count", () => {
