@@ -10,6 +10,7 @@ import {
     fetchKeetaGroup,
     fetchKeetaGroups,
     fetchKeetaGroupUsage,
+    fetchKeetaItemAvailableTime,
     fetchKeetaProduct,
     fetchKeetaProducts,
     fetchKeetaStatus,
@@ -20,6 +21,7 @@ import {
     replaceKeetaOptionGroups,
     replaceKeetaProductGroups,
     runKeetaConnectionTest,
+    setKeetaItemAvailableTime,
     setKeetaOptionRelatedProduct,
     syncKeetaMenu,
     updateKeetaGroup,
@@ -349,6 +351,21 @@ describe("keeta api: catalog modifier URLs, methods and bodies", () => {
             { productId: null, kind: null },
         ],
         ["replaceKeetaOptionGroups", () => replaceKeetaOptionGroups(501, [3]), `${CATALOG}/options/501/groups`, "PUT", { groupIds: [3] }],
+        ["fetchKeetaItemAvailableTime", () => fetchKeetaItemAvailableTime(10), `${CATALOG}/menu-items/10/available-time`, "GET", undefined],
+        [
+            "setKeetaItemAvailableTime weekly",
+            () => setKeetaItemAvailableTime(10, { code: 1, values: ["11:00-15:00, 18:00-23:00", "", "", "", "", "", ""] }),
+            `${CATALOG}/menu-items/10/available-time`,
+            "PUT",
+            { availableTime: { code: 1, values: ["11:00-15:00, 18:00-23:00", "", "", "", "", "", ""] } },
+        ],
+        [
+            "setKeetaItemAvailableTime all day",
+            () => setKeetaItemAvailableTime(10, null),
+            `${CATALOG}/menu-items/10/available-time`,
+            "PUT",
+            { availableTime: null },
+        ],
     ];
 
     it.each(rows)("%s calls the right URL with the right method and body", async (_label, call, url, method, body) => {
@@ -410,6 +427,26 @@ describe("keeta api: catalog modifier refusals", () => {
 
         expect(error).toBeInstanceOf(KeetaApiError);
         expect(error).toMatchObject({ message, status: 409, outcome: null });
+    });
+
+    it("throws a 422 from a selling time the rules refuse, with the server's message and status", async () => {
+        const message = "Monday has periods that overlap";
+        mockAuthFetch.mockResolvedValueOnce(json({ status: 422, error: "Unprocessable Entity", message, path: "/x" }, 422));
+
+        const error = await caught(setKeetaItemAvailableTime(10, { code: 1, values: ["11:00-15:00, 14:00-18:00", "", "", "", "", "", ""] }));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 422, outcome: null });
+    });
+
+    it("throws the 409 of an item with no Keeta product yet, with the server's message", async () => {
+        const message = "This item has no Keeta product yet, so it has no Keeta selling time to set";
+        mockAuthFetch.mockResolvedValueOnce(json({ status: 409, error: "Conflict", message }, 409));
+
+        const error = await caught(setKeetaItemAvailableTime(10, null));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 409 });
     });
 
     it("throws the 409 of a delete refused on its empty-success path, reading the refusal body", async () => {

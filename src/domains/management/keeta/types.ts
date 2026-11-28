@@ -494,3 +494,16 @@ export interface KeetaGroupUsageTO {
     products: KeetaUsageRefTO[];
     options: KeetaUsageRefTO[];
 }
+
+/** PUT /menu-items/{groupId}/available-time body. null or {code:0} = all day. */
+export interface ItemAvailableTimeRequest {
+    availableTime: KeetaAvailableTimeTO | null;
+}
+
+/** GET and PUT answer. productIds [] = no Keeta product yet. availableTime = the first product's; null = all day. */
+export interface KeetaItemAvailableTimeTO {
+    groupId: number;
+    productIds: number[];
+    availableTime: KeetaAvailableTimeTO | null;
+    mixed: boolean;
+}

@@ -10,8 +10,11 @@ import { fetchIngredients, fetchMenuItem, previewMenuCost } from "../../../../..
 import type { IBranch } from "../../../inventory/types";
 import type { SizeKey } from "../../utils/menuRules";
 import { BUILT_IN_CATEGORIES, makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
+import { fetchKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
+import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
+jest.mock("../../../../../shared/api/keeta");
 
 // Counting stand-in for the recipe's amount cell, as in RecipeGrid.rowMemo.test.tsx: the real cell renders exactly
 // when its row does, so a count that moves for a row nobody touched is a row that re-rendered. The grid's own test
@@ -103,6 +106,7 @@ beforeEach(() => {
     clearCounts();
     window.localStorage.clear();
     mockFetchItem.mockResolvedValue(makeGroup());
+    jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
     // The ingredient list never answers: the rows under test come from the stored item.
     mockFetchIngredients.mockReturnValue(new Promise(() => undefined));
     mockPreview.mockResolvedValue({ sizes: [{ key: "S", lines: [makeCostLine()], summary: makeCostSummary() }] });

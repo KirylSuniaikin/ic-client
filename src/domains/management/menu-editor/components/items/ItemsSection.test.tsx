@@ -35,8 +35,11 @@ import {
     makeSizeDetail,
 } from "../../menuEditorFixtures.testutil";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
+import { fetchKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
+import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
+jest.mock("../../../../../shared/api/keeta");
 
 installPointerEvents();
 
@@ -215,6 +218,7 @@ beforeEach(() => {
     mockFetchMenuItem.mockImplementation(async groupId => makeGroup({ groupId, name: LIVE.find(group => group.groupId === groupId)?.name ?? "Item" }));
     mockFetchIngredients.mockResolvedValue([]);
     mockCreateIngredient.mockResolvedValue(makeIngredient({ id: 99, name: "Garlic" }));
+    jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
     stubPointerCapture();
     mockBoxes(BOXES);
 });

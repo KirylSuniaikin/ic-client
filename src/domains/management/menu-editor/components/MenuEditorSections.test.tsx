@@ -38,9 +38,12 @@ import {
     makeSizeDetail,
     makeTopping,
 } from "../menuEditorFixtures.testutil";
+import { fetchKeetaItemAvailableTime } from "../../../../shared/api/keeta";
+import { makeItemAvailableTime } from "../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
+jest.mock("../../../../shared/api/keeta");
 
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 const mockCreateIngredient = jest.mocked(createIngredient);
@@ -104,6 +107,7 @@ beforeEach(() => {
     mockFetchProducts.mockResolvedValue([]);
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
     mockCreateIngredient.mockImplementation(async (request: IngredientRequest) => makeIngredient({ id: 20, ...request, productName: null, usedByLines: 0 }));
+    jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
 });
 
 describe("MenuEditorSections: the cards", () => {

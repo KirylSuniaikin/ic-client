@@ -664,3 +664,76 @@ describe("i18n menuAdmin namespace: the Aggregators strings", () => {
         }
     });
 });
+
+// The English the Keeta selling time card and sheet's tests assert, word for word (the Arabic waits for the owner's
+// sign-off). The day names come from keetaAdmin `days.*` through `tKeeta`, which the scan below does not match.
+const KEETA_TIME_W4_ENGLISH = {
+    item: {
+        keetaTime: {
+            title: "Keeta selling time",
+            hint: "When Keeta sells this item. Every size gets the same time; it reaches Keeta at the next Send.",
+            loadFailed: "Could not read the Keeta selling time: {{error}}",
+            noProduct:
+                "This item has no Keeta product yet, so its Keeta selling time cannot be set. The product is made from the saved item: right after a save while Keeta is switched on, or at the next Check.",
+            allDay: "All day",
+            weekly: "Weekly hours",
+            notSold: "Not sold",
+            dateRanges: "Sold only in date ranges, set outside this screen:",
+            range: "{{start}} to {{end}}",
+            openEnded: "From {{start}}",
+            rangesReplace: "Choose All day or Weekly hours to replace them.",
+            mixed: "The sizes have different selling times; this shows the first size's. Saving sets every size to the same time.",
+            weeklyHint: "A day with no period is not sold. A period cannot pass midnight: split it in two. An end of 24:00 is sent as 23:59.",
+            to: "to",
+            startLabel: "{{day}}, start",
+            endLabel: "{{day}}, end",
+            addPeriod: "Add period",
+            removePeriod: "Remove this period",
+            noticeName: "Keeta selling time of {{name}}",
+            errors: {
+                INVALID_TIME: "{{day}}: “{{value}}” is not a time. Use HH:mm, for example 09:00.",
+                END_NOT_AFTER_START: "{{day}}: the end must be later than the start. Split a window that passes midnight in two.",
+            },
+        },
+    },
+};
+
+// The files of the Keeta selling time card that ask this namespace for words.
+const KEETA_TIME_W4_WORDING_FILES = [
+    "components/items/ItemKeetaTimeCard.tsx",
+    "components/items/KeetaSellingTimeSheet.tsx",
+    "hooks/useKeetaSellingTimeForm.ts",
+];
+
+describe("i18n menuAdmin namespace: the Keeta selling time strings", () => {
+    it("ships the English strings the selling time tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(KEETA_TIME_W4_ENGLISH);
+    });
+
+    it("words each conversion problem the client checks, in both languages", () => {
+        for (const language of LANGUAGES) {
+            for (const problem of ["INVALID_TIME", "END_NOT_AFTER_START"]) {
+                expect(typeof labelOf(language, `item.keetaTime.errors.${problem}`)).toBe("string");
+            }
+        }
+        expect(i18n.t("item.keetaTime.errors.INVALID_TIME", { ns: "menuAdmin", lng: "en", day: "Monday", value: "noon" })).toBe(
+            "Monday: “noon” is not a time. Use HH:mm, for example 09:00."
+        );
+        expect(i18n.t("item.keetaTime.errors.INVALID_TIME", { ns: "menuAdmin", lng: "ar", day: "Monday", value: "noon" })).toMatch(/Monday.*noon/);
+    });
+
+    it("interpolates the item's name into the notice name in both languages", () => {
+        expect(i18n.t("item.keetaTime.noticeName", { ns: "menuAdmin", lng: "en", name: "Pepperoni" })).toBe("Keeta selling time of Pepperoni");
+        expect(i18n.t("item.keetaTime.noticeName", { ns: "menuAdmin", lng: "ar", name: "Pepperoni" })).toContain("Pepperoni");
+    });
+
+    it.each(KEETA_TIME_W4_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

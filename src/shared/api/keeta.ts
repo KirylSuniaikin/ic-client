@@ -10,12 +10,15 @@ import type { AuthFetchOptions } from "./client";
 import { KeetaApiError } from "../../domains/management/keeta/types";
 import type {
     GroupRequest,
+    ItemAvailableTimeRequest,
+    KeetaAvailableTimeTO,
     KeetaCategoryTO,
     KeetaConnectionTestTO,
     KeetaGroupDetailTO,
     KeetaGroupSummaryTO,
     KeetaGroupUsageTO,
     KeetaHoursResultTO,
+    KeetaItemAvailableTimeTO,
     KeetaOptionTO,
     KeetaProductSummaryTO,
     KeetaProductTO,
@@ -190,6 +193,24 @@ export function replaceKeetaProductGroups(id: number, groupIds: number[]): Promi
 
 export function fetchKeetaGroups(): Promise<KeetaGroupSummaryTO[]> {
     return requestJson<KeetaGroupSummaryTO[]>(`${CATALOG}/groups`, { method: "GET" });
+}
+
+/** The selling time of a menu item group's Keeta products: the first one's, with `mixed` when they differ. */
+export function fetchKeetaItemAvailableTime(groupId: number): Promise<KeetaItemAvailableTimeTO> {
+    return requestJson<KeetaItemAvailableTimeTO>(`${CATALOG}/menu-items/${groupId}/available-time`, { method: "GET" });
+}
+
+/** Sets one selling time on every Keeta product of the group; null is all day. 409 when it has no product yet. */
+export function setKeetaItemAvailableTime(
+    groupId: number,
+    availableTime: KeetaAvailableTimeTO | null
+): Promise<KeetaItemAvailableTimeTO> {
+    const request: ItemAvailableTimeRequest = { availableTime };
+    return requestJson<KeetaItemAvailableTimeTO>(`${CATALOG}/menu-items/${groupId}/available-time`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+    });
 }
 
 // ---- Choice groups and options ----

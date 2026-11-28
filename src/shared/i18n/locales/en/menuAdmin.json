@@ -260,7 +260,32 @@
     "archiveMessage": "Archive “{{name}}”? It leaves the menu at every branch. You can restore it later; it stays hidden until you switch branches on again.",
     "restoreTitle": "Restore item?",
     "restoreMessage": "Restore “{{name}}”? It comes back hidden; switch it on for the branches that should sell it.",
-    "archivedNote": "Archived: restore it to edit."
+    "archivedNote": "Archived: restore it to edit.",
+    "keetaTime": {
+      "title": "Keeta selling time",
+      "hint": "When Keeta sells this item. Every size gets the same time; it reaches Keeta at the next Send.",
+      "loadFailed": "Could not read the Keeta selling time: {{error}}",
+      "noProduct": "This item has no Keeta product yet, so its Keeta selling time cannot be set. The product is made from the saved item: right after a save while Keeta is switched on, or at the next Check.",
+      "allDay": "All day",
+      "weekly": "Weekly hours",
+      "notSold": "Not sold",
+      "dateRanges": "Sold only in date ranges, set outside this screen:",
+      "range": "{{start}} to {{end}}",
+      "openEnded": "From {{start}}",
+      "rangesReplace": "Choose All day or Weekly hours to replace them.",
+      "mixed": "The sizes have different selling times; this shows the first size's. Saving sets every size to the same time.",
+      "weeklyHint": "A day with no period is not sold. A period cannot pass midnight: split it in two. An end of 24:00 is sent as 23:59.",
+      "to": "to",
+      "startLabel": "{{day}}, start",
+      "endLabel": "{{day}}, end",
+      "addPeriod": "Add period",
+      "removePeriod": "Remove this period",
+      "noticeName": "Keeta selling time of {{name}}",
+      "errors": {
+        "INVALID_TIME": "{{day}}: “{{value}}” is not a time. Use HH:mm, for example 09:00.",
+        "END_NOT_AFTER_START": "{{day}}: the end must be later than the start. Split a window that passes midnight in two."
+      }
+    }
   },
   "recipe": {
     "title": "Recipe",

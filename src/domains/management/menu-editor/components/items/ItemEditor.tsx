@@ -26,6 +26,7 @@ import { CostPanel, CostStrip } from "../recipe/CostPanel";
 import { RecipeGrid } from "../recipe/RecipeGrid";
 import { ItemBasicsCard } from "./ItemBasicsCard";
 import { ItemBranchesCard } from "./ItemBranchesCard";
+import { ItemKeetaTimeCard } from "./ItemKeetaTimeCard";
 import { ItemSizesCard } from "./ItemSizesCard";
 
 interface ItemEditorProps {
@@ -293,6 +294,7 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                 <Box data-testid="menu-item-column-left" sx={{ display: "grid", gap: 2, minWidth: 0 }}>
                     <ItemBasicsCard form={form} categories={categories} />
                     <ItemSizesCard form={form} />
+                    <ItemKeetaTimeCard group={group} disabled={locked} />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField
                             preview={photo}

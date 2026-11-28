@@ -1,4 +1,10 @@
-import type { KeetaCategoryTO, KeetaGroupSummaryTO, KeetaProductSummaryTO, KeetaProductTO } from "./types";
+import type {
+    KeetaCategoryTO,
+    KeetaGroupSummaryTO,
+    KeetaItemAvailableTimeTO,
+    KeetaProductSummaryTO,
+    KeetaProductTO,
+} from "./types";
 
 /**
  * Builders for the Modifiers tab's tests; `.testutil.ts` keeps CRA's testMatch from collecting it.
@@ -62,6 +68,17 @@ export function makeProduct(overrides: Partial<KeetaProductTO> = {}): KeetaProdu
         pictureOverrideUrl: null,
         pictureRemoved: false,
         groups: [],
+        ...overrides,
+    };
+}
+
+/** The selling time of menu item group 10 (Pepperoni), whose three sizes have Keeta products 41-43: all day. */
+export function makeItemAvailableTime(overrides: Partial<KeetaItemAvailableTimeTO> = {}): KeetaItemAvailableTimeTO {
+    return {
+        groupId: 10,
+        productIds: [41, 42, 43],
+        availableTime: null,
+        mixed: false,
         ...overrides,
     };
 }

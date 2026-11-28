@@ -22,6 +22,8 @@ import {
     uploadMenuPhoto,
 } from "../../../../../shared/api/menuAdmin";
 import { fetchProducts } from "../../../../../shared/api/management";
+import { fetchKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
+import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
 import { MenuAdminApiError } from "../../types";
 import type { CostPreviewRequest, IngredientRequest, IngredientTO, ItemGroupSaveRequest, MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
@@ -43,6 +45,8 @@ import {
 jest.mock("../../../../../shared/api/menuAdmin");
 // The ingredient sheet, opened from the recipe, reads the inventory products.
 jest.mock("../../../../../shared/api/management");
+// The Keeta selling time card reads its value when an existing item opens.
+jest.mock("../../../../../shared/api/keeta");
 
 const mockFetchItem = jest.mocked(fetchMenuItem);
 const mockCreate = jest.mocked(createMenuItem);
@@ -266,6 +270,7 @@ beforeEach(() => {
     mockFetchIngredients.mockReturnValue(new Promise(() => undefined));
     mockPreview.mockResolvedValue({ sizes: [{ key: "S", lines: [makeCostLine()], summary: makeCostSummary() }] });
     mockFetchProducts.mockResolvedValue([]);
+    jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
 });
 
 describe("ItemEditor: the shell", () => {
@@ -304,6 +309,7 @@ describe("ItemEditor: the shell", () => {
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Basics",
             "Sizes & prices",
+            "Keeta selling time",
             "Photo",
             "Recipe",
             "Cost",
@@ -335,6 +341,7 @@ describe("ItemEditor: the shell", () => {
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Basics",
             "Sizes & prices",
+            "Keeta selling time",
             "Photo",
             "Recipe",
             "Cost",
@@ -347,7 +354,7 @@ describe("ItemEditor: the shell", () => {
     it("holds its cards as plain cards: nothing to fold and nothing remembered", async () => {
         await renderLoaded(10);
 
-        for (const card of ["menu-item-basics", "menu-item-sizes", "menu-item-photo-card", "menu-recipe", "menu-cost", "menu-item-branches", "menu-item-archive-card"]) {
+        for (const card of ["menu-item-basics", "menu-item-sizes", "menu-item-keeta-time", "menu-item-photo-card", "menu-recipe", "menu-cost", "menu-item-branches", "menu-item-archive-card"]) {
             expect(screen.getByTestId(card)).toBeTruthy();
             expect(screen.queryByTestId(`${card}-toggle`)).toBeNull();
         }
@@ -1090,6 +1097,21 @@ describe("ItemEditor: the photo", () => {
 
         await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
+    });
+
+    it("sends the new photo, not clearPhoto, when a photo is uploaded after a removal", async () => {
+        mockFetchItem.mockResolvedValue(makeGroup({ photo: OWN_PHOTO }));
+        mockUpload.mockResolvedValue(makeMenuPhoto({ id: 41, url: UPLOADED_URL }));
+        renderEditor({ groupId: 10 });
+        await screen.findByTestId("menu-item-name");
+
+        click("menu-item-photo-remove");
+        chooseFile(new File(["jpeg"], "truffle.jpg", { type: "image/jpeg" }));
+        await waitFor(() => expect(screen.getByTestId("menu-item-photo-thumb").getAttribute("src")).toBe(UPLOADED_URL));
+        click("menu-item-submit");
+
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+        expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: 41, clearPhoto: false });
     });
 });
 

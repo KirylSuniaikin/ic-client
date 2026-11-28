@@ -10,9 +10,12 @@ import { fetchProducts } from "../../../../shared/api/management";
 import type { IBranch } from "../../inventory/types";
 import { BUILT_IN_CATEGORIES, makeCategory, makeGroup, makeGroupSummary, makeSizeDetail } from "../menuEditorFixtures.testutil";
 import { MenuEditorScreen } from "./MenuEditorScreen";
+import { fetchKeetaItemAvailableTime } from "../../../../shared/api/keeta";
+import { makeItemAvailableTime } from "../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
+jest.mock("../../../../shared/api/keeta");
 
 const mockFetchMenuItems = jest.mocked(fetchMenuItems);
 const mockFetchExtras = jest.mocked(fetchExtras);
@@ -48,6 +51,7 @@ beforeEach(() => {
     mockFetchIngredients.mockResolvedValue([]);
     mockFetchProducts.mockResolvedValue([]);
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
+    jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
 });
 
 describe("MenuEditorScreen", () => {
