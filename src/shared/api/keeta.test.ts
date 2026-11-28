@@ -26,9 +26,10 @@ import {
     syncKeetaMenu,
     updateKeetaGroup,
     updateKeetaOption,
+    updateKeetaProduct,
 } from "./keeta";
 import { KeetaApiError } from "../../domains/management/keeta/types";
-import type { GroupRequest, OptionCreateRequest } from "../../domains/management/keeta/types";
+import type { GroupRequest, OptionCreateRequest, ProductUpdateRequest } from "../../domains/management/keeta/types";
 
 // Uses the manual mock at __mocks__/client.ts, like dispatcher.test.ts and management.test.ts.
 jest.mock("./client");
@@ -314,6 +315,20 @@ describe("keeta api: catalog modifier URLs, methods and bodies", () => {
     const CATALOG = `${BASE}/menu/catalog`;
     const groupRequest: GroupRequest = { name: "Sauce choice", nameAr: "اختيار الصوص", minNumber: 1, maxNumber: 1, repeatable: 0 };
     const optionRequest: OptionCreateRequest = { name: "Garlic mayo", nameAr: null, keetaPrice: 0.2, source: null };
+    const productRequest: ProductUpdateRequest = {
+        categoryId: 2,
+        name: null,
+        nameAr: null,
+        description: null,
+        descriptionAr: null,
+        keetaPrice: 3.9,
+        isSpecialty: null,
+        availableTime: { code: 1, values: ["11:00-15:00", "", "", "", "", "", ""] },
+        allergens: ["Milk"],
+        enabled: false,
+        spec: "Family",
+        specAr: "عائلي",
+    };
 
     // One row per catalog function: [label, call, url, method, body sent (undefined for none)].
     const rows: [string, () => Promise<unknown>, string, string, unknown][] = [
@@ -321,6 +336,7 @@ describe("keeta api: catalog modifier URLs, methods and bodies", () => {
         ["fetchKeetaProducts of one category", () => fetchKeetaProducts(4), `${CATALOG}/products?categoryId=4`, "GET", undefined],
         ["fetchKeetaProducts of all categories", () => fetchKeetaProducts(), `${CATALOG}/products`, "GET", undefined],
         ["fetchKeetaProduct", () => fetchKeetaProduct(12), `${CATALOG}/products/12`, "GET", undefined],
+        ["updateKeetaProduct", () => updateKeetaProduct(12, productRequest), `${CATALOG}/products/12`, "PUT", productRequest],
         ["replaceKeetaProductGroups", () => replaceKeetaProductGroups(12, [3, 9, 41]), `${CATALOG}/products/12/groups`, "PUT", { groupIds: [3, 9, 41] }],
         ["fetchKeetaGroups", () => fetchKeetaGroups(), `${CATALOG}/groups`, "GET", undefined],
         ["fetchKeetaGroup", () => fetchKeetaGroup(41), `${CATALOG}/groups/41`, "GET", undefined],

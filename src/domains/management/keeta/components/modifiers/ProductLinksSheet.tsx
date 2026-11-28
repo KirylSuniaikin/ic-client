@@ -1,15 +1,18 @@
 import * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { describeError } from "../../../_shared/utils/requestText";
 import { useMenuNotice } from "../../../menu-editor/context/MenuNoticeContext";
 import type { UseKeetaGroupListResult } from "../../hooks/useKeetaGroups";
 import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
 import type { KeetaGroupSummaryTO, KeetaProductSummaryTO, KeetaProductTO } from "../../types";
 import { isProductLinkLocked } from "../../utils/modifierLinks";
+import { KEETA_SPEC_MAX_LENGTH, isSpecChanged, specDraftErrors, specDraftFromProduct, toSpecUpdateRequest } from "../../utils/productSpec";
+import type { SpecDraft } from "../../utils/productSpec";
 import { GroupLinkPicker } from "./GroupLinkPicker";
 
 interface ProductLinksSheetProps {
@@ -26,7 +29,10 @@ function nameOf(product: KeetaProductSummaryTO): string {
     return product.displayName ?? product.code;
 }
 
-/** The choice groups a Keeta product offers, in order: link, unlink and reorder them. Seeded links are locked (K2). */
+/**
+ * The choice groups a Keeta product offers, in order: link, unlink and reorder them. Seeded links are locked (K2).
+ * Also the product's Keeta size name, which saves first, through the product's own full-replace PUT.
+ */
 export function ProductLinksSheet({ open, product, products, groups, onClose }: ProductLinksSheetProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     return (
@@ -106,9 +112,29 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
     const notify = useMenuNotice();
     const [initialIds] = useState<number[]>(() => product.groups.map(group => group.groupId));
     const [linkedIds, setLinkedIds] = useState<number[]>(initialIds);
+    // The product the size-name PUT replaces. It becomes that PUT's answer once the size name is saved, so a
+    // second Save after a failed links step sends only the links.
+    const [baseline, setBaseline] = useState<KeetaProductTO>(product);
+    const [specDraft, setSpecDraft] = useState<SpecDraft>(() => specDraftFromProduct(product));
+    const [attempted, setAttempted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const mounted = useRef(true);
+    const categoryId = baseline.categoryId;
+    // The PUT requires a category: without one the server answers 400, so the size name is not offered.
+    const specEditable = categoryId !== null;
+    const specErrors = specDraftErrors(specDraft);
+    const specInvalid = specErrors.spec !== null || specErrors.specAr !== null;
+    const tooLongText = t("modifiers.validation.tooLong", { max: KEETA_SPEC_MAX_LENGTH });
+    const specText = attempted && specErrors.spec !== null ? tooLongText : undefined;
+    const specArText = attempted && specErrors.specAr !== null ? tooLongText : undefined;
+    // Read from the stored product, not the draft: it is what Keeta is sent until the next save.
+    const shownSpec =
+        baseline.displaySpec === null
+            ? t("modifiers.productSpec.shownNone")
+            : baseline.displaySpecAr === null
+              ? t("modifiers.productSpec.shownEn", { en: baseline.displaySpec })
+              : t("modifiers.productSpec.shownBoth", { en: baseline.displaySpec, ar: baseline.displaySpecAr });
 
     useEffect(() => {
         mounted.current = true;
@@ -121,24 +147,47 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
 
     const submit = async (): Promise<void> => {
         if (submitting) return;
-        if (sameIds(linkedIds, initialIds)) {
+        setAttempted(true);
+        if (specEditable && specInvalid) return;
+        const specChanged = specEditable && isSpecChanged(specDraft, baseline);
+        const linksChanged = !sameIds(linkedIds, initialIds);
+        if (!specChanged && !linksChanged) {
             onDone();
             return;
         }
         setSubmitting(true);
         setError(null);
-        try {
-            await products.replaceGroups(product.id, linkedIds);
-        } catch (failure) {
-            if (!mounted.current) return;
-            setError(describeError(failure, requestFailed));
-            setSubmitting(false);
-            return;
+        // D-W6-1: the size name first, then the links, so a refused size name sends nothing else.
+        let specSaved = false;
+        if (specChanged && categoryId !== null) {
+            try {
+                const saved = await products.updateProduct(baseline.id, toSpecUpdateRequest({ ...baseline, categoryId }, specDraft));
+                if (!mounted.current) return;
+                setBaseline(saved);
+                specSaved = true;
+            } catch (failure) {
+                if (!mounted.current) return;
+                setError(describeError(failure, requestFailed));
+                setSubmitting(false);
+                return;
+            }
         }
-        if (!mounted.current) return;
-        void groups.reload();
+        if (linksChanged) {
+            try {
+                await products.replaceGroups(baseline.id, linkedIds);
+            } catch (failure) {
+                if (!mounted.current) return;
+                const message = describeError(failure, requestFailed);
+                setError(specSaved ? t("modifiers.productSpec.linksFailed", { error: message }) : message);
+                setSubmitting(false);
+                return;
+            }
+            if (!mounted.current) return;
+            // The groups' product counts changed; a size name changes none of them.
+            void groups.reload();
+        }
         // `submitting` stays on: the sheet is closing, and a second Save would repeat the write.
-        notify({ kind: "saved", name: nameOf(product), warnings: [] });
+        notify({ kind: "saved", name: nameOf(baseline), warnings: [] });
         onDone();
     };
 
@@ -162,6 +211,54 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
                     disabled={submitting}
                     testId="keeta-product-groups"
                 />
+            </Box>
+
+            <Box sx={{ mb: 2 }} data-testid="keeta-product-spec-block">
+                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
+                    {t("modifiers.productSpec.title")}
+                </Typography>
+                {!specEditable && (
+                    <Alert severity="info" sx={{ mb: 1.5 }} data-testid="keeta-product-spec-no-category">
+                        {t("modifiers.productSpec.noCategory")}
+                    </Alert>
+                )}
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+                    <TextField
+                        label={t("modifiers.productSpec.spec")}
+                        value={specDraft.spec}
+                        onChange={event => setSpecDraft(prev => ({ ...prev, spec: event.target.value }))}
+                        // Only an inherited name is the size word: under a stored one, blank would show a wrong promise.
+                        placeholder={baseline.spec === null ? (baseline.displaySpec ?? undefined) : undefined}
+                        error={specText !== undefined}
+                        helperText={specText}
+                        disabled={submitting || !specEditable}
+                        InputLabelProps={{ shrink: true }}
+                        sx={ROUNDED_FIELD_SX}
+                        inputProps={{ "data-testid": "keeta-product-spec" }}
+                    />
+                    <TextField
+                        label={t("modifiers.productSpec.specAr")}
+                        value={specDraft.specAr}
+                        onChange={event => setSpecDraft(prev => ({ ...prev, specAr: event.target.value }))}
+                        placeholder={baseline.specAr === null ? (baseline.displaySpecAr ?? undefined) : undefined}
+                        error={specArText !== undefined}
+                        helperText={specArText}
+                        disabled={submitting || !specEditable}
+                        InputLabelProps={{ shrink: true }}
+                        sx={ROUNDED_FIELD_SX}
+                        inputProps={{ dir: "rtl", "data-testid": "keeta-product-spec-ar" }}
+                    />
+                </Box>
+                <Typography
+                    variant="caption"
+                    sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75, minWidth: 0, wordBreak: "break-word" }}
+                    data-testid="keeta-product-spec-shown"
+                >
+                    {shownSpec}
+                </Typography>
+                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }}>
+                    {t("modifiers.productSpec.hint")}
+                </Typography>
             </Box>
 
             <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, flexWrap: "wrap" }}>

@@ -374,6 +374,29 @@ export interface KeetaProductTO extends KeetaProductSummaryTO {
     pictureOverrideUrl: string | null;
     pictureRemoved: boolean;
     groups: KeetaLinkedGroupTO[];
+    /** The stored size-name override; null inherits the size word. */
+    spec: string | null;
+    specAr: string | null;
+    /** What Keeta is sent as the size name; null = none is sent. */
+    displaySpec: string | null;
+    /** Sent only alongside an English size name. */
+    displaySpecAr: string | null;
+}
+
+/** PUT /products/{id}: a full replace, so a member left null clears it. `categoryId` and `enabled` are required. */
+export interface ProductUpdateRequest {
+    categoryId: number;
+    name: string | null;
+    nameAr: string | null;
+    description: string | null;
+    descriptionAr: string | null;
+    keetaPrice: number | null;
+    isSpecialty: boolean | null;
+    availableTime: KeetaAvailableTimeTO | null;
+    allergens: string[];
+    enabled: boolean;
+    spec: string | null;
+    specAr: string | null;
 }
 
 export type KeetaGroupRole =

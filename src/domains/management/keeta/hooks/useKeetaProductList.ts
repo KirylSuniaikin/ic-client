@@ -5,10 +5,11 @@ import {
     fetchKeetaProduct,
     fetchKeetaProducts,
     replaceKeetaProductGroups,
+    updateKeetaProduct,
 } from "../../../../shared/api/keeta";
 import { describeError } from "../../_shared/utils/requestText";
 import type { LoadStatus } from "../../menu-editor/types";
-import type { KeetaCategoryTO, KeetaProductSummaryTO, KeetaProductTO } from "../types";
+import type { KeetaCategoryTO, KeetaProductSummaryTO, KeetaProductTO, ProductUpdateRequest } from "../types";
 
 export interface UseKeetaProductListResult {
     /** Every Keeta product, in the server's order. */
@@ -24,6 +25,8 @@ export interface UseKeetaProductListResult {
     loadProduct: (id: number) => Promise<KeetaProductTO>;
     /** `groupIds` is every group the product offers, in the wanted order. Rejects like loadProduct. */
     replaceGroups: (id: number, groupIds: number[]) => Promise<KeetaProductTO>;
+    /** A full replace of the product's editable fields. Rejects like loadProduct. */
+    updateProduct: (id: number, request: ProductUpdateRequest) => Promise<KeetaProductTO>;
 }
 
 /**
@@ -81,10 +84,14 @@ export function useKeetaProductList(): UseKeetaProductListResult {
         (id: number, groupIds: number[]): Promise<KeetaProductTO> => replaceKeetaProductGroups(id, groupIds),
         []
     );
+    const updateProduct = useCallback(
+        (id: number, request: ProductUpdateRequest): Promise<KeetaProductTO> => updateKeetaProduct(id, request),
+        []
+    );
 
     // Handed to a prop, so a fresh object per render would re-render every consumer on every render.
     return useMemo(
-        () => ({ products, categories, status, error, ensureLoaded, reload, loadProduct, replaceGroups }),
-        [products, categories, status, error, ensureLoaded, reload, loadProduct, replaceGroups]
+        () => ({ products, categories, status, error, ensureLoaded, reload, loadProduct, replaceGroups, updateProduct }),
+        [products, categories, status, error, ensureLoaded, reload, loadProduct, replaceGroups, updateProduct]
     );
 }

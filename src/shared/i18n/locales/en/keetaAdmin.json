@@ -294,7 +294,8 @@
             "price": "BD {{price}}",
             "reorderLocked": "The order of ingredient-removal options follows the menu editor.",
             "boundTo": "Bound to {{name}} ({{kind}})",
-            "opens": "Opens {{total}} groups",
+            "opens_one": "Opens 1 group",
+            "opens_other": "Opens {{count}} groups",
             "sourceKinds": {
                 "FLAG": "Built in",
                 "EXTRA": "Extra",
@@ -343,6 +344,17 @@
             "title": "Choice groups offered",
             "loadFailed": "Could not load the product: {{error}}",
             "hint": "Customers see the groups in this order. Drag to change it."
+        },
+        "productSpec": {
+            "title": "Keeta size name",
+            "spec": "Size name",
+            "specAr": "Size name (Arabic)",
+            "hint": "Leave blank to show the size word.",
+            "shownNone": "Keeta shows no size name for this product.",
+            "shownEn": "Keeta shows “{{en}}”.",
+            "shownBoth": "Keeta shows “{{en}}” / “{{ar}}”.",
+            "noCategory": "This product has no Keeta category, so its size name cannot be changed here.",
+            "linksFailed": "The size name was saved, but the groups were not: {{error}}"
         },
         "groupLinks": {
             "empty": "No choice group is linked.",

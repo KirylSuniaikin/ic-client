@@ -176,6 +176,16 @@ describe("OptionSheet: binding a related product", () => {
 });
 
 describe("OptionSheet: nested groups", () => {
+    it("places the nested-groups hint below the picker, spaced from it", async () => {
+        await openOption(SAUCE, 501);
+
+        const picker = screen.getByTestId("keeta-option-groups");
+        const hint = screen.getByText(/^Groups the customer sees once this option is chosen\./);
+
+        expect(picker.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(window.getComputedStyle(hint).marginTop).toBe("6px");
+    });
+
     it("attaches a group, never offering the option's own, and blocks the related product meanwhile", async () => {
         mockNested.mockImplementation(async () => {
             sauceWith(OPENING);
@@ -195,7 +205,7 @@ describe("OptionSheet: nested groups", () => {
 
         await waitFor(() => expect(mockNested).toHaveBeenCalledWith(501, [3]));
         expect(mockRelated).not.toHaveBeenCalled();
-        expect((await screen.findByTestId("keeta-option-nested-501")).textContent).toBe("Opens 1 groups");
+        expect((await screen.findByTestId("keeta-option-nested-501")).textContent).toBe("Opens 1 group");
     });
 
     it("detaches a group, which sends an empty list", async () => {
@@ -368,6 +378,7 @@ describe("OptionSheet: the option row chips", () => {
 
         expect(chip.textContent).toBe("Bound to مارغريتا وسط (SKU)");
         expect(window.getComputedStyle(nameAr).wordBreak).toBe("break-word");
+        // eslint-disable-next-line testing-library/no-node-access -- the chips' flex line carries the wrap and has no test id of its own
         const chipLine = chip.parentElement;
         if (chipLine === null) throw new Error("the chip has no line around it");
         expect(window.getComputedStyle(chipLine).flexWrap).toBe("wrap");

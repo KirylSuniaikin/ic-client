@@ -29,6 +29,7 @@ import type {
     KeetaSyncTarget,
     OptionCreateRequest,
     OptionUpdateRequest,
+    ProductUpdateRequest,
     RelatedProductRequest,
 } from "../../domains/management/keeta/types";
 
@@ -180,6 +181,15 @@ export function fetchKeetaProducts(categoryId?: number): Promise<KeetaProductSum
 
 export function fetchKeetaProduct(id: number): Promise<KeetaProductTO> {
     return requestJson<KeetaProductTO>(`${CATALOG}/products/${id}`, { method: "GET" });
+}
+
+/** A full replace of the editable fields. */
+export function updateKeetaProduct(id: number, request: ProductUpdateRequest): Promise<KeetaProductTO> {
+    return requestJson<KeetaProductTO>(`${CATALOG}/products/${id}`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+    });
 }
 
 /** Replaces the groups the product offers with these, in this order. */

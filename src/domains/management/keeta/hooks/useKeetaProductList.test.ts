@@ -9,9 +9,10 @@ import {
     fetchKeetaProduct,
     fetchKeetaProducts,
     replaceKeetaProductGroups,
+    updateKeetaProduct,
 } from "../../../../shared/api/keeta";
 import { KeetaApiError } from "../types";
-import type { KeetaProductSummaryTO } from "../types";
+import type { KeetaProductSummaryTO, ProductUpdateRequest } from "../types";
 import { makeKeetaCategory, makeProduct, makeProductSummary } from "../keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../shared/api/keeta");
@@ -20,6 +21,7 @@ const mockProducts = jest.mocked(fetchKeetaProducts);
 const mockCategories = jest.mocked(fetchKeetaCategories);
 const mockProduct = jest.mocked(fetchKeetaProduct);
 const mockReplace = jest.mocked(replaceKeetaProductGroups);
+const mockUpdate = jest.mocked(updateKeetaProduct);
 
 const PIZZA = makeKeetaCategory({ id: 1 });
 const MARGHERITA = makeProductSummary({ id: 12, displayName: "Margherita Medium" });
@@ -106,6 +108,31 @@ describe("useKeetaProductList", () => {
         await expect(result.current.replaceGroups(12, [3, 41])).rejects.toThrow("Not found");
         expect(mockProduct).toHaveBeenCalledWith(12);
         expect(mockReplace).toHaveBeenCalledWith(12, [3, 41]);
+        expect(mockProducts).not.toHaveBeenCalled();
+    });
+
+    it("updates one product through the catalog API, answering the product and rejecting with the refusal", async () => {
+        const request: ProductUpdateRequest = {
+            categoryId: 2,
+            name: null,
+            nameAr: null,
+            description: null,
+            descriptionAr: null,
+            keetaPrice: 3.9,
+            isSpecialty: null,
+            availableTime: null,
+            allergens: [],
+            enabled: true,
+            spec: "Family",
+            specAr: null,
+        };
+        const saved = makeProduct({ id: 12, spec: "Family", displaySpec: "Family" });
+        mockUpdate.mockResolvedValueOnce(saved).mockRejectedValueOnce(new KeetaApiError("The size name is longer than 64 characters", 422));
+        const { result } = renderHook(() => useKeetaProductList());
+
+        await expect(result.current.updateProduct(12, request)).resolves.toBe(saved);
+        await expect(result.current.updateProduct(12, request)).rejects.toThrow("The size name is longer than 64 characters");
+        expect(mockUpdate).toHaveBeenCalledWith(12, request);
         expect(mockProducts).not.toHaveBeenCalled();
     });
 });

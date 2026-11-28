@@ -22,6 +22,36 @@ function keyTree(value: unknown, prefix = ""): string[] {
     return Object.entries(value).flatMap(([key, child]) => keyTree(child, prefix ? `${prefix}.${key}` : key));
 }
 
+// i18next picks a plural form by the language's own rules: English has two (one, other), Arabic six. So the
+// parity below compares the keys with their plural suffix folded away, and the forms are pinned separately.
+const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
+const EN_PLURAL_FORMS = ["one", "other"];
+const AR_PLURAL_FORMS = ["few", "many", "one", "other", "two", "zero"];
+
+function foldedKeyTree(value: unknown): string[] {
+    return [...new Set(keyTree(value).map(key => key.replace(PLURAL_SUFFIX, "")))].sort();
+}
+
+/** Each plural key's forms, by the key without its suffix. */
+function pluralForms(value: unknown): Record<string, string[]> {
+    const forms: Record<string, string[]> = {};
+    for (const key of keyTree(value)) {
+        const match = PLURAL_SUFFIX.exec(key);
+        if (match === null) continue;
+        const base = key.slice(0, match.index);
+        forms[base] = [...(forms[base] ?? []), match[1]].sort();
+    }
+    return forms;
+}
+
+/** A key named in code resolves when it is a plain string, or a plural whose `other` form is one. */
+function resolves(language: string, key: string): boolean {
+    return (
+        typeof i18n.getResource(language, "keetaAdmin", key) === "string" ||
+        typeof i18n.getResource(language, "keetaAdmin", `${key}_other`) === "string"
+    );
+}
+
 // Records, not arrays: adding a member to one of the backend outcome unions fails `tsc` here until the
 // new value is listed, and the tests below then insist it has a label in both languages.
 const SYNC_OUTCOMES: Record<KeetaSyncOutcome, true> = {
@@ -85,7 +115,18 @@ describe("i18n keetaAdmin namespace registration", () => {
     });
 
     it("keeps identical key trees in English and Arabic", () => {
-        expect(keyTree(arKeetaAdmin).sort()).toEqual(keyTree(enKeetaAdmin).sort());
+        expect(foldedKeyTree(arKeetaAdmin)).toEqual(foldedKeyTree(enKeetaAdmin));
+    });
+
+    it("gives every plural key each form its language needs: English one/other, Arabic all six", () => {
+        const enForms = pluralForms(enKeetaAdmin);
+        const arForms = pluralForms(arKeetaAdmin);
+
+        expect(Object.keys(arForms).sort()).toEqual(Object.keys(enForms).sort());
+        for (const base of Object.keys(enForms)) {
+            expect(enForms[base]).toEqual(EN_PLURAL_FORMS);
+            expect(arForms[base]).toEqual(AR_PLURAL_FORMS);
+        }
     });
 
     it("leaves no empty string in either language", () => {
@@ -224,7 +265,7 @@ describe("i18n keetaAdmin namespace: the Keeta tab and the Aggregators screen", 
 
         expect(keys.length).toBeGreaterThan(0);
         for (const language of LANGUAGES) {
-            expect(keys.filter(key => typeof i18n.getResource(language, "keetaAdmin", key) !== "string")).toEqual([]);
+            expect(keys.filter(key => !resolves(language, key))).toEqual([]);
         }
     });
 });
@@ -335,7 +376,8 @@ const MODIFIERS_W5_ENGLISH = {
     modifiers: {
         options: {
             boundTo: "Bound to {{name}} ({{kind}})",
-            opens: "Opens {{total}} groups",
+            opens_one: "Opens 1 group",
+            opens_other: "Opens {{count}} groups",
         },
         option: {
             relatedTitle: "Related product",
@@ -360,12 +402,48 @@ const MODIFIERS_W5_ENGLISH = {
     },
 };
 
+// The English the size-name tests assert, word for word.
+const MODIFIERS_W6_ENGLISH = {
+    modifiers: {
+        productSpec: {
+            title: "Keeta size name",
+            spec: "Size name",
+            specAr: "Size name (Arabic)",
+            hint: "Leave blank to show the size word.",
+            shownNone: "Keeta shows no size name for this product.",
+            shownEn: "Keeta shows “{{en}}”.",
+            shownBoth: "Keeta shows “{{en}}” / “{{ar}}”.",
+            noCategory: "This product has no Keeta category, so its size name cannot be changed here.",
+            linksFailed: "The size name was saved, but the groups were not: {{error}}",
+        },
+    },
+};
+
 describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
     it("ships the English strings the Modifiers tab's tests assert word for word", () => {
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W2_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W3_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W5_ENGLISH);
+        expect(enKeetaAdmin).toMatchObject(MODIFIERS_W6_ENGLISH);
+    });
+
+    it("counts an option's nested groups in the plural form of the count", () => {
+        const opens = (lng: string, count: number): string => i18n.t("modifiers.options.opens", { ns: "keetaAdmin", lng, count });
+
+        expect(opens("en", 1)).toBe("Opens 1 group");
+        expect(opens("en", 2)).toBe("Opens 2 groups");
+        expect(opens("ar", 1)).toBe("يفتح مجموعة واحدة");
+        expect(opens("ar", 2)).toBe("يفتح مجموعتين");
+        expect(opens("ar", 3)).toBe("يفتح 3 مجموعات");
+        expect(opens("ar", 11)).toBe("يفتح 11 مجموعة");
+    });
+
+    it("uses the Arabic zero and other forms for 0 and 100 nested groups", () => {
+        const opens = (count: number): string => i18n.t("modifiers.options.opens", { ns: "keetaAdmin", lng: "ar", count });
+
+        expect(opens(0)).toBe("لا يفتح أي مجموعة");
+        expect(opens(100)).toBe("يفتح 100 مجموعة");
     });
 
     it("has a role label for every Keeta group role in both languages", () => {

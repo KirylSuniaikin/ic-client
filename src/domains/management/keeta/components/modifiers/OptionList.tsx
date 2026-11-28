@@ -157,7 +157,7 @@ function OptionRow({ option, rowRef, handle, onOpen }: OptionRowProps): React.JS
                             <Chip
                                 size="small"
                                 icon={<AccountTreeRoundedIcon />}
-                                label={t("modifiers.options.opens", { total: option.nestedGroups.length })}
+                                label={t("modifiers.options.opens", { count: option.nestedGroups.length })}
                                 data-testid={`keeta-option-nested-${id}`}
                             />
                         )}

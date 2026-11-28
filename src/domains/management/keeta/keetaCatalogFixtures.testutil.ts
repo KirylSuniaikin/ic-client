@@ -68,6 +68,10 @@ export function makeProduct(overrides: Partial<KeetaProductTO> = {}): KeetaProdu
         pictureOverrideUrl: null,
         pictureRemoved: false,
         groups: [],
+        spec: null,
+        specAr: null,
+        displaySpec: null,
+        displaySpecAr: null,
         ...overrides,
     };
 }

@@ -27,9 +27,6 @@ export function NestedGroupsField({ groups, optionGroup, linkedIds, onChange, bl
 
     return (
         <Box>
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1 }}>
-                {t("modifiers.option.nestedHint")}
-            </Typography>
             {blocked && (
                 <Alert severity="info" sx={{ mb: 1.5 }} data-testid="keeta-option-groups-blocked">
                     {t("modifiers.option.nestedBlocked")}
@@ -44,6 +41,10 @@ export function NestedGroupsField({ groups, optionGroup, linkedIds, onChange, bl
                 disabled={disabled || blocked}
                 testId="keeta-option-groups"
             />
+            {/* Below the picker, as CategorySheet places its hints, so it never reads as part of the section title. */}
+            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
+                {t("modifiers.option.nestedHint")}
+            </Typography>
         </Box>
     );
 }
