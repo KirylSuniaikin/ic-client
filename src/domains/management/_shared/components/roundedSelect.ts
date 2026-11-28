@@ -26,10 +26,26 @@ export const ROUNDED_FIELD_SX: SxProps<Theme> = {
         },
     },
     // The notch cuts a gap for the floating label, and on a pill that gap needs the same inset
-    // the text has or it collides with the curve.
-    "& .MuiInputLabel-root": { color: "#8a8f98" },
+    // the text has or it collides with the curve. MUI starts the label ~14 px in, which is still on
+    // the 28 px curve: the label moves 12 px further in and the notch (MUI's 8 px + 12 px) with it,
+    // so both sit on the straight top edge.
+    "& .MuiInputLabel-root": { color: "#8a8f98", left: "12px" },
     "& .MuiInputLabel-root.Mui-focused": { color: colorRed },
+    "& .MuiOutlinedInput-notchedOutline": { paddingLeft: "20px" },
     "& .MuiSelect-select": { pl: 2 },
+    // Labelled fields only, so the typed text lines up under the moved label; an unlabelled field
+    // (search box, time field) keeps its padding.
+    "& .MuiInputLabel-root + .MuiOutlinedInput-root:not(.MuiInputBase-adornedStart) .MuiOutlinedInput-input": {
+        paddingLeft: "26px",
+    },
+    "& .MuiInputLabel-root + .MuiOutlinedInput-root:not(.MuiInputBase-adornedStart) .MuiSelect-select": {
+        paddingLeft: "26px",
+    },
+    // An Autocomplete root already pads its input by 9 px, so its input takes the rest of the 26 px. Same
+    // specificity as the rule above and declared after it, so it wins for an Autocomplete only.
+    "& .MuiInputLabel-root + .MuiAutocomplete-inputRoot:not(.MuiInputBase-adornedStart) .MuiAutocomplete-input": {
+        paddingLeft: "17px",
+    },
 };
 
 /**

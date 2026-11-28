@@ -8,6 +8,12 @@ export const ADMIN_HAIRLINE = "#f1eae4";
 export const ADMIN_TEXT = "#3b352c";
 export const ADMIN_TEXT_MUTED = "#8a807a";
 
+// The admin controls' (AdminSwitch, AdminSegmentedControl) neutrals, reusing values already on screen: the
+// rounded field's hover border, the dropdown / neutral button hover ground, and the pill tabs' border.
+export const ADMIN_CONTROL_OFF = "#d3cec1";
+export const ADMIN_CONTROL_HOVER = "#f7f5f0";
+export const ADMIN_PILL_BORDER = "#e0e0e0";
+
 /** `borderRadius: 4` is 16 px under the theme's x4 radius scale. */
 export const ADMIN_CARD_SX = {
     bgcolor: "#fff",

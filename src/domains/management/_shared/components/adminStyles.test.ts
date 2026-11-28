@@ -2,7 +2,10 @@ import { describe, it, expect } from "@jest/globals";
 import { BRAND_RED } from "../../../../shared/utils/theme";
 import {
     ADMIN_CARD_SX,
+    ADMIN_CONTROL_HOVER,
+    ADMIN_CONTROL_OFF,
     ADMIN_HAIRLINE,
+    ADMIN_PILL_BORDER,
     ADMIN_PAGE_BG,
     ADMIN_PILL_BUTTON_SX,
     ADMIN_PRIMARY_BUTTON_SX,
@@ -20,6 +23,17 @@ describe("adminStyles colours", () => {
         ["ADMIN_TEXT", ADMIN_TEXT, "#3b352c"],
         ["ADMIN_TEXT_MUTED", ADMIN_TEXT_MUTED, "#8a807a"],
     ])("%s keeps the value it had before the move", (_name, actual, expected) => {
+        expect(actual).toBe(expected);
+    });
+});
+
+// The admin controls reuse greys already on screen rather than inventing new ones.
+describe("adminStyles control tokens", () => {
+    it.each([
+        ["ADMIN_CONTROL_OFF (the rounded field's hover border)", ADMIN_CONTROL_OFF, "#d3cec1"],
+        ["ADMIN_CONTROL_HOVER (the dropdown and neutral button hover ground)", ADMIN_CONTROL_HOVER, "#f7f5f0"],
+        ["ADMIN_PILL_BORDER (the pill tabs' border)", ADMIN_PILL_BORDER, "#e0e0e0"],
+    ])("%s keeps its value", (_name, actual, expected) => {
         expect(actual).toBe(expected);
     });
 });
