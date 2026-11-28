@@ -16,6 +16,7 @@ import { shownError } from "../../../menu-editor/utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../../menu-editor/utils/menuRules";
 import { useKeetaGroupLoad, useKeetaGroupSheet } from "../../hooks/useKeetaGroups";
 import type { UseKeetaGroupListResult, UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
+import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
 import type { KeetaGroupDetailTO, KeetaGroupSummaryTO, KeetaOptionTO } from "../../types";
 import { isCustomGroup, isRequiredGroup } from "../../utils/groupDraft";
 import { OptionList } from "./OptionList";
@@ -27,12 +28,14 @@ interface GroupSheetProps {
     group: KeetaGroupSummaryTO | null;
     /** The list on screen. Every write reloads it through `actions`, which was made from it. */
     groups: UseKeetaGroupListResult;
+    /** Every Keeta product, for an option's related product. */
+    products: UseKeetaProductListResult;
     actions: UseKeetaGroupsResult;
     onClose: () => void;
 }
 
 /** A choice group: its names and limits, then the options it offers. A new group stays open once saved, for its options. */
-export function GroupSheet({ open, group, actions, onClose }: GroupSheetProps): React.JSX.Element {
+export function GroupSheet({ open, group, groups, products, actions, onClose }: GroupSheetProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     // The `group` prop stays null after a create, so the title follows the form: once saved, the sheet edits the group.
     const [createdHere, setCreatedHere] = useState(false);
@@ -53,19 +56,28 @@ export function GroupSheet({ open, group, actions, onClose }: GroupSheetProps): 
             testId="keeta-group-sheet"
         >
             {/* The sheet mounts its body only while open, so every opening starts from a fresh read. */}
-            <GroupSheetBody groupId={group?.id ?? null} actions={actions} onDone={onClose} onCreated={onCreated} />
+            <GroupSheetBody
+                groupId={group?.id ?? null}
+                groups={groups}
+                products={products}
+                actions={actions}
+                onDone={onClose}
+                onCreated={onCreated}
+            />
         </ResponsiveSheet>
     );
 }
 
 interface GroupSheetBodyProps {
     groupId: number | null;
+    groups: UseKeetaGroupListResult;
+    products: UseKeetaProductListResult;
     actions: UseKeetaGroupsResult;
     onDone: () => void;
     onCreated: () => void;
 }
 
-function GroupSheetBody({ groupId, actions, onDone, onCreated }: GroupSheetBodyProps): React.JSX.Element {
+function GroupSheetBody({ groupId, groups, products, actions, onDone, onCreated }: GroupSheetBodyProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const loaded = useKeetaGroupLoad(groupId, actions.loadGroup);
 
@@ -78,7 +90,7 @@ function GroupSheetBody({ groupId, actions, onDone, onCreated }: GroupSheetBodyP
             </Alert>
         );
     }
-    return <GroupForm initial={loaded.detail} actions={actions} onDone={onDone} onCreated={onCreated} />;
+    return <GroupForm initial={loaded.detail} groups={groups} products={products} actions={actions} onDone={onDone} onCreated={onCreated} />;
 }
 
 /** The option sheet's state. The option outlives `open`, so the sheet keeps its title and content while it fades out. */
@@ -90,6 +102,8 @@ interface OptionSheetState {
 
 interface GroupFormProps {
     initial: KeetaGroupDetailTO | null;
+    groups: UseKeetaGroupListResult;
+    products: UseKeetaProductListResult;
     actions: UseKeetaGroupsResult;
     onDone: () => void;
     onCreated: () => void;
@@ -97,7 +111,7 @@ interface GroupFormProps {
 
 const BOX_SX = { border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3 } as const;
 
-function GroupForm({ initial, actions, onDone, onCreated }: GroupFormProps): React.JSX.Element {
+function GroupForm({ initial, groups, products, actions, onDone, onCreated }: GroupFormProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const sheet = useKeetaGroupSheet({ initial, actions, onDone });
     useEffect(() => {
@@ -289,6 +303,8 @@ function GroupForm({ initial, actions, onDone, onCreated }: GroupFormProps): Rea
                     open={optionSheet.open}
                     group={group}
                     option={optionSheet.option}
+                    groups={groups}
+                    products={products}
                     actions={actions}
                     onChanged={() => void sheet.refresh()}
                     onClose={() => setOptionSheet(prev => ({ ...prev, open: false }))}

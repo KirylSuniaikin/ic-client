@@ -1,7 +1,9 @@
 import * as React from "react";
 import { useState } from "react";
 import { Alert, Box, Button, ButtonBase, Chip, Typography } from "@mui/material";
+import AccountTreeRoundedIcon from "@mui/icons-material/AccountTreeRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { useTranslation } from "react-i18next";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -140,6 +142,25 @@ function OptionRow({ option, rowRef, handle, onOpen }: OptionRowProps): React.JS
                             label={t(`modifiers.options.sourceKinds.${option.sourceKind ?? "FREE"}`)}
                             data-testid={`keeta-option-source-${id}`}
                         />
+                        {option.relatedProductId !== null && (
+                            <Chip
+                                size="small"
+                                icon={<LinkRoundedIcon />}
+                                label={t("modifiers.options.boundTo", {
+                                    name: option.relatedProductName ?? `#${option.relatedProductId}`,
+                                    kind: option.relatedKind ?? "",
+                                })}
+                                data-testid={`keeta-option-related-${id}`}
+                            />
+                        )}
+                        {option.nestedGroups.length > 0 && (
+                            <Chip
+                                size="small"
+                                icon={<AccountTreeRoundedIcon />}
+                                label={t("modifiers.options.opens", { total: option.nestedGroups.length })}
+                                data-testid={`keeta-option-nested-${id}`}
+                            />
+                        )}
                     </Box>
                 </Box>
             </ButtonBase>

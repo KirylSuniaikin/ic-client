@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useEffect } from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
@@ -14,9 +15,13 @@ import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { shownError } from "../../../menu-editor/utils/addonDraft";
 import { NAME_MAX_LENGTH, OPTION_KEETA_DECIMALS } from "../../../menu-editor/utils/menuRules";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
-import type { UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
+import type { UseKeetaGroupListResult, UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
 import { useKeetaOptionForm } from "../../hooks/useKeetaOptionForm";
+import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
 import type { KeetaGroupSummaryTO, KeetaOptionTO } from "../../types";
+import { productChoiceLabel } from "../../utils/optionDraft";
+import { NestedGroupsField } from "./NestedGroupsField";
+import { RelatedProductField } from "./RelatedProductField";
 
 interface OptionSheetProps {
     open: boolean;
@@ -24,14 +29,21 @@ interface OptionSheetProps {
     group: KeetaGroupSummaryTO;
     /** The option to edit; null for a new one. */
     option: KeetaOptionTO | null;
+    /** Every choice group, for the nested groups the option opens. */
+    groups: UseKeetaGroupListResult;
+    /** Every Keeta product, for the related product; read when the sheet opens. */
+    products: UseKeetaProductListResult;
     actions: UseKeetaGroupsResult;
     /** Something was written, so the group on screen is out of date. */
     onChanged: () => void;
     onClose: () => void;
 }
 
-/** Adds a free option to a group, or edits or deletes one: its names and its Keeta price. */
-export function OptionSheet({ open, group, option, actions, onChanged, onClose }: OptionSheetProps): React.JSX.Element {
+/**
+ * Adds a free option to a group, or edits or deletes one: its names, its Keeta price, and either the product it is
+ * bound to or the groups it opens.
+ */
+export function OptionSheet({ open, group, option, groups, products, actions, onChanged, onClose }: OptionSheetProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     return (
         <ResponsiveSheet
@@ -43,7 +55,15 @@ export function OptionSheet({ open, group, option, actions, onChanged, onClose }
             testId="keeta-option-sheet"
         >
             {/* The sheet mounts its body only while open, so every opening starts from the option given. */}
-            <OptionForm group={group} option={option} actions={actions} onChanged={onChanged} onDone={onClose} />
+            <OptionForm
+                group={group}
+                option={option}
+                groups={groups}
+                products={products}
+                actions={actions}
+                onChanged={onChanged}
+                onDone={onClose}
+            />
         </ResponsiveSheet>
     );
 }
@@ -51,6 +71,8 @@ export function OptionSheet({ open, group, option, actions, onChanged, onClose }
 interface OptionFormProps {
     group: KeetaGroupSummaryTO;
     option: KeetaOptionTO | null;
+    groups: UseKeetaGroupListResult;
+    products: UseKeetaProductListResult;
     actions: UseKeetaGroupsResult;
     onChanged: () => void;
     onDone: () => void;
@@ -58,10 +80,19 @@ interface OptionFormProps {
 
 const BOX_SX = { border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5 } as const;
 
-function OptionForm({ group, option, actions, onChanged, onDone }: OptionFormProps): React.JSX.Element {
+const SECTION_TITLE_SX = { color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 } as const;
+
+function OptionForm({ group, option, groups, products, actions, onChanged, onDone }: OptionFormProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const form = useKeetaOptionForm({ group, option, actions, onChanged, onDone });
     const { draft, setField, errors, attempted } = form;
+    const { ensureLoaded: ensureProducts } = products;
+    // The form mounts only while the sheet is open, so the products are read on the first opening and not before.
+    useEffect(() => {
+        ensureProducts();
+    }, [ensureProducts]);
+    const productChoices = products.products.map(product => ({ id: product.id, label: productChoiceLabel(product, products.categories) }));
+    const productsError = products.status === "error" ? products.error : null;
     const madeFrom = option !== null && (option.sourceKind !== null || option.flag !== null) ? option.sourceKind ?? "FLAG" : null;
 
     // "Required" waits for the first Save; a name that is too long or a malformed price shows as typed.
@@ -147,6 +178,36 @@ function OptionForm({ group, option, actions, onChanged, onDone }: OptionFormPro
                         inputProps={{ inputMode: "decimal", "data-testid": "keeta-option-price" }}
                     />
                 )}
+            </Box>
+
+            <Box sx={{ mb: 2 }}>
+                <Typography variant="caption" sx={SECTION_TITLE_SX}>
+                    {t("modifiers.option.relatedTitle")}
+                </Typography>
+                <RelatedProductField
+                    choices={productChoices}
+                    loadError={productsError}
+                    productId={draft.relatedProductId}
+                    kind={draft.relatedKind}
+                    onProductChange={productId => setField("relatedProductId", productId)}
+                    onKindChange={kind => setField("relatedKind", kind)}
+                    locked={form.relatedBlocked}
+                    disabled={form.submitting}
+                />
+            </Box>
+
+            <Box sx={{ mb: 2.5 }}>
+                <Typography variant="caption" sx={SECTION_TITLE_SX}>
+                    {t("modifiers.option.nestedTitle")}
+                </Typography>
+                <NestedGroupsField
+                    groups={groups.groups}
+                    optionGroup={group}
+                    linkedIds={draft.nestedGroupIds}
+                    onChange={ids => setField("nestedGroupIds", ids)}
+                    blocked={form.nestedBlocked}
+                    disabled={form.submitting}
+                />
             </Box>
 
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ADMIN_HAIRLINE, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useKeetaGroups } from "../../hooks/useKeetaGroups";
 import type { UseKeetaGroupListResult } from "../../hooks/useKeetaGroups";
+import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
 import type { KeetaGroupSummaryTO } from "../../types";
 import { groupLimits, isCustomGroup, isRequiredGroup } from "../../utils/groupDraft";
 import { GroupSheet } from "./GroupSheet";
@@ -22,7 +23,13 @@ interface SheetState {
  * Every choice group: the owner's own first, then the ones built from the menu. Each row opens its sheet.
  * Reads the list when it mounts.
  */
-export function GroupList({ list }: { list: UseKeetaGroupListResult }): React.JSX.Element {
+interface GroupListProps {
+    list: UseKeetaGroupListResult;
+    /** Every Keeta product, for an option's related product. */
+    products: UseKeetaProductListResult;
+}
+
+export function GroupList({ list, products }: GroupListProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const { ensureLoaded, status, groups } = list;
     const actions = useKeetaGroups(list.reload);
@@ -91,6 +98,7 @@ export function GroupList({ list }: { list: UseKeetaGroupListResult }): React.JS
                 open={sheet.open}
                 group={sheet.group}
                 groups={list}
+                products={products}
                 actions={actions}
                 onClose={() => setSheet(prev => ({ ...prev, open: false }))}
             />

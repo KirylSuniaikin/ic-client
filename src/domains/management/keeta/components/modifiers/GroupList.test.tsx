@@ -5,6 +5,7 @@ import "../../../../../shared/i18n";
 
 import { GroupList } from "./GroupList";
 import { useKeetaGroupList } from "../../hooks/useKeetaGroups";
+import { useKeetaProductList } from "../../hooks/useKeetaProductList";
 import { MenuNoticeProvider } from "../../../menu-editor/context/MenuNoticeContext";
 import {
     createKeetaGroup,
@@ -53,9 +54,10 @@ const SAUCE_DETAIL = makeGroupDetail({
 
 function Harness(): React.JSX.Element {
     const list = useKeetaGroupList();
+    const products = useKeetaProductList();
     return (
         <MenuNoticeProvider>
-            <GroupList list={list} />
+            <GroupList list={list} products={products} />
         </MenuNoticeProvider>
     );
 }

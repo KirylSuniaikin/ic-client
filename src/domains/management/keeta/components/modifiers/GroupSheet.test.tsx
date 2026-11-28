@@ -5,6 +5,7 @@ import "../../../../../shared/i18n";
 
 import { GroupSheet } from "./GroupSheet";
 import { useKeetaGroupList, useKeetaGroups } from "../../hooks/useKeetaGroups";
+import { useKeetaProductList } from "../../hooks/useKeetaProductList";
 import { MenuNoticeProvider } from "../../../menu-editor/context/MenuNoticeContext";
 import {
     fetchKeetaGroup,
@@ -56,9 +57,10 @@ const DETAILS: Record<number, KeetaGroupDetailTO> = {
 function Harness({ group, onClose }: { group: KeetaGroupSummaryTO; onClose: () => void }): React.JSX.Element {
     const list = useKeetaGroupList();
     const actions = useKeetaGroups(list.reload);
+    const products = useKeetaProductList();
     return (
         <MenuNoticeProvider>
-            <GroupSheet open group={group} groups={list} actions={actions} onClose={onClose} />
+            <GroupSheet open group={group} groups={list} products={products} actions={actions} onClose={onClose} />
         </MenuNoticeProvider>
     );
 }

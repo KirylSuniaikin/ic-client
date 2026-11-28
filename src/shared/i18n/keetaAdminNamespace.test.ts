@@ -201,6 +201,8 @@ const KEETA_NAMESPACE_FILES = [
     "keeta/components/modifiers/ProductList.tsx",
     "keeta/components/modifiers/ProductLinksSheet.tsx",
     "keeta/hooks/useKeetaProductList.ts",
+    "keeta/components/modifiers/RelatedProductField.tsx",
+    "keeta/components/modifiers/NestedGroupsField.tsx",
 ];
 
 /**
@@ -328,11 +330,42 @@ const MODIFIERS_W3_ENGLISH = {
     },
 };
 
+// The English the related-product and nested-group tests assert, word for word.
+const MODIFIERS_W5_ENGLISH = {
+    modifiers: {
+        options: {
+            boundTo: "Bound to {{name}} ({{kind}})",
+            opens: "Opens {{total}} groups",
+        },
+        option: {
+            relatedTitle: "Related product",
+            relatedHint: "Binds the option to a product of the menu, such as the pizza or the drink of a combo.",
+            relatedProduct: "Product",
+            relatedNone: "None",
+            relatedUnknown: "Product {{id}}",
+            relatedLoadFailed: "Could not load the products: {{error}}",
+            relatedBlocked:
+                "The option opens nested groups, and Keeta allows either nested groups or a related product, not both; remove the nested groups first",
+            kindSpu: "As a product (SPU)",
+            kindSku: "As a size (SKU)",
+            kindHintSpu: "Bound as the whole product.",
+            kindHintSku: "Bound as one size of the product. The product's own choice groups come with it.",
+            nestedTitle: "Nested groups",
+            nestedHint:
+                "Groups the customer sees once this option is chosen. Keeta allows two layers. If Check reports RELATION_CONFLICT or NESTING_TOO_DEEP, find the option by the code on its row.",
+            nestedBlocked:
+                "The option is bound to a product, and Keeta allows either a related product or nested groups, not both; clear the product first",
+            relationFailed: "The option was saved, but its related product or nested groups were not: {{error}}",
+        },
+    },
+};
+
 describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
     it("ships the English strings the Modifiers tab's tests assert word for word", () => {
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W2_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W3_ENGLISH);
+        expect(enKeetaAdmin).toMatchObject(MODIFIERS_W5_ENGLISH);
     });
 
     it("has a role label for every Keeta group role in both languages", () => {

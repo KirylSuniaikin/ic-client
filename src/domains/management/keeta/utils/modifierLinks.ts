@@ -11,6 +11,17 @@ export function isProductLinkLocked(
     return product.menuItemId !== null && group.role !== "CUSTOM";
 }
 
+/**
+ * K2: the seed reattaches the seeded groups a seeded option opens (a combo's pizza opening its dough), so detaching
+ * one here would not last. An option of the owner's own group, and an owner's group opened by any option, stay free.
+ */
+export function isNestedLinkLocked(
+    optionGroup: Pick<KeetaGroupSummaryTO, "role">,
+    nested: Pick<KeetaGroupSummaryTO, "role">
+): boolean {
+    return optionGroup.role !== "CUSTOM" && nested.role !== "CUSTOM";
+}
+
 export interface ProductSection {
     /** Null for the products whose category is unknown, listed last. */
     category: KeetaCategoryTO | null;

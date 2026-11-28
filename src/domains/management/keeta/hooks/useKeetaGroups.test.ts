@@ -14,6 +14,8 @@ import {
     fetchKeetaGroupUsage,
     fetchKeetaGroups,
     reorderKeetaOptions,
+    replaceKeetaOptionGroups,
+    setKeetaOptionRelatedProduct,
     updateKeetaGroup,
     updateKeetaOption,
 } from "../../../../shared/api/keeta";
@@ -34,6 +36,8 @@ const mockCreateOption = jest.mocked(createKeetaOption);
 const mockUpdateOption = jest.mocked(updateKeetaOption);
 const mockReorder = jest.mocked(reorderKeetaOptions);
 const mockDeleteOption = jest.mocked(deleteKeetaOption);
+const mockRelated = jest.mocked(setKeetaOptionRelatedProduct);
+const mockNested = jest.mocked(replaceKeetaOptionGroups);
 
 const REQUEST: GroupRequest = { name: "Sauces", nameAr: null, minNumber: 0, maxNumber: null, repeatable: 0 };
 const reloadGroups = jest.fn<Promise<void>, []>();
@@ -128,6 +132,16 @@ const WRITES: Write[] = [
     ],
     ["reordering the options", () => mockReorder.mockResolvedValue([makeOption()]), actions => actions.reorderOptions(21, [90])],
     ["deleting an option", () => mockDeleteOption.mockResolvedValue(undefined), actions => actions.deleteOption(90)],
+    [
+        "binding an option to a related product",
+        () => mockRelated.mockResolvedValue(makeOption({ relatedProductId: 12, relatedKind: "SKU" })),
+        actions => actions.setRelatedProduct(90, { productId: 12, kind: "SKU" }),
+    ],
+    [
+        "replacing the groups an option opens",
+        () => mockNested.mockResolvedValue(makeOption()),
+        actions => actions.replaceNestedGroups(90, [3]),
+    ],
 ];
 
 describe("useKeetaGroups: the group list behind it", () => {
@@ -170,6 +184,19 @@ describe("useKeetaGroups: the group list behind it", () => {
         await expect(result.current.updateGroup(21, REQUEST)).rejects.toMatchObject({ message, status });
 
         expect(reloadGroups).not.toHaveBeenCalled();
+    });
+
+    it("sends the relation and the nested groups to their own endpoints, and passes a refusal on verbatim", async () => {
+        const message = "That would make more than two layers of groups, and Keeta allows two";
+        mockRelated.mockResolvedValue(makeOption());
+        mockNested.mockRejectedValue(new KeetaApiError(message, 422));
+        const { result } = renderHook(() => useKeetaGroups(reloadGroups));
+
+        await result.current.setRelatedProduct(90, { productId: null, kind: null });
+        await expect(result.current.replaceNestedGroups(90, [3])).rejects.toMatchObject({ message, status: 422 });
+
+        expect(mockRelated).toHaveBeenCalledWith(90, { productId: null, kind: null });
+        expect(mockNested).toHaveBeenCalledWith(90, [3]);
     });
 
     it("keeps its calls the same from one render to the next, so effects keyed on them do not re-run", () => {

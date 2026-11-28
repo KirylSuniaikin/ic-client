@@ -1,6 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 
-import { isProductLinkLocked, productSections } from "./modifierLinks";
+import { isNestedLinkLocked, isProductLinkLocked, productSections } from "./modifierLinks";
 import type { KeetaGroupRole } from "../types";
 import { makeKeetaCategory, makeProductSummary } from "../keetaCatalogFixtures.testutil";
 
@@ -15,6 +15,20 @@ describe("isProductLinkLocked", () => {
     ];
     it.each(TABLE)("a product with menuItemId %p and a %s group: locked %p", (menuItemId, role, locked) => {
         expect(isProductLinkLocked({ menuItemId }, { role })).toBe(locked);
+    });
+});
+
+describe("isNestedLinkLocked", () => {
+    const TABLE: [KeetaGroupRole, KeetaGroupRole, boolean][] = [
+        ["COMBO_PIZZA_M", "DOUGH", true],
+        ["COMBO_PIZZA_L", "EXTRAS_L", true],
+        ["BETTER_TOGETHER", "REMOVE", true],
+        ["COMBO_PIZZA_M", "CUSTOM", false],
+        ["CUSTOM", "DOUGH", false],
+        ["CUSTOM", "CUSTOM", false],
+    ];
+    it.each(TABLE)("an option of a %s group opening a %s group: locked %p", (optionRole, nestedRole, locked) => {
+        expect(isNestedLinkLocked({ role: optionRole }, { role: nestedRole })).toBe(locked);
     });
 });
 

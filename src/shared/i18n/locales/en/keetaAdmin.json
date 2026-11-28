@@ -293,6 +293,8 @@
             "noPrice": "No Keeta price",
             "price": "BD {{price}}",
             "reorderLocked": "The order of ingredient-removal options follows the menu editor.",
+            "boundTo": "Bound to {{name}} ({{kind}})",
+            "opens": "Opens {{total}} groups",
             "sourceKinds": {
                 "FLAG": "Built in",
                 "EXTRA": "Extra",
@@ -313,7 +315,22 @@
             "priceHint": "Up to 2 decimals. Empty means no price yet, and the menu check will say so.",
             "priceLocked": "Follows the menu editor's Keeta price.",
             "deleteTitle": "Delete option?",
-            "deleteMessage": "Delete “{{name}}”? It leaves the Keeta menu at the next send."
+            "deleteMessage": "Delete “{{name}}”? It leaves the Keeta menu at the next send.",
+            "relatedTitle": "Related product",
+            "relatedHint": "Binds the option to a product of the menu, such as the pizza or the drink of a combo.",
+            "relatedProduct": "Product",
+            "relatedNone": "None",
+            "relatedUnknown": "Product {{id}}",
+            "relatedLoadFailed": "Could not load the products: {{error}}",
+            "relatedBlocked": "The option opens nested groups, and Keeta allows either nested groups or a related product, not both; remove the nested groups first",
+            "kindSpu": "As a product (SPU)",
+            "kindSku": "As a size (SKU)",
+            "kindHintSpu": "Bound as the whole product.",
+            "kindHintSku": "Bound as one size of the product. The product's own choice groups come with it.",
+            "nestedTitle": "Nested groups",
+            "nestedHint": "Groups the customer sees once this option is chosen. Keeta allows two layers. If Check reports RELATION_CONFLICT or NESTING_TOO_DEEP, find the option by the code on its row.",
+            "nestedBlocked": "The option is bound to a product, and Keeta allows either a related product or nested groups, not both; clear the product first",
+            "relationFailed": "The option was saved, but its related product or nested groups were not: {{error}}"
         },
         "products": {
             "title": "Products",

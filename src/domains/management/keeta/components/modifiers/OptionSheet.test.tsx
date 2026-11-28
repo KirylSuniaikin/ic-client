@@ -5,12 +5,15 @@ import "../../../../../shared/i18n";
 
 import { GroupSheet } from "./GroupSheet";
 import { useKeetaGroupList, useKeetaGroups } from "../../hooks/useKeetaGroups";
+import { useKeetaProductList } from "../../hooks/useKeetaProductList";
 import { MenuNoticeProvider } from "../../../menu-editor/context/MenuNoticeContext";
 import {
     createKeetaOption,
     deleteKeetaOption,
+    fetchKeetaCategories,
     fetchKeetaGroup,
     fetchKeetaGroups,
+    fetchKeetaProducts,
     updateKeetaOption,
 } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../types";
@@ -44,9 +47,10 @@ const DETAILS: Record<number, KeetaGroupDetailTO> = {
 function Harness({ group }: { group: KeetaGroupSummaryTO }): React.JSX.Element {
     const list = useKeetaGroupList();
     const actions = useKeetaGroups(list.reload);
+    const products = useKeetaProductList();
     return (
         <MenuNoticeProvider>
-            <GroupSheet open group={group} groups={list} actions={actions} onClose={() => undefined} />
+            <GroupSheet open group={group} groups={list} products={products} actions={actions} onClose={() => undefined} />
         </MenuNoticeProvider>
     );
 }
@@ -75,6 +79,9 @@ function type(testId: string, value: string): void {
 beforeEach(() => {
     mockGroups.mockResolvedValue([SAUCE, EXTRAS, BETTER]);
     mockGroup.mockImplementation(async id => DETAILS[id]);
+    // The sheet reads the products for its related-product field when it opens.
+    jest.mocked(fetchKeetaProducts).mockResolvedValue([]);
+    jest.mocked(fetchKeetaCategories).mockResolvedValue([]);
 });
 
 describe("OptionSheet: a new free option", () => {

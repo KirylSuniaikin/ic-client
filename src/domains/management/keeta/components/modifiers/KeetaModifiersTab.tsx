@@ -41,7 +41,7 @@ function ModifiersContent(): React.JSX.Element {
                 testId="keeta-modifiers-groups"
                 count={knownCount(groups.groups.length, groups.status !== "ready", groups.status === "error")}
             >
-                <GroupList list={groups} />
+                <GroupList list={groups} products={products} />
             </FoldableCard>
             <FoldableCard
                 title={t("modifiers.products.title")}

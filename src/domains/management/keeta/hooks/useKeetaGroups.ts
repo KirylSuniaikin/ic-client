@@ -9,6 +9,8 @@ import {
     fetchKeetaGroupUsage,
     fetchKeetaGroups,
     reorderKeetaOptions,
+    replaceKeetaOptionGroups,
+    setKeetaOptionRelatedProduct,
     updateKeetaGroup,
     updateKeetaOption,
 } from "../../../../shared/api/keeta";
@@ -24,6 +26,7 @@ import type {
     KeetaOptionTO,
     OptionCreateRequest,
     OptionUpdateRequest,
+    RelatedProductRequest,
 } from "../types";
 import {
     draftFromGroup,
@@ -111,6 +114,10 @@ export interface UseKeetaGroupsResult {
     /** `ids` is every live option of the group, in the wanted order. */
     reorderOptions: (groupId: number, ids: number[]) => Promise<KeetaOptionTO[]>;
     deleteOption: (id: number) => Promise<void>;
+    /** `{productId: null, kind: null}` clears the relation. */
+    setRelatedProduct: (id: number, request: RelatedProductRequest) => Promise<KeetaOptionTO>;
+    /** `groupIds` is every group the option opens, in the wanted order; empty detaches them all. */
+    replaceNestedGroups: (id: number, groupIds: number[]) => Promise<KeetaOptionTO>;
 }
 
 /**
@@ -145,10 +152,42 @@ export function useKeetaGroups(reloadGroups: () => Promise<void>): UseKeetaGroup
     const updateOption = useCallback((id: number, request: OptionUpdateRequest) => run(() => updateKeetaOption(id, request), true), [run]);
     const reorderOptions = useCallback((groupId: number, ids: number[]) => run(() => reorderKeetaOptions(groupId, ids), true), [run]);
     const deleteOption = useCallback((id: number) => run(() => deleteKeetaOption(id), true), [run]);
+    const setRelatedProduct = useCallback(
+        (id: number, request: RelatedProductRequest) => run(() => setKeetaOptionRelatedProduct(id, request), true),
+        [run]
+    );
+    const replaceNestedGroups = useCallback(
+        (id: number, groupIds: number[]) => run(() => replaceKeetaOptionGroups(id, groupIds), true),
+        [run]
+    );
 
     return useMemo(
-        () => ({ loadGroup, createGroup, updateGroup, loadUsage, deleteGroup, createOption, updateOption, reorderOptions, deleteOption }),
-        [loadGroup, createGroup, updateGroup, loadUsage, deleteGroup, createOption, updateOption, reorderOptions, deleteOption]
+        () => ({
+            loadGroup,
+            createGroup,
+            updateGroup,
+            loadUsage,
+            deleteGroup,
+            createOption,
+            updateOption,
+            reorderOptions,
+            deleteOption,
+            setRelatedProduct,
+            replaceNestedGroups,
+        }),
+        [
+            loadGroup,
+            createGroup,
+            updateGroup,
+            loadUsage,
+            deleteGroup,
+            createOption,
+            updateOption,
+            reorderOptions,
+            deleteOption,
+            setRelatedProduct,
+            replaceNestedGroups,
+        ]
     );
 }
 
