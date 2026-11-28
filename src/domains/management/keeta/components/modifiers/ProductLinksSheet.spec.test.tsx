@@ -1,7 +1,7 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React, { useEffect, useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import "../../../../../shared/i18n";
+import i18n from "../../../../../shared/i18n";
 
 import { ProductLinksSheet } from "./ProductLinksSheet";
 import { useKeetaGroupList } from "../../hooks/useKeetaGroups";
@@ -135,6 +135,40 @@ describe("ProductLinksSheet: the Keeta size name, reading", () => {
         await openSheet({ ...MARGHERITA, ...shown });
 
         expect(screen.getByTestId("keeta-product-spec-shown").textContent).toBe(text);
+    });
+
+    it("isolates the Arabic size name in a <bdi>, so the closing quote and full stop stay after it", async () => {
+        await openSheet({ ...MARGHERITA, displaySpec: "Medium", displaySpecAr: "وسط" });
+
+        const shown = screen.getByTestId("keeta-product-spec-shown");
+        const arabic = within(shown).getByTestId("keeta-product-spec-shown-ar");
+        expect(arabic.tagName).toBe("BDI");
+        expect(arabic.textContent).toBe("وسط");
+        expect(shown.innerHTML).toBe('Keeta shows “Medium” / “<bdi data-testid="keeta-product-spec-shown-ar">وسط</bdi>”.');
+    });
+
+    it("isolates the Arabic size name in the Arabic sentence too", async () => {
+        await i18n.changeLanguage("ar");
+        try {
+            await openSheet({ ...MARGHERITA, displaySpec: "Medium", displaySpecAr: "وسط" });
+
+            expect(screen.getByTestId("keeta-product-spec-shown").textContent).toBe("تعرض كيتا «Medium» / «وسط».");
+            expect(screen.getByTestId("keeta-product-spec-shown-ar").textContent).toBe("وسط");
+        } finally {
+            await i18n.changeLanguage("en");
+        }
+    });
+
+    it("puts no <bdi> in the sentence when there is no Arabic size name", async () => {
+        await openSheet({ ...MARGHERITA, displaySpec: "Medium", displaySpecAr: null });
+
+        expect(screen.queryByTestId("keeta-product-spec-shown-ar")).toBeNull();
+    });
+
+    it("leaves the same gap under the size-name heading as a section caption in the option sheet", async () => {
+        await openSheet();
+
+        expect(window.getComputedStyle(screen.getByTestId("keeta-product-spec-title")).marginBottom).toBe("8px");
     });
 
     it("offers the size word as the placeholder of an inherited name only", async () => {

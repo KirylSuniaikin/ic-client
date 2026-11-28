@@ -1,3 +1,4 @@
+// Assumed: "the same section spacing as OptionSheet" is the 8px (mb: 1) OptionSheet leaves above the first field of a section.
 import * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
@@ -102,6 +103,26 @@ interface ProductLinksFormProps {
     onDone: () => void;
 }
 
+// Stands in for the Arabic name while the sentence is translated, so the name can be put back inside a <bdi>
+// without being parsed as markup. A private-use character: no translation or size name contains it.
+const AR_SLOT = "\uE000";
+
+/**
+ * The sentence with its Arabic name isolated: unisolated, an RTL name in an LTR sentence carries the closing
+ * quote and full stop after it to the wrong side.
+ */
+function isolateArabic(sentence: string, arabic: string): React.ReactNode {
+    const at = sentence.lastIndexOf(AR_SLOT);
+    if (at < 0) return sentence;
+    return (
+        <>
+            {sentence.slice(0, at)}
+            <bdi data-testid="keeta-product-spec-shown-ar">{arabic}</bdi>
+            {sentence.slice(at + AR_SLOT.length)}
+        </>
+    );
+}
+
 function sameIds(a: readonly number[], b: readonly number[]): boolean {
     return a.length === b.length && a.every((id, index) => id === b[index]);
 }
@@ -129,12 +150,12 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
     const specText = attempted && specErrors.spec !== null ? tooLongText : undefined;
     const specArText = attempted && specErrors.specAr !== null ? tooLongText : undefined;
     // Read from the stored product, not the draft: it is what Keeta is sent until the next save.
-    const shownSpec =
+    const shownSpec: React.ReactNode =
         baseline.displaySpec === null
             ? t("modifiers.productSpec.shownNone")
             : baseline.displaySpecAr === null
               ? t("modifiers.productSpec.shownEn", { en: baseline.displaySpec })
-              : t("modifiers.productSpec.shownBoth", { en: baseline.displaySpec, ar: baseline.displaySpecAr });
+              : isolateArabic(t("modifiers.productSpec.shownBoth", { en: baseline.displaySpec, ar: AR_SLOT }), baseline.displaySpecAr);
 
     useEffect(() => {
         mounted.current = true;
@@ -214,7 +235,11 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
             </Box>
 
             <Box sx={{ mb: 2 }} data-testid="keeta-product-spec-block">
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
+                <Typography
+                    variant="caption"
+                    sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1 }}
+                    data-testid="keeta-product-spec-title"
+                >
                     {t("modifiers.productSpec.title")}
                 </Typography>
                 {!specEditable && (
