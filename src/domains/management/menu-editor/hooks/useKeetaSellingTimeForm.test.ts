@@ -35,6 +35,20 @@ describe("useKeetaSellingTimeForm", () => {
         expect(result.current.error).toBeNull();
     });
 
+    it("counts Save as attempted only once it is pressed", async () => {
+        const { result } = setup(WEEKLY);
+
+        expect(result.current.attempted).toBe(false);
+        act(() => result.current.setPeriodTime("Monday", 0, false, "noon"));
+        expect(result.current.attempted).toBe(false);
+
+        await act(async () => {
+            await result.current.submit();
+        });
+
+        expect(result.current.attempted).toBe(true);
+    });
+
     it("starts all day with every day closed when nothing is stored", () => {
         const { result } = setup(null);
 

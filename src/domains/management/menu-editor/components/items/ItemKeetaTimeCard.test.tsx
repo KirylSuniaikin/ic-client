@@ -308,6 +308,46 @@ describe("ItemKeetaTimeCard: saving from the sheet", () => {
         expect(mockSet).toHaveBeenCalledTimes(2);
     });
 
+    it("marks a time that is not one on its own field once Save is pressed, and clears it when corrected", async () => {
+        await renderReady();
+        await openSheet();
+        click(`${P}-mode-weekly`);
+        click(`${P}-switch-thu`);
+        type(`${P}-thu-0-start`, "1100");
+        click(`${P}-thu-add`);
+        type(`${P}-thu-1-end`, "25:00");
+
+        expect(input(`${P}-thu-0-start`).getAttribute("aria-invalid")).toBe("false");
+
+        click(`${P}-save`);
+
+        expect((await screen.findByTestId(`${P}-error`)).textContent).toBe("Thursday: “1100” is not a time. Use HH:mm, for example 09:00.");
+        expect(input(`${P}-thu-0-start`).getAttribute("aria-invalid")).toBe("true");
+        expect(input(`${P}-thu-0-end`).getAttribute("aria-invalid")).toBe("false");
+        expect(input(`${P}-thu-1-start`).getAttribute("aria-invalid")).toBe("false");
+        expect(input(`${P}-thu-1-end`).getAttribute("aria-invalid")).toBe("true");
+
+        type(`${P}-thu-0-start`, "11:00");
+
+        expect(input(`${P}-thu-0-start`).getAttribute("aria-invalid")).toBe("false");
+        expect(input(`${P}-thu-1-end`).getAttribute("aria-invalid")).toBe("true");
+    });
+
+    it("leaves both fields unmarked when the period is refused only for its order", async () => {
+        await renderReady();
+        await openSheet();
+        click(`${P}-mode-weekly`);
+        click(`${P}-switch-mon`);
+        type(`${P}-mon-0-start`, "18:00");
+        type(`${P}-mon-0-end`, "02:00");
+
+        click(`${P}-save`);
+
+        await screen.findByTestId(`${P}-error`);
+        expect(input(`${P}-mon-0-start`).getAttribute("aria-invalid")).toBe("false");
+        expect(input(`${P}-mon-0-end`).getAttribute("aria-invalid")).toBe("false");
+    });
+
     it("names the day the bad time is on, not always Monday", async () => {
         await renderReady();
         await openSheet();

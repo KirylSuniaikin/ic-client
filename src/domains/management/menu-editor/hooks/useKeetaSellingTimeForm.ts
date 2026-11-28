@@ -29,6 +29,8 @@ export interface UseKeetaSellingTimeFormResult {
     removePeriod: (day: ScheduleDay, index: number) => void;
     setPeriodTime: (day: ScheduleDay, index: number, end: boolean, text: string) => void;
     submitting: boolean;
+    /** Save was pressed once; from then on a time that does not read as one is marked on its field. */
+    attempted: boolean;
     /** A period the client cannot send, worded with its day, or the server's refusal verbatim. */
     error: string | null;
     submit: () => Promise<void>;
@@ -54,6 +56,7 @@ export function useKeetaSellingTimeForm({ stored, itemName, save, onDone }: Keet
     const [mode, setModeState] = useState<SellingTimeMode>(() => modeOf(stored));
     const [week, setWeek] = useState<WorkingHoursSchedule>(() => weekOf(stored));
     const [submitting, setSubmitting] = useState(false);
+    const [attempted, setAttempted] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const mounted = useRef(true);
     // A ref as well as the state: two clicks in one tick both see the state from before the first.
@@ -82,6 +85,7 @@ export function useKeetaSellingTimeForm({ stored, itemName, save, onDone }: Keet
 
     const submit = async (): Promise<void> => {
         if (submittingRef.current) return;
+        setAttempted(true);
         // A stored date range nobody replaced: nothing was chosen, so nothing is sent.
         if (mode === "ranges") {
             onDone();
@@ -116,5 +120,5 @@ export function useKeetaSellingTimeForm({ stored, itemName, save, onDone }: Keet
         onDone();
     };
 
-    return { mode, setMode, week, setDayOpen, addPeriod, removePeriod, setPeriodTime, submitting, error, submit };
+    return { mode, setMode, week, setDayOpen, addPeriod, removePeriod, setPeriodTime, submitting, attempted, error, submit };
 }

@@ -9,6 +9,7 @@ import {
     KEETA_WEEK_DAYS,
     addPeriod,
     formatBahrainStamp,
+    isPeriodTime,
     keetaWeeklyToSchedule,
     modeOf,
     removePeriod,
@@ -317,5 +318,22 @@ describe("sameSellingTime", () => {
         expect(sameSellingTime(a, b)).toBe(true);
         expect(sameSellingTime(a, c)).toBe(false);
         expect(sameSellingTime(a, weekly("11:00-14:00"))).toBe(false);
+    });
+});
+
+describe("isPeriodTime", () => {
+    it.each(["09:00", "9:00", "23:59", " 12:30 "])("reads %j as a start and as an end", text => {
+        expect(isPeriodTime(text, false)).toBe(true);
+        expect(isPeriodTime(text, true)).toBe(true);
+    });
+
+    it.each(["abc", "25:00", "12:60", "12", "12:5", "", "1100"])("refuses %j on either side", text => {
+        expect(isPeriodTime(text, false)).toBe(false);
+        expect(isPeriodTime(text, true)).toBe(false);
+    });
+
+    it("takes 24:00 as an end only", () => {
+        expect(isPeriodTime("24:00", true)).toBe(true);
+        expect(isPeriodTime("24:00", false)).toBe(false);
     });
 });

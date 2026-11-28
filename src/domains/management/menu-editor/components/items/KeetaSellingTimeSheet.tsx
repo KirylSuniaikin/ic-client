@@ -17,7 +17,7 @@ import type { KeetaAvailableTimeTO, KeetaTimeRangeTO } from "../../../keeta/type
 import type { UseKeetaSellingTimeResult } from "../../hooks/useKeetaSellingTime";
 import { useKeetaSellingTimeForm } from "../../hooks/useKeetaSellingTimeForm";
 import type { UseKeetaSellingTimeFormResult } from "../../hooks/useKeetaSellingTimeForm";
-import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS, formatBahrainStamp } from "../../utils/keetaSellingTime";
+import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS, formatBahrainStamp, isPeriodTime } from "../../utils/keetaSellingTime";
 import type { ScheduleDay } from "../../utils/keetaSellingTime";
 import { ItemSwitchRow } from "./ItemSwitchRow";
 
@@ -205,8 +205,11 @@ interface PeriodRowProps {
 
 function PeriodRow({ day, dayKey, dayName, index, shift, form }: PeriodRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    const { submitting } = form;
+    const { submitting, attempted } = form;
     const prefix = `${TEST_ID}-${dayKey}-${index}`;
+    // The banner names only the first bad time; the outline marks every one, as long as it stays unreadable.
+    const startInvalid = attempted && !isPeriodTime(shift[0], false);
+    const endInvalid = attempted && !isPeriodTime(shift[1], true);
 
     return (
         <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
@@ -215,6 +218,7 @@ function PeriodRow({ day, dayKey, dayName, index, shift, form }: PeriodRowProps)
                 value={shift[0]}
                 placeholder="HH:mm"
                 onChange={event => form.setPeriodTime(day, index, false, event.target.value)}
+                error={startInvalid}
                 disabled={submitting}
                 sx={{ width: 104, ...ROUNDED_FIELD_SX }}
                 inputProps={{
@@ -231,6 +235,7 @@ function PeriodRow({ day, dayKey, dayName, index, shift, form }: PeriodRowProps)
                 value={shift[1]}
                 placeholder="HH:mm"
                 onChange={event => form.setPeriodTime(day, index, true, event.target.value)}
+                error={endInvalid}
                 disabled={submitting}
                 sx={{ width: 104, ...ROUNDED_FIELD_SX }}
                 inputProps={{

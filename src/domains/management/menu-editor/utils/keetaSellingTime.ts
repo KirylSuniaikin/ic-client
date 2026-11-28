@@ -62,6 +62,11 @@ function parseClock(text: string, isEnd: boolean): number | null {
     return hours > 23 ? null : hours * MINUTES_PER_HOUR + minutes;
 }
 
+/** Whether a period's start (`isEnd` false) or end reads as a time; Save refuses a period whose text does not. */
+export function isPeriodTime(text: string, isEnd: boolean): boolean {
+    return parseClock(text, isEnd) !== null;
+}
+
 function formatClock(minutes: number): string {
     const hours = Math.floor(minutes / MINUTES_PER_HOUR);
     return `${String(hours).padStart(2, "0")}:${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}`;
