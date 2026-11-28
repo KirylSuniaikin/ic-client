@@ -309,6 +309,40 @@ describe("BluetoothPrinterService.formatOrderItems -- part marker (courier-capac
     });
 });
 
+// K30: Keeta writes a combo line's own options (e.g. Gift Wrap) into that line's note.
+describe("BluetoothPrinterService -- the note of a Keeta combo line", () => {
+    const COMBO_TICKET_WITHOUT_LINE_NOTE =
+        "1x Family Deal (Large)\n" +
+        "    Zaatar Manakish (Small)\n" +
+        `      ${highlighted("+ Cheese")}\n` +
+        `      ${highlighted("Note: light salt")}\n` +
+        "\n";
+
+    it("prints the combo line's note above its pick", async () => {
+        const order = buildOrder([{ ...COMBO_ITEM, noteTranslated: "Gift Wrap" }], { order_type: "Keeta" });
+
+        await bluetoothPrinterService.printOrder(order);
+
+        expect(mockWriteCalls[0]).toContain(
+            "1x Family Deal (Large)\n" +
+            `   ${highlighted("Note: Gift Wrap")}\n` +
+            "    Zaatar Manakish (Small)\n"
+        );
+    });
+
+    it("prints a Keeta combo line with no note exactly as before", () => {
+        expect(bluetoothPrinterService.formatOrderItems([COMBO_ITEM], undefined, "Keeta"))
+            .toBe(COMBO_TICKET_WITHOUT_LINE_NOTE);
+    });
+
+    it("leaves a non-Keeta combo line's note off the ticket", () => {
+        const withNote: OrderItem = { ...COMBO_ITEM, note: "Gift Wrap", description: "+ ring the bell" };
+
+        expect(bluetoothPrinterService.formatOrderItems([withNote], undefined, "Pick Up"))
+            .toBe(COMBO_TICKET_WITHOUT_LINE_NOTE);
+    });
+});
+
 describe("BluetoothPrinterService.printOrder -- totals rounding", () => {
     it("prints totals rounded to three decimals, never a float-noise tail", async () => {
         const order = { ...buildOrder([PIZZA_ITEM]), amount_paid: 13.5 };

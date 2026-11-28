@@ -22,7 +22,7 @@ import {CircularTimer} from "../../../../shared/components/CircularTimer";
 import BluetoothPrinterService from "../../../../services/BluetoothPrinterService";
 import {usePreciseCountdown} from "../../../../shared/hooks/usePreciseCountdown";
 import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
-import type {Order, OrderItem, ComboItemTO, KitchenPartStatus} from '../../../order/types';
+import type {Order, OrderItem, OrderType, ComboItemTO, KitchenPartStatus} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
 import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
 import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
@@ -128,9 +128,26 @@ function renderComboDescription(comboItems: ComboItemTO[]): JSX.Element[] {
     });
 }
 
-export function renderItemDetails(item: OrderItem): JSX.Element | null {
+/**
+ * K30: only the Keeta mapper writes a combo line's own options into its note. A website/POS combo
+ * line can still carry a note (OrderMapper stores it verbatim, and resolveKitchenNote parses legacy
+ * descriptions), so the row is gated on Keeta to leave every other card unchanged.
+ */
+function renderComboLineNote(item: OrderItem, orderType?: OrderType): JSX.Element | null {
+    if (orderType !== "Keeta") return null;
+    const note = resolveKitchenNote(item);
+    return note ? (
+        <Box sx={{mt: 1, ml: 1}}>
+            <Typography variant="body2" sx={{color: colorRed}}>
+                + {note}
+            </Typography>
+        </Box>
+    ) : null;
+}
+
+export function renderItemDetails(item: OrderItem, orderType?: OrderType): JSX.Element | null {
     if (item.category === "Combo Deals" && Array.isArray(item.comboItemTO)) {
-        return <>{renderComboDescription(item.comboItemTO)}</>;
+        return <>{renderComboLineNote(item, orderType)}{renderComboDescription(item.comboItemTO)}</>;
     }
 
     const lines = buildTicketLines(item);
@@ -547,7 +564,7 @@ function OrderCard({
                                     )}
                             </Typography>
 
-                            {renderItemDetails(item)}
+                            {renderItemDetails(item, order.order_type)}
                         </Box>
                     ))}
                 </Box>

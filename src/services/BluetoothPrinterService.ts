@@ -107,7 +107,7 @@ class BluetoothPrinterService {
      * nowhere in particular) gets a plain-text "[Part k/N]" marker ("[Part k/N: q of Q]" per share for a cut line), mirroring the kitchen card's own
      * "Part k/N" label so the two surfaces never disagree about which item goes with which rider.
      */
-    formatOrderItems(items: Order['items'], partsTotal?: number): string {
+    formatOrderItems(items: Order['items'], partsTotal?: number, orderType?: Order['order_type']): string {
         let result = "";
         const isSplit = (partsTotal ?? 1) > 1;
 
@@ -122,6 +122,12 @@ class BluetoothPrinterService {
             result += `${item.quantity}x ${item.name}${item.size ? " (" + item.size + ")" : ""}${partMarker}\n`;
 
             if (item.category === "Combo Deals" && Array.isArray(item.comboItemTO)) {
+                // K30: only the Keeta mapper writes a combo line's own options into its note; a
+                // website/POS combo line can still carry one, so other tickets stay unchanged.
+                const comboLineNote = orderType === "Keeta" ? resolveKitchenNote(item) : "";
+                if (comboLineNote) {
+                    result += `   ${highlightLine(`Note: ${comboLineNote}`)}\n`;
+                }
                 for (const comboItem of item.comboItemTO) {
                     result += `    ${comboItem.name}${comboItem.size ? " (" + comboItem.size + ")" : ""}\n`;
 
@@ -248,7 +254,7 @@ class BluetoothPrinterService {
                 : "",
             `Payment type: ${order.payment_type || "N/A"}\n`,
             "--------------------------\n",
-            this.formatOrderItems(order.items, order.partsTotal),
+            this.formatOrderItems(order.items, order.partsTotal, order.order_type),
             "--------------------------\n",
             `Total: ${totals.net} BHD\n`,
             `VAT: ${totals.vat} BHD\n`,
