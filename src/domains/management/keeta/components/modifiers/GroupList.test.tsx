@@ -197,7 +197,7 @@ describe("GroupList: creating a group", () => {
         expect(screen.getByTestId("keeta-group-sheet").textContent).toContain("Edit choice group");
         expect(mockCreateGroup).toHaveBeenCalledWith({ name: "Sauce choice", nameAr: "اختيار الصوص", minNumber: 1, maxNumber: 1, repeatable: 0 });
         expect(screen.getByTestId("keeta-group-empty-required").textContent).toBe(
-            "This group is required but has no options yet. Check will refuse the menu until it has one."
+            "This group is required but has no options yet. Send to Keeta will stop until it has one."
         );
         expect(screen.getByTestId("keeta-option-add")).toBeTruthy();
         expect(screen.getByTestId("keeta-group-delete")).toBeTruthy();

@@ -333,17 +333,46 @@
     "neverSynced": "No sync yet",
     "upToDate": "Up to date",
     "notUpToDate": "Changes not sent",
-    "check": "Check menu",
     "send": "Send to Keeta",
     "fetch": "Fetch Keeta menu",
     "submitted": "Keeta task {{taskId}}.",
     "caption": "Keeta's answer appears under Sync history.",
-    "review": {
-      "title": "Menu check: {{shop}}"
-    },
+    "checking": "Checking the menu…",
+    "sending": "Sending…",
     "confirm": {
       "title": "Send the menu to Keeta?",
-      "message": "Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos."
+      "message": "The menu is checked first, and nothing is sent if something is wrong. If it passes, Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos."
+    },
+    "problems": {
+      "title": "Nothing was sent. Fix these first:",
+      "unnamed": "An entry",
+      "MISSING_PRICE": "{{name}} has no Keeta price.",
+      "BAD_PRICE_PRECISION": "{{name}} has a Keeta price with too many decimals.",
+      "NEGATIVE_PRICE": "{{name}} has a negative Keeta price.",
+      "MISSING_NAME": "{{name}} has no name.",
+      "CATEGORY_MISSING": "{{name}} has no category on Keeta.",
+      "INVALID_AVAILABLE_TIME": "{{name}} has a Keeta selling time that Keeta would refuse.",
+      "RELATION_CONFLICT": "{{name}} is bound to a product and also opens nested groups; keep only one of them.",
+      "EMPTY_MENU": "The menu has no products, so sending it would empty the menu on Keeta.",
+      "TOO_MANY_CATEGORIES": "The menu has more categories than Keeta allows.",
+      "DUPLICATE_CATEGORY_NAME": "Two categories are named {{name}}.",
+      "TOO_MANY_SPUS": "The menu has more products than Keeta allows.",
+      "TOO_MANY_SPECIALTY": "More products are featured than Keeta allows.",
+      "TOO_MANY_GROUPS": "The menu has more choice groups than Keeta allows.",
+      "TOO_MANY_OPTIONS": "The menu has more options than Keeta allows.",
+      "EMPTY_GROUP": "The choice group {{name}} has no options.",
+      "INVALID_MIN_MAX": "The limits of the choice group {{name}} do not fit its number of options.",
+      "REQUIRED_GROUP_ALL_SOLD_OUT": "Every option of the required choice group {{name}} is sold out.",
+      "DUPLICATE_CODE": "{{name}} appears twice in the menu.",
+      "EMPTY_SKU_LIST": "{{name}} has no size to sell.",
+      "UNKNOWN_GROUP_REFERENCE": "{{name}} offers a choice group that is not in the menu.",
+      "NESTED_OPTION_NAME_CLASH": "The option {{name}} opens nested groups but has the name of a product.",
+      "NESTING_TOO_DEEP": "The option {{name}} opens a third layer of choices; Keeta allows two.",
+      "other": "{{name}}: Keeta would refuse this."
+    },
+    "notes": {
+      "show": "Show notes ({{total}})",
+      "hide": "Hide notes"
     },
     "live": {
       "title": "Keeta's menu: {{shop}}",

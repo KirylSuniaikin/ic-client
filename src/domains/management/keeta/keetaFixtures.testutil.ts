@@ -94,7 +94,14 @@ export function makeStatus(overrides: Partial<KeetaStatusTO> = {}): KeetaStatusT
 }
 
 export function makeIssue(overrides: Partial<KeetaMenuIssueTO> = {}): KeetaMenuIssueTO {
-    return { code: "MISSING_PRICE", openItemCode: "spu-12", message: "Product has no Keeta price", ...overrides };
+    return {
+        code: "MISSING_PRICE",
+        openItemCode: "spu-12",
+        message: "Product has no Keeta price",
+        itemName: "Margherita",
+        menuItemGroupId: 12,
+        ...overrides,
+    };
 }
 
 export function makeSyncReport(overrides: Partial<KeetaSyncReportTO> = {}): KeetaSyncReportTO {

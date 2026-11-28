@@ -18,6 +18,7 @@ import {
     unitLabelKey,
     unitNameKey,
 } from "../../domains/management/menu-editor/utils/menuLabels";
+import { KEETA_BLOCKING_CODES } from "../../domains/management/menu-editor/utils/aggregators";
 import { BUILT_IN_TRAITS, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
 import type { ItemSize } from "../../domains/management/menu-editor/types";
 
@@ -461,24 +462,38 @@ const PHASE_P5_ENGLISH = {
         neverSynced: "No sync yet",
         upToDate: "Up to date",
         notUpToDate: "Changes not sent",
-        check: "Check menu",
         send: "Send to Keeta",
         submitted: "Keeta task {{taskId}}.",
         caption: "Keeta's answer appears under Sync history.",
-        review: { title: "Menu check: {{shop}}" },
+        checking: "Checking the menu…",
+        sending: "Sending…",
         confirm: {
             title: "Send the menu to Keeta?",
-            message: "Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos.",
+            message:
+                "The menu is checked first, and nothing is sent if something is wrong. If it passes, Keeta's menu for {{shop}} is replaced by ours as it is now: items, prices, options and photos.",
+        },
+        problems: {
+            title: "Nothing was sent. Fix these first:",
+            unnamed: "An entry",
+            MISSING_PRICE: "{{name}} has no Keeta price.",
+            other: "{{name}}: Keeta would refuse this.",
+        },
+        notes: {
+            show: "Show notes ({{total}})",
+            hide: "Hide notes",
         },
     },
 };
+
+// Whole-menu findings are about no one product, so their sentence names none.
+const WHOLE_MENU_CODES = ["EMPTY_MENU", "TOO_MANY_CATEGORIES", "TOO_MANY_SPUS", "TOO_MANY_SPECIALTY", "TOO_MANY_GROUPS", "TOO_MANY_OPTIONS"];
 
 // The files of the Aggregators section that ask this namespace for words. Keeta's own words are read there through
 // `tKeeta`, which this scan does not match, and are checked in keetaAdminNamespace.test.ts.
 const PHASE_P5_WORDING_FILES = [
     "components/aggregators/AggregatorsSection.tsx",
     "components/aggregators/AggregatorStoreRow.tsx",
-    "components/aggregators/AggregatorReviewSheet.tsx",
+    "components/aggregators/KeetaSendResult.tsx",
     "hooks/useAggregators.ts",
     "components/aggregators/KeetaLiveMenuSheet.tsx",
     "hooks/useKeetaLiveMenu.ts",
@@ -639,10 +654,47 @@ describe("i18n menuAdmin namespace: the Aggregators strings", () => {
         expect(i18n.t("aggregators.loadFailed", { ns: "menuAdmin", lng: "en", error: "Request failed (HTTP 500)" })).toBe(
             "Could not load the Keeta stores: Request failed (HTTP 500)"
         );
-        expect(i18n.t("aggregators.review.title", { ns: "menuAdmin", lng: "en", shop: "IC Pizza Al Hidd" })).toBe("Menu check: IC Pizza Al Hidd");
         expect(i18n.t("aggregators.confirm.message", { ns: "menuAdmin", lng: "en", shop: "IC Pizza Al Hidd" })).toBe(
-            "Keeta's menu for IC Pizza Al Hidd is replaced by ours as it is now: items, prices, options and photos."
+            "The menu is checked first, and nothing is sent if something is wrong. If it passes, Keeta's menu for IC Pizza Al Hidd is replaced by ours as it is now: items, prices, options and photos."
         );
+        expect(i18n.t("aggregators.problems.MISSING_PRICE", { ns: "menuAdmin", lng: "en", name: "Pepperoni" })).toBe("Pepperoni has no Keeta price.");
+        expect(i18n.t("aggregators.notes.show", { ns: "menuAdmin", lng: "en", total: 2 })).toBe("Show notes (2)");
+    });
+
+    it.each([...KEETA_BLOCKING_CODES, "other"])("words the Send problem %s in both languages, naming the product unless it is about the whole menu", code => {
+        for (const language of LANGUAGES) {
+            const sentence = i18n.t(`aggregators.problems.${code}`, { ns: "menuAdmin", lng: language, name: "Pepperoni" });
+
+            expect(typeof labelOf(language, `aggregators.problems.${code}`)).toBe("string");
+            if (WHOLE_MENU_CODES.includes(code)) {
+                expect(sentence).not.toContain("Pepperoni");
+            } else {
+                expect(sentence).toContain("Pepperoni");
+            }
+            // The owner reads sentences, never Keeta's code.
+            expect(sentence).not.toContain(code);
+        }
+    });
+
+    it("has the problems title and the unnamed fallback in both languages", () => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, "aggregators.problems.title")).toBe("string");
+            expect(typeof labelOf(language, "aggregators.problems.unnamed")).toBe("string");
+        }
+    });
+
+    it("words exactly the blocking codes, plus the title, the fallback and other, in both languages", () => {
+        const expected = [...KEETA_BLOCKING_CODES, "other", "title", "unnamed"].sort();
+
+        expect(Object.keys(enMenuAdmin.aggregators.problems).sort()).toEqual(expected);
+        expect(Object.keys(arMenuAdmin.aggregators.problems).sort()).toEqual(expected);
+    });
+
+    it("no longer ships the removed Check and review wording", () => {
+        expect(enMenuAdmin.aggregators).not.toHaveProperty("check");
+        expect(enMenuAdmin.aggregators).not.toHaveProperty("review");
+        expect(arMenuAdmin.aggregators).not.toHaveProperty("check");
+        expect(arMenuAdmin.aggregators).not.toHaveProperty("review");
     });
 
     it("interpolates the same values into the Arabic wording", () => {
@@ -650,8 +702,8 @@ describe("i18n menuAdmin namespace: the Aggregators strings", () => {
         expect(i18n.t("aggregators.lastSync", { ns: "menuAdmin", lng: "ar", at: "2026-10-22 20:00" })).toContain("2026-10-22 20:00");
         expect(i18n.t("aggregators.submitted", { ns: "menuAdmin", lng: "ar", taskId: 777 })).toContain("777");
         expect(i18n.t("aggregators.loadFailed", { ns: "menuAdmin", lng: "ar", error: "Request failed (HTTP 500)" })).toContain("Request failed (HTTP 500)");
-        expect(i18n.t("aggregators.review.title", { ns: "menuAdmin", lng: "ar", shop: "IC Pizza Al Hidd" })).toContain("IC Pizza Al Hidd");
         expect(i18n.t("aggregators.confirm.message", { ns: "menuAdmin", lng: "ar", shop: "IC Pizza Al Hidd" })).toContain("IC Pizza Al Hidd");
+        expect(i18n.t("aggregators.notes.show", { ns: "menuAdmin", lng: "ar", total: 2 })).toContain("2");
     });
 
     it.each(PHASE_P5_WORDING_FILES)("finds in both languages every key %s names", file => {

@@ -1,9 +1,19 @@
 import { describe, it, expect } from "@jest/globals";
-import { SYNC_COUNT_KEYS, isCleanDryRun, lastSyncStamp, liveMenuIsSame, liveProductsByCategory, menuIssueLines } from "./aggregators";
+import {
+    KEETA_BLOCKING_CODES,
+    SYNC_COUNT_KEYS,
+    isCleanDryRun,
+    lastSyncStamp,
+    liveMenuIsSame,
+    liveProductsByCategory,
+    menuIssueLines,
+    sendNoteLines,
+    sendProblemLines,
+} from "./aggregators";
 import { makeLiveMenu } from "../menuEditorFixtures.testutil";
 import type { KeetaLiveMenuDiffTO, KeetaLiveProductTO } from "../types";
 import { makeIssue, makeSyncLog, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
-import type { KeetaSyncCountsTO, KeetaSyncOutcome } from "../../keeta/types";
+import type { KeetaMenuIssueTO, KeetaSyncCountsTO, KeetaSyncOutcome } from "../../keeta/types";
 
 interface Refusal {
     outcome: KeetaSyncOutcome;
@@ -199,5 +209,60 @@ describe("liveProductsByCategory", () => {
         expect(none.some(group => group.category === null)).toBe(false);
         expect(some[some.length - 1].category).toBeNull();
         expect(some[some.length - 1].products.map(p => p.openItemCode)).toEqual(["p9", "p10"]);
+    });
+});
+
+describe("sendProblemLines", () => {
+    it("maps a known code to its key with the item name and group id", () => {
+        const issue = makeIssue({ code: "MISSING_PRICE", itemName: "BBQ Chicken Ranch Baguette Pizza", menuItemGroupId: 50 });
+
+        expect(sendProblemLines([issue])).toEqual([
+            { key: "aggregators.problems.MISSING_PRICE", name: "BBQ Chicken Ranch Baguette Pizza", code: "MISSING_PRICE", menuItemGroupId: 50 },
+        ]);
+    });
+
+    it.each([...KEETA_BLOCKING_CODES])("maps the blocking code %s to its own sentence", code => {
+        expect(sendProblemLines([makeIssue({ code })])[0].key).toBe(`aggregators.problems.${code}`);
+    });
+
+    it("maps an unknown code to problems.other, keeping the code for the data attribute", () => {
+        const [line] = sendProblemLines([makeIssue({ code: "SOMETHING_NEW", itemName: "Pepsi" })]);
+
+        expect(line.key).toBe("aggregators.problems.other");
+        expect(line.code).toBe("SOMETHING_NEW");
+        expect(line.name).toBe("Pepsi");
+    });
+
+    it("turns a missing itemName or menuItemGroupId into null", () => {
+        // Parsed as the server sends it: rows written before the backend named its findings carry neither member.
+        const legacy: KeetaMenuIssueTO = JSON.parse('{"code":"EMPTY_GROUP","openItemCode":"grp-3","message":"Group grp-3 is empty"}');
+        const nulls = makeIssue({ itemName: null, menuItemGroupId: null });
+
+        expect(sendProblemLines([legacy, nulls])).toEqual([
+            { key: "aggregators.problems.EMPTY_GROUP", name: null, code: "EMPTY_GROUP", menuItemGroupId: null },
+            { key: "aggregators.problems.MISSING_PRICE", name: null, code: "MISSING_PRICE", menuItemGroupId: null },
+        ]);
+    });
+
+    it("keeps the order of the findings", () => {
+        const lines = sendProblemLines([makeIssue({ itemName: "A" }), makeIssue({ code: "EMPTY_MENU", itemName: null })]);
+
+        expect(lines.map(line => line.code)).toEqual(["MISSING_PRICE", "EMPTY_MENU"]);
+    });
+});
+
+describe("sendNoteLines", () => {
+    it("keeps the message verbatim with the item name", () => {
+        const message = "Keeta answered 107000711: picture too small";
+
+        expect(sendNoteLines([makeIssue({ code: "PICTURE_UPLOAD_FAILED", itemName: "Coca Cola", message })])).toEqual([
+            { name: "Coca Cola", message },
+        ]);
+    });
+
+    it("turns a missing itemName into null", () => {
+        const legacy: KeetaMenuIssueTO = JSON.parse('{"code":"X","openItemCode":null,"message":"Menu note"}');
+
+        expect(sendNoteLines([legacy])).toEqual([{ name: null, message: "Menu note" }]);
     });
 });

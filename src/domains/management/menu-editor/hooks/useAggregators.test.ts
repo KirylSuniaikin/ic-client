@@ -26,9 +26,9 @@ const SHOP_101 = makeAggregatorShop();
 const SHOP_202 = makeAggregatorShop({ shopId: 202, shopName: "IC Pizza Riffa", branchId: "branch-b", branchName: "Riffa" });
 const BOTH_SHOPS = makeAggregators({ shops: [SHOP_101, SHOP_202] });
 
-/** A DRY_RUN that is valid and has no errors: the one answer that lets a store be sent. */
+/** A DRY_RUN that is valid and has no errors: the one check after which a Send pushes. */
 const CLEAN = makeSyncReport();
-/** A DRY_RUN with errors: it opens the review, but never lets the store be sent. */
+/** A DRY_RUN with errors: the Send stops there. */
 const INVALID = makeSyncReport({ valid: false, errors: [makeIssue(), makeIssue({ code: "EMPTY_GROUP", openItemCode: "grp-3" })] });
 const SUBMITTED = makeSyncReport({ outcome: "SUBMITTED", taskId: 777, payload: null });
 const NOT_MAPPED = makeSyncReport({ outcome: "SHOP_NOT_MAPPED", valid: false, counts: null });
@@ -48,15 +48,7 @@ const CHECK_REFUSALS: KeetaSyncOutcome[] = [
     "KEETA_UNREACHABLE",
 ];
 
-const STABLE_ACTIONS: Array<keyof UseAggregatorsResult> = [
-    "ensureLoaded",
-    "reload",
-    "checkMenu",
-    "closeReview",
-    "askToSend",
-    "cancelSend",
-    "confirmSend",
-];
+const STABLE_ACTIONS: Array<keyof UseAggregatorsResult> = ["ensureLoaded", "reload", "askToSend", "cancelSend", "confirmSend"];
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (failure: unknown) => void } {
     let resolve: (value: T) => void = () => undefined;
@@ -76,16 +68,9 @@ async function renderLoaded(): Promise<View> {
     return view;
 }
 
-/** The hook with one store checked (clean, unless a test set another answer), so the owner may ask to send it. */
-async function renderChecked(shopId = 101): Promise<View> {
-    const view = await renderLoaded();
-    await act(async () => view.result.current.checkMenu(shopId));
-    return view;
-}
-
-/** The hook with the confirm open for a store whose check was clean. */
+/** The hook with the confirm open for a store. */
 async function renderAsking(shopId = 101): Promise<View> {
-    const view = await renderChecked(shopId);
+    const view = await renderLoaded();
     act(() => view.result.current.askToSend(shopId));
     return view;
 }
@@ -113,7 +98,6 @@ describe("useAggregators: reading the overview", () => {
         expect(result.current.error).toBeNull();
         expect(result.current.working).toBeNull();
         expect(result.current.answers).toEqual({});
-        expect(result.current.reviewShopId).toBeNull();
         expect(result.current.confirmShopId).toBeNull();
         expect(result.current.sendError).toBeNull();
         expect(mockFetchAggregators).not.toHaveBeenCalled();
@@ -319,413 +303,112 @@ describe("useAggregators: reading the overview", () => {
     });
 });
 
-describe("useAggregators: checking a store", () => {
-    it("runs a dry run of that store, by its id", async () => {
+describe("useAggregators: asking to send", () => {
+    it("askToSend opens the confirm without a prior check", async () => {
         const { result } = await renderLoaded();
 
-        await act(async () => result.current.checkMenu(101));
+        act(() => result.current.askToSend(101));
 
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
+        expect(result.current.confirmShopId).toBe(101);
+        expect(result.current.sendError).toBeNull();
+        expect(mockDryRunKeeta).not.toHaveBeenCalled();
         expect(mockPushKeeta).not.toHaveBeenCalled();
     });
 
-    it("stores a DRY_RUN as the store's check and opens the review for that store", async () => {
-        const { result } = await renderLoaded();
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
-        expect(result.current.reviewShopId).toBe(101);
-        expect(result.current.working).toBeNull();
-    });
-
-    it("opens the review for a DRY_RUN that found errors too, since the owner reads them there", async () => {
+    it("opens the confirm again after a Send that stopped at the check", async () => {
         mockDryRunKeeta.mockResolvedValue(INVALID);
-        const { result } = await renderLoaded();
+        const { result } = await renderAsking();
+        await act(async () => result.current.confirmSend());
 
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.answers[101].check).toEqual(INVALID);
-        expect(result.current.reviewShopId).toBe(101);
-    });
-
-    it("stores a refusal as the check and opens no review", async () => {
-        mockDryRunKeeta.mockResolvedValue(NOT_MAPPED);
-        const { result } = await renderLoaded();
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.answers[101]).toEqual({ check: NOT_MAPPED, push: null, error: null });
-        expect(result.current.reviewShopId).toBeNull();
-        expect(result.current.working).toBeNull();
-    });
-
-    it.each(CHECK_REFUSALS)("stores a check refused with %s as the check, opens no review and keeps the store from being sent", async outcome => {
-        // Listing an error makes it no review either: INVALID and Keeta's refusals carry errors, and only a DRY_RUN opens the review.
-        const refusal = makeSyncReport({ outcome, valid: false, counts: null, errors: [makeIssue({ code: outcome, openItemCode: null })] });
-        mockDryRunKeeta.mockResolvedValue(refusal);
-        const { result } = await renderLoaded();
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.answers[101]).toEqual({ check: refusal, push: null, error: null });
-        expect(result.current.reviewShopId).toBeNull();
-        expect(result.current.working).toBeNull();
         act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBeNull();
+
+        expect(result.current.confirmShopId).toBe(101);
     });
 
-    it("stores a check that fails outright as the store's error, in the server's words", async () => {
-        mockDryRunKeeta.mockRejectedValue(new MenuAdminApiError(400, null, "Give a shopId or a branchId"));
-        const { result } = await renderLoaded();
+    it("opens the confirm again after a Send that went through", async () => {
+        const { result } = await renderAsking();
+        await act(async () => result.current.confirmSend());
 
-        await act(async () => result.current.checkMenu(101));
+        act(() => result.current.askToSend(101));
 
-        expect(result.current.answers[101]).toEqual({ check: null, push: null, error: "Give a shopId or a branchId" });
-        expect(result.current.reviewShopId).toBeNull();
-        expect(result.current.working).toBeNull();
+        expect(result.current.confirmShopId).toBe(101);
     });
 
-    it("words a check that fails with no message with the shared fallback", async () => {
-        mockDryRunKeeta.mockRejectedValue(new Error(""));
-        const { result } = await renderLoaded();
+    it("clears the words of an earlier failed Send when it opens the confirm again", async () => {
+        mockPushKeeta.mockRejectedValue(new Error("Failed to fetch"));
+        const { result } = await renderAsking();
+        await act(async () => result.current.confirmSend());
+        expect(result.current.sendError).toBe("Failed to fetch");
+        act(() => result.current.cancelSend());
 
-        await act(async () => result.current.checkMenu(101));
+        act(() => result.current.askToSend(101));
 
-        expect(result.current.answers[101].error).toBe("Request failed");
+        expect(result.current.sendError).toBeNull();
+        expect(result.current.confirmShopId).toBe(101);
     });
 
-    it("says which store is being checked while the request is out, and frees the section after", async () => {
+    it("is ignored while a Send is out, even for another store", async () => {
         const check = deferred<KeetaSyncReportTO>();
         mockDryRunKeeta.mockReturnValue(check.promise);
-        const { result } = await renderLoaded();
-
-        let checking: Promise<void> = Promise.resolve();
-        act(() => {
-            checking = result.current.checkMenu(202);
-        });
-
-        expect(result.current.working).toEqual({ shopId: 202, work: "check" });
-        await act(async () => {
-            check.resolve(CLEAN);
-            await checking;
-        });
-        expect(result.current.working).toBeNull();
-    });
-
-    it("sends one request when the same store is checked twice before React renders", async () => {
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        const { result } = await renderLoaded();
-
-        act(() => {
-            void result.current.checkMenu(101);
-            void result.current.checkMenu(101);
-        });
-
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-        await act(async () => check.resolve(CLEAN));
-    });
-
-    it("sends nothing for another store while a check is out: one request at a time for the whole section", async () => {
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        const { result } = await renderLoaded();
-        act(() => {
-            void result.current.checkMenu(101);
-        });
-
-        await act(async () => result.current.checkMenu(202));
-
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
-        expect(result.current.answers[202]).toBeUndefined();
-        await act(async () => check.resolve(CLEAN));
-    });
-
-    it("sends nothing while a push is out: a push and a check share the one request at a time", async () => {
-        const push = deferred<KeetaSyncReportTO>();
-        mockPushKeeta.mockReturnValue(push.promise);
         const { result } = await renderAsking(101);
         act(() => {
             void result.current.confirmSend();
         });
 
-        await act(async () => result.current.checkMenu(202));
-
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-        expect(result.current.answers[202]).toBeUndefined();
-        expect(result.current.working).toEqual({ shopId: 101, work: "send" });
-        await act(async () => push.resolve(SUBMITTED));
-    });
-
-    it("can check again once the request is done, and shows the newest answer", async () => {
-        const { result } = await renderLoaded();
-        await act(async () => result.current.checkMenu(101));
-        mockDryRunKeeta.mockResolvedValue(INVALID);
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(2);
-        expect(result.current.answers[101].check).toEqual(INVALID);
-    });
-
-    it("clears that store's earlier check, push answer and error the moment a new check starts, and closes the review", async () => {
-        const { result } = await renderChecked();
-        expect(result.current.reviewShopId).toBe(101);
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-
-        act(() => {
-            void result.current.checkMenu(101);
-        });
-
-        expect(result.current.answers[101]).toEqual({ check: null, push: null, error: null });
-        expect(result.current.reviewShopId).toBeNull();
-        await act(async () => check.resolve(CLEAN));
-    });
-
-    it("clears a push answer when the store is checked again", async () => {
-        const { result } = await renderAsking();
-        await act(async () => result.current.confirmSend());
-        expect(result.current.answers[101].push).toEqual(SUBMITTED);
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
-    });
-
-    it("clears an error when the store is checked again", async () => {
-        mockDryRunKeeta.mockRejectedValueOnce(new Error("Failed to fetch"));
-        const { result } = await renderLoaded();
-        await act(async () => result.current.checkMenu(101));
-        expect(result.current.answers[101].error).toBe("Failed to fetch");
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
-    });
-
-    it("leaves another store's answers alone", async () => {
-        const { result } = await renderChecked(101);
-        mockDryRunKeeta.mockResolvedValue(NOT_MAPPED);
-
-        await act(async () => result.current.checkMenu(202));
-
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
-        expect(result.current.answers[202]).toEqual({ check: NOT_MAPPED, push: null, error: null });
-        expect(result.current.reviewShopId).toBeNull();
-    });
-
-    it("moves the review to the store checked last", async () => {
-        const { result } = await renderChecked(101);
-
-        await act(async () => result.current.checkMenu(202));
-
-        expect(result.current.reviewShopId).toBe(202);
-    });
-
-    it("closes the review but keeps the check, and with it the right to send", async () => {
-        const { result } = await renderChecked();
-        expect(result.current.reviewShopId).toBe(101);
-
-        act(() => result.current.closeReview());
-
-        expect(result.current.reviewShopId).toBeNull();
-        expect(result.current.answers[101].check).toEqual(CLEAN);
-        act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBe(101);
-    });
-
-    it("ignores a check that answers after the hook is gone", async () => {
-        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        const { result, unmount } = await renderLoaded();
-        act(() => {
-            void result.current.checkMenu(101);
-        });
-        unmount();
-
-        await act(async () => check.resolve(CLEAN));
-
-        expect(consoleError).not.toHaveBeenCalled();
-    });
-
-    it("keeps nothing of a check that answers after the hook is gone: no store can be sent on its strength", async () => {
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        const { result, unmount } = await renderLoaded();
-        act(() => {
-            void result.current.checkMenu(101);
-        });
-        unmount();
-        await act(async () => check.resolve(CLEAN));
-
-        // The actions outlive the hook. Had the late clean check been kept, asking and confirming would push store 101.
-        act(() => result.current.askToSend(101));
-        await act(async () => result.current.confirmSend());
-
-        expect(mockPushKeeta).not.toHaveBeenCalled();
-    });
-
-    it("ignores a check that fails after the hook is gone", async () => {
-        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        const { result, unmount } = await renderLoaded();
-        act(() => {
-            void result.current.checkMenu(101);
-        });
-        unmount();
-
-        await act(async () => check.reject(new Error("Failed to fetch")));
-
-        expect(consoleError).not.toHaveBeenCalled();
-    });
-});
-
-describe("useAggregators: asking to send", () => {
-    it("is ignored for a store that was never checked", async () => {
-        const { result } = await renderLoaded();
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("is ignored after a check that found errors", async () => {
-        mockDryRunKeeta.mockResolvedValue(INVALID);
-        const { result } = await renderChecked();
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBeNull();
-        expect(result.current.reviewShopId).toBe(101);
-    });
-
-    it("is ignored after a DRY_RUN that says valid but lists errors", async () => {
-        mockDryRunKeeta.mockResolvedValue(makeSyncReport({ valid: true, errors: [makeIssue()] }));
-        const { result } = await renderChecked();
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("is ignored after a check that was refused", async () => {
-        mockDryRunKeeta.mockResolvedValue(NOT_MAPPED);
-        const { result } = await renderChecked();
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("is ignored after a check that failed outright", async () => {
-        mockDryRunKeeta.mockRejectedValue(new Error("Failed to fetch"));
-        const { result } = await renderChecked();
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("is ignored for a store whose check is another store's", async () => {
-        const { result } = await renderChecked(101);
-
-        act(() => result.current.askToSend(202));
-
-        expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("is ignored while a request is out, even for a store with a clean check", async () => {
-        const { result } = await renderChecked(101);
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        act(() => {
-            void result.current.checkMenu(202);
-        });
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBeNull();
-        await act(async () => check.resolve(CLEAN));
-        act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBe(101);
-    });
-
-    it("is ignored while the push is out, even for another store with a clean check", async () => {
-        const push = deferred<KeetaSyncReportTO>();
-        mockPushKeeta.mockReturnValue(push.promise);
-        const { result } = await renderLoaded();
-        await act(async () => result.current.checkMenu(101));
-        await act(async () => result.current.checkMenu(202));
-        act(() => result.current.askToSend(101));
-        act(() => {
-            void result.current.confirmSend();
-        });
-
         act(() => result.current.askToSend(202));
 
         expect(result.current.confirmShopId).toBe(101);
-        await act(async () => push.resolve(SUBMITTED));
+        await act(async () => check.resolve(CLEAN));
         expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("opens the confirm for the store, closes the review and sends nothing", async () => {
-        const { result } = await renderChecked();
-        expect(result.current.reviewShopId).toBe(101);
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBe(101);
-        expect(result.current.reviewShopId).toBeNull();
-        expect(result.current.sendError).toBeNull();
-        expect(mockPushKeeta).not.toHaveBeenCalled();
-    });
-
-    it("clears the words of an earlier failed push when it opens the confirm again", async () => {
-        mockPushKeeta.mockRejectedValue(new Error("Failed to fetch"));
-        const { result } = await renderAsking();
-        await act(async () => result.current.confirmSend());
-        expect(result.current.sendError).toBe("Failed to fetch");
-
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.sendError).toBeNull();
-        expect(result.current.confirmShopId).toBe(101);
     });
 });
 
-describe("useAggregators: sending a store", () => {
+describe("useAggregators: confirming the send", () => {
     it("does nothing while no confirm is open", async () => {
-        const { result } = await renderChecked();
+        const { result } = await renderLoaded();
 
         await act(async () => result.current.confirmSend());
 
+        expect(mockDryRunKeeta).not.toHaveBeenCalled();
         expect(mockPushKeeta).not.toHaveBeenCalled();
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
+        expect(result.current.answers).toEqual({});
     });
 
-    it("pushes the store the confirm asked about, by its id", async () => {
+    it("confirmSend runs the dry run then the push when the check is clean", async () => {
+        const calls: string[] = [];
+        mockDryRunKeeta.mockImplementation(async () => {
+            calls.push("dry-run");
+            return CLEAN;
+        });
+        mockPushKeeta.mockImplementation(async () => {
+            calls.push("push");
+            return SUBMITTED;
+        });
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(calls).toEqual(["dry-run", "push"]);
+        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
+        expect(mockPushKeeta).toHaveBeenCalledWith(101);
+    });
+
+    it("pushes even when the clean check carries warnings: a warning stops nothing", async () => {
+        mockDryRunKeeta.mockResolvedValue(makeSyncReport({ warnings: [makeIssue({ code: "SPECIALTY_CAPPED" })] }));
         const { result } = await renderAsking();
 
         await act(async () => result.current.confirmSend());
 
         expect(mockPushKeeta).toHaveBeenCalledTimes(1);
-        expect(mockPushKeeta).toHaveBeenCalledWith(101);
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
     });
 
-    it("stores the answer, spends the check, closes the confirm and reads the overview again", async () => {
+    it("stores the push answer and reloads the overview after SUBMITTED", async () => {
         const { result } = await renderAsking();
         expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
 
         await act(async () => result.current.confirmSend());
 
-        expect(result.current.answers[101]).toEqual({ check: null, push: SUBMITTED, error: null });
+        expect(result.current.answers[101]).toEqual({ blocked: null, push: SUBMITTED, error: null });
         expect(result.current.confirmShopId).toBeNull();
         expect(result.current.sendError).toBeNull();
         expect(result.current.working).toBeNull();
@@ -733,65 +416,179 @@ describe("useAggregators: sending a store", () => {
         expect(result.current.status).toBe("ready");
     });
 
-    it("puts the store behind the gate again: it must be checked before it can be sent twice", async () => {
+    it("confirmSend pushes nothing and stores the report as blocked when the dry run has errors", async () => {
+        mockDryRunKeeta.mockResolvedValue(INVALID);
         const { result } = await renderAsking();
+
         await act(async () => result.current.confirmSend());
 
-        act(() => result.current.askToSend(101));
-
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(result.current.answers[101]).toEqual({ blocked: INVALID, push: null, error: null });
         expect(result.current.confirmShopId).toBeNull();
-        await act(async () => result.current.checkMenu(101));
-        act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBe(101);
+        expect(result.current.working).toBeNull();
+        // Nothing was sent, so the overview has nothing new to say.
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
     });
 
-    it("says that the store is being sent while the push is out", async () => {
-        const push = deferred<KeetaSyncReportTO>();
-        mockPushKeeta.mockReturnValue(push.promise);
+    it("pushes nothing after a DRY_RUN that says valid but lists errors", async () => {
+        const contradictory = makeSyncReport({ valid: true, errors: [makeIssue()] });
+        mockDryRunKeeta.mockResolvedValue(contradictory);
         const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(result.current.answers[101].blocked).toEqual(contradictory);
+    });
+
+    it("confirmSend pushes nothing when the dry run is refused (BUSY)", async () => {
+        const busy = makeSyncReport({ outcome: "BUSY", valid: false, counts: null });
+        mockDryRunKeeta.mockResolvedValue(busy);
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(result.current.answers[101]).toEqual({ blocked: busy, push: null, error: null });
+        expect(result.current.confirmShopId).toBeNull();
+    });
+
+    it.each([...CHECK_REFUSALS, "SHOP_NOT_MAPPED" as const])("pushes nothing when the dry run is refused with %s, and keeps the refusal as blocked", async outcome => {
+        const refusal = outcome === "SHOP_NOT_MAPPED" ? NOT_MAPPED : makeSyncReport({ outcome, valid: false, counts: null, errors: [makeIssue({ code: outcome, openItemCode: null })] });
+        mockDryRunKeeta.mockResolvedValue(refusal);
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(result.current.answers[101]).toEqual({ blocked: refusal, push: null, error: null });
+        expect(result.current.working).toBeNull();
+    });
+
+    it("keeps the confirm open with the error when the dry run request fails", async () => {
+        mockDryRunKeeta.mockRejectedValue(new MenuAdminApiError(400, null, "Give a shopId or a branchId"));
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.sendError).toBe("Give a shopId or a branchId");
+        expect(result.current.confirmShopId).toBe(101);
+        expect(result.current.working).toBeNull();
+        expect(result.current.answers).toEqual({});
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+    });
+
+    it("keeps the confirm open with the error when the push request fails", async () => {
+        mockPushKeeta.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.sendError).toBe("Request failed (HTTP 500)");
+        expect(result.current.confirmShopId).toBe(101);
+        expect(result.current.working).toBeNull();
+        expect(result.current.answers).toEqual({});
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves earlier answers as they were when a later Send fails outright", async () => {
+        const { result } = await renderAsking();
+        await act(async () => result.current.confirmSend());
+        act(() => result.current.askToSend(101));
+        mockPushKeeta.mockRejectedValue(new Error("Failed to fetch"));
+        const before = result.current.answers;
+
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.answers).toBe(before);
+        expect(result.current.answers[101].push).toEqual(SUBMITTED);
+    });
+
+    it("words a failure with no message with the shared fallback", async () => {
+        mockDryRunKeeta.mockRejectedValue(new Error(""));
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.sendError).toBe("Request failed");
+    });
+
+    it("repeats both calls on Confirm after a push that failed outright, clearing the words while they are out", async () => {
+        mockPushKeeta.mockRejectedValueOnce(new Error("Failed to fetch"));
+        const { result } = await renderAsking();
+        await act(async () => result.current.confirmSend());
+        expect(result.current.sendError).toBe("Failed to fetch");
+        const check = deferred<KeetaSyncReportTO>();
+        mockDryRunKeeta.mockReturnValue(check.promise);
 
         let sending: Promise<void> = Promise.resolve();
         act(() => {
             sending = result.current.confirmSend();
         });
 
-        expect(result.current.working).toEqual({ shopId: 101, work: "send" });
+        expect(result.current.sendError).toBeNull();
         expect(result.current.confirmShopId).toBe(101);
+        await act(async () => {
+            check.resolve(CLEAN);
+            await sending;
+        });
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(2);
+        expect(mockPushKeeta).toHaveBeenCalledTimes(2);
+        expect(result.current.answers[101].push).toEqual(SUBMITTED);
+        expect(result.current.confirmShopId).toBeNull();
+    });
+
+    it("replaces a blocked answer with the push answer on the next Send", async () => {
+        mockDryRunKeeta.mockResolvedValueOnce(INVALID);
+        const { result } = await renderAsking();
+        await act(async () => result.current.confirmSend());
+        act(() => result.current.askToSend(101));
+
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.answers[101]).toEqual({ blocked: null, push: SUBMITTED, error: null });
+    });
+
+    it.each(PUSH_REFUSALS)("stores a push answered with %s like any answer: the confirm closes and the overview is read again", async outcome => {
+        const refusal = makeSyncReport({
+            outcome,
+            valid: false,
+            counts: null,
+            errors: [makeIssue({ code: outcome, openItemCode: null, message: "Keeta refused the menu (code 40012): Price is invalid" })],
+        });
+        mockPushKeeta.mockResolvedValue(refusal);
+        const { result } = await renderAsking();
+
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.answers[101]).toEqual({ blocked: null, push: refusal, error: null });
+        expect(result.current.confirmShopId).toBeNull();
+        expect(result.current.sendError).toBeNull();
+        expect(mockFetchAggregators).toHaveBeenCalledTimes(2);
+    });
+
+    it("working.work is check during the dry run and send during the push", async () => {
+        const check = deferred<KeetaSyncReportTO>();
+        const push = deferred<KeetaSyncReportTO>();
+        mockDryRunKeeta.mockReturnValue(check.promise);
+        mockPushKeeta.mockReturnValue(push.promise);
+        const { result } = await renderAsking(202);
+
+        let sending: Promise<void> = Promise.resolve();
+        act(() => {
+            sending = result.current.confirmSend();
+        });
+
+        expect(result.current.working).toEqual({ shopId: 202, work: "check" });
+        await act(async () => check.resolve(CLEAN));
+        expect(result.current.working).toEqual({ shopId: 202, work: "send" });
+        expect(result.current.confirmShopId).toBe(202);
         await act(async () => {
             push.resolve(SUBMITTED);
             await sending;
         });
         expect(result.current.working).toBeNull();
         expect(result.current.confirmShopId).toBeNull();
-    });
-
-    it("sends one push when Confirm is pressed twice before React renders", async () => {
-        const push = deferred<KeetaSyncReportTO>();
-        mockPushKeeta.mockReturnValue(push.promise);
-        const { result } = await renderAsking();
-
-        act(() => {
-            void result.current.confirmSend();
-            void result.current.confirmSend();
-        });
-
-        expect(mockPushKeeta).toHaveBeenCalledTimes(1);
-        await act(async () => push.resolve(SUBMITTED));
-    });
-
-    it("does nothing while another request is out", async () => {
-        const { result } = await renderAsking(101);
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        act(() => {
-            void result.current.checkMenu(202);
-        });
-
-        await act(async () => result.current.confirmSend());
-
-        expect(mockPushKeeta).not.toHaveBeenCalled();
-        expect(result.current.confirmShopId).toBe(101);
-        await act(async () => check.resolve(CLEAN));
     });
 
     it("keeps the stores on screen while the overview is read again after the push", async () => {
@@ -801,13 +598,10 @@ describe("useAggregators: sending a store", () => {
 
         await act(async () => result.current.confirmSend());
 
-        // The push has answered and the confirm is closed; only the overview read is still out.
         expect(result.current.status).toBe("loading");
         expect(shopIds(result.current)).toEqual([101, 202]);
         expect(result.current.working).toBeNull();
-        expect(result.current.answers[101].push).toEqual(SUBMITTED);
         await act(async () => reread.resolve(makeAggregators({ shops: [makeAggregatorShop({ upToDate: false }), SHOP_202] })));
-        expect(result.current.status).toBe("ready");
         expect(result.current.overview?.shops[0].upToDate).toBe(false);
     });
 
@@ -824,100 +618,41 @@ describe("useAggregators: sending a store", () => {
         expect(result.current.sendError).toBeNull();
     });
 
-    it.each(PUSH_REFUSALS)(
-        "stores a push answered with %s like any answer: the gate resets, the confirm closes and the overview is read again",
-        async outcome => {
-            const refusal = makeSyncReport({
-                outcome,
-                valid: false,
-                counts: null,
-                errors: [makeIssue({ code: outcome, openItemCode: null, message: "Keeta refused the menu (code 40012): Price is invalid" })],
-            });
-            mockPushKeeta.mockResolvedValue(refusal);
-            const { result } = await renderAsking();
-
-            await act(async () => result.current.confirmSend());
-
-            expect(result.current.answers[101]).toEqual({ check: null, push: refusal, error: null });
-            expect(result.current.confirmShopId).toBeNull();
-            expect(result.current.sendError).toBeNull();
-            expect(mockFetchAggregators).toHaveBeenCalledTimes(2);
-            act(() => result.current.askToSend(101));
-            expect(result.current.confirmShopId).toBeNull();
-        }
-    );
-
-    it("keeps the confirm open, with the words, when the push fails outright", async () => {
-        mockPushKeeta.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
+    it("sends one check and one push when Confirm is pressed twice before React renders", async () => {
+        const check = deferred<KeetaSyncReportTO>();
+        mockDryRunKeeta.mockReturnValue(check.promise);
         const { result } = await renderAsking();
 
-        await act(async () => result.current.confirmSend());
-
-        expect(result.current.sendError).toBe("Request failed (HTTP 500)");
-        expect(result.current.confirmShopId).toBe(101);
-        expect(result.current.working).toBeNull();
-        expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
-    });
-
-    it("leaves the answers as they were, the check included, when the push fails outright", async () => {
-        mockPushKeeta.mockRejectedValue(new Error("Failed to fetch"));
-        const { result } = await renderAsking();
-        const before = result.current.answers;
-
-        await act(async () => result.current.confirmSend());
-
-        expect(result.current.answers).toBe(before);
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
-    });
-
-    it("words a push that fails with no message with the shared fallback", async () => {
-        mockPushKeeta.mockRejectedValue(new Error(""));
-        const { result } = await renderAsking();
-
-        await act(async () => result.current.confirmSend());
-
-        expect(result.current.sendError).toBe("Request failed");
-    });
-
-    it("sends again on Confirm after a push that failed outright, clearing the words while it is out", async () => {
-        mockPushKeeta.mockRejectedValueOnce(new Error("Failed to fetch"));
-        const { result } = await renderAsking();
-        await act(async () => result.current.confirmSend());
-        expect(result.current.sendError).toBe("Failed to fetch");
-        const push = deferred<KeetaSyncReportTO>();
-        mockPushKeeta.mockReturnValue(push.promise);
-
-        let sending: Promise<void> = Promise.resolve();
         act(() => {
-            sending = result.current.confirmSend();
+            void result.current.confirmSend();
+            void result.current.confirmSend();
         });
 
-        expect(result.current.sendError).toBeNull();
-        expect(result.current.confirmShopId).toBe(101);
-        await act(async () => {
-            push.resolve(SUBMITTED);
-            await sending;
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
+        await act(async () => check.resolve(CLEAN));
+        expect(mockPushKeeta).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores a check that answers after the hook is gone, and pushes nothing on its strength", async () => {
+        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        const check = deferred<KeetaSyncReportTO>();
+        mockDryRunKeeta.mockReturnValue(check.promise);
+        const { result, unmount } = await renderAsking();
+        act(() => {
+            void result.current.confirmSend();
         });
-        expect(mockPushKeeta).toHaveBeenCalledTimes(2);
-        expect(mockPushKeeta).toHaveBeenLastCalledWith(101);
-        expect(result.current.answers[101].push).toEqual(SUBMITTED);
-        expect(result.current.confirmShopId).toBeNull();
-        expect(result.current.sendError).toBeNull();
+        unmount();
+
+        await act(async () => check.resolve(CLEAN));
+
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(consoleError).not.toHaveBeenCalled();
     });
 
-    it("keeps the right to send after a push that failed outright, even once the confirm is cancelled", async () => {
-        mockPushKeeta.mockRejectedValue(new Error("Failed to fetch"));
-        const { result } = await renderAsking();
-        await act(async () => result.current.confirmSend());
-
-        act(() => result.current.cancelSend());
-        act(() => result.current.askToSend(101));
-
-        expect(result.current.confirmShopId).toBe(101);
-        expect(result.current.sendError).toBeNull();
-    });
-
-    it("ignores a push that answers after the hook is gone", async () => {
+    it.each([
+        ["answers", "resolve"],
+        ["fails", "reject"],
+    ])("ignores a push that %s after the hook is gone", async (_kind, how) => {
         const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
         const push = deferred<KeetaSyncReportTO>();
         mockPushKeeta.mockReturnValue(push.promise);
@@ -925,27 +660,13 @@ describe("useAggregators: sending a store", () => {
         act(() => {
             void result.current.confirmSend();
         });
+        await waitFor(() => expect(mockPushKeeta).toHaveBeenCalledTimes(1));
         unmount();
 
-        await act(async () => push.resolve(SUBMITTED));
+        await act(async () => (how === "resolve" ? push.resolve(SUBMITTED) : push.reject(new Error("Failed to fetch"))));
 
         expect(consoleError).not.toHaveBeenCalled();
         expect(mockFetchAggregators).toHaveBeenCalledTimes(1);
-    });
-
-    it("ignores a push that fails after the hook is gone", async () => {
-        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
-        const push = deferred<KeetaSyncReportTO>();
-        mockPushKeeta.mockReturnValue(push.promise);
-        const { result, unmount } = await renderAsking();
-        act(() => {
-            void result.current.confirmSend();
-        });
-        unmount();
-
-        await act(async () => push.reject(new Error("Failed to fetch")));
-
-        expect(consoleError).not.toHaveBeenCalled();
     });
 });
 
@@ -956,10 +677,11 @@ describe("useAggregators: cancelling the confirm", () => {
         act(() => result.current.cancelSend());
 
         expect(result.current.confirmShopId).toBeNull();
+        expect(mockDryRunKeeta).not.toHaveBeenCalled();
         expect(mockPushKeeta).not.toHaveBeenCalled();
     });
 
-    it("clears the words of a failed push", async () => {
+    it("clears the words of a failed Send", async () => {
         mockPushKeeta.mockRejectedValue(new Error("Failed to fetch"));
         const { result } = await renderAsking();
         await act(async () => result.current.confirmSend());
@@ -970,19 +692,10 @@ describe("useAggregators: cancelling the confirm", () => {
         expect(result.current.confirmShopId).toBeNull();
     });
 
-    it("keeps the check, so the owner may ask again without checking again", async () => {
-        const { result } = await renderAsking();
-
-        act(() => result.current.cancelSend());
-
-        expect(result.current.answers[101].check).toEqual(CLEAN);
-        act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBe(101);
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-    });
-
-    it("is ignored while the push is out: it cannot be recalled", async () => {
+    it("cancelSend and a second confirmSend are ignored while either call is out", async () => {
+        const check = deferred<KeetaSyncReportTO>();
         const push = deferred<KeetaSyncReportTO>();
+        mockDryRunKeeta.mockReturnValue(check.promise);
         mockPushKeeta.mockReturnValue(push.promise);
         const { result } = await renderAsking();
         let sending: Promise<void> = Promise.resolve();
@@ -991,9 +704,20 @@ describe("useAggregators: cancelling the confirm", () => {
         });
 
         act(() => result.current.cancelSend());
+        await act(async () => result.current.confirmSend());
+
+        expect(result.current.confirmShopId).toBe(101);
+        expect(result.current.working).toEqual({ shopId: 101, work: "check" });
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
+        await act(async () => check.resolve(CLEAN));
+
+        act(() => result.current.cancelSend());
+        await act(async () => result.current.confirmSend());
 
         expect(result.current.confirmShopId).toBe(101);
         expect(result.current.working).toEqual({ shopId: 101, work: "send" });
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
+        expect(mockPushKeeta).toHaveBeenCalledTimes(1);
         await act(async () => {
             push.resolve(SUBMITTED);
             await sending;
@@ -1002,98 +726,56 @@ describe("useAggregators: cancelling the confirm", () => {
         expect(result.current.answers[101].push).toEqual(SUBMITTED);
     });
 
-    it("closes the confirm while a check is out: only a push cannot be recalled", async () => {
-        const { result } = await renderAsking(101);
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        act(() => {
-            void result.current.checkMenu(202);
-        });
-
-        act(() => result.current.cancelSend());
-
-        expect(result.current.confirmShopId).toBeNull();
-        await act(async () => check.resolve(CLEAN));
-    });
-
     it("does nothing when no confirm is open", async () => {
-        const { result } = await renderChecked();
+        const { result } = await renderLoaded();
 
         act(() => result.current.cancelSend());
 
         expect(result.current.confirmShopId).toBeNull();
-        expect(result.current.answers[101].check).toEqual(CLEAN);
     });
 });
 
 describe("useAggregators: several stores", () => {
     it("keeps each store's answers apart and sends the store the confirm asked about", async () => {
-        const { result } = await renderLoaded();
-        await act(async () => result.current.checkMenu(101));
-        await act(async () => result.current.checkMenu(202));
-        expect(result.current.answers[101].check).toEqual(CLEAN);
-        expect(result.current.answers[202].check).toEqual(CLEAN);
+        mockDryRunKeeta.mockResolvedValueOnce(INVALID);
+        const { result } = await renderAsking(101);
+        await act(async () => result.current.confirmSend());
         act(() => result.current.askToSend(202));
 
         await act(async () => result.current.confirmSend());
 
+        expect(mockDryRunKeeta).toHaveBeenNthCalledWith(1, { shopId: 101 });
+        expect(mockDryRunKeeta).toHaveBeenNthCalledWith(2, { shopId: 202 });
         expect(mockPushKeeta).toHaveBeenCalledTimes(1);
         expect(mockPushKeeta).toHaveBeenCalledWith(202);
-        expect(result.current.answers[202]).toEqual({ check: null, push: SUBMITTED, error: null });
-        // Store 101 was not sent, so its check, and its right to be sent, stand.
-        expect(result.current.answers[101]).toEqual({ check: CLEAN, push: null, error: null });
-        act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBe(101);
-    });
-
-    it("lets only the checked store be sent", async () => {
-        const { result } = await renderChecked(202);
-
-        act(() => result.current.askToSend(101));
-        expect(result.current.confirmShopId).toBeNull();
-        act(() => result.current.askToSend(202));
-        expect(result.current.confirmShopId).toBe(202);
+        expect(result.current.answers[101]).toEqual({ blocked: INVALID, push: null, error: null });
+        expect(result.current.answers[202]).toEqual({ blocked: null, push: SUBMITTED, error: null });
     });
 });
 
 describe("useAggregators: Keeta switched off", () => {
-    const KEETA_OFF = makeAggregators({ keetaEnabled: false, shops: [SHOP_101] });
-
-    it("still checks a store and opens the review: a dry run works with Keeta off", async () => {
-        mockFetchAggregators.mockResolvedValue(KEETA_OFF);
-        const { result } = await renderLoaded();
-
-        await act(async () => result.current.checkMenu(101));
-
-        expect(result.current.overview?.keetaEnabled).toBe(false);
-        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
-        expect(result.current.answers[101].check).toEqual(CLEAN);
-        expect(result.current.reviewShopId).toBe(101);
-    });
-
-    it("lets a cleanly checked store be sent, and keeps the DISABLED answer the push gets", async () => {
+    it("still runs the check, and keeps the DISABLED answer the push gets", async () => {
         const disabled = makeSyncReport({ outcome: "DISABLED", valid: false, counts: null });
-        mockFetchAggregators.mockResolvedValue(KEETA_OFF);
+        mockFetchAggregators.mockResolvedValue(makeAggregators({ keetaEnabled: false, shops: [SHOP_101] }));
         mockPushKeeta.mockResolvedValue(disabled);
         const { result } = await renderAsking();
 
         await act(async () => result.current.confirmSend());
 
+        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
         expect(mockPushKeeta).toHaveBeenCalledWith(101);
-        expect(result.current.answers[101]).toEqual({ check: null, push: disabled, error: null });
+        expect(result.current.answers[101]).toEqual({ blocked: null, push: disabled, error: null });
         expect(result.current.confirmShopId).toBeNull();
     });
 });
 
 describe("useAggregators: stability", () => {
-    it("keeps its actions the same functions across renders, reads, checks and sends", async () => {
+    it("keeps its actions the same functions across renders, reads and sends", async () => {
         const { result, rerender } = await renderLoaded();
         const before = result.current;
 
         rerender();
         await act(async () => result.current.reload());
-        await act(async () => result.current.checkMenu(101));
-        act(() => result.current.closeReview());
         act(() => result.current.askToSend(101));
         act(() => result.current.cancelSend());
         act(() => result.current.askToSend(101));
@@ -1122,19 +804,19 @@ describe("useAggregators: stability", () => {
         });
 
         it("keeps its actions, and words a later failure in the new language", async () => {
-            const { result } = await renderLoaded();
+            const { result } = await renderAsking();
             const before = result.current;
 
             await act(async () => {
                 await i18n.changeLanguage("ar");
             });
             mockDryRunKeeta.mockRejectedValue(new Error(""));
-            await act(async () => result.current.checkMenu(101));
+            await act(async () => result.current.confirmSend());
 
             for (const name of STABLE_ACTIONS) {
                 expect(result.current[name]).toBe(before[name]);
             }
-            expect(result.current.answers[101].error).toBe("فشل الطلب");
+            expect(result.current.sendError).toBe("فشل الطلب");
         });
     });
 });

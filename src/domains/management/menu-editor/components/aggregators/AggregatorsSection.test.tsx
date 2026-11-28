@@ -1,9 +1,9 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { alertClasses } from "@mui/material/Alert";
 import { chipClasses } from "@mui/material/Chip";
-import "../../../../../shared/i18n";
+import i18n from "../../../../../shared/i18n";
 
 import { AggregatorsSection } from "./AggregatorsSection";
 import { dryRunKeeta, fetchAggregators, pushKeeta } from "../../../../../shared/api/menuAdmin";
@@ -57,20 +57,15 @@ const CHECK_REFUSALS: Array<[KeetaSyncOutcome, string]> = [
     ["NO_ACTIVE_TOKEN", "There is no active Keeta authorization. Authorize the brand in Keeta first."],
 ];
 
-/** What a dry run can fail with before it answers anything (the 400 is tested on its own), and the words the row shows for it. */
+/** What a dry run can fail with before it answers anything, and the words the confirm shows for it. */
 const CHECK_FAILURES: Array<[string, Error, string]> = [
+    ["a 400", new MenuAdminApiError(400, null, "Give exactly one of shopId and branchId"), "Give exactly one of shopId and branchId"],
     ["a 401", new MenuAdminApiError(401, null, "Session expired"), "Session expired"],
     ["a 403", new MenuAdminApiError(403, null, "Forbidden"), "Forbidden"],
     ["a 500", new MenuAdminApiError(500, null, "Request failed (HTTP 500)"), "Request failed (HTTP 500)"],
     ["a network failure", new TypeError("Failed to fetch"), "Failed to fetch"],
     ["a failure that carries no message", new Error(""), "Request failed"],
 ];
-
-/** A check answered with errors: the review opens, and the store may not be sent. */
-const INVALID_MENU = makeSyncReport({
-    valid: false,
-    errors: [makeIssue(), makeIssue({ code: "EMPTY_GROUP", openItemCode: "grp-3", message: "Group has no options" })],
-});
 
 beforeEach(() => {
     mockFetchAggregators.mockResolvedValue(makeAggregators());
@@ -132,13 +127,13 @@ describe("AggregatorsSection: reading the stores", () => {
         expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
     });
 
-    it("shows no Keeta-off banner of its own, with Check still enabled, while Keeta is off", async () => {
+    it("shows no Keeta-off banner of its own, with Send still enabled, while Keeta is off", async () => {
         mockFetchAggregators.mockResolvedValue(makeAggregators({ keetaEnabled: false }));
 
         await renderLoaded();
 
         expect(screen.queryByTestId("menu-aggregators-keeta-off")).toBeNull();
-        expect(buttonOf("menu-aggregators-check-101").disabled).toBe(false);
+        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(false);
     });
 
     it("shows a failed read as an error", async () => {
@@ -259,334 +254,215 @@ describe("AggregatorsSection: a store's row", () => {
         expect(textOf("menu-aggregators-last-sync-state-101")).toBe("Waiting for Keeta");
     });
 
-    it("shows one row for each store, each with its own Check and Send", async () => {
+    it("a store row offers Send to Keeta and Fetch Keeta menu and no Check", async () => {
         mockFetchAggregators.mockResolvedValue(makeAggregators({ shops: [SHOP_101, SHOP_202] }));
 
         await renderLoaded();
 
         expect(textOf("menu-aggregators-shop-name-202")).toBe("IC Pizza Riffa");
         expect(textOf("menu-aggregators-shop-branch-202")).toBe("Riffa");
-        expect(textOf("menu-aggregators-check-101")).toBe("Check menu");
-        expect(textOf("menu-aggregators-send-202")).toBe("Send to Keeta");
-        expect(screen.getAllByTestId(/^menu-aggregators-check-\d+$/)).toHaveLength(2);
+        for (const shopId of [101, 202]) {
+            const row = screen.getByTestId(`menu-aggregators-shop-${shopId}`);
+            expect(within(row).getAllByRole("button").map(button => button.textContent)).toEqual(["Send to Keeta", "Fetch Keeta menu"]);
+            expect(buttonOf(`menu-aggregators-send-${shopId}`).disabled).toBe(false);
+        }
+        expect(screen.queryAllByTestId(/^menu-aggregators-check-\d+$/)).toHaveLength(0);
         expect(screen.getAllByTestId("menu-aggregators-caption")).toHaveLength(1);
     });
 });
 
-describe("AggregatorsSection: checking the menu", () => {
-    it("checks the store by its id and opens the review with the verdict, the counts and a warning, sending nothing", async () => {
+/** Opens the confirm for the store and presses Confirm (inside act: the check answers in a microtask), as the owner does to send. */
+async function sendStore(shopId = 101): Promise<void> {
+    fireEvent.click(screen.getByTestId(`menu-aggregators-send-${shopId}`));
+    const confirm = await screen.findByTestId("menu-aggregators-confirm-confirm");
+    await act(async () => {
+        fireEvent.click(confirm);
+    });
+}
+
+/** A DRY_RUN with blocking findings, as the backend names them since B1. */
+const BLOCKED_MENU = makeSyncReport({
+    valid: false,
+    errors: [
+        makeIssue({ code: "MISSING_PRICE", openItemCode: "spu-50", message: "Product spu-50 has no Keeta price", itemName: "BBQ Chicken Ranch Baguette Pizza", menuItemGroupId: 50 }),
+        makeIssue({ code: "EMPTY_GROUP", openItemCode: "grp-3", message: "Group grp-3 has no options", itemName: "Sauces", menuItemGroupId: null }),
+    ],
+    warnings: [makeIssue({ code: "SPECIALTY_CAPPED", openItemCode: null, message: "Only 15 products can be featured", itemName: null, menuItemGroupId: null })],
+});
+
+describe("AggregatorsSection: a Send that stops at the check", () => {
+    it("a failed check lists \"BBQ Chicken Ranch Baguette Pizza has no Keeta price.\" with data attributes and no code text", async () => {
+        mockDryRunKeeta.mockResolvedValue(BLOCKED_MENU);
+        await renderLoaded();
+
+        await sendStore();
+
+        const problems = await screen.findByTestId("menu-aggregators-problems-101");
+        // The confirm leaves on its own; until then the modal hides the row from the accessibility tree.
+        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
+        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(problems.classList.contains(alertClasses.colorError)).toBe(true);
+        expect(problems.textContent).toContain("Nothing was sent. Fix these first:");
+        const lines = within(problems).getAllByRole("listitem");
+        expect(lines.map(line => line.textContent)).toEqual([
+            "BBQ Chicken Ranch Baguette Pizza has no Keeta price.",
+            "The choice group Sauces has no options.",
+        ]);
+        expect(lines[0].getAttribute("data-issue-code")).toBe("MISSING_PRICE");
+        expect(lines[0].getAttribute("data-menu-item-group-id")).toBe("50");
+        expect(lines[1].getAttribute("data-issue-code")).toBe("EMPTY_GROUP");
+        expect(lines[1].getAttribute("data-menu-item-group-id")).toBe("");
+        for (const code of ["MISSING_PRICE", "EMPTY_GROUP", "spu-50", "grp-3", "SPECIALTY_CAPPED"]) {
+            expect(problems.textContent).not.toContain(code);
+        }
+        // The dry run's warnings stop nothing, so a Send that stopped does not list them.
+        expect(textOf("menu-aggregators-shop-101")).not.toContain("Only 15 products can be featured");
+    });
+
+    it("names a finding without a name An entry, and a code the web does not know with the general sentence", async () => {
         mockDryRunKeeta.mockResolvedValue(
             makeSyncReport({
-                warnings: [makeIssue({ code: "SPECIALTY_CAPPED", openItemCode: null, message: "Only 15 products can be featured" })],
+                valid: false,
+                errors: [
+                    makeIssue({ code: "MISSING_PRICE", itemName: null, menuItemGroupId: null }),
+                    makeIssue({ code: "SOMETHING_NEW", itemName: "Pepsi", menuItemGroupId: 7 }),
+                    makeIssue({ code: "EMPTY_MENU", itemName: null, menuItemGroupId: null }),
+                ],
             })
         );
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
-        expect((await screen.findByTestId("menu-aggregators-verdict")).textContent).toBe("The menu passed every check.");
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-        expect(mockDryRunKeeta).toHaveBeenCalledWith({ shopId: 101 });
-        expect(textOf("menu-aggregators-review")).toContain("Menu check: IC Pizza Al Hidd");
-        expect(textOf("menu-aggregators-count-spus")).toContain("Products");
-        expect(textOf("menu-aggregators-count-spus")).toContain("31");
-        expect(textOf("menu-aggregators-warnings")).toContain("SPECIALTY_CAPPED");
-        expect(textOf("menu-aggregators-warnings")).toContain("Only 15 products can be featured");
-        expect(textOf("menu-aggregators-review")).toContain("Warnings (1)");
-        expect(screen.queryByTestId("menu-aggregators-errors")).toBeNull();
-        expect(screen.queryByTestId("menu-aggregators-fix")).toBeNull();
-        expect(mockPushKeeta).not.toHaveBeenCalled();
-    });
-
-    it("lists Keeta's counts in the order the review reads them, each with its label", async () => {
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        await screen.findByTestId("menu-aggregators-counts");
-        const counts = within(screen.getByTestId("menu-aggregators-counts")).getAllByTestId(/^menu-aggregators-count-/);
-        expect(counts.map(count => count.textContent)).toEqual([
-            "Categories4",
-            "Products31",
-            "Choice groups12",
-            "Options80",
-            "Featured5",
-            "Products sold out2",
-            "Options sold out1",
-            "Left out (not offered)3",
+        const problems = await screen.findByTestId("menu-aggregators-problems-101");
+        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
+        const lines = within(problems).getAllByRole("listitem");
+        expect(lines.map(line => line.textContent)).toEqual([
+            "An entry has no Keeta price.",
+            "Pepsi: Keeta would refuse this.",
+            "The menu has no products, so sending it would empty the menu on Keeta.",
         ]);
+        expect(lines[1].getAttribute("data-issue-code")).toBe("SOMETHING_NEW");
+        expect(lines[1].getAttribute("data-menu-item-group-id")).toBe("7");
     });
 
-    it("leaves the counts out of a review that carries none", async () => {
-        mockDryRunKeeta.mockResolvedValue(makeSyncReport({ counts: null }));
+    it("leaves the store sendable after a check that stopped the Send, and the next Send clears the problems", async () => {
+        mockDryRunKeeta.mockResolvedValueOnce(BLOCKED_MENU);
         await renderLoaded();
+        await sendStore();
+        await screen.findByTestId("menu-aggregators-problems-101");
+        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
+        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(false);
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
-        await screen.findByTestId("menu-aggregators-verdict");
-        expect(screen.queryByTestId("menu-aggregators-counts")).toBeNull();
+        expect(await screen.findByTestId("menu-aggregators-push-result-101")).toBeTruthy();
+        expect(screen.queryByTestId("menu-aggregators-problems-101")).toBeNull();
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(2);
+        expect(mockPushKeeta).toHaveBeenCalledTimes(1);
     });
 
-    it("shows an invalid menu's errors and the fix hint, and after Close the store still cannot be sent", async () => {
-        mockDryRunKeeta.mockResolvedValue(INVALID_MENU);
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        const verdict = await screen.findByTestId("menu-aggregators-verdict");
-        expect(verdict.textContent).toContain("The menu has 2 errors. It cannot be sent until they are fixed.");
-        expect(textOf("menu-aggregators-review")).toContain("Errors (2)");
-        expect(textOf("menu-aggregators-errors")).toContain("MISSING_PRICE");
-        expect(textOf("menu-aggregators-errors")).toContain("spu-12");
-        expect(textOf("menu-aggregators-errors")).toContain("Product has no Keeta price");
-        expect(textOf("menu-aggregators-errors")).toContain("EMPTY_GROUP");
-        expect(textOf("menu-aggregators-errors")).toContain("Group has no options");
-        expect(textOf("menu-aggregators-fix")).toBe("Fix the errors above, then check the menu again.");
-        fireEvent.click(screen.getByTestId("menu-aggregators-review-close"));
-        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-review")).toBeNull());
-        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(true);
-        expect(mockPushKeeta).not.toHaveBeenCalled();
-    });
-
-    it("keeps the review's words in view while the sheet fades out", async () => {
-        await renderLoaded();
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-        await screen.findByTestId("menu-aggregators-verdict");
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-review-close"));
-
-        // The first frame after Close: the sheet is closing, and still says which store it checked and what it found.
-        expect(textOf("menu-aggregators-review")).toContain("Menu check: IC Pizza Al Hidd");
-        expect(textOf("menu-aggregators-verdict")).toBe("The menu passed every check.");
-        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-review")).toBeNull());
-    });
-
-    it("closes the review from its header too", async () => {
-        await renderLoaded();
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-        await screen.findByTestId("menu-aggregators-verdict");
-
-        fireEvent.click(within(screen.getByTestId("menu-aggregators-review")).getByLabelText("Close"));
-
-        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-review")).toBeNull());
-    });
-
-    it("words a check refused with SHOP_NOT_MAPPED on the row, opens no review and keeps Send disabled", async () => {
+    it("words a check refused with SHOP_NOT_MAPPED on the row and pushes nothing", async () => {
         mockDryRunKeeta.mockResolvedValue(makeSyncReport({ outcome: "SHOP_NOT_MAPPED", valid: false, counts: null, payload: null }));
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
         expect((await screen.findByTestId("menu-aggregators-check-result-101")).textContent).toContain("This shop is not linked to a branch yet");
-        expect(screen.queryByTestId("menu-aggregators-review")).toBeNull();
-        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(true);
+        expect(screen.queryByTestId("menu-aggregators-problems-101")).toBeNull();
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
     });
 
-    it.each(CHECK_REFUSALS)("words a check refused with %s on the row, opens no review and keeps Send disabled", async (outcome, words) => {
+    it.each(CHECK_REFUSALS)("words a check refused with %s on the row and pushes nothing", async (outcome, words) => {
         mockDryRunKeeta.mockResolvedValue(makeSyncReport({ outcome, valid: false, counts: null, payload: null }));
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
         expect((await screen.findByTestId("menu-aggregators-check-result-101")).textContent).toContain(words);
-        expect(screen.queryByTestId("menu-aggregators-review")).toBeNull();
-        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(true);
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
     });
 
-    it("lists the findings of a check that was refused with errors", async () => {
+    it("lists the findings of a check that was refused with errors, as the outcome notice does today", async () => {
         mockDryRunKeeta.mockResolvedValue(makeSyncReport({ outcome: "INVALID", valid: false, counts: null, errors: [makeIssue()] }));
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
         const result = await screen.findByTestId("menu-aggregators-check-result-101");
         expect(result.textContent).toContain("Not sent: the data has errors that must be fixed first.");
-        expect(result.textContent).toContain("MISSING_PRICE");
-        expect(result.textContent).toContain("spu-12");
         expect(result.textContent).toContain("Product has no Keeta price");
+        expect(mockPushKeeta).not.toHaveBeenCalled();
     });
 
-    it("says Unexpected answer for an outcome the web does not know", async () => {
+    it("says Unexpected answer for a check outcome the web does not know", async () => {
         // The wire can carry a value the types do not list; parsing JSON is how it arrives.
         const unknown: KeetaSyncReportTO = JSON.parse(JSON.stringify({ ...makeSyncReport(), outcome: "SOMETHING_NEW", valid: false }));
         mockDryRunKeeta.mockResolvedValue(unknown);
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
         expect((await screen.findByTestId("menu-aggregators-check-result-101")).textContent).toContain("Unexpected answer: SOMETHING_NEW");
-        expect(screen.queryByTestId("menu-aggregators-review")).toBeNull();
+        expect(mockPushKeeta).not.toHaveBeenCalled();
     });
 
-    it("shows the message of a check that failed outright on the row", async () => {
-        mockDryRunKeeta.mockRejectedValue(new MenuAdminApiError(400, null, "Give exactly one of shopId and branchId"));
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        expect((await screen.findByTestId("menu-aggregators-shop-error-101")).textContent).toBe("Give exactly one of shopId and branchId");
-        expect(screen.queryByTestId("menu-aggregators-review")).toBeNull();
-        expect(buttonOf("menu-aggregators-check-101").disabled).toBe(false);
-    });
-
-    it.each(CHECK_FAILURES)("shows the message of %s on the row, opens no review and keeps Send disabled", async (_kind, failure, words) => {
+    it.each(CHECK_FAILURES)("keeps the confirm open with the message of a check that failed with %s, and pushes nothing", async (_kind, failure, words) => {
         mockDryRunKeeta.mockRejectedValue(failure);
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
-        const failureAlert = await screen.findByTestId("menu-aggregators-shop-error-101");
-        expect(failureAlert.textContent).toBe(words);
-        expect(failureAlert.classList.contains(alertClasses.colorError)).toBe(true);
-        expect(screen.queryByTestId("menu-aggregators-review")).toBeNull();
-        expect(screen.queryByTestId("menu-aggregators-check-result-101")).toBeNull();
-        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(true);
-        expect(buttonOf("menu-aggregators-check-101").disabled).toBe(false);
-    });
-
-    it("words the check of a store that is not linked to a branch, opens no review and keeps Send disabled", async () => {
-        mockFetchAggregators.mockResolvedValue(makeAggregators({ shops: [makeAggregatorShop({ branchId: null, branchName: null })] }));
-        mockDryRunKeeta.mockResolvedValue(makeSyncReport({ outcome: "SHOP_NOT_MAPPED", valid: false, counts: null, payload: null }));
-        await renderLoaded();
-        expect(textOf("menu-aggregators-shop-branch-101")).toBe("Not linked to a branch");
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        expect((await screen.findByTestId("menu-aggregators-check-result-101")).textContent).toContain("This shop is not linked to a branch yet");
-        expect(textOf("menu-aggregators-shop-branch-101")).toBe("Not linked to a branch");
-        expect(screen.queryByTestId("menu-aggregators-review")).toBeNull();
-        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(true);
-    });
-
-    it("shows only the verdict and the counts for a menu with nothing to report", async () => {
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        expect((await screen.findByTestId("menu-aggregators-verdict")).textContent).toBe("The menu passed every check.");
-        expect(screen.getByTestId("menu-aggregators-counts")).toBeTruthy();
-        expect(screen.queryByTestId("menu-aggregators-errors")).toBeNull();
-        expect(screen.queryByTestId("menu-aggregators-warnings")).toBeNull();
-        expect(screen.queryByTestId("menu-aggregators-fix")).toBeNull();
-        // An empty list renders nothing, so its heading is what would show a section with nothing in it.
-        expect(textOf("menu-aggregators-review")).not.toContain("Errors (");
-        expect(textOf("menu-aggregators-review")).not.toContain("Warnings (");
-    });
-
-    it.each([
-        ["warnings alone", "Warnings (1)", "Errors (", makeSyncReport({ warnings: [makeIssue({ code: "SPECIALTY_CAPPED", openItemCode: null, message: "Only 15 products can be featured" })] })],
-        ["errors alone", "Errors (2)", "Warnings (", INVALID_MENU],
-    ])("heads only the lists it has: a review with %s shows %s and no %s heading", async (_kind, shown, hidden, report) => {
-        mockDryRunKeeta.mockResolvedValue(report);
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        await screen.findByTestId("menu-aggregators-verdict");
-        expect(textOf("menu-aggregators-review")).toContain(shown);
-        expect(textOf("menu-aggregators-review")).not.toContain(hidden);
-    });
-
-    it("shows the verdict of a clean menu as a success, and of an invalid menu as an error", async () => {
-        await renderLoaded();
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-        const clean = await screen.findByTestId("menu-aggregators-verdict");
-        expect(clean.classList.contains(alertClasses.colorSuccess)).toBe(true);
-        expect(clean.classList.contains(alertClasses.colorError)).toBe(false);
-        fireEvent.click(screen.getByTestId("menu-aggregators-review-close"));
-        await waitFor(() => expect(screen.queryByTestId("menu-aggregators-review")).toBeNull());
-        mockDryRunKeeta.mockResolvedValue(INVALID_MENU);
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        const invalid = await screen.findByTestId("menu-aggregators-verdict");
-        expect(invalid.classList.contains(alertClasses.colorError)).toBe(true);
-        expect(invalid.classList.contains(alertClasses.colorSuccess)).toBe(false);
-    });
-
-    it("lists the warnings beside the errors of an invalid menu, each under its own heading", async () => {
-        const warning = makeIssue({ code: "SPECIALTY_CAPPED", openItemCode: null, message: "Only 15 products can be featured" });
-        mockDryRunKeeta.mockResolvedValue(makeSyncReport({ valid: false, errors: INVALID_MENU.errors, warnings: [warning] }));
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        await screen.findByTestId("menu-aggregators-verdict");
-        expect(textOf("menu-aggregators-review")).toContain("Errors (2)");
-        expect(textOf("menu-aggregators-review")).toContain("Warnings (1)");
-        expect(textOf("menu-aggregators-errors")).toContain("MISSING_PRICE");
-        expect(textOf("menu-aggregators-errors")).not.toContain("SPECIALTY_CAPPED");
-        expect(textOf("menu-aggregators-warnings")).toContain("SPECIALTY_CAPPED");
-        expect(textOf("menu-aggregators-warnings")).not.toContain("MISSING_PRICE");
-        expect(screen.getByTestId("menu-aggregators-fix")).toBeTruthy();
-    });
-
-    it("opens the review as a dialog no wider than 560 px", async () => {
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        await screen.findByTestId("menu-aggregators-review");
-        expect(window.getComputedStyle(screen.getByRole("dialog")).maxWidth).toBe("560px");
-    });
-
-    it("offers Close and nothing else in the review: Send is on the store's row, not in the review", async () => {
-        await renderLoaded();
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
-        const review = await screen.findByTestId("menu-aggregators-review");
-        expect(within(review).queryByText("Send to Keeta")).toBeNull();
-        const buttons = within(review).getAllByRole("button");
-        // The sheet header's icon button is also named Close; the footer's Close is the one the section pins by test id.
-        expect(buttons.map(button => button.getAttribute("aria-label") ?? button.getAttribute("data-testid"))).toEqual([
-            "Close",
-            "menu-aggregators-review-close",
-        ]);
-        expect(textOf("menu-aggregators-review-close")).toBe("Close");
-    });
-
-    it("clears the words of an earlier check as soon as the next one starts", async () => {
-        mockDryRunKeeta.mockRejectedValueOnce(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
-        await renderLoaded();
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-        await screen.findByTestId("menu-aggregators-shop-error-101");
-
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
-
+        expect((await screen.findByTestId("menu-aggregators-confirm-error")).textContent).toBe(words);
+        expect(screen.getByTestId("menu-aggregators-confirm")).toBeTruthy();
+        expect(buttonOf("menu-aggregators-confirm-confirm").disabled).toBe(false);
         expect(screen.queryByTestId("menu-aggregators-shop-error-101")).toBeNull();
-        expect(await screen.findByTestId("menu-aggregators-verdict")).toBeTruthy();
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(2);
+        expect(screen.queryByTestId("menu-aggregators-check-result-101")).toBeNull();
+        expect(mockPushKeeta).not.toHaveBeenCalled();
     });
 
-    it("shows a 14 px spinner on the Check of the store being checked while its check is out", async () => {
+    it("shows a 14 px spinner on the Send of the store being sent while its check is out", async () => {
         const check = deferred<KeetaSyncReportTO>();
         mockDryRunKeeta.mockReturnValue(check.promise);
         await renderLoaded();
+        expect(within(buttonOf("menu-aggregators-send-101")).queryByRole("progressbar")).toBeNull();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        await sendStore();
 
-        expect(within(buttonOf("menu-aggregators-check-101")).getByRole("progressbar").style.width).toBe("14px");
-        await act(async () => check.resolve(makeSyncReport()));
-        await screen.findByTestId("menu-aggregators-verdict");
+        // hidden: the open confirm hides the row from the accessibility tree while the check is out.
+        expect(within(buttonOf("menu-aggregators-send-101")).getByRole("progressbar", { hidden: true }).style.width).toBe("14px");
+        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(true);
+        await act(async () => check.resolve(BLOCKED_MENU));
+        await screen.findByTestId("menu-aggregators-problems-101");
+        expect(within(buttonOf("menu-aggregators-send-101")).queryByRole("progressbar", { hidden: true })).toBeNull();
     });
 
-    it("sends one dry run for a double click on Check, and shows a spinner on it meanwhile", async () => {
-        const check = deferred<KeetaSyncReportTO>();
-        mockDryRunKeeta.mockReturnValue(check.promise);
-        await renderLoaded();
-        const button = buttonOf("menu-aggregators-check-101");
-        expect(within(button).queryByRole("progressbar")).toBeNull();
+    describe("in Arabic", () => {
+        afterEach(async () => {
+            await act(async () => {
+                await i18n.changeLanguage("en");
+            });
+        });
 
-        fireEvent.click(button);
-        fireEvent.click(button);
+        it("in Arabic the problems list renders the Arabic sentence with the name", async () => {
+            await act(async () => {
+                await i18n.changeLanguage("ar");
+            });
+            mockDryRunKeeta.mockResolvedValue(BLOCKED_MENU);
+            await renderLoaded();
 
-        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
-        expect(button.disabled).toBe(true);
-        expect(within(button).getByRole("progressbar")).toBeTruthy();
-        await act(async () => check.resolve(makeSyncReport()));
-        expect(await screen.findByTestId("menu-aggregators-verdict")).toBeTruthy();
-        expect(button.disabled).toBe(false);
-        expect(within(button).queryByRole("progressbar")).toBeNull();
+            await sendStore();
+
+            const problems = await screen.findByTestId("menu-aggregators-problems-101");
+            await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
+            expect(problems.textContent).toContain("لم يُرسَل شيء. أصلح ما يلي أولًا:");
+            expect(within(problems).getAllByRole("listitem")[0].textContent).toBe("BBQ Chicken Ranch Baguette Pizza ليس له سعر في كيتا.");
+            expect(problems.textContent).not.toContain("MISSING_PRICE");
+        });
     });
 });
+

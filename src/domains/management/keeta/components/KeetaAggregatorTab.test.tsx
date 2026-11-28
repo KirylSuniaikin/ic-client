@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "../../../../shared/i18n";
 import LtrBoundary from "../../../../shared/components/LtrBoundary";
 
@@ -19,7 +19,7 @@ import {
 import { dryRunKeeta, fetchAggregators } from "../../../../shared/api/menuAdmin";
 import { makeAggregators } from "../../menu-editor/menuEditorFixtures.testutil";
 import { KeetaApiError } from "../types";
-import { BRANCHES, makeStatus, makeSyncReport } from "../keetaFixtures.testutil";
+import { BRANCHES, makeIssue, makeStatus, makeSyncReport } from "../keetaFixtures.testutil";
 
 jest.mock("../../../../shared/api/keeta");
 jest.mock("../../../../shared/api/menuAdmin");
@@ -165,13 +165,19 @@ describe("KeetaAggregatorTab", () => {
         expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
     });
 
-    it("reads nothing again when switching back and forth, and keeps a store's check answer", async () => {
+    it("reads nothing again when switching back and forth, and keeps a store's Send answer", async () => {
+        // Not clean, so the Send stops at the check and the row keeps the problems it found.
+        mockDryRun.mockResolvedValue(makeSyncReport({ valid: false, errors: [makeIssue()] }));
         renderScreen();
         await screen.findByTestId("keeta-status-tab");
         fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-        fireEvent.click(await screen.findByTestId("menu-aggregators-check-101"));
-        await waitFor(() => expect(mockDryRun).toHaveBeenCalledTimes(1));
-        fireEvent.click(await screen.findByTestId("menu-aggregators-review-close"));
+        fireEvent.click(await screen.findByTestId("menu-aggregators-send-101"));
+        const confirm = await screen.findByTestId("menu-aggregators-confirm-confirm");
+        await act(async () => {
+            fireEvent.click(confirm);
+        });
+        await screen.findByTestId("menu-aggregators-problems-101");
+        expect(mockDryRun).toHaveBeenCalledTimes(1);
 
         fireEvent.click(screen.getByTestId("keeta-tab-history"));
         await screen.findByTestId("keeta-sync-history");
@@ -184,6 +190,7 @@ describe("KeetaAggregatorTab", () => {
         expect(mockHistory).toHaveBeenCalledTimes(1);
         expect(mockDryRun).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(screen.getByTestId("menu-aggregators-problems-101")).toBeTruthy();
     });
 
     it("shows the disabled banner above every sub-tab", async () => {

@@ -7,7 +7,6 @@ import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useAggregators } from "../../hooks/useAggregators";
 import { useKeetaLiveMenu } from "../../hooks/useKeetaLiveMenu";
-import { AggregatorReviewSheet } from "./AggregatorReviewSheet";
 import { AggregatorStoreRow } from "./AggregatorStoreRow";
 import { KeetaLiveMenuSheet } from "./KeetaLiveMenuSheet";
 
@@ -22,16 +21,15 @@ function useLastShopId(shopId: number | null): number | null {
 }
 
 /**
- * The owner's Keeta stores: when each was last synced, whether its menu is up to date, and the way to check
- * and send our menu to it. Reads the stores when it mounts, which a tab nobody has opened does not do. The
+ * The owner's Keeta stores: when each was last synced, whether its menu is up to date, and the one Send that
+ * checks our menu and pushes it when the check is clean. Reads the stores when it mounts, which a tab nobody has opened does not do. The
  * Keeta-off banner is the Keeta tab's, shown above every sub-tab.
  */
 export function AggregatorsSection(): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const aggregators = useAggregators();
-    const { overview, status, error, working, answers, reviewShopId, confirmShopId, sendError } = aggregators;
-    const { ensureLoaded, reload, checkMenu, closeReview, askToSend, cancelSend, confirmSend } = aggregators;
-    const reviewedShopId = useLastShopId(reviewShopId);
+    const { overview, status, error, working, answers, confirmShopId, sendError } = aggregators;
+    const { ensureLoaded, reload, askToSend, cancelSend, confirmSend } = aggregators;
     const confirmedShopId = useLastShopId(confirmShopId);
     const live = useKeetaLiveMenu();
     const liveShopId = useLastShopId(live.shopId);
@@ -41,6 +39,8 @@ export function AggregatorsSection(): React.JSX.Element {
     }, [ensureLoaded]);
 
     const shops = overview?.shops ?? [];
+    const confirmLabel =
+        working?.work === "check" ? t("aggregators.checking") : working?.work === "send" ? t("aggregators.sending") : t("aggregators.send");
     const shopLabel = (shopId: number): string =>
         shops.find(shop => shop.shopId === shopId)?.shopName ?? t("aggregators.shopId", { id: shopId });
 
@@ -77,7 +77,6 @@ export function AggregatorsSection(): React.JSX.Element {
                         label={shopLabel(shop.shopId)}
                         answers={answers[shop.shopId]}
                         working={working}
-                        onCheck={() => void checkMenu(shop.shopId)}
                         onSend={() => askToSend(shop.shopId)}
                         onFetch={() => void live.fetchMenu(shop.shopId)}
                         fetching={live.loading && live.shopId === shop.shopId}
@@ -91,12 +90,6 @@ export function AggregatorsSection(): React.JSX.Element {
                 </Typography>
             )}
 
-            <AggregatorReviewSheet
-                open={reviewShopId !== null}
-                shopLabel={reviewedShopId === null ? "" : shopLabel(reviewedShopId)}
-                report={reviewedShopId === null ? null : answers[reviewedShopId]?.check ?? null}
-                onClose={closeReview}
-            />
             <KeetaLiveMenuSheet
                 open={live.shopId !== null}
                 shopLabel={liveShopId === null ? "" : shopLabel(liveShopId)}
@@ -110,9 +103,9 @@ export function AggregatorsSection(): React.JSX.Element {
                 open={confirmShopId !== null}
                 title={t("aggregators.confirm.title")}
                 message={t("aggregators.confirm.message", { shop: confirmedShopId === null ? "" : shopLabel(confirmedShopId) })}
-                confirmLabel={t("aggregators.send")}
+                confirmLabel={confirmLabel}
                 cancelLabel={t("common.cancel")}
-                busy={working?.work === "send"}
+                busy={working !== null}
                 error={sendError}
                 onConfirm={() => void confirmSend()}
                 onCancel={cancelSend}

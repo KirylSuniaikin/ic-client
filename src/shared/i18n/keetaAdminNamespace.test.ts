@@ -190,30 +190,11 @@ describe("i18n keetaAdmin namespace registration", () => {
     });
 });
 
-const MENU_EDITOR_ROOT = join(__dirname, "..", "..", "domains", "management", "menu-editor");
-// The Aggregators components read Keeta's vocabulary through a second translator named `tKeeta`, so the menuAdmin
-// wording scan (which matches `t("…")`) never takes a keetaAdmin key for a menuAdmin one. A key typed wrong here
-// would show its raw name on screen, and the tests that read the screen look only at the strings they assert.
-const TKEETA_FILES = ["components/aggregators/AggregatorReviewSheet.tsx"];
+// The Aggregators section no longer reads keetaAdmin words itself: its review sheet went with the one Send to Keeta
+// button. The sync count labels it used are left in place (like sync.review), so they stay held to SYNC_COUNT_KEYS.
 const LANGUAGES = ["en", "ar"] as const;
 
-/** The keys a file names as plain strings in a `tKeeta("…")` call; keys built from a template literal are not found. */
-function keysNamedThroughTKeeta(relativePath: string): string[] {
-    const source = readFileSync(join(MENU_EDITOR_ROOT, relativePath), "utf8");
-    return [...source.matchAll(/\btKeeta\(\s*"([^"$`]+)"/g)].map(match => match[1]);
-}
-
-describe("i18n keetaAdmin namespace: the words the Aggregators section borrows", () => {
-    it.each(TKEETA_FILES)("finds in both languages every key %s names through tKeeta", file => {
-        const keys = keysNamedThroughTKeeta(file);
-
-        // A file that names no key would pass the check below by finding nothing, so the scan itself is held to account.
-        expect(keys.length).toBeGreaterThan(0);
-        for (const language of LANGUAGES) {
-            expect(keys.filter(key => typeof i18n.getResource(language, "keetaAdmin", key) !== "string")).toEqual([]);
-        }
-    });
-
+describe("i18n keetaAdmin namespace: the sync counts", () => {
     it.each([...SYNC_COUNT_KEYS])("labels the sync count %s in both languages", key => {
         for (const language of LANGUAGES) {
             expect(typeof i18n.getResource(language, "keetaAdmin", `sync.counts.${key}`)).toBe("string");
@@ -275,7 +256,7 @@ describe("i18n keetaAdmin namespace: the Keeta tab and the Aggregators screen", 
 const MODIFIERS_W1_ENGLISH = {
     tabs: { modifiers: "Modifiers" },
     modifiers: {
-        hint: "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you Check and Send on the Menu tab.",
+        hint: "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab.",
     },
 };
 
@@ -319,7 +300,7 @@ const MODIFIERS_W2_ENGLISH = {
             maxInvalid: "Enter a whole number, 1 or more, or leave it empty.",
             requiredHint: "A minimum of 1 or more makes the group required: the customer must choose. 0 makes it optional.",
             lockedDelete: "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed.",
-            emptyRequired: "This group is required but has no options yet. Check will refuse the menu until it has one.",
+            emptyRequired: "This group is required but has no options yet. Send to Keeta will stop until it has one.",
             deleteTitle: "Delete choice group?",
             deleteUsed:
                 "Products using it: {{products}}. Options opening it: {{options}}. Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
@@ -340,6 +321,7 @@ const MODIFIERS_W2_ENGLISH = {
             madeFromFixed: "Made from: {{kind}}. This cannot be changed.",
             nameInherited: "Empty keeps the wording taken from the item the option is made from.",
             priceLocked: "Follows the menu editor's Keeta price.",
+            priceHint: "Up to 2 decimals. Empty means no price yet, and Send to Keeta will stop until it has one.",
             deleteTitle: "Delete option?",
             deleteMessage: "Delete “{{name}}”? It leaves the Keeta menu at the next send.",
         },

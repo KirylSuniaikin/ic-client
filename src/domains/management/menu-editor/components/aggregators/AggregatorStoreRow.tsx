@@ -12,7 +12,8 @@ import { KeetaOutcomeNotice } from "../../../keeta/components/KeetaOutcomeNotice
 import { KeetaSyncStateChip } from "../../../keeta/components/KeetaSyncStateChip";
 import type { AggregatorShopAnswers, AggregatorWorking } from "../../hooks/useAggregators";
 import type { AggregatorShopTO } from "../../types";
-import { isCleanDryRun, lastSyncStamp, menuIssueLines } from "../../utils/aggregators";
+import { lastSyncStamp, menuIssueLines, sendNoteLines, sendProblemLines } from "../../utils/aggregators";
+import { KeetaSendNotes, KeetaSendProblems } from "./KeetaSendResult";
 
 interface AggregatorStoreRowProps {
     shop: AggregatorShopTO;
@@ -22,7 +23,6 @@ interface AggregatorStoreRowProps {
     answers: AggregatorShopAnswers | undefined;
     /** The one request out for the whole section, or null. */
     working: AggregatorWorking | null;
-    onCheck: () => void;
     onSend: () => void;
     onFetch: () => void;
     /** A live-menu read is out, or Keeta is off. */
@@ -31,17 +31,15 @@ interface AggregatorStoreRowProps {
     fetching: boolean;
 }
 
-/** One Keeta store: its branch, its last sync, whether it is up to date, Check, Send and Fetch, and what Keeta last answered. */
-export function AggregatorStoreRow({ shop, label, answers, working, onCheck, onSend, onFetch, fetchDisabled, fetching }: AggregatorStoreRowProps): React.JSX.Element {
+/** One Keeta store: its branch, its last sync, whether it is up to date, Send and Fetch, and what the newest Send got. */
+export function AggregatorStoreRow({ shop, label, answers, working, onSend, onFetch, fetchDisabled, fetching }: AggregatorStoreRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { shopId, lastSync, upToDate } = shop;
-    const check = answers?.check ?? null;
-    // A DRY_RUN went to the review sheet, so the row words only a check that was refused.
-    const refusal = check !== null && check.outcome !== "DRY_RUN" ? check : null;
+    const blocked = answers?.blocked ?? null;
     const push = answers?.push ?? null;
     const failure = answers?.error ?? null;
     const busy = working !== null;
-    const checking = working !== null && working.shopId === shopId && working.work === "check";
+    const sending = working !== null && working.shopId === shopId;
 
     return (
         <Box
@@ -77,22 +75,12 @@ export function AggregatorStoreRow({ shop, label, answers, working, onCheck, onS
                 </Box>
                 <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
                     <Button
-                        variant="outlined"
-                        size="small"
-                        disabled={busy}
-                        onClick={onCheck}
-                        startIcon={checking ? <CircularProgress size={14} /> : undefined}
-                        sx={ADMIN_PILL_BUTTON_SX}
-                        data-testid={`menu-aggregators-check-${shopId}`}
-                    >
-                        {t("aggregators.check")}
-                    </Button>
-                    <Button
                         variant="contained"
                         disableElevation
                         size="small"
-                        disabled={busy || !isCleanDryRun(check)}
+                        disabled={busy}
                         onClick={onSend}
+                        startIcon={sending ? <CircularProgress size={14} color="inherit" /> : undefined}
                         sx={ADMIN_PRIMARY_BUTTON_SX}
                         data-testid={`menu-aggregators-send-${shopId}`}
                     >
@@ -112,21 +100,34 @@ export function AggregatorStoreRow({ shop, label, answers, working, onCheck, onS
                 </Box>
             </Box>
 
-            {(refusal !== null || push !== null || failure !== null) && (
+            {(blocked !== null || push !== null || failure !== null) && (
                 <Box sx={{ display: "grid", gap: 1, mt: 1.5 }}>
-                    {refusal !== null && (
-                        <KeetaOutcomeNotice
-                            outcome={refusal.outcome}
-                            issues={menuIssueLines(refusal.errors)}
-                            testId={`menu-aggregators-check-result-${shopId}`}
-                        />
+                    {blocked !== null &&
+                        (blocked.outcome === "DRY_RUN" ? (
+                            <KeetaSendProblems lines={sendProblemLines(blocked.errors)} testId={`menu-aggregators-problems-${shopId}`} />
+                        ) : (
+                            <KeetaOutcomeNotice
+                                outcome={blocked.outcome}
+                                issues={menuIssueLines(blocked.errors)}
+                                testId={`menu-aggregators-check-result-${shopId}`}
+                            />
+                        ))}
+                    {push !== null && push.outcome === "INVALID" && (
+                        <KeetaSendProblems lines={sendProblemLines(push.errors)} testId={`menu-aggregators-problems-${shopId}`} />
                     )}
-                    {push !== null && (
+                    {push !== null && push.outcome !== "INVALID" && (
                         <KeetaOutcomeNotice
                             outcome={push.outcome}
                             detail={push.outcome === "SUBMITTED" && push.taskId !== null ? t("aggregators.submitted", { taskId: push.taskId }) : undefined}
                             issues={menuIssueLines(push.errors)}
                             testId={`menu-aggregators-push-result-${shopId}`}
+                        />
+                    )}
+                    {push !== null && push.outcome === "SUBMITTED" && push.warnings.length > 0 && (
+                        <KeetaSendNotes
+                            lines={sendNoteLines(push.warnings)}
+                            testId={`menu-aggregators-notes-${shopId}`}
+                            toggleTestId={`menu-aggregators-notes-toggle-${shopId}`}
                         />
                     )}
                     {failure !== null && (

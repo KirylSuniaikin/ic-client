@@ -235,6 +235,10 @@ export interface KeetaMenuIssueTO {
     /** The Keeta code of what the finding is about; null when it is about the whole menu. */
     openItemCode: string | null;
     message: string;
+    /** Display name of what the finding is about (menu item, choice group or option); null for a whole-menu finding. */
+    itemName: string | null;
+    /** MenuItemGroupTO.groupId of the menu item it is about; null when it is not about a menu item. */
+    menuItemGroupId: number | null;
 }
 
 export interface KeetaSyncReportTO {

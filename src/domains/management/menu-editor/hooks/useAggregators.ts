@@ -14,9 +14,9 @@ export interface AggregatorWorking {
 }
 
 export interface AggregatorShopAnswers {
-    /** The newest dry run of the store: a DRY_RUN report, clean or not, or the refusal it got. */
-    check: KeetaSyncReportTO | null;
-    /** The newest push of the store: SUBMITTED, or the backend's or Keeta's refusal. */
+    /** The check that stopped the newest Send: a DRY_RUN that is not clean, or a refusal. Null when it got past the check. */
+    blocked: KeetaSyncReportTO | null;
+    /** The newest push answer of the store: SUBMITTED, or the backend's or Keeta's refusal. */
     push: KeetaSyncReportTO | null;
     /** The newest request of the store that failed outright, in words. */
     error: string | null;
@@ -35,14 +35,10 @@ export interface UseAggregatorsResult {
     working: AggregatorWorking | null;
     /** By shop id; a store with nothing done yet has no entry. */
     answers: Readonly<Record<number, AggregatorShopAnswers>>;
-    /** The store whose DRY_RUN the review sheet shows; null while it is closed. */
-    reviewShopId: number | null;
     /** The store the confirm sheet asks about; null while it is closed. */
     confirmShopId: number | null;
-    /** A push that failed outright, shown on the confirm sheet. */
+    /** A check or a push that failed outright, shown on the confirm sheet. */
     sendError: string | null;
-    checkMenu: (shopId: number) => Promise<void>;
-    closeReview: () => void;
     askToSend: (shopId: number) => void;
     cancelSend: () => void;
     confirmSend: () => Promise<void>;
@@ -50,16 +46,13 @@ export interface UseAggregatorsResult {
 
 type AnswersByShop = UseAggregatorsResult["answers"];
 
-const NO_ANSWERS: AggregatorShopAnswers = { check: null, push: null, error: null };
-
 /**
  * The Keeta stores of Config → Menu → Aggregators and what the owner has done to them this visit. Nothing is
  * requested until the section asks (`ensureLoaded`). One request is out at a time for the whole section, which
  * also keeps the owner from tripping the backend's own BUSY.
  *
- * A store can be sent only while its newest check answered a clean DRY_RUN (`isCleanDryRun`). Any push that
- * Keeta or the backend answered, refusals included, spends that check: the menu may have changed since, and
- * the owner checks again.
+ * One Send per store: Confirm runs a dry run and pushes only when it is clean (`isCleanDryRun`), so the check
+ * always reads the menu as it is at the moment of sending. A check that is not clean pushes nothing.
  */
 export function useAggregators(): UseAggregatorsResult {
     const { t } = useTranslation("menuAdmin");
@@ -71,7 +64,6 @@ export function useAggregators(): UseAggregatorsResult {
     const [error, setError] = useState<string | null>(null);
     const [working, setWorking] = useState<AggregatorWorking | null>(null);
     const [answers, setAnswers] = useState<AnswersByShop>({});
-    const [reviewShopId, setReviewShopId] = useState<number | null>(null);
     const [confirmShopId, setConfirmShopId] = useState<number | null>(null);
     const [sendError, setSendError] = useState<string | null>(null);
     // What the stable actions read. Each is written together with its state, in the same call, so a click
@@ -136,33 +128,9 @@ export function useAggregators(): UseAggregatorsResult {
         setConfirmShopId(shopId);
     }, []);
 
-    const checkMenu = useCallback(
-        async (shopId: number): Promise<void> => {
-            if (workingRef.current !== null) return;
-            startWork(shopId, "check");
-            putAnswers(shopId, NO_ANSWERS);
-            setReviewShopId(null);
-            try {
-                const report = await dryRunKeeta({ shopId });
-                if (!mounted.current) return;
-                putAnswers(shopId, { check: report, push: null, error: null });
-                if (report.outcome === "DRY_RUN") setReviewShopId(shopId);
-            } catch (failure) {
-                if (!mounted.current) return;
-                putAnswers(shopId, { check: null, push: null, error: describeError(failure, requestFailed.current) });
-            } finally {
-                endWork();
-            }
-        },
-        [startWork, putAnswers, endWork]
-    );
-
-    const closeReview = useCallback((): void => setReviewShopId(null), []);
-
     const askToSend = useCallback(
         (shopId: number): void => {
-            if (workingRef.current !== null || !isCleanDryRun(answersRef.current[shopId]?.check)) return;
-            setReviewShopId(null);
+            if (workingRef.current !== null) return;
             setSendError(null);
             putConfirmShopId(shopId);
         },
@@ -170,35 +138,58 @@ export function useAggregators(): UseAggregatorsResult {
     );
 
     const cancelSend = useCallback((): void => {
-        // Once the push is out it cannot be recalled; the confirm stays until Keeta answers.
-        if (workingRef.current?.work === "send") return;
+        // Once the check is out the push may follow it, and a push cannot be recalled: the confirm stays until both are done.
+        if (workingRef.current !== null) return;
         putConfirmShopId(null);
         setSendError(null);
     }, [putConfirmShopId]);
+
+    /** The dry run, then the push only when it was clean. False when a request failed outright (the confirm stays). */
+    const checkThenPush = useCallback(
+        async (shopId: number): Promise<boolean> => {
+            let report: KeetaSyncReportTO;
+            try {
+                report = await dryRunKeeta({ shopId });
+            } catch (failure) {
+                if (mounted.current) setSendError(describeError(failure, requestFailed.current));
+                return false;
+            }
+            if (!mounted.current) return false;
+            if (!isCleanDryRun(report)) {
+                putAnswers(shopId, { blocked: report, push: null, error: null });
+                return true;
+            }
+            startWork(shopId, "send");
+            try {
+                const answer = await pushKeeta(shopId);
+                if (!mounted.current) return false;
+                putAnswers(shopId, { blocked: null, push: answer, error: null });
+                // Not awaited: the rows stay on screen while the overview catches up with the new sync.
+                void load();
+                return true;
+            } catch (failure) {
+                // Nothing reached an answer: the confirm stays open, and Confirm again repeats both calls.
+                if (mounted.current) setSendError(describeError(failure, requestFailed.current));
+                return false;
+            }
+        },
+        [startWork, putAnswers, load]
+    );
 
     const confirmSend = useCallback(
         async (): Promise<void> => {
             const shopId = confirmShopIdRef.current;
             if (shopId === null || workingRef.current !== null) return;
-            startWork(shopId, "send");
+            startWork(shopId, "check");
             setSendError(null);
             try {
-                const answer = await pushKeeta(shopId);
-                if (!mounted.current) return;
-                // Any answer spends the check: the owner checks again before the next send.
-                putAnswers(shopId, { check: null, push: answer, error: null });
-                putConfirmShopId(null);
-                // Not awaited: the rows stay on screen while the overview catches up with the new sync.
-                void load();
-            } catch (failure) {
-                if (!mounted.current) return;
-                // Nothing reached an answer: the confirm stays open, and with it the check that allowed it.
-                setSendError(describeError(failure, requestFailed.current));
+                const answered = await checkThenPush(shopId);
+                if (answered && mounted.current) putConfirmShopId(null);
             } finally {
                 endWork();
             }
         },
-        [startWork, putAnswers, putConfirmShopId, load, endWork]
+        [startWork, checkThenPush, putConfirmShopId, endWork]
     );
 
     // Memoized, so a consumer that takes the result as a prop or a dependency gets a new object only when
@@ -212,11 +203,8 @@ export function useAggregators(): UseAggregatorsResult {
             reload: load,
             working,
             answers,
-            reviewShopId,
             confirmShopId,
             sendError,
-            checkMenu,
-            closeReview,
             askToSend,
             cancelSend,
             confirmSend,
@@ -229,11 +217,8 @@ export function useAggregators(): UseAggregatorsResult {
             load,
             working,
             answers,
-            reviewShopId,
             confirmShopId,
             sendError,
-            checkMenu,
-            closeReview,
             askToSend,
             cancelSend,
             confirmSend,

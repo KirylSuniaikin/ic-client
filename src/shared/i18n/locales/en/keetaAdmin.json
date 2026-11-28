@@ -212,7 +212,7 @@
         }
     },
     "modifiers": {
-        "hint": "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you Check and Send on the Menu tab.",
+        "hint": "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab.",
         "save": "Save",
         "delete": "Delete",
         "create": "Create",
@@ -279,7 +279,7 @@
             "requiredHint": "A minimum of 1 or more makes the group required: the customer must choose. 0 makes it optional.",
             "repeatable": "A customer can pick the same option more than once",
             "lockedDelete": "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed.",
-            "emptyRequired": "This group is required but has no options yet. Check will refuse the menu until it has one.",
+            "emptyRequired": "This group is required but has no options yet. Send to Keeta will stop until it has one.",
             "deleteTitle": "Delete choice group?",
             "deleteUsed": "Products using it: {{products}}. Options opening it: {{options}}. Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
             "deleteUnused": "Nothing uses “{{name}}”. It leaves the Keeta menu at the next send.",
@@ -313,7 +313,7 @@
             "nameAr": "Arabic name",
             "nameInherited": "Empty keeps the wording taken from the item the option is made from.",
             "price": "Keeta price (BD)",
-            "priceHint": "Up to 2 decimals. Empty means no price yet, and the menu check will say so.",
+            "priceHint": "Up to 2 decimals. Empty means no price yet, and Send to Keeta will stop until it has one.",
             "priceLocked": "Follows the menu editor's Keeta price.",
             "deleteTitle": "Delete option?",
             "deleteMessage": "Delete “{{name}}”? It leaves the Keeta menu at the next send.",

@@ -27,6 +27,67 @@ export function menuIssueLines(issues: readonly KeetaMenuIssueTO[]): KeetaIssueL
     return issues.map(issue => ({ code: issue.code, where: issue.openItemCode, message: issue.message }));
 }
 
+/** The blocking codes the backend can raise (KeetaMenuIssue.Code, blocking half); each has a sentence under `aggregators.problems`. */
+export const KEETA_BLOCKING_CODES = [
+    "MISSING_PRICE",
+    "BAD_PRICE_PRECISION",
+    "NEGATIVE_PRICE",
+    "MISSING_NAME",
+    "CATEGORY_MISSING",
+    "INVALID_AVAILABLE_TIME",
+    "RELATION_CONFLICT",
+    "EMPTY_MENU",
+    "TOO_MANY_CATEGORIES",
+    "DUPLICATE_CATEGORY_NAME",
+    "TOO_MANY_SPUS",
+    "TOO_MANY_SPECIALTY",
+    "TOO_MANY_GROUPS",
+    "TOO_MANY_OPTIONS",
+    "EMPTY_GROUP",
+    "INVALID_MIN_MAX",
+    "REQUIRED_GROUP_ALL_SOLD_OUT",
+    "DUPLICATE_CODE",
+    "EMPTY_SKU_LIST",
+    "UNKNOWN_GROUP_REFERENCE",
+    "NESTED_OPTION_NAME_CLASH",
+    "NESTING_TOO_DEEP",
+] as const;
+export type KeetaBlockingCode = (typeof KEETA_BLOCKING_CODES)[number];
+
+function isBlockingCode(code: string): code is KeetaBlockingCode {
+    return (KEETA_BLOCKING_CODES as readonly string[]).includes(code);
+}
+
+/** One finding that stopped a Send, as the owner reads it: a sentence naming the product, never Keeta's code. */
+export interface SendProblemLine {
+    /** i18n key under menuAdmin: `aggregators.problems.<code>` or `aggregators.problems.other`. */
+    key: string;
+    /** itemName, or null → the component substitutes `aggregators.problems.unnamed`. */
+    name: string | null;
+    code: string;
+    menuItemGroupId: number | null;
+}
+
+/** One note Keeta or the photo prep left on a Send that went through; the message is shown verbatim. */
+export interface SendNoteLine {
+    name: string | null;
+    message: string;
+}
+
+// `?? null`: sync rows and live-menu payloads written before the backend named its findings omit both members.
+export function sendProblemLines(issues: readonly KeetaMenuIssueTO[]): SendProblemLine[] {
+    return issues.map(issue => ({
+        key: isBlockingCode(issue.code) ? `aggregators.problems.${issue.code}` : "aggregators.problems.other",
+        name: issue.itemName ?? null,
+        code: issue.code,
+        menuItemGroupId: issue.menuItemGroupId ?? null,
+    }));
+}
+
+export function sendNoteLines(issues: readonly KeetaMenuIssueTO[]): SendNoteLine[] {
+    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message }));
+}
+
 /**
  * When the store was last synced: the request time, else the result time (a result Keeta reported unasked has
  * no request time). Null when neither is known.

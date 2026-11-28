@@ -71,7 +71,7 @@ describe("KeetaModifiersTab", () => {
 
         expect(screen.getByTestId("keeta-modifiers")).toBeTruthy();
         expect(screen.getByTestId("keeta-modifiers-hint").textContent).toBe(
-            "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you Check and Send on the Menu tab."
+            "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab."
         );
         await screen.findByTestId("keeta-group-row-41");
     });

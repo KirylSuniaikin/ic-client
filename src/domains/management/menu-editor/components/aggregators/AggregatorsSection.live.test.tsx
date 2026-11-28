@@ -59,7 +59,7 @@ describe("AggregatorsSection: Fetch Keeta menu", () => {
         expect(screen.getByText("Keeta's menu: IC Pizza Al Hidd")).toBeTruthy();
     });
 
-    it("disables Fetch while one is out, and leaves Check and Send alone", async () => {
+    it("disables Fetch while one is out, and leaves Send alone", async () => {
         const held = deferred<KeetaLiveMenuTO>();
         mockFetchLive.mockReturnValueOnce(held.promise);
         await renderLoaded();
@@ -68,19 +68,20 @@ describe("AggregatorsSection: Fetch Keeta menu", () => {
 
         await waitFor(() => expect(buttonOf("menu-aggregators-fetch-101").disabled).toBe(true));
         expect(buttonOf("menu-aggregators-fetch-202").disabled).toBe(true);
-        expect(buttonOf("menu-aggregators-check-101").disabled).toBe(false);
+        expect(buttonOf("menu-aggregators-send-101").disabled).toBe(false);
         await act(async () => held.resolve(makeLiveMenu()));
         await waitFor(() => expect(buttonOf("menu-aggregators-fetch-202").disabled).toBe(false));
     });
 
-    it("does not disable Fetch while a check is out", async () => {
+    it("does not disable Fetch while a Send's check is out", async () => {
         const held = deferred<ReturnType<typeof makeSyncReport>>();
         mockDryRunKeeta.mockReturnValueOnce(held.promise);
         await renderLoaded();
 
-        fireEvent.click(screen.getByTestId("menu-aggregators-check-101"));
+        fireEvent.click(screen.getByTestId("menu-aggregators-send-101"));
+        fireEvent.click(await screen.findByTestId("menu-aggregators-confirm-confirm"));
 
-        await waitFor(() => expect(buttonOf("menu-aggregators-check-202").disabled).toBe(true));
+        await waitFor(() => expect(buttonOf("menu-aggregators-send-202").disabled).toBe(true));
         expect(buttonOf("menu-aggregators-fetch-101").disabled).toBe(false);
         await act(async () => held.resolve(makeSyncReport({ valid: false, outcome: "SHOP_NOT_MAPPED", counts: null })));
     });
