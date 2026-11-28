@@ -9,6 +9,10 @@
     },
     "keetaAnswer": "ردّت كيتا برمز {{code}}: {{message}}",
     "keetaAnswerNoCode": "قالت كيتا: {{message}}",
+    "storePill": {
+        "label": "كيتا",
+        "ariaLabel": "{{status}}. اضغط لإيقاف طلبات كيتا مؤقتًا أو استئنافها."
+    },
     "common": {
         "none": "—",
         "yes": "نعم",

@@ -33,7 +33,6 @@ import TaskBoardScreen from "../domains/management/tasks/components/TaskBoardScr
 import { ExternalOrderAlert } from "../domains/management/orders/components/ExternalOrderAlert";
 import { EditedOrderAlert } from "../domains/management/orders/components/EditedOrderAlert";
 import { KeetaOrderIntake } from "../domains/management/keeta/orders/intake/KeetaOrderIntake";
-import { KeetaStoreBanner } from "../domains/management/keeta/store/KeetaStoreBanner";
 import { KeetaOrderNotices } from "../domains/management/keeta/notices/KeetaOrderNotices";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
 
@@ -170,7 +169,6 @@ function AdminHomePage(): JSX.Element {
                 <Box sx={{ p: 1, boxSizing: 'border-box', backgroundColor: "#fbfaf6", minHeight: '100vh', width: '100%',
                     display: 'grid', gridTemplateColumns: { xs: 'repeat(1, 1fr)', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: 'repeat(4, 1fr)' },
                     gap: 1, gridAutoRows: 'max-content' }}>
-                    {selectedBranch && <KeetaStoreBanner branchId={String(selectedBranch.id)} />}
                     {selectedBranch && <DoughSection branchId={String(selectedBranch.id)}
                         inventory={doughStatus ?? { S: 0, M: 0, L: 0, Brick: 0 }}
                         availability={doughStatus?.availability ?? { S: false, M: false, L: false, "Brick dough": false }}

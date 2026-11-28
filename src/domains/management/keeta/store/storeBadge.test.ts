@@ -1,7 +1,7 @@
 import { describe, it, expect } from "@jest/globals";
 import { makeStore } from "../keetaFixtures.testutil";
 import type { KeetaStoreActionResultTO, KeetaStoreStateTO } from "../types";
-import { describeStoreActionResult, describeStoreBadge, storeConfirmCopy } from "./storeBadge";
+import { describeStoreActionResult, describeStoreBadge, storeConfirmCopy, storePillTone } from "./storeBadge";
 
 function shop(overrides: Partial<KeetaStoreStateTO> = {}): KeetaStoreStateTO {
     return makeStore(overrides).state;
@@ -121,6 +121,21 @@ describe("describeStoreBadge: several shops", () => {
 
     it("leaves the name out when the branch has one shop", () => {
         expect(describeStoreBadge(shop({ shopName: "IC Pizza Seef", keetaOpen: true })).label).toBe("Keeta open");
+    });
+});
+
+describe("storePillTone", () => {
+    it("is open only while Keeta is taking orders", () => {
+        expect(storePillTone(shop({ keetaOpen: true }))).toBe("open");
+    });
+
+    it.each([
+        ["paused by us", { pausedByUs: true, keetaOpen: true }],
+        ["blocked by Keeta", { platformOverride: true, keetaOpen: true }],
+        ["Keeta reports it closed", { keetaOpen: false }],
+        ["Keeta's status is unknown", { keetaOpen: null }],
+    ] as const)("is stopped when %s", (_case, overrides) => {
+        expect(storePillTone(shop(overrides))).toBe("stopped");
     });
 });
 

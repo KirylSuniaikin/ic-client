@@ -81,6 +81,14 @@ export function describeStoreBadge(state: KeetaStoreStateTO, showShopName: boole
     return showShopName ? { ...view, label: `${shopLabel(state)}: ${view.label}` } : view;
 }
 
+/** The top-bar pill's colour: green while Keeta takes orders, red for every other state. */
+export type StorePillTone = "open" | "stopped";
+
+/** Green only when Keeta is taking orders; every other state (paused by us, blocked by Keeta, closed, unknown) is red (O7). */
+export function storePillTone(state: KeetaStoreStateTO): StorePillTone {
+    return describeStoreBadge(state).colour === "success" ? "open" : "stopped";
+}
+
 function pausedNote(state: KeetaStoreStateTO): string {
     if (!state.pausedByUs) {
         return " Keeta paused it itself, for example after an order was not accepted in time.";

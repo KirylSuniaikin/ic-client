@@ -52,12 +52,12 @@ function parsePush(body: string): KeetaStoreStatePushTO | null {
 }
 
 /**
- * The Keeta shops of one branch, for the store banner above the orders: listed on mount and on a branch change, listed again
+ * The Keeta shops of one branch, for the top-bar pills: listed on mount and on a branch change, listed again
  * after every reconnect (topics are not durable), and listed again on every push of
  * `/topic/{branchId}/keeta-store-state`, because the push carries no `pausedAt`.
  *
  * Nothing here is an error state. A list that is empty (no shop, or the integration is off) or that failed
- * (logged) leaves no shops, and the banner renders nothing.
+ * (logged) leaves no shops, and the top-bar pills render nothing.
  *
  * @param branchId the branch to follow; null (no branch, or a role that may not read the list) does nothing at all
  */

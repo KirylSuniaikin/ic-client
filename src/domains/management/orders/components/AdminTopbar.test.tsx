@@ -1,16 +1,28 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import AdminTopbar from "./AdminTopbar";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import { fetchMyDiscipline, fetchMyWorkSummary } from "../../../../shared/api/management";
+import { useKeetaStoreState } from "../../keeta/store/useKeetaStoreState";
+import { makeStore } from "../../keeta/keetaFixtures.testutil";
+// The Keeta pill words itself from the keetaAdmin namespace.
+import "../../../../shared/i18n";
 
 // AdminTopbar calls updateWorkload (public.ts) from its own Workload <Select>; mocked so no
 // unhandled network call happens if a test interacts with it (none of the tests below do).
 jest.mock("../../../../shared/api/public");
 // The identity block opens MyProfileDrawer, which reads the discipline API; mocked so no call is made.
 jest.mock("../../../../shared/api/management");
+// The pill's shop list and its STOMP topic: mocked so the bar reads no network and each test sets the shops.
+jest.mock("../../keeta/store/useKeetaStoreState");
+
+const mockUseKeetaStoreState = jest.mocked(useKeetaStoreState);
+
+beforeEach(() => {
+    mockUseKeetaStoreState.mockReturnValue({ shops: [], replaceShop: jest.fn() });
+});
 
 const selectedBranch: IBranch = { id: "1", externalId: "ext-1", branchNo: 1, branchName: "Test Branch", locale: "en", latitude: null, longitude: null };
 
@@ -365,12 +377,80 @@ describe("AdminTopbar — Aggregators nav row", () => {
     );
 });
 
-// The Keeta store controls live in Aggregators → Keeta → Status (KeetaStoreStatusCard), not in the top bar.
-describe("AdminTopbar — no Keeta store badge", () => {
-    it.each([StaffRoles.MANAGER, StaffRoles.OWNER])("shows no Keeta store chip for role %s", role => {
+// Keeta's open/closed state is a small pill per shop in the bar, from md up (KeetaStorePills has its own tests).
+describe("AdminTopbar — Keeta store pill", () => {
+    const OPEN_SHOP = makeStore().state;
+
+    beforeEach(() => {
+        mockUseKeetaStoreState.mockReset();
+        // Like the real hook, a null branch lists nothing.
+        mockUseKeetaStoreState.mockImplementation(branchId => ({
+            shops: branchId === null ? [] : [OPEN_SHOP],
+            replaceShop: jest.fn(),
+        }));
+    });
+
+    afterEach(() => {
+        // A leftover stub would flip every later test in this file to the wide layout.
+        Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    // jsdom implements no matchMedia, so useMediaQuery reads false unless stubbed (GroupSheet.test.tsx convention).
+    function stubMatchMedia(matches: boolean): void {
+        Object.defineProperty(window, "matchMedia", {
+            writable: true,
+            configurable: true,
+            value: (query: string) => ({
+                matches,
+                media: query,
+                onchange: null,
+                addListener: (): void => {},
+                removeListener: (): void => {},
+                addEventListener: (): void => {},
+                removeEventListener: (): void => {},
+                dispatchEvent: (): boolean => false,
+            }),
+        });
+    }
+
+    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "shows the Keeta pill on a wide screen for role %s",
+        role => {
+            stubMatchMedia(true);
+            renderTopbar(role);
+
+            expect(screen.getByTestId("keeta-store-pill-101").getAttribute("data-tone")).toBe("open");
+        }
+    );
+
+    it.each([StaffRoles.REVIEWER, null])("shows no Keeta pill for role %s", role => {
+        stubMatchMedia(true);
         renderTopbar(role);
 
-        expect(screen.queryByTestId("keeta-store-badge")).toBeNull();
-        expect(screen.queryByText(/^Keeta /)).toBeNull();
+        expect(screen.queryByTestId("keeta-store-pills")).toBeNull();
+        expect(mockUseKeetaStoreState).not.toHaveBeenCalledWith(expect.any(String));
+    });
+
+    it("shows no Keeta pill and reads no shops on a phone", () => {
+        stubMatchMedia(false);
+        renderTopbar(StaffRoles.MANAGER);
+
+        expect(screen.queryByTestId("keeta-store-pills")).toBeNull();
+        expect(mockUseKeetaStoreState).toHaveBeenCalledWith(null);
+        expect(mockUseKeetaStoreState).not.toHaveBeenCalledWith(expect.any(String));
+    });
+
+    it("asks for the shops of the selected branch", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.MANAGER);
+
+        expect(mockUseKeetaStoreState).toHaveBeenLastCalledWith("1");
+    });
+
+    it("shows the pill on the board tab too", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.MANAGER, "board");
+
+        expect(screen.getByTestId("keeta-store-pill-101")).toBeTruthy();
     });
 });

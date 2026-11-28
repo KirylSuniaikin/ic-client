@@ -171,7 +171,7 @@ describe("i18n keetaAdmin namespace registration", () => {
 
     it("keeps only the top-level keys, common keys and sync keys the Keeta screen still reads", () => {
         expect(Object.keys(enKeetaAdmin).sort()).toEqual(
-            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "modifiers", "outcomes", "status", "sync", "tabs", "title"].sort()
+            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "modifiers", "outcomes", "status", "storePill", "sync", "tabs", "title"].sort()
         );
         expect(Object.keys(enKeetaAdmin.common).sort()).toEqual(["cancel", "no", "none", "requestFailed", "retry", "yes"]);
         expect(Object.keys(enKeetaAdmin.sync).sort()).toEqual(["counts", "history", "review"]);

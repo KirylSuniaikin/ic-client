@@ -1,14 +1,12 @@
 import * as React from "react";
-import { useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
-import { pauseKeetaShop, resumeKeetaShop } from "../../../../shared/api/keetaStore";
 import { KeetaCard } from "../components/KeetaCard";
 import { KeetaConfirmSheet } from "../components/KeetaConfirmSheet";
 import { KEETA_PILL_BUTTON_SX, KEETA_PRIMARY_BUTTON_SX, KEETA_TEXT, KEETA_TEXT_MUTED } from "../components/keetaStyles";
 import type { KeetaStoreStateTO } from "../types";
-import { describeError } from "../utils/keetaFormat";
-import { REQUEST_FAILED_TEXT, describeStoreActionResult, describeStoreBadge, storeConfirmCopy } from "./storeBadge";
-import type { KeetaStoreAction, StoreBadgeColour } from "./storeBadge";
+import { describeStoreBadge, storeConfirmCopy } from "./storeBadge";
+import type { StoreBadgeColour } from "./storeBadge";
+import { useKeetaStoreAction } from "./useKeetaStoreAction";
 
 // The dot beside the status line: the theme's brand red, its green, or a quiet grey.
 const DOT_COLOUR: Record<StoreBadgeColour, string> = {
@@ -16,13 +14,6 @@ const DOT_COLOUR: Record<StoreBadgeColour, string> = {
     success: "success.main",
     muted: "text.disabled",
 };
-
-/** The question being asked. It outlives `open`, so the sheet keeps its words while it fades out. */
-interface SheetState {
-    open: boolean;
-    action: KeetaStoreAction;
-    shop: KeetaStoreStateTO;
-}
 
 interface KeetaStoreStatusCardProps {
     shop: KeetaStoreStateTO;
@@ -37,46 +28,15 @@ interface KeetaStoreStatusCardProps {
 
 /**
  * Whether Keeta is sending a shop orders right now, and the one button that pauses or resumes it, behind a
- * confirm: above the orders for all staff (KeetaStoreBanner), and in Aggregators → Keeta → Status for the owner.
- * The rules (what the shop's state says and which action it offers) are in storeBadge.ts.
+ * confirm, in Aggregators → Keeta → Status for the owner. The top bar's pill (KeetaStorePills) asks the same
+ * question through the same hook (useKeetaStoreAction). The rules (what the shop's state says and which action
+ * it offers) are in storeBadge.ts.
  */
 export function KeetaStoreStatusCard({ shop, showShopName, onChanged }: KeetaStoreStatusCardProps): React.JSX.Element {
-    const [sheet, setSheet] = useState<SheetState | null>(null);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { ask, sheet } = useKeetaStoreAction(onChanged);
     const view = describeStoreBadge(shop, showShopName);
     const offer = storeConfirmCopy(view.action, shop);
     const id = shop.shopId;
-
-    const ask = (): void => {
-        setError(null);
-        setSheet({ open: true, action: view.action, shop });
-    };
-
-    const close = (): void => setSheet(asked => (asked === null ? asked : { ...asked, open: false }));
-
-    const confirm = async (): Promise<void> => {
-        if (sheet === null || busy) return;
-        setBusy(true);
-        setError(null);
-        try {
-            const send = sheet.action === "pause" ? pauseKeetaShop : resumeKeetaShop;
-            const result = await send(sheet.shop.shopId);
-            const refusal = describeStoreActionResult(result);
-            if (refusal !== null) {
-                setError(refusal);
-                return;
-            }
-            close();
-            onChanged(result.state ?? null);
-        } catch (failure) {
-            setError(describeError(failure, REQUEST_FAILED_TEXT));
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const copy = sheet === null ? null : storeConfirmCopy(sheet.action, sheet.shop);
 
     return (
         <KeetaCard
@@ -87,7 +47,7 @@ export function KeetaStoreStatusCard({ shop, showShopName, onChanged }: KeetaSto
                     variant={view.action === "resume" ? "contained" : "outlined"}
                     disableElevation
                     size="small"
-                    onClick={ask}
+                    onClick={() => ask(shop)}
                     sx={view.action === "resume" ? KEETA_PRIMARY_BUTTON_SX : KEETA_PILL_BUTTON_SX}
                     data-testid={`keeta-store-action-${id}`}
                 >
@@ -109,19 +69,7 @@ export function KeetaStoreStatusCard({ shop, showShopName, onChanged }: KeetaSto
                     {view.tooltip}
                 </Typography>
             )}
-            {sheet !== null && copy !== null && (
-                <KeetaConfirmSheet
-                    open={sheet.open}
-                    title={copy.title}
-                    message={copy.message}
-                    confirmLabel={copy.confirmLabel}
-                    busy={busy}
-                    error={error}
-                    onConfirm={() => void confirm()}
-                    onCancel={close}
-                    testId={`keeta-store-sheet-${id}`}
-                />
-            )}
+            {sheet !== null && <KeetaConfirmSheet {...sheet} testId={`keeta-store-sheet-${id}`} />}
         </KeetaCard>
     );
 }

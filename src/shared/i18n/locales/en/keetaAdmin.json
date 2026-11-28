@@ -9,6 +9,10 @@
     },
     "keetaAnswer": "Keeta answered {{code}}: {{message}}",
     "keetaAnswerNoCode": "Keeta said: {{message}}",
+    "storePill": {
+        "label": "Keeta",
+        "ariaLabel": "{{status}}. Tap to pause or resume Keeta orders."
+    },
     "common": {
         "none": "—",
         "yes": "Yes",
