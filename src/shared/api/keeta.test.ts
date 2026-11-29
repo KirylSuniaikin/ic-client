@@ -10,6 +10,7 @@ import {
     fetchKeetaGroup,
     fetchKeetaGroups,
     fetchKeetaGroupUsage,
+    replaceKeetaGroupProducts,
     fetchKeetaItemAvailableTime,
     fetchKeetaProduct,
     fetchKeetaProducts,
@@ -343,6 +344,7 @@ describe("keeta api: catalog modifier URLs, methods and bodies", () => {
         ["createKeetaGroup", () => createKeetaGroup(groupRequest), `${CATALOG}/groups`, "POST", groupRequest],
         ["updateKeetaGroup", () => updateKeetaGroup(41, groupRequest), `${CATALOG}/groups/41`, "PUT", groupRequest],
         ["fetchKeetaGroupUsage", () => fetchKeetaGroupUsage(41), `${CATALOG}/groups/41/usage`, "GET", undefined],
+        ["replaceKeetaGroupProducts", () => replaceKeetaGroupProducts(7, [3, 5]), `${CATALOG}/groups/7/products`, "PUT", { productIds: [3, 5] }],
         ["createKeetaOption", () => createKeetaOption(41, optionRequest), `${CATALOG}/groups/41/options`, "POST", optionRequest],
         ["reorderKeetaOptions", () => reorderKeetaOptions(41, [502, 501]), `${CATALOG}/groups/41/options/order`, "PUT", { ids: [502, 501] }],
         [

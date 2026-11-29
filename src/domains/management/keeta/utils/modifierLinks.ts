@@ -22,6 +22,18 @@ export function isNestedLinkLocked(
     return optionGroup.role !== "CUSTOM" && nested.role !== "CUSTOM";
 }
 
+/** Case-insensitive, trimmed substring match on displayName, displayNameAr and code; a blank query matches all. */
+export function matchesProductQuery(
+    product: Pick<KeetaProductSummaryTO, "displayName" | "displayNameAr" | "code">,
+    query: string
+): boolean {
+    const needle = query.trim().toLowerCase();
+    if (needle.length === 0) return true;
+    return [product.displayName, product.displayNameAr, product.code].some(
+        text => text !== null && text.toLowerCase().includes(needle)
+    );
+}
+
 export interface ProductSection {
     /** Null for the products whose category is unknown, listed last. */
     category: KeetaCategoryTO | null;

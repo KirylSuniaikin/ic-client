@@ -9,6 +9,7 @@ import {
     fetchKeetaGroupUsage,
     fetchKeetaGroups,
     reorderKeetaOptions,
+    replaceKeetaGroupProducts,
     replaceKeetaOptionGroups,
     setKeetaOptionRelatedProduct,
     updateKeetaGroup,
@@ -108,6 +109,8 @@ export interface UseKeetaGroupsResult {
     createGroup: (request: GroupRequest) => Promise<KeetaGroupDetailTO>;
     updateGroup: (id: number, request: GroupRequest) => Promise<KeetaGroupDetailTO>;
     loadUsage: (id: number) => Promise<KeetaGroupUsageTO>;
+    /** `productIds` is every product that must offer the group afterwards; answers the usage read after the write. */
+    replaceGroupProducts: (id: number, productIds: number[]) => Promise<KeetaGroupUsageTO>;
     deleteGroup: (id: number) => Promise<void>;
     createOption: (groupId: number, request: OptionCreateRequest) => Promise<KeetaOptionTO>;
     updateOption: (id: number, request: OptionUpdateRequest) => Promise<KeetaOptionTO>;
@@ -144,6 +147,10 @@ export function useKeetaGroups(reloadGroups: () => Promise<void>): UseKeetaGroup
     const createGroup = useCallback((request: GroupRequest) => run(() => createKeetaGroup(request), true), [run]);
     const updateGroup = useCallback((id: number, request: GroupRequest) => run(() => updateKeetaGroup(id, request), true), [run]);
     const loadUsage = useCallback((id: number) => run(() => fetchKeetaGroupUsage(id), false), [run]);
+    const replaceGroupProducts = useCallback(
+        (id: number, productIds: number[]) => run(() => replaceKeetaGroupProducts(id, productIds), true),
+        [run]
+    );
     const deleteGroup = useCallback((id: number) => run(() => deleteKeetaGroup(id), true), [run]);
     const createOption = useCallback(
         (groupId: number, request: OptionCreateRequest) => run(() => createKeetaOption(groupId, request), true),
@@ -167,6 +174,7 @@ export function useKeetaGroups(reloadGroups: () => Promise<void>): UseKeetaGroup
             createGroup,
             updateGroup,
             loadUsage,
+            replaceGroupProducts,
             deleteGroup,
             createOption,
             updateOption,
@@ -180,6 +188,7 @@ export function useKeetaGroups(reloadGroups: () => Promise<void>): UseKeetaGroup
             createGroup,
             updateGroup,
             loadUsage,
+            replaceGroupProducts,
             deleteGroup,
             createOption,
             updateOption,
@@ -260,6 +269,8 @@ interface GroupSheetOptions {
     actions: UseKeetaGroupsResult;
     /** Called once the group is updated, or deleted, and the sheet can close. */
     onDone: () => void;
+    /** Runs after an update (never a create) is written; a rejection keeps the sheet open with its message. */
+    afterUpdate?: () => Promise<void>;
 }
 
 function nameOf(group: KeetaGroupSummaryTO): string {
@@ -271,7 +282,7 @@ function nameOf(group: KeetaGroupSummaryTO): string {
  * it, since a group without options is useless; saving an existing group closes the sheet. Validation runs on
  * Save: a click with errors sends nothing. Options are written at once by their own sheet, never by this save.
  */
-export function useKeetaGroupSheet({ initial, actions, onDone }: GroupSheetOptions): UseKeetaGroupSheetResult {
+export function useKeetaGroupSheet({ initial, actions, onDone, afterUpdate }: GroupSheetOptions): UseKeetaGroupSheetResult {
     const { t } = useTranslation("keetaAdmin");
     const requestFailed = t("common.requestFailed");
     const notify = useMenuNotice();
@@ -319,6 +330,18 @@ export function useKeetaGroupSheet({ initial, actions, onDone }: GroupSheetOptio
             return;
         }
         if (!mounted.current) return;
+        if (detail !== null && afterUpdate !== undefined) {
+            try {
+                await afterUpdate();
+            } catch (failure) {
+                if (!mounted.current) return;
+                // The group's own fields are written by now; only what afterUpdate wrote is missing.
+                setError(t("modifiers.groupProducts.saveFailed", { error: describeError(failure, requestFailed) }));
+                setSubmitting(false);
+                return;
+            }
+            if (!mounted.current) return;
+        }
         if (detail !== null) {
             // `submitting` stays on: the sheet is closing, and a second Save would repeat the write.
             notify({ kind: "saved", name: nameOf(saved.group), warnings: [] });

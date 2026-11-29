@@ -522,6 +522,14 @@ export interface KeetaGroupUsageTO {
     options: KeetaUsageRefTO[];
 }
 
+/**
+ * PUT /groups/{id}/products body: the COMPLETE set of products that must offer the group afterwards (order
+ * irrelevant, no duplicates). Products left out are unlinked; a newly listed one gets the group last in its order.
+ */
+export interface GroupProductsRequest {
+    productIds: number[];
+}
+
 /** PUT /menu-items/{groupId}/available-time body. null or {code:0} = all day. */
 export interface ItemAvailableTimeRequest {
     availableTime: KeetaAvailableTimeTO | null;

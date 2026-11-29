@@ -15,11 +15,13 @@ import {
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { shownError } from "../../../menu-editor/utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../../menu-editor/utils/menuRules";
+import { useGroupProductLinks } from "../../hooks/useGroupProductLinks";
 import { useKeetaGroupLoad, useKeetaGroupSheet } from "../../hooks/useKeetaGroups";
 import type { UseKeetaGroupListResult, UseKeetaGroupsResult } from "../../hooks/useKeetaGroups";
 import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
 import type { KeetaGroupDetailTO, KeetaGroupSummaryTO, KeetaOptionTO } from "../../types";
 import { isCustomGroup, isRequiredGroup } from "../../utils/groupDraft";
+import { GroupProductsField } from "./GroupProductsField";
 import { OptionList } from "./OptionList";
 import { OptionSheet } from "./OptionSheet";
 
@@ -114,7 +116,18 @@ const BOX_SX = { border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3 } as con
 
 function GroupForm({ initial, groups, products, actions, onDone, onCreated }: GroupFormProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
-    const sheet = useKeetaGroupSheet({ initial, actions, onDone });
+    // The links follow the group on screen, which a create sets from null; the sheet hook below is what learns the
+    // new id, so the links hook (which must run before it, to hand it afterUpdate) catches up on the next render.
+    const [linksGroupId, setLinksGroupId] = useState<number | null>(initial?.group.id ?? null);
+    const links = useGroupProductLinks(linksGroupId, actions);
+    const sheet = useKeetaGroupSheet({
+        initial,
+        actions,
+        onDone,
+        afterUpdate: links.dirty && links.status === "ready" ? links.save : undefined,
+    });
+    const shownGroupId = sheet.detail?.group.id ?? null;
+    if (shownGroupId !== linksGroupId) setLinksGroupId(shownGroupId);
     useEffect(() => {
         if (sheet.created) onCreated();
     }, [sheet.created, onCreated]);
@@ -248,6 +261,16 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                         onOpen={option => setOptionSheet({ open: true, option })}
                         onReorder={sheet.reorderOptions}
                     />
+                )}
+            </Box>
+
+            <Box sx={{ mb: 2 }}>
+                {group === null ? (
+                    <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="keeta-group-products-save-first">
+                        {t("modifiers.groupProducts.saveFirst")}
+                    </Typography>
+                ) : (
+                    <GroupProductsField group={group} products={products} links={links} disabled={sheet.submitting} />
                 )}
             </Box>
 

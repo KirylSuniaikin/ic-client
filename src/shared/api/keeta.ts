@@ -9,6 +9,7 @@ import { BASE_URL, authFetch } from "./client";
 import type { AuthFetchOptions } from "./client";
 import { KeetaApiError } from "../../domains/management/keeta/types";
 import type {
+    GroupProductsRequest,
     GroupRequest,
     ItemAvailableTimeRequest,
     KeetaAvailableTimeTO,
@@ -253,6 +254,16 @@ export function updateKeetaGroup(id: number, request: GroupRequest): Promise<Kee
 /** The products and options that would lose the group if it were deleted. */
 export function fetchKeetaGroupUsage(id: number): Promise<KeetaGroupUsageTO> {
     return requestJson<KeetaGroupUsageTO>(`${CATALOG}/groups/${id}/usage`, { method: "GET" });
+}
+
+/** Replaces the set of products that offer the group; a new link goes last in that product's group order. */
+export function replaceKeetaGroupProducts(id: number, productIds: number[]): Promise<KeetaGroupUsageTO> {
+    const request: GroupProductsRequest = { productIds };
+    return requestJson<KeetaGroupUsageTO>(`${CATALOG}/groups/${id}/products`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+    });
 }
 
 /** Unlinks the group from every product and option that uses it. */

@@ -343,7 +343,9 @@
             "hint": "Pick a Keeta product to choose which groups it offers, and in which order.",
             "loadFailed": "Could not load the Keeta products: {{error}}",
             "empty": "No Keeta product yet.",
-            "uncategorised": "No category"
+            "uncategorised": "No category",
+            "search": "Search products",
+            "noMatch": "No product matches “{{query}}”."
         },
         "productLinks": {
             "title": "Choice groups offered",
@@ -367,6 +369,15 @@
             "unknown": "Group {{id}}",
             "remove": "Remove {{name}}",
             "option": "{{name}} ({{role}})"
+        },
+        "groupProducts": {
+            "title": "Products that offer this group",
+            "hint": "Choose every Keeta product that offers this group. A product added here gets the group last in its list.",
+            "pick": "Add products",
+            "empty": "No product offers this group yet.",
+            "saveFirst": "Save the group first, then choose its products.",
+            "usageFailed": "Could not load the products that offer this group: {{error}}",
+            "saveFailed": "The group's details are saved, but its products are not: {{error}}"
         }
     }
 }

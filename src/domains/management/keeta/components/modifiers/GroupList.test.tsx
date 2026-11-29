@@ -10,9 +10,11 @@ import { MenuNoticeProvider } from "../../../menu-editor/context/MenuNoticeConte
 import {
     createKeetaGroup,
     deleteKeetaGroup,
+    fetchKeetaCategories,
     fetchKeetaGroup,
     fetchKeetaGroupUsage,
     fetchKeetaGroups,
+    fetchKeetaProducts,
 } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../types";
 import type { KeetaGroupDetailTO } from "../../types";
@@ -26,6 +28,8 @@ const mockGroup = jest.mocked(fetchKeetaGroup);
 const mockCreateGroup = jest.mocked(createKeetaGroup);
 const mockUsage = jest.mocked(fetchKeetaGroupUsage);
 const mockDeleteGroup = jest.mocked(deleteKeetaGroup);
+const mockProducts = jest.mocked(fetchKeetaProducts);
+const mockCategories = jest.mocked(fetchKeetaCategories);
 
 const SAUCE = makeGroup({
     id: 41,
@@ -73,6 +77,9 @@ function rowIds(): string[] {
 beforeEach(() => {
     mockGroups.mockResolvedValue([REMOVE, EXTRAS, SAUCE, BETTER]);
     mockGroup.mockResolvedValue(SAUCE_DETAIL);
+    // The group sheet reads the products that may offer the group.
+    mockProducts.mockResolvedValue([]);
+    mockCategories.mockResolvedValue([]);
 });
 
 describe("GroupList: the list", () => {

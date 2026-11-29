@@ -3,7 +3,7 @@ import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import "../../../../shared/i18n";
 
-import { useKeetaGroupList, useKeetaGroupLoad, useKeetaGroups } from "./useKeetaGroups";
+import { useKeetaGroupList, useKeetaGroupLoad, useKeetaGroupSheet, useKeetaGroups } from "./useKeetaGroups";
 import type { UseKeetaGroupsResult } from "./useKeetaGroups";
 import {
     createKeetaGroup,
@@ -14,6 +14,7 @@ import {
     fetchKeetaGroupUsage,
     fetchKeetaGroups,
     reorderKeetaOptions,
+    replaceKeetaGroupProducts,
     replaceKeetaOptionGroups,
     setKeetaOptionRelatedProduct,
     updateKeetaGroup,
@@ -38,6 +39,7 @@ const mockReorder = jest.mocked(reorderKeetaOptions);
 const mockDeleteOption = jest.mocked(deleteKeetaOption);
 const mockRelated = jest.mocked(setKeetaOptionRelatedProduct);
 const mockNested = jest.mocked(replaceKeetaOptionGroups);
+const mockGroupProducts = jest.mocked(replaceKeetaGroupProducts);
 
 const REQUEST: GroupRequest = { name: "Sauces", nameAr: null, minNumber: 0, maxNumber: null, repeatable: 0 };
 const reloadGroups = jest.fn<Promise<void>, []>();
@@ -136,6 +138,11 @@ const WRITES: Write[] = [
         "binding an option to a related product",
         () => mockRelated.mockResolvedValue(makeOption({ relatedProductId: 12, relatedKind: "SKU" })),
         actions => actions.setRelatedProduct(90, { productId: 12, kind: "SKU" }),
+    ],
+    [
+        "replacing the products that offer a group",
+        () => mockGroupProducts.mockResolvedValue(makeUsage()),
+        actions => actions.replaceGroupProducts(21, [11, 12]),
     ],
     [
         "replacing the groups an option opens",
@@ -237,5 +244,80 @@ describe("useKeetaGroupLoad", () => {
 
         await waitFor(() => expect(result.current.error).toBe("Choice group 21 not found"));
         expect(result.current.detail).toBeNull();
+    });
+});
+
+describe("useKeetaGroups: replaceGroupProducts", () => {
+    it("replaceGroupProducts reloads the group list after a write", async () => {
+        const usage = makeUsage({ groupId: 21 });
+        mockGroupProducts.mockResolvedValue(usage);
+        const { result } = renderHook(() => useKeetaGroups(reloadGroups));
+
+        await expect(result.current.replaceGroupProducts(21, [11, 12])).resolves.toEqual(usage);
+
+        expect(mockGroupProducts).toHaveBeenCalledWith(21, [11, 12]);
+        expect(reloadGroups).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("useKeetaGroupSheet: afterUpdate", () => {
+    // Named: a custom group must be, or Save stops at validation.
+    const SAVED = makeGroupDetail({ group: makeGroup({ id: 41, role: "CUSTOM", name: "Sauce choice", displayName: "Sauce choice" }) });
+
+    function renderSheet(initial: KeetaGroupDetailTO | null, afterUpdate: () => Promise<void>) {
+        const onDone = jest.fn<void, []>();
+        const rendered = renderHook(() => {
+            const actions = useKeetaGroups(reloadGroups);
+            return useKeetaGroupSheet({ initial, actions, onDone, afterUpdate });
+        });
+        return { ...rendered, onDone };
+    }
+
+    it("runs afterUpdate after an update and closes when it succeeds", async () => {
+        const order: string[] = [];
+        mockUpdateGroup.mockImplementation(async () => {
+            order.push("update");
+            return SAVED;
+        });
+        const afterUpdate = jest.fn<Promise<void>, []>().mockImplementation(async () => {
+            order.push("afterUpdate");
+        });
+        const { result, onDone } = renderSheet(SAVED, afterUpdate);
+
+        await act(async () => result.current.submit());
+
+        expect(order).toEqual(["update", "afterUpdate"]);
+        expect(onDone).toHaveBeenCalledTimes(1);
+        expect(result.current.error).toBeNull();
+    });
+
+    it("stays open with the saveFailed text when afterUpdate rejects", async () => {
+        mockUpdateGroup.mockResolvedValue(SAVED);
+        const afterUpdate = jest
+            .fn<Promise<void>, []>()
+            .mockRejectedValue(new KeetaApiError("A group built from your menu stays on Margherita Medium", 422));
+        const { result, onDone } = renderSheet(SAVED, afterUpdate);
+
+        await act(async () => result.current.submit());
+
+        expect(onDone).not.toHaveBeenCalled();
+        expect(result.current.error).toBe(
+            "The group's details are saved, but its products are not: A group built from your menu stays on Margherita Medium"
+        );
+        expect(result.current.submitting).toBe(false);
+    });
+
+    it("never runs afterUpdate when creating", async () => {
+        mockCreateGroup.mockResolvedValue(SAVED);
+        const afterUpdate = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
+        const { result, onDone } = renderSheet(null, afterUpdate);
+        act(() => result.current.setField("name", "Sauce choice"));
+
+        await act(async () => result.current.submit());
+
+        expect(mockCreateGroup).toHaveBeenCalledTimes(1);
+        expect(afterUpdate).not.toHaveBeenCalled();
+        expect(onDone).not.toHaveBeenCalled();
+        expect(result.current.created).toBe(true);
     });
 });

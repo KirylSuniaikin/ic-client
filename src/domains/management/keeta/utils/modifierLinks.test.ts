@@ -1,6 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 
-import { isNestedLinkLocked, isProductLinkLocked, productSections } from "./modifierLinks";
+import { isNestedLinkLocked, isProductLinkLocked, matchesProductQuery, productSections } from "./modifierLinks";
 import type { KeetaGroupRole } from "../types";
 import { makeKeetaCategory, makeProductSummary } from "../keetaCatalogFixtures.testutil";
 
@@ -72,5 +72,35 @@ describe("productSections", () => {
 
     it("returns no section for no product", () => {
         expect(productSections([], [PIZZA])).toEqual([]);
+    });
+});
+
+describe("matchesProductQuery", () => {
+    const PEPPERONI = makeProductSummary({ code: "PIZ-PEP-M", displayName: "Pepperoni Pizza", displayNameAr: "بيتزا ببروني" });
+
+    it("matches the English name regardless of case", () => {
+        expect(matchesProductQuery(PEPPERONI, "pEPPer")).toBe(true);
+        expect(matchesProductQuery(PEPPERONI, "margherita")).toBe(false);
+    });
+
+    it("matches the Arabic name", () => {
+        expect(matchesProductQuery(PEPPERONI, "ببروني")).toBe(true);
+    });
+
+    it("matches the code", () => {
+        expect(matchesProductQuery(PEPPERONI, "piz-pep")).toBe(true);
+    });
+
+    it("matches everything for a blank query", () => {
+        expect(matchesProductQuery(PEPPERONI, "")).toBe(true);
+        expect(matchesProductQuery(PEPPERONI, "   ")).toBe(true);
+    });
+
+    it("ignores surrounding spaces", () => {
+        expect(matchesProductQuery(PEPPERONI, "  pepperoni  ")).toBe(true);
+    });
+
+    it("never matches a missing name", () => {
+        expect(matchesProductQuery(makeProductSummary({ code: "X1", displayName: null, displayNameAr: null }), "null")).toBe(false);
     });
 });
