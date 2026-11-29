@@ -113,7 +113,7 @@ export default function PrepPlanTable({ branchIds }: PrepPlanTableProps): JSX.El
     };
 
     return (
-        <CollapsibleCard title="Prep Plan" defaultExpanded>
+        <CollapsibleCard title="Prep Plan">
 
             {/* Error */}
             {error !== null && (

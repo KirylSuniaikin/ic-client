@@ -24,6 +24,13 @@ jest.mock("../../../../shared/api/management");
 
 import {createProduct, fetchProducts, fetchVendors, updateProductSettings} from "../../../../shared/api/management";
 
+// The card starts collapsed and unmounts its body, so open it before looking inside.
+function renderExpanded(ui: React.ReactElement): ReturnType<typeof render> {
+    const result = render(ui);
+    fireEvent.click(screen.getByRole("button", {name: /^Expand /}));
+    return result;
+}
+
 const mockFetchProducts = jest.mocked(fetchProducts);
 const mockFetchVendors = jest.mocked(fetchVendors);
 const mockUpdateProductSettings = jest.mocked(updateProductSettings);
@@ -72,7 +79,7 @@ describe("ProductsTable", () => {
         it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
             "offers Add product and editable settings to %s",
             async (role) => {
-                render(<ProductsTable role={role}/>);
+                renderExpanded(<ProductsTable role={role}/>);
 
                 await screen.findByText("Flour");
 
@@ -84,7 +91,7 @@ describe("ProductsTable", () => {
         it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
             "shows %s the settings read-only, with no Add product",
             async (role) => {
-                render(<ProductsTable role={role}/>);
+                renderExpanded(<ProductsTable role={role}/>);
 
                 await screen.findByText("Flour");
 
@@ -99,7 +106,7 @@ describe("ProductsTable", () => {
 
     describe("inline settings", () => {
         it("shows each row's current settings", async () => {
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
 
             await screen.findByText("Flour");
 
@@ -111,7 +118,7 @@ describe("ProductsTable", () => {
 
         it("sends the row's full four-field state when one switch is flipped, with the vendor's own spelling", async () => {
             mockUpdateProductSettings.mockResolvedValue(product({isPurchasable: true, topVendor: "Acme"}));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             fireEvent.click(switchFor("Purchasable: Flour"));
@@ -127,7 +134,7 @@ describe("ProductsTable", () => {
 
         it("shows the change at once, before the server answers", async () => {
             mockUpdateProductSettings.mockReturnValue(new Promise<ProductTO>(() => undefined));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             fireEvent.click(switchFor("Purchasable: Flour"));
@@ -139,7 +146,7 @@ describe("ProductsTable", () => {
 
         it("sends a new unit with the other three settings unchanged", async () => {
             mockUpdateProductSettings.mockResolvedValue(product({unit: "PIECES"}));
-            render(<ProductsTable role={StaffRoles.OWNER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.OWNER}/>);
             await screen.findByText("Flour");
 
             pickInCell("Unit: Flour", "pcs");
@@ -155,7 +162,7 @@ describe("ProductsTable", () => {
 
         it("clears the top vendor with None", async () => {
             mockUpdateProductSettings.mockResolvedValue(product({topVendor: null}));
-            render(<ProductsTable role={StaffRoles.SUPER_MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.SUPER_MANAGER}/>);
             await screen.findByText("Flour");
 
             pickInCell("Top vendor: Flour", "None");
@@ -166,7 +173,7 @@ describe("ProductsTable", () => {
 
         it("sets a real vendor as the top vendor, with the other three settings unchanged", async () => {
             mockUpdateProductSettings.mockResolvedValue(product({topVendor: "Bahrain Foods"}));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             pickInCell("Top vendor: Flour", "Bahrain Foods");
@@ -183,7 +190,7 @@ describe("ProductsTable", () => {
         it("lets a legacy row with no unit toggle a switch, sending unit null", async () => {
             mockFetchProducts.mockResolvedValue([product({unit: null})]);
             mockUpdateProductSettings.mockResolvedValue(product({unit: null, isInventory: false}));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             expect(screen.getByRole("combobox", {name: "Unit: Flour"}).textContent).toBe("—");
@@ -195,7 +202,7 @@ describe("ProductsTable", () => {
 
         it("puts the row back and says why when the save fails", async () => {
             mockUpdateProductSettings.mockRejectedValue(new Error("HTTP 400"));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             fireEvent.click(switchFor("Purchasable: Flour"));
@@ -208,7 +215,7 @@ describe("ProductsTable", () => {
         it("reports exactly the changed fields to onSettingsSaved once the server accepts them", async () => {
             const onSettingsSaved = jest.fn<void, [ProductSettingsPatch]>();
             mockUpdateProductSettings.mockResolvedValue(product({unit: "PIECES"}));
-            render(<ProductsTable role={StaffRoles.OWNER} onSettingsSaved={onSettingsSaved}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.OWNER} onSettingsSaved={onSettingsSaved}/>);
             await screen.findByText("Flour");
 
             pickInCell("Unit: Flour", "pcs");
@@ -220,7 +227,7 @@ describe("ProductsTable", () => {
         it("does not report a save the server refused to onSettingsSaved", async () => {
             const onSettingsSaved = jest.fn<void, [ProductSettingsPatch]>();
             mockUpdateProductSettings.mockRejectedValue(new Error("HTTP 400"));
-            render(<ProductsTable role={StaffRoles.OWNER} onSettingsSaved={onSettingsSaved}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.OWNER} onSettingsSaved={onSettingsSaved}/>);
             await screen.findByText("Flour");
 
             pickInCell("Unit: Flour", "pcs");
@@ -236,7 +243,7 @@ describe("ProductsTable", () => {
         });
 
         it("is shown marked as unknown, and not offered as a choice", async () => {
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             const vendorSelect = screen.getByRole("combobox", {name: "Top vendor: Flour"});
@@ -248,7 +255,7 @@ describe("ProductsTable", () => {
 
         it("is sent back unchanged when a switch is flipped, never silently cleared", async () => {
             mockUpdateProductSettings.mockResolvedValue(product({topVendor: "Old Supplier Co", isPurchasable: true}));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             fireEvent.click(switchFor("Purchasable: Flour"));
@@ -264,7 +271,7 @@ describe("ProductsTable", () => {
 
         it("names the vendor as the thing to fix when such a save is refused", async () => {
             mockUpdateProductSettings.mockRejectedValue(new Error("Top vendor must be one of the existing vendors"));
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
             await waitFor(() => expect(screen.getByRole("combobox", {name: "Top vendor: Flour"}).textContent)
                 .toBe("Old Supplier Co (unknown vendor)"));
@@ -283,7 +290,7 @@ describe("ProductsTable", () => {
         it("opens the create form and puts the new product at the top of the table", async () => {
             const basil = product({id: 2, name: "Basil", price: null, topVendor: null, isInventory: false});
             mockCreateProduct.mockResolvedValue(basil);
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             fireEvent.click(screen.getByTestId("add-product"));
@@ -301,7 +308,7 @@ describe("ProductsTable", () => {
         });
 
         it("warns about a name already in the table before anything is sent", async () => {
-            render(<ProductsTable role={StaffRoles.MANAGER}/>);
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
             await screen.findByText("Flour");
 
             fireEvent.click(screen.getByTestId("add-product"));

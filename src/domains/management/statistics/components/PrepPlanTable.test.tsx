@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PrepPlanTable from "./PrepPlanTable";
 import type { PrepPlanResponse } from "../../prep-plan/types";
@@ -9,6 +9,13 @@ import type { PrepPlanResponse } from "../../prep-plan/types";
 jest.mock("../../../../shared/api/management");
 
 import { fetchCurrentPrepPlan, generatePrepPlan } from "../../../../shared/api/management";
+
+// The card starts collapsed and unmounts its body, so open it before looking inside.
+function renderExpanded(ui: React.ReactElement): ReturnType<typeof render> {
+    const result = render(ui);
+    fireEvent.click(screen.getByRole("button", {name: /^Expand /}));
+    return result;
+}
 
 const mockFetchCurrentPrepPlan = jest.mocked(fetchCurrentPrepPlan);
 const mockGeneratePrepPlan = jest.mocked(generatePrepPlan);
@@ -29,13 +36,13 @@ describe("PrepPlanTable", () => {
     });
 
     it("fetches the current plan with the branch ids joined into ONE param", async () => {
-        render(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
+        renderExpanded(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
 
         await waitFor(() => expect(mockFetchCurrentPrepPlan).toHaveBeenCalledWith("branch-1,branch-2"));
     });
 
     it("refetches with the new joined ids when the branch selection changes", async () => {
-        const { rerender } = render(<PrepPlanTable branchIds={["branch-1"]} />);
+        const { rerender } = renderExpanded(<PrepPlanTable branchIds={["branch-1"]} />);
         await waitFor(() => expect(mockFetchCurrentPrepPlan).toHaveBeenCalledWith("branch-1"));
 
         rerender(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
@@ -44,7 +51,7 @@ describe("PrepPlanTable", () => {
     });
 
     it("fans out one generate POST per selected branch on Regenerate, then reloads the merged plan", async () => {
-        render(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
+        renderExpanded(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
 
         await screen.findByText("Regenerate");
         mockFetchCurrentPrepPlan.mockClear();
@@ -67,7 +74,7 @@ describe("PrepPlanTable", () => {
             return Promise.resolve(plan);
         });
 
-        render(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
+        renderExpanded(<PrepPlanTable branchIds={["branch-1", "branch-2"]} />);
 
         await screen.findByText("Regenerate");
         await userEvent.click(screen.getByRole("button", { name: "Regenerate" }));

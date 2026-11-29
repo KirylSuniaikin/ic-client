@@ -98,7 +98,7 @@ export function DoughUsageTable({rows}: Props) {
     ], [dateKeys, totalsByDate]);
 
     return (
-        <CollapsibleCard title="Dough Usage" defaultExpanded>
+        <CollapsibleCard title="Dough Usage">
             <DataGrid
                 rows={dataWithTotal}
                 getRowId={(r) => r.doughType}

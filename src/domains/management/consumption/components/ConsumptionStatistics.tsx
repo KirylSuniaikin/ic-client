@@ -120,7 +120,7 @@ export function ConsumptionStatistics({branchId}: Props) {
     const handleFilterParamChange = (e: React.ChangeEvent<HTMLInputElement>) => setNameQuery(e.target.value);
 
     return (
-        <CollapsibleCard title={report?.title ?? "Consumption"} defaultExpanded>
+        <CollapsibleCard title={report?.title ?? "Consumption"}>
             <Box sx={{ pb: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
                 {report?.missingBranches && report.missingBranches.length > 0 && (
                     <Typography variant="caption" color="error">
