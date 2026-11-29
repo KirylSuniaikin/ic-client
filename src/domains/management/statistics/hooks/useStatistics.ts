@@ -9,7 +9,9 @@ import {
     fetchDeliverySkipReasonStats,
 } from "../../../../shared/api/management";
 import {logger} from "../../../../shared/utils/logger";
+import {DEFAULT_COMPARE_SELECTION, resolveComparisonRange} from "../utils/comparePeriod";
 import type {
+    CompareSelection,
     DateRangeState,
     DeliveryAvailabilityStats,
     DeliveryEstimateAccuracy,
@@ -50,6 +52,8 @@ type UseStatistics = {
     deliveryChainScope: DeliveryStatsScope | null;
     dateRange: DateRangeState[];
     setDateRange: (range: DateRangeState[]) => void;
+    compareSelection: CompareSelection;
+    setCompareSelection: (selection: CompareSelection) => void;
     selectedDate: Date;
     setSelectedDate: (date: Date) => void;
     refresh: () => Promise<void>;
@@ -66,6 +70,8 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
     const [dateRange, setDateRange] = useState<DateRangeState[]>([
         {startDate: startOfDay(new Date()), endDate: endOfDay(new Date()), key: "selection"},
     ]);
+    // Held beside the range it qualifies, and like the range only applied on the next refresh.
+    const [compareSelection, setCompareSelection] = useState<CompareSelection>(DEFAULT_COMPARE_SELECTION);
     const [selectedDate, setSelectedDate] = useState<Date>(startOfDay(new Date()));
     const [globalStats, setGlobalStats] = useState<StatsResponse | null>(null);
     const [rangeStats, setRangeStats] = useState<StatsResponse | null>(null);
@@ -94,10 +100,14 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         setLoading(true);
         const start = format(dateRange[0].startDate, "yyyy-MM-dd");
         const end = format(dateRange[0].endDate, "yyyy-MM-dd");
+        const comparison = resolveComparisonRange(dateRange[0], compareSelection);
 
         try {
             const retentionDate = formatInTimeZone(selectedDate, BAHRAIN_TZ, "yyyy-MM-dd");
-            const response = await fetchStatistics(start, end, retentionDate, joinedBranchIds);
+            const response = await fetchStatistics(start, end, retentionDate, joinedBranchIds, {
+                startDate: format(comparison.startDate, "yyyy-MM-dd"),
+                finishDate: format(comparison.endDate, "yyyy-MM-dd"),
+            });
             setGlobalStats(response);
             setRangeStats(response);
             setRetentionStats(response);
@@ -164,7 +174,7 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         }
 
         setLoading(false);
-    }, [dateRange, selectedDate, joinedBranchIds, includeDeliveryStats]);
+    }, [dateRange, compareSelection, selectedDate, joinedBranchIds, includeDeliveryStats]);
 
     // Fetch once on mount and whenever the branch selection changes; subsequent reloads
     // are user-driven via the Refresh/Upload buttons (POS staff expect explicit reloads).
@@ -190,6 +200,8 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         deliveryChainScope,
         dateRange,
         setDateRange,
+        compareSelection,
+        setCompareSelection,
         selectedDate,
         setSelectedDate,
         refresh,

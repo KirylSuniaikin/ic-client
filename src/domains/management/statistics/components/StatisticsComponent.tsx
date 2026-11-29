@@ -69,6 +69,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         deliveryChainScope,
         dateRange,
         setDateRange,
+        compareSelection,
+        setCompareSelection,
         selectedDate,
         setSelectedDate,
         refresh,
@@ -278,6 +280,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     onClose={() => setDateRangeAnchorEl(null)}
                                     range={dateRange}
                                     onRangeChange={setDateRange}
+                                    compare={{selection: compareSelection, onSelectionChange: setCompareSelection}}
                                     applyLabel="🔁 Refresh"
                                     onApply={() => {
                                         refresh();

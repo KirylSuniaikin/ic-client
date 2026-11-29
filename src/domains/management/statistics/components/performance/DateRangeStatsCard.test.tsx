@@ -65,7 +65,7 @@ describe("DateRangeStatsCard", () => {
             />
         );
 
-        expect(screen.getByText("revenue trend vs Jul 9, 2026")).toBeTruthy();
+        expect(screen.getByText("trend vs Jul 9, 2026")).toBeTruthy();
     });
 
     it("renders a start — finish range in the trend caption when the previous period spans multiple days", () => {
@@ -92,7 +92,7 @@ describe("DateRangeStatsCard", () => {
             />
         );
 
-        expect(screen.getByText("revenue trend vs Jul 3, 2026 — Jul 9, 2026")).toBeTruthy();
+        expect(screen.getByText("trend vs Jul 3, 2026 — Jul 9, 2026")).toBeTruthy();
     });
 
     it("shows the range's average order value from the same revenue and order tiles", () => {
@@ -106,6 +106,76 @@ describe("DateRangeStatsCard", () => {
         // (100 + 40 + 10) BD over (5 + 2 + 1) orders.
         expect(screen.getByText("Average Order Value")).toBeTruthy();
         expect(screen.getByText("18.75")).toBeTruthy();
+    });
+
+    it("trends the average order value against the comparison period's own AOV", () => {
+        const stats: StatsResponse = {
+            ...baseStats,
+            previous: {
+                startDate: "2026-07-03",
+                finishDate: "2026-07-09",
+                totalRevenue: 90,
+                totalOrders: 4,
+                totalPickUpRevenue: 60,
+                totalPickUpOrderCount: 2,
+                totalTalabatRevenue: 30,
+                totalTalabatOrders: 2,
+                totalKeetaRevenue: 0,
+                totalKeetaOrders: 0,
+            },
+        };
+
+        render(
+            <DateRangeStatsCard
+                stats={stats}
+                sellStats={[]}
+            />
+        );
+
+        // 18.75 now vs 90 / 4 = 22.50 before: down 16.7%, shown rounded.
+        const aovTile = screen.getByText("Average Order Value").closest(".MuiCard-root");
+        expect(aovTile?.textContent).toContain("18.75");
+        expect(aovTile?.textContent).toContain("17%");
+    });
+
+    it("marks the AOV trend as new when the comparison period had no orders", () => {
+        const stats: StatsResponse = {
+            ...baseStats,
+            previous: {
+                startDate: "2026-07-03",
+                finishDate: "2026-07-09",
+                totalRevenue: 0,
+                totalOrders: 0,
+                totalPickUpRevenue: 0,
+                totalPickUpOrderCount: 0,
+                totalTalabatRevenue: 0,
+                totalTalabatOrders: 0,
+                totalKeetaRevenue: 0,
+                totalKeetaOrders: 0,
+            },
+        };
+
+        render(
+            <DateRangeStatsCard
+                stats={stats}
+                sellStats={[]}
+            />
+        );
+
+        const aovTile = screen.getByText("Average Order Value").closest(".MuiCard-root");
+        expect(aovTile?.textContent).toContain("new");
+    });
+
+    it("shows no AOV trend when the response carries no comparison period", () => {
+        render(
+            <DateRangeStatsCard
+                stats={baseStats}
+                sellStats={[]}
+            />
+        );
+
+        const aovTile = screen.getByText("Average Order Value").closest(".MuiCard-root");
+        expect(aovTile?.textContent).not.toMatch(/%|new/);
     });
 
     it("titles the items table as all items sold rather than a top 10", () => {

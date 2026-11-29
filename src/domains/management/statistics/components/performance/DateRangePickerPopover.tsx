@@ -1,13 +1,15 @@
 import React from "react";
-import {Box, Button, Chip, Popover} from "@mui/material";
+import {Box, Button, Chip, MenuItem, Popover, TextField, Typography} from "@mui/material";
 import type {SxProps, Theme} from "@mui/material";
 import {DateRange} from "react-date-range";
 import {enUS} from "date-fns/locale";
-import {endOfDay, format, isSameDay, startOfDay, subMonths, subYears} from "date-fns";
+import {endOfDay, format, isSameDay, isValid, startOfDay, subMonths, subYears} from "date-fns";
 import "react-date-range/dist/styles.css";
 import "react-date-range/dist/theme/default.css";
 import {BRAND_RED} from "../../../../../shared/utils/theme";
-import type {DateRangeState} from "../../types";
+import {COMPARE_MODE_OPTIONS, resolveComparisonRange} from "../../utils/comparePeriod";
+import {formatStatRange} from "./statsFormat";
+import type {CompareSelection, DateRangeState} from "../../types";
 
 // DESIGN.md's pressed end of the brand CTA.
 const BRAND_PRESSED = "#D0393A";
@@ -29,10 +31,18 @@ type CommonProps = {
     applyLabel: string;
 };
 
+type CompareProps = {
+    selection: CompareSelection;
+    onSelectionChange: (selection: CompareSelection) => void;
+};
+
 type RangeProps = CommonProps & {
     mode: "range";
     range: DateRangeState[];
     onRangeChange: (range: DateRangeState[]) => void;
+    // Opt-in "Compare to" control. Only the statistics range trends against a second period, so
+    // the order history and courier pickers leave it out and render exactly as before.
+    compare?: CompareProps;
 };
 
 type SingleProps = CommonProps & {
@@ -139,6 +149,92 @@ function RangeFastPicks({range, rangeKey, onRangeChange}: RangeFastPicksProps): 
     );
 }
 
+// "YYYY-MM-DD" from a native date input, parsed as a LOCAL day (new Date(string) is UTC midnight).
+function parseDateInput(value: string): Date | null {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return value && isValid(date) ? date : null;
+}
+
+type CompareToControlProps = CompareProps & {
+    range: DateRangeState | undefined;
+};
+
+// Below the calendar: which period the range's trends are measured against, and -- so the choice is
+// never a guess -- the concrete days that resolves to for the range currently selected.
+function CompareToControl({selection, onSelectionChange, range}: CompareToControlProps): JSX.Element {
+    const comparison = range ? resolveComparisonRange(range, selection) : null;
+
+    const changeMode = (value: string): void => {
+        const mode = COMPARE_MODE_OPTIONS.find((option) => option.mode === value)?.mode;
+        if (!mode) return;
+        // Custom starts from what the previous choice resolved to, so the inputs are never blank.
+        const customRange = mode === "custom" && !selection.customRange && comparison
+            ? {startDate: comparison.startDate, endDate: comparison.endDate}
+            : selection.customRange;
+        onSelectionChange({mode, customRange});
+    };
+
+    const changeCustomEnd = (end: "startDate" | "endDate", value: string): void => {
+        const day = parseDateInput(value);
+        if (!day || !comparison) return;
+        // Typing a start after the end (or the reverse) drags the other end along, never inverts.
+        const next = end === "startDate"
+            ? {startDate: day, endDate: day > comparison.endDate ? day : comparison.endDate}
+            : {startDate: day < comparison.startDate ? day : comparison.startDate, endDate: day};
+        onSelectionChange({mode: "custom", customRange: next});
+    };
+
+    return (
+        <Box data-testid="compare-to-control" sx={{mt: 1.5, width: 0, minWidth: "100%"}}>
+            <TextField
+                select
+                fullWidth
+                size="small"
+                label="Compare to"
+                value={selection.mode}
+                onChange={(e) => changeMode(e.target.value)}
+            >
+                {COMPARE_MODE_OPTIONS.map((option) => (
+                    <MenuItem key={option.mode} value={option.mode}>{option.label}</MenuItem>
+                ))}
+            </TextField>
+            {selection.mode === "custom" && comparison && (
+                <Box sx={{display: "flex", gap: 1, mt: 1}}>
+                    <TextField
+                        type="date"
+                        size="small"
+                        fullWidth
+                        label="From"
+                        value={format(comparison.startDate, "yyyy-MM-dd")}
+                        onChange={(e) => changeCustomEnd("startDate", e.target.value)}
+                        slotProps={{inputLabel: {shrink: true}}}
+                    />
+                    <TextField
+                        type="date"
+                        size="small"
+                        fullWidth
+                        label="To"
+                        value={format(comparison.endDate, "yyyy-MM-dd")}
+                        onChange={(e) => changeCustomEnd("endDate", e.target.value)}
+                        slotProps={{inputLabel: {shrink: true}}}
+                    />
+                </Box>
+            )}
+            {comparison && (
+                <Typography
+                    data-testid="compare-to-preview"
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{display: "block", mt: 0.75}}
+                >
+                    vs {formatStatRange(format(comparison.startDate, "yyyy-MM-dd"), format(comparison.endDate, "yyyy-MM-dd"))}
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
 export function DateRangePickerPopover(props: Props): JSX.Element {
     const {id, open, anchorEl, onClose, onApply, applyLabel} = props;
 
@@ -170,6 +266,13 @@ export function DateRangePickerPopover(props: Props): JSX.Element {
                             // same visual system as the rest of the management surface.
                             rangeColors={[BRAND_RED]}
                         />
+                        {props.compare && (
+                            <CompareToControl
+                                selection={props.compare.selection}
+                                onSelectionChange={props.compare.onSelectionChange}
+                                range={props.range[0]}
+                            />
+                        )}
                     </>
                 ) : (
                     <input
