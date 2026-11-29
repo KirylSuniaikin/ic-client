@@ -32,6 +32,7 @@ describe("VendorSpendTable", () => {
         expect(within(table).getByText("Gulf Dairy")).toBeTruthy();
         expect(within(table).getByText("No vendor")).toBeTruthy();
         expect(within(table).getByText("165.500")).toBeTruthy();
+        expect(within(table).getByText("Spent in Nov 2026 (BD)")).toBeTruthy();
         expect(fetchVendorSpend).toHaveBeenCalledWith("b1,b2");
     });
 
@@ -57,6 +58,6 @@ describe("VendorSpendTable", () => {
         jest.mocked(fetchVendorSpend).mockResolvedValue({month: "2026-11", vendors: []});
         render(<VendorSpendTable branchIds="b1"/>);
 
-        expect(await screen.findByText("No purchases recorded this month.")).toBeTruthy();
+        expect(await screen.findByText("No purchases recorded in Nov 2026.")).toBeTruthy();
     });
 });
