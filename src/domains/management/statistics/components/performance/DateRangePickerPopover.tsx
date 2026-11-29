@@ -10,6 +10,7 @@ import {BRAND_RED} from "../../../../../shared/utils/theme";
 import {COMPARE_MODE_OPTIONS, resolveComparisonRange} from "../../utils/comparePeriod";
 import {formatStatRange} from "./statsFormat";
 import type {CompareSelection, DateRangeState} from "../../types";
+import {ROUNDED_FIELD_SX, roundedMenuProps} from "../../../_shared/components/roundedSelect";
 
 // DESIGN.md's pressed end of the brand CTA.
 const BRAND_PRESSED = "#D0393A";
@@ -194,6 +195,8 @@ function CompareToControl({selection, onSelectionChange, range}: CompareToContro
                 label="Compare to"
                 value={selection.mode}
                 onChange={(e) => changeMode(e.target.value)}
+                sx={ROUNDED_FIELD_SX}
+                slotProps={{select: {MenuProps: roundedMenuProps()}}}
             >
                 {COMPARE_MODE_OPTIONS.map((option) => (
                     <MenuItem key={option.mode} value={option.mode}>{option.label}</MenuItem>
@@ -209,6 +212,7 @@ function CompareToControl({selection, onSelectionChange, range}: CompareToContro
                         value={format(comparison.startDate, "yyyy-MM-dd")}
                         onChange={(e) => changeCustomEnd("startDate", e.target.value)}
                         slotProps={{inputLabel: {shrink: true}}}
+                        sx={ROUNDED_FIELD_SX}
                     />
                     <TextField
                         type="date"
@@ -218,6 +222,7 @@ function CompareToControl({selection, onSelectionChange, range}: CompareToContro
                         value={format(comparison.endDate, "yyyy-MM-dd")}
                         onChange={(e) => changeCustomEnd("endDate", e.target.value)}
                         slotProps={{inputLabel: {shrink: true}}}
+                        sx={ROUNDED_FIELD_SX}
                     />
                 </Box>
             )}
