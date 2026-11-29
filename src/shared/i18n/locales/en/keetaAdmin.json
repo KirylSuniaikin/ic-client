@@ -345,6 +345,7 @@
             "empty": "No Keeta product yet.",
             "uncategorised": "No category",
             "search": "Search products",
+            "searchClear": "Clear search",
             "noMatch": "No product matches “{{query}}”."
         },
         "productLinks": {

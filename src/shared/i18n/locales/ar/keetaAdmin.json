@@ -349,6 +349,7 @@
             "empty": "لا توجد منتجات في كيتا بعد.",
             "uncategorised": "بلا فئة",
             "search": "ابحث عن منتج",
+            "searchClear": "امسح البحث",
             "noMatch": "لا يوجد منتج يطابق «{{query}}»."
         },
         "productLinks": {

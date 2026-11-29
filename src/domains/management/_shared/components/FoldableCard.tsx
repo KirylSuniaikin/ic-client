@@ -24,7 +24,7 @@ export interface FoldableCardProps {
 
 // Block-level flex rather than ButtonBase's inline-flex, so the button adds no line box and the title row keeps
 // its height. The padding widens the hit area and the equal negative margins give the room back.
-const TOGGLE_SX = {
+export const FOLD_TOGGLE_SX = {
     display: "flex",
     // ButtonBase centres its content unless told otherwise.
     justifyContent: "flex-start",
@@ -116,7 +116,7 @@ export function FoldableCard({
                             aria-expanded={expanded}
                             aria-controls={bodyId}
                             data-testid={suffixed(testId, "toggle")}
-                            sx={TOGGLE_SX}
+                            sx={FOLD_TOGGLE_SX}
                         >
                             {/* One span, so the space before the count survives the button's flex layout. */}
                             <span>{titleAndCount}</span>

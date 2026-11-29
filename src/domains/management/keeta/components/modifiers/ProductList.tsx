@@ -1,13 +1,44 @@
 import * as React from "react";
-import { useEffect, useState } from "react";
-import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, Typography } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
+import {
+    Alert,
+    Box,
+    Button,
+    ButtonBase,
+    Chip,
+    CircularProgress,
+    IconButton,
+    InputAdornment,
+    TextField,
+    Typography,
+} from "@mui/material";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { useTranslation } from "react-i18next";
 import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { readSectionExpanded, writeSectionExpanded } from "../../../_shared/utils/sectionMemory";
 import type { UseKeetaGroupListResult } from "../../hooks/useKeetaGroups";
 import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
 import type { KeetaProductSummaryTO } from "../../types";
-import { productSections } from "../../utils/modifierLinks";
+import { matchesProductQuery, productSections } from "../../utils/modifierLinks";
+import type { ProductSection } from "../../utils/modifierLinks";
+import { ProductCategorySection } from "./ProductCategorySection";
 import { ProductLinksSheet } from "./ProductLinksSheet";
+
+/** `${categoryId}`, or "none" for the products without a known category. */
+function sectionKeyOf(section: ProductSection): string {
+    return section.category === null ? "none" : `${section.category.id}`;
+}
+
+function categoryMemoryKey(sectionKey: string): string {
+    return `keetaAdmin.modifiers.products.cat.${sectionKey}`;
+}
+
+/** Whitespace alone is no search. */
+function isSearch(query: string): boolean {
+    return query.trim().length > 0;
+}
 
 /** The sheet's state. The product outlives `open`, so the sheet keeps its title and content while it fades out. */
 interface SheetState {
@@ -24,6 +55,10 @@ export function ProductList({ products, groups }: { products: UseKeetaProductLis
     const { ensureLoaded, status } = products;
     const ensureGroupsLoaded = groups.ensureLoaded;
     const [sheet, setSheet] = useState<SheetState>({ open: false, product: null });
+    const [query, setQuery] = useState<string>("");
+    const [saved, setSaved] = useState<Record<string, boolean>>({});
+    const [searchOverride, setSearchOverride] = useState<Record<string, boolean>>({});
+    const readCache = useRef<Record<string, boolean>>({});
 
     useEffect(() => {
         ensureLoaded();
@@ -31,8 +66,40 @@ export function ProductList({ products, groups }: { products: UseKeetaProductLis
     }, [ensureLoaded, ensureGroupsLoaded]);
 
     const noRows = products.products.length === 0;
+    const searching = isSearch(query);
     const sections = productSections(products.products, products.categories);
+    const visibleSections = searching
+        ? sections
+            .map(section => ({ ...section, products: section.products.filter(product => matchesProductQuery(product, query)) }))
+            .filter(section => section.products.length > 0)
+        : sections;
     const open = (product: KeetaProductSummaryTO): void => setSheet({ open: true, product });
+
+    // Read once per key: only this list's own toggle writes these keys.
+    const savedExpanded = (key: string): boolean => {
+        const known = saved[key];
+        if (known !== undefined) return known;
+        const cached = readCache.current[key];
+        if (cached !== undefined) return cached;
+        const read = readSectionExpanded(categoryMemoryKey(key), false);
+        readCache.current[key] = read;
+        return read;
+    };
+    const isExpanded = (key: string): boolean => (searching ? searchOverride[key] ?? true : savedExpanded(key));
+    const toggle = (key: string): void => {
+        const next = !isExpanded(key);
+        if (searching) {
+            // A search only opens what matches for the moment; the owner's saved folds are left as they were (O10).
+            setSearchOverride(prev => ({ ...prev, [key]: next }));
+            return;
+        }
+        setSaved(prev => ({ ...prev, [key]: next }));
+        writeSectionExpanded(categoryMemoryKey(key), next);
+    };
+    const changeQuery = (next: string): void => {
+        if (isSearch(next) !== searching) setSearchOverride({});
+        setQuery(next);
+    };
 
     return (
         <Box data-testid="keeta-products">
@@ -62,23 +129,63 @@ export function ProductList({ products, groups }: { products: UseKeetaProductLis
                 </Typography>
             )}
 
+            {!noRows && (
+                <TextField
+                    size="small"
+                    fullWidth
+                    value={query}
+                    onChange={event => changeQuery(event.target.value)}
+                    placeholder={t("modifiers.products.search")}
+                    sx={{ ...ROUNDED_FIELD_SX, mb: 1.5 }}
+                    inputProps={{ "aria-label": t("modifiers.products.search"), "data-testid": "keeta-products-search" }}
+                    InputProps={{
+                        startAdornment: (
+                            <InputAdornment position="start">
+                                <SearchRoundedIcon fontSize="small" sx={{ color: ADMIN_TEXT_MUTED }} />
+                            </InputAdornment>
+                        ),
+                        endAdornment: query.length > 0 ? (
+                            <InputAdornment position="end">
+                                <IconButton
+                                    size="small"
+                                    edge="end"
+                                    onClick={() => changeQuery("")}
+                                    aria-label={t("modifiers.products.searchClear")}
+                                    data-testid="keeta-products-search-clear"
+                                >
+                                    <CloseRoundedIcon fontSize="small" />
+                                </IconButton>
+                            </InputAdornment>
+                        ) : undefined,
+                    }}
+                />
+            )}
+
+            {searching && visibleSections.length === 0 && !noRows && (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, wordBreak: "break-word" }} data-testid="keeta-products-no-match">
+                    {t("modifiers.products.noMatch", { query: query.trim() })}
+                </Typography>
+            )}
+
             <Box sx={{ display: "grid", gap: 2 }}>
-                {sections.map(section => {
-                    const key = section.category?.id ?? "none";
+                {visibleSections.map(section => {
+                    const key = sectionKeyOf(section);
                     const heading = section.category === null
                         ? t("modifiers.products.uncategorised")
                         : section.category.displayName ?? section.category.code;
                     return (
-                        <Box key={key} data-testid={`keeta-products-category-${key}`}>
-                            <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.95rem", color: ADMIN_TEXT, mb: 1, wordBreak: "break-word" }}>
-                                {heading}
-                            </Typography>
-                            <Box sx={{ display: "grid", gap: 1 }}>
-                                {section.products.map(product => (
-                                    <ProductRow key={product.id} product={product} onOpen={() => open(product)} />
-                                ))}
-                            </Box>
-                        </Box>
+                        <ProductCategorySection
+                            key={key}
+                            sectionKey={key}
+                            heading={heading}
+                            count={section.products.length}
+                            expanded={isExpanded(key)}
+                            onToggle={() => toggle(key)}
+                        >
+                            {section.products.map(product => (
+                                <ProductRow key={product.id} product={product} onOpen={() => open(product)} />
+                            ))}
+                        </ProductCategorySection>
                     );
                 })}
             </Box>
