@@ -36,36 +36,38 @@ describe("KeetaCardDetails", () => {
     });
 
     describe("Keeta's reference", () => {
-        it("shows Keeta's own number for the order, as one piece of text", () => {
-            renderDetails({ seqNoStr: "29330101" });
+        it("never shows Keeta's reference, even when Keeta gave one", () => {
+            renderDetails({ seqNoStr: "29330101", riderStatus: 20 });
 
-            expect(screen.getByText("Keeta ref 29330101")).toBeTruthy();
-        });
-
-        it("is left out when Keeta gave none", () => {
-            renderDetails({ seqNoStr: null, riderStatus: 20 });
-
+            expect(screen.queryByText(/Keeta ref/)).toBeNull();
+            expect(screen.queryByText(/29330101/)).toBeNull();
             expect(screen.queryByTestId("keeta-reference")).toBeNull();
             expect(screen.getByTestId("keeta-rider-chip")).toBeTruthy();
-        });
-
-        it("is left out when Keeta gave a blank one", () => {
-            renderDetails({ seqNoStr: "  ", riderStatus: 20 });
-
-            expect(screen.queryByTestId("keeta-reference")).toBeNull();
         });
     });
 
     describe("the row", () => {
-        it("holds the chip and the reference together", () => {
+        it("holds only the rider chip", () => {
             renderDetails({ riderStatus: 30, riderName: "Ali", seqNoStr: "29330101" });
 
             const row = screen.getByTestId("keeta-card-details");
-            expect(row.textContent).toBe("Rider collected · AliKeeta ref 29330101");
+            expect(row.textContent).toBe("Rider collected · Ali");
         });
 
-        it("is not rendered when Keeta has told us neither", () => {
-            const { container } = renderDetails({ riderStatus: 10, seqNoStr: null });
+        it("renders nothing when there is no rider news, even with a reference", () => {
+            const { container } = renderDetails({ riderStatus: 10, seqNoStr: "29330101" });
+
+            expect(container.firstChild).toBeNull();
+        });
+
+        it("renders nothing for a rider status it does not know, so the info block gets no empty row", () => {
+            const { container } = renderDetails({ riderStatus: 77, riderName: "Ali", seqNoStr: "29330101" });
+
+            expect(container.firstChild).toBeNull();
+        });
+
+        it("renders nothing when Keeta has told us nothing", () => {
+            const { container } = renderDetails({ riderStatus: null, seqNoStr: null });
 
             expect(container.firstChild).toBeNull();
         });

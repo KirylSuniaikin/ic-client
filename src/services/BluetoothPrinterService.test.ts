@@ -343,6 +343,40 @@ describe("BluetoothPrinterService -- the note of a Keeta combo line", () => {
     });
 });
 
+describe("BluetoothPrinterService -- the customer line of a Keeta order", () => {
+    const KEETA = { order_type: "Keeta", external_id: "756823555550101" } satisfies Partial<Order>;
+
+    it("prints the name without the phone", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        const payload = mockWriteCalls[0];
+        expect(payload).toContain("Order Type: Keeta\nCustomer Info: Test Customer\nPayment type:");
+        expect(payload).not.toContain("12345678");
+        expect(payload).not.toContain("(null)");
+    });
+
+    it.each([[""], ["Failed to fetch number"]])("never prints the phone value %p", async phone => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { ...KEETA, phone_number: phone }));
+
+        const payload = mockWriteCalls[0];
+        expect(payload).toContain("Customer Info: Test Customer\nPayment type:");
+        expect(payload).not.toContain("Failed to fetch number");
+        expect(payload).not.toContain("()");
+    });
+
+    it("prints a dash when Keeta gave no name", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { ...KEETA, customer_name: "" }));
+
+        expect(mockWriteCalls[0]).toContain("Customer Info: —\nPayment type:");
+    });
+
+    it("still prints the phone of a Pick Up order", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM]));
+
+        expect(mockWriteCalls[0]).toContain("Customer Info: Test Customer\n                 (12345678)\n");
+    });
+});
+
 describe("BluetoothPrinterService.printOrder -- totals rounding", () => {
     it("prints totals rounded to three decimals, never a float-noise tail", async () => {
         const order = { ...buildOrder([PIZZA_ITEM]), amount_paid: 13.5 };

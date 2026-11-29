@@ -486,7 +486,14 @@ function OrderCard({
                             <strong>Date:</strong> {order.order_created_formatted}
                         </Typography>
                     )}
-                    {order.order_type !== "Jahez" && (!isTalabatOrder(order) || hasLinkedPhone(order)) && (
+                    {/* Keeta gives no real customer phone (masked or absent), so a Keeta card shows the
+                        name alone, and nothing at all when Keeta gave no name. */}
+                    {order.order_type === "Keeta" && Boolean(order.customer_name?.trim()) && (
+                        <Typography variant="body2">
+                            <strong>Customer Info:</strong> {order.customer_name}
+                        </Typography>
+                    )}
+                    {order.order_type !== "Jahez" && order.order_type !== "Keeta" && (!isTalabatOrder(order) || hasLinkedPhone(order)) && (
                         <Typography variant="body2">
                             <strong>Customer Info:</strong> {order.customer_name || "Rabotyaga"} ({order.phone_number})
                         </Typography>

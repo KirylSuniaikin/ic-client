@@ -30,6 +30,13 @@ function highlightLine(line: string): string {
     return `${REVERSE_VIDEO_ON}${line}${REVERSE_VIDEO_OFF}`;
 }
 
+// Jahez sends no customer, and Keeta gives no real phone (masked or absent), so neither prints one.
+function customerInfoLine(order: Order): string {
+    if (order.order_type === "Jahez") return "";
+    if (order.order_type === "Keeta") return `Customer Info: ${order.customer_name || "—"}\n`;
+    return `Customer Info: ${order.customer_name || "—"}\n                 (${order.phone_number})\n`;
+}
+
 // BHD has three decimals. Plain float math prints amounts like 12.150000000000002, so the ticket
 // totals go through Decimal and are rounded once (see splitGrossVat for the VAT maths).
 export function splitTicketTotals(amountPaid: number): { net: string; vat: string; grand: string } {
@@ -246,9 +253,7 @@ class BluetoothPrinterService {
             alignLeft,
             "--------------------------\n",
             "Order Type: " + order.order_type + "\n",
-            order.order_type !== "Jahez"
-                ? `Customer Info: ${order.customer_name || "—"}\n                 (${order.phone_number})\n`
-                : "",
+            customerInfoLine(order),
             order.notes.length > 0
                 ? `${highlightLine(`Notes: ${order.notes || "—"}`)}\n`
                 : "",

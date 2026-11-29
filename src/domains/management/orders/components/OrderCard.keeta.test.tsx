@@ -195,7 +195,7 @@ describe("OrderCard — telling an Open-API order from any other", () => {
 
     it("recognises the order by that id, not by the external id on the card", () => {
         const order = makeOrder({ id: "42", external_id: "756823555559999" });
-        renderCard(order, feedWith());
+        renderCard(order, feedWith({ riderStatus: 20 }));
 
         expect(screen.getByTestId("keeta-card-details")).toBeTruthy();
     });
@@ -228,18 +228,17 @@ describe("OrderCard — the Keeta row of an Open-API card", () => {
         });
     });
 
-    describe("Keeta's reference", () => {
-        it("shows the seqNoStr after Keeta ref", () => {
-            renderCard(makeOrder(), feedWith({ seqNoStr: "29330101" }));
+    it("shows no Keeta reference on the card", () => {
+        const { container } = render(
+            <MemoryRouter>
+                <KeetaOrderFeedContext.Provider value={feedWith({ seqNoStr: "29330101", riderStatus: 20 })}>
+                    <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+                </KeetaOrderFeedContext.Provider>
+            </MemoryRouter>
+        );
 
-            expect(screen.getByText("Keeta ref 29330101")).toBeTruthy();
-        });
-
-        it("shows no reference when Keeta has not given one", () => {
-            renderCard(makeOrder(), feedWith({ seqNoStr: null, riderStatus: 20 }));
-
-            expect(screen.queryByText(/Keeta ref/)).toBeNull();
-        });
+        expect(screen.queryByText(/Keeta ref/)).toBeNull();
+        expect(container.textContent).not.toContain("29330101");
     });
 
     it("sits in the info block of a history card as well", () => {
@@ -278,6 +277,70 @@ describe("OrderCard — the Keeta row of an Open-API card", () => {
 
         expect(screen.getAllByRole("button")).toHaveLength(buttonsOfAScraperCard);
         expect(screen.queryByText(/cancel order/i)).toBeNull();
+    });
+});
+
+describe("OrderCard — the customer of a Keeta order", () => {
+    function customerLine(): HTMLElement {
+        const line = screen.getByText("Customer Info:").closest("p");
+        if (line === null) throw new Error("the card has no customer line");
+        return line;
+    }
+
+    it("shows the name without a phone", () => {
+        const { container } = render(
+            <MemoryRouter>
+                <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+            </MemoryRouter>
+        );
+
+        expect(customerLine().textContent).toBe("Customer Info: Test Customer");
+        expect(customerLine().textContent).not.toContain("(");
+        expect(container.textContent).not.toContain("12345678");
+    });
+
+    it("shows no Customer Info row when Keeta gave no name", () => {
+        renderCard(makeOrder({ customer_name: "" }), undefined);
+
+        expect(screen.queryByText("Customer Info:")).toBeNull();
+        expect(screen.queryByText(/Rabotyaga/)).toBeNull();
+    });
+
+    it("shows no Customer Info row when Keeta's name is only spaces", () => {
+        renderCard(makeOrder({ customer_name: "   " }), undefined);
+
+        expect(screen.queryByText("Customer Info:")).toBeNull();
+    });
+
+    it.each([[""], ["Failed to fetch number"]])("never prints the phone value %p", phone => {
+        const { container } = render(
+            <MemoryRouter>
+                <OrderCard order={makeOrder({ phone_number: phone })} onDeleteClick={jest.fn()} />
+            </MemoryRouter>
+        );
+
+        expect(customerLine().textContent).toBe("Customer Info: Test Customer");
+        expect(container.textContent).not.toContain("Failed to fetch number");
+        expect(container.textContent).not.toContain("()");
+    });
+
+    it("keeps the phone of a Pick Up order", () => {
+        renderCard(makeOrder({ order_type: "Pick Up", external_id: null }), undefined);
+
+        expect(customerLine().textContent).toBe("Customer Info: Test Customer (12345678)");
+    });
+
+    it("shows no phone on a Keeta history card either", () => {
+        const { container } = render(
+            <MemoryRouter>
+                <KeetaOrderFeedContext.Provider value={feedWith({ state: "PICKED_UP", riderStatus: 30 })}>
+                    <OrderCard order={makeOrder({ status: "Picked Up" })} onDeleteClick={jest.fn()} isHistory />
+                </KeetaOrderFeedContext.Provider>
+            </MemoryRouter>
+        );
+
+        expect(customerLine().textContent).toBe("Customer Info: Test Customer");
+        expect(container.textContent).not.toContain("12345678");
     });
 });
 
