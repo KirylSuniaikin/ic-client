@@ -10,6 +10,7 @@ import { getDaysInMonth } from "date-fns";
 import {Badge, Box, Button, ButtonBase, Chip, Collapse, InputAdornment, MenuItem, TextField, Typography} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import FilterListIcon from "@mui/icons-material/FilterList";
+import {monthYearLabel} from "../spendHistory";
 
 type Props = {
     branchId: string;
@@ -120,7 +121,7 @@ export function ConsumptionStatistics({branchId}: Props) {
     const handleFilterParamChange = (e: React.ChangeEvent<HTMLInputElement>) => setNameQuery(e.target.value);
 
     return (
-        <CollapsibleCard title={report?.title ?? "Consumption"} defaultExpanded>
+        <CollapsibleCard title={report?.title ?? "Consumption"}>
             <Box sx={{ pb: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
                 {report?.missingBranches && report.missingBranches.length > 0 && (
                     <Typography variant="caption" color="error">
@@ -207,7 +208,7 @@ export function ConsumptionStatistics({branchId}: Props) {
             <Box sx={{ pt: 2 }}>
                 {report && (
                     <Typography sx={{ fontWeight: 600 }}>
-                        Report total spent: {reportSpent.toFixed(3)} BD
+                        Report total spent{meta ? ` in ${monthYearLabel(`${meta.year}-${String(meta.month).padStart(2, "0")}`)}` : ""}, selected branches: {reportSpent.toFixed(3)} BD
                     </Typography>
                 )}
                 {err && <Typography color="error" sx={{ mt: 1 }}>{err}</Typography>}

@@ -8,6 +8,11 @@ export function monthLabel(isoMonth: string): string {
     return MONTH_NAMES[index] ?? isoMonth;
 }
 
+/** "2026-11" -> "Nov 2026" */
+export function monthYearLabel(isoMonth: string): string {
+    return `${monthLabel(isoMonth)} ${isoMonth.slice(0, 4)}`;
+}
+
 export type PriceDirection = "up" | "down" | "flat" | "unknown";
 
 export function priceDirection(changePercent: number | null): PriceDirection {

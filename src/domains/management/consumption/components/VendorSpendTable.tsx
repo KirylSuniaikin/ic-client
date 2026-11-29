@@ -3,6 +3,7 @@ import {ButtonBase, Table, TableBody, TableCell, TableHead, TableRow, Typography
 import {fetchVendorSpend} from "../../../../shared/api/management";
 import {VendorSpendTO} from "../types";
 import {SpendHistoryDialog} from "./SpendHistoryDialog";
+import {monthYearLabel} from "../spendHistory";
 
 type Props = {
     // Comma-joined branch ids; the caller passes every branch so the figures are business-wide.
@@ -40,7 +41,7 @@ export function VendorSpendTable({branchIds, onLoaded}: Props): JSX.Element {
     if (err) return <Typography color="error">{err}</Typography>;
     if (data === null) return <Typography color="text.secondary">Loading…</Typography>;
     if (data.vendors.length === 0) {
-        return <Typography color="text.secondary">No purchases recorded this month.</Typography>;
+        return <Typography color="text.secondary">No purchases recorded in {monthYearLabel(data.month)}.</Typography>;
     }
 
     return (
@@ -49,7 +50,7 @@ export function VendorSpendTable({branchIds, onLoaded}: Props): JSX.Element {
                 <TableHead>
                     <TableRow>
                         <TableCell sx={{fontWeight: 600}}>Vendor</TableCell>
-                        <TableCell sx={{fontWeight: 600}} align="right">Spent this month (BD)</TableCell>
+                        <TableCell sx={{fontWeight: 600}} align="right">Spent in {monthYearLabel(data.month)} (BD)</TableCell>
                     </TableRow>
                 </TableHead>
                 <TableBody>

@@ -290,7 +290,7 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
                 </Box>
             )}
             <Box sx={{display: "flex", flexDirection: "column", gap: 1, mt: 1}}>
-                <CollapsibleCard title="Products" defaultExpanded>
+                <CollapsibleCard title="Products">
                     <Box>
                         <Box sx={{display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 1}}>
                             {canEdit && (

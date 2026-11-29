@@ -1,10 +1,17 @@
 import {jest, describe, it, expect} from "@jest/globals";
 import React from "react";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ConsumptionStatistics} from "./ConsumptionStatistics";
 import {fetchLatestConsumptionReport, fetchSpendHistory} from "../../../../shared/api/management";
 import {ConsumptionReportTO, SpendHistoryTO} from "../types";
+
+// The card starts collapsed and unmounts its body, so open it before looking inside.
+function renderExpanded(ui: React.ReactElement): ReturnType<typeof render> {
+    const result = render(ui);
+    fireEvent.click(screen.getByRole("button", {name: /^Expand /}));
+    return result;
+}
 
 jest.mock("../../../../shared/api/management");
 // The grid itself needs TextEncoder (absent in jsdom) and is not what is under test: rows are
@@ -31,7 +38,7 @@ const summary = () => within(screen.getByTestId("consumption-summary-row"));
 
 async function renderLoaded() {
     jest.mocked(fetchLatestConsumptionReport).mockResolvedValue(report);
-    render(<ConsumptionStatistics branchId="b1"/>);
+    renderExpanded(<ConsumptionStatistics branchId="b1"/>);
     await waitFor(() => expect(summary().getByText("165.500")).toBeTruthy());
 }
 

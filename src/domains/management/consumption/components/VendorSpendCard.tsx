@@ -1,6 +1,7 @@
 import React, {useCallback, useState} from "react";
 import CollapsibleCard from "../../statistics/components/business/CollapsibleCard";
 import {VendorSpendTable, vendorSpendTotal} from "./VendorSpendTable";
+import {monthYearLabel} from "../spendHistory";
 import {VendorSpendTO} from "../types";
 
 type Props = {
@@ -14,9 +15,8 @@ export function VendorSpendCard({branchIds}: Props): JSX.Element {
     return (
         <CollapsibleCard
             title="Spend by vendor"
-            summary={data ? `${vendorSpendTotal(data).toFixed(3)} BD this month` : undefined}
-            info="This month's purchase invoices across all branches, grouped by vendor. Press an amount to see that vendor's last six months."
-            defaultExpanded
+            summary={data ? `${monthYearLabel(data.month)}: ${vendorSpendTotal(data).toFixed(3)} BD` : undefined}
+            info="Purchase invoices dated in the current calendar month, all branches combined, grouped by vendor. The Consumption card can differ: it covers the latest report's month and only the selected branches. Press an amount to see that vendor's last six months."
         >
             <VendorSpendTable branchIds={branchIds} onLoaded={handleLoaded}/>
         </CollapsibleCard>
