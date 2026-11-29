@@ -25,7 +25,7 @@ import type {
     VendorTO
 } from '../../domains/management/purchases/types';
 import { DuplicateVendorNameError } from '../../domains/management/purchases/types';
-import type { ConsumptionReportTO, SpendHistoryTO } from '../../domains/management/consumption/types';
+import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
 import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
 import type {
@@ -395,6 +395,16 @@ export async function fetchLatestConsumptionReport(branchId: string): Promise<Co
 export async function fetchSpendHistory(branchId: string, vendor: string, product: string): Promise<SpendHistoryTO> {
     const params = new URLSearchParams({ branchId, vendor, product, months: "6" });
     const res = await authFetch(BASE_URL + `/get_spend_history?${params.toString()}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" }
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function fetchVendorSpend(branchIds: string): Promise<VendorSpendTO> {
+    const params = new URLSearchParams({ branchId: branchIds });
+    const res = await authFetch(BASE_URL + `/get_vendor_spend?${params.toString()}`, {
         method: "GET",
         headers: { "Content-Type": "application/json" }
     });

@@ -24,7 +24,7 @@ import type { ShiftEventResponse } from '../types/EventTypes';
 import type { DoughInventoryAmounts } from '../../domains/management/dough/types';
 import { ItemsUnavailableError, BranchClosedError, OrderPaymentError } from '../../domains/order/types';
 import type { BranchClosedResponse } from '../../domains/order/types';
-import type { StatsResponse } from '../../domains/management/statistics/types';
+import type { StatsCompareRange, StatsResponse } from '../../domains/management/statistics/types';
 
 export async function fetchBaseAppInfo(
     userId: string | null,
@@ -247,9 +247,14 @@ export async function fetchStatistics(
     startDate: string,
     finishDate: string,
     certainDate: string,
-    branchId: string
+    branchId: string,
+    compare?: StatsCompareRange
 ): Promise<StatsResponse> {
-    const url = `${BASE_URL}/get_statistics?start_date=${startDate}&finish_date=${finishDate}&certain_date=${certainDate}&branchId=${branchId}`;
+    // Without `compare` the backend trends against the equal-length period just before the range.
+    const compareParams = compare
+        ? `&compare_start_date=${compare.startDate}&compare_finish_date=${compare.finishDate}`
+        : "";
+    const url = `${BASE_URL}/get_statistics?start_date=${startDate}&finish_date=${finishDate}&certain_date=${certainDate}&branchId=${branchId}${compareParams}`;
 
     const response = await authFetch(url, {
         method: "GET",

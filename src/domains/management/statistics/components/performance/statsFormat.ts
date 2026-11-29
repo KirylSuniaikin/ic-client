@@ -1,4 +1,10 @@
-import type {StatsResponse} from "../../types";
+import type {PreviousPeriod, StatsResponse} from "../../types";
+
+// The platform totals the date-range card's AOV is built from; StatsResponse and the comparison
+// PreviousPeriod both carry them under the same names.
+type PlatformTotals = Pick<StatsResponse & PreviousPeriod,
+    "totalPickUpRevenue" | "totalPickUpOrderCount" | "totalTalabatRevenue" | "totalTalabatOrders"
+    | "totalKeetaRevenue" | "totalKeetaOrders">;
 
 export function formatStatDate(date: Date): string {
     return date.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
@@ -39,7 +45,8 @@ export function formatPrepTime(seconds: number | null): string {
 // Average order value over the date-range card's own order set: the Pick Up + Talabat + Keeta
 // revenue tiles divided by the same three order-count tiles, so it always reconciles with the
 // numbers printed beside it. null when the range has no orders (never divides by zero).
-export function rangeAverageOrderValue(stats: StatsResponse): number | null {
+// Applied to the comparison period's totals too, so the AOV trend compares like with like.
+export function rangeAverageOrderValue(stats: PlatformTotals): number | null {
     const orders = stats.totalPickUpOrderCount + stats.totalTalabatOrders + stats.totalKeetaOrders;
     if (!orders) return null;
     const revenue = stats.totalPickUpRevenue + stats.totalTalabatRevenue + stats.totalKeetaRevenue;

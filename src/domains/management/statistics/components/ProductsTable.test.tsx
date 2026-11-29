@@ -105,7 +105,7 @@ describe("ProductsTable", () => {
 
             expect(switchFor("Purchasable: Flour").checked).toBe(false);
             expect(switchFor("Inventory: Flour").checked).toBe(true);
-            expect(screen.getByRole("combobox", {name: "Unit: Flour"}).textContent).toBe("g");
+            expect(screen.getByRole("combobox", {name: "Unit: Flour"}).textContent).toBe("kg");
             expect(screen.getByRole("combobox", {name: "Top vendor: Flour"}).textContent).toBe("Acme");
         });
 
@@ -290,7 +290,7 @@ describe("ProductsTable", () => {
             fireEvent.change(await screen.findByLabelText("Name"), {target: {value: "Basil"}});
             fireEvent.change(screen.getByLabelText("Target price"), {target: {value: "7"}});
             fireEvent.mouseDown(within(screen.getByTestId("create-product-unit")).getByRole("combobox"));
-            fireEvent.click(screen.getByRole("option", {name: "g"}));
+            fireEvent.click(screen.getByRole("option", {name: "kg"}));
             fireEvent.click(screen.getByTestId("create-product-submit"));
 
             expect(await screen.findByText("Basil")).toBeTruthy();

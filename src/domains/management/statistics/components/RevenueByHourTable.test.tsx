@@ -85,12 +85,25 @@ describe("RevenueByHourTable", () => {
     });
 
     it("renders a blank cell for an hour/day entry where sellsByDay and ordersByDay are both 0", () => {
+        // Tuesday has sales at another hour, so its column stays and this hour's Tuesday cell is blank.
         const row = makeRow({sellsByDay: {Monday: 245.50}, ordersByDay: {Monday: 12}});
-        const {container} = render(<RevenueByHourTable rawData={[row]}/>);
+        const other = {...makeRow({sellsByDay: {Tuesday: 5}, ordersByDay: {Tuesday: 1}}), hour: 19, Hour: 19};
+        const {container} = render(<RevenueByHourTable rawData={[row, other]}/>);
 
         const tuesdayCell = cellFor(container, "Tuesday");
 
         expect(tuesdayCell.textContent).toBe("");
+    });
+
+    it("drops hours and weekdays that have no sales at all", () => {
+        const busy = makeRow({sellsByDay: {Monday: 245.50}, ordersByDay: {Monday: 12}});
+        const empty = {...makeRow(), hour: 4, Hour: 4};
+        const {container} = render(<RevenueByHourTable rawData={[empty, busy]}/>);
+
+        expect(screen.queryByText("04:00")).toBeNull();
+        expect(screen.getByText("18:00")).toBeTruthy();
+        expect(container.querySelector('[data-field="Tuesday"]')).toBeNull();
+        expect(container.querySelector('[data-field="Monday"]')).not.toBeNull();
     });
 
     it("never lets a different day's order count leak into this cell", () => {

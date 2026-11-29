@@ -13,7 +13,8 @@ const w = (type: string): number => GRAMS_BY_TYPE[type] ?? 0;
 export function makeTotalsDynamic(rows: DoughUsageRow[], dateKeys: string[]): DoughUsageRow {
     const totals: DoughUsageRow = {
         id: "__total_row",
-        doughType: "Total dough (grams)",
+        // The totals are summed in grams; the usage table prints them in kilograms.
+        doughType: "Total dough (kg)",
         isTotal: true,
     };
 

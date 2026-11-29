@@ -12,6 +12,8 @@ type Props = {
 export function PlatformsStatisticsGrid({stats}: Props): JSX.Element {
     const {t} = useTranslation("statistics");
     const averageOrderValue = rangeAverageOrderValue(stats);
+    // No baseline orders reads as 0, so the chip says "new" exactly like the revenue tiles do.
+    const previousAverageOrderValue = stats.previous ? rangeAverageOrderValue(stats.previous) ?? 0 : undefined;
 
     return (
         <Grid container spacing={2}>
@@ -50,6 +52,8 @@ export function PlatformsStatisticsGrid({stats}: Props): JSX.Element {
                             label: t("aov.label"),
                             value: formatAverageOrderValue(averageOrderValue),
                             subValue: averageOrderValue == null ? undefined : "BD",
+                            trendValue: averageOrderValue ?? undefined,
+                            previousValue: previousAverageOrderValue,
                         },
                     ]}
                 />

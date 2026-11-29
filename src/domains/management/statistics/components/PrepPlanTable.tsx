@@ -20,7 +20,8 @@ import AutorenewIcon from "@mui/icons-material/Autorenew";
 import AddIcon from "@mui/icons-material/Add";
 import { format } from "date-fns";
 import { fetchCurrentPrepPlan, generatePrepPlan } from "../../../../shared/api/management";
-import { formatUnit } from "../../../../shared/utils/unitFormat";
+import { formatStockUnit, toStockAmount } from "../../../../shared/utils/unitFormat";
+import CollapsibleCard from "./business/CollapsibleCard";
 import type { PrepPlanResponse } from "../../prep-plan/types";
 
 type PrepPlanTableProps = { branchIds: string[] };
@@ -44,6 +45,12 @@ export default function PrepPlanTable({ branchIds }: PrepPlanTableProps): JSX.El
 
         return num.toFixed(0);
     }
+
+    // Rounded in grams / ml first (the 50 g step), then printed in kg / L like the rest of the tab.
+    const formatPrepAmount = (amount: number, unit: string): string => {
+        const rounded = Number(roundNum(amount));
+        return unit === "PIECES" ? String(rounded) : toStockAmount(rounded, unit).toFixed(3);
+    };
 
     // Backend merges rows server-side when more than one branch is joined — never
     // merge client-side here.
@@ -106,22 +113,7 @@ export default function PrepPlanTable({ branchIds }: PrepPlanTableProps): JSX.El
     };
 
     return (
-        <Box
-            sx={{
-                mb: 2,
-                mt: 1,
-                p: 2,
-                borderRadius: 3,
-                backgroundColor: "#fff",
-                boxShadow: 3,
-            }}
-        >
-            {/* Header row */}
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1.5, flexWrap: "wrap", gap: 1 }}>
-                <Typography variant="subtitle1" fontWeight="bold">
-                    Prep Plan
-                </Typography>
-            </Box>
+        <CollapsibleCard title="Prep Plan" defaultExpanded>
 
             {/* Error */}
             {error !== null && (
@@ -211,9 +203,9 @@ export default function PrepPlanTable({ branchIds }: PrepPlanTableProps): JSX.El
                                 {plan.rows.map((row) => (
                                     <TableRow key={row.componentId}>
                                         <TableCell>{row.name}({(row.yieldMultiplier*100).toFixed(0)}%)</TableCell>
-                                        <TableCell>{roundNum(row.amount*0.85)}</TableCell>
-                                        <TableCell>{roundNum(row.amount*1.15)}</TableCell>
-                                        <TableCell>{formatUnit(row.unit)}</TableCell>
+                                        <TableCell>{formatPrepAmount(row.amount * 0.85, row.unit)}</TableCell>
+                                        <TableCell>{formatPrepAmount(row.amount * 1.15, row.unit)}</TableCell>
+                                        <TableCell>{formatStockUnit(row.unit)}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -282,6 +274,6 @@ export default function PrepPlanTable({ branchIds }: PrepPlanTableProps): JSX.El
                     </Button>
                 </DialogActions>
             </Dialog>
-        </Box>
+        </CollapsibleCard>
     );
 }

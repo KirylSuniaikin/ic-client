@@ -23,3 +23,31 @@ export function formatStockUnit(unit: MeasureUnit | string | null | undefined): 
     if (unit === "ML") return "L";
     return formatUnit(unit);
 }
+
+// Recipes and stock store GRAMS/ML amounts in grams / millilitres and stay that way: these only
+// change what is printed, so the owner reads kilograms and litres the way products are bought.
+const PER_STOCK_UNIT = 1000;
+
+function isMetric(unit: MeasureUnit | string | null | undefined): boolean {
+    return unit === "GRAMS" || unit === "ML";
+}
+
+// 250 GRAMS -> 0.25 (kg); pieces pass through unchanged.
+export function toStockAmount(amount: number, unit: MeasureUnit | string | null | undefined): number {
+    return isMetric(unit) ? amount / PER_STOCK_UNIT : amount;
+}
+
+// A cost per gram / ml -> per kg / litre; per piece passes through unchanged.
+export function toStockUnitCost(costPerBaseUnit: number, unit: MeasureUnit | string | null | undefined): number {
+    return isMetric(unit) ? costPerBaseUnit * PER_STOCK_UNIT : costPerBaseUnit;
+}
+
+// "0.250 kg" / "1.5 L" / "3 pcs". Pieces keep their own precision rather than gaining decimals.
+export function formatStockAmount(
+    amount: number,
+    unit: MeasureUnit | string | null | undefined,
+    fractionDigits: number = 3,
+): string {
+    const value = isMetric(unit) ? toStockAmount(amount, unit).toFixed(fractionDigits) : String(amount);
+    return `${value} ${formatStockUnit(unit)}`;
+}

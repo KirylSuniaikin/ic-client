@@ -2,7 +2,7 @@ import { jest } from "@jest/globals";
 import type { AdminBaseInfo, AvailabilityChange, BaseAppInfoResponse, Order, CreateOrderRequest, GetHistoryParams, GetHistoryResponse } from "../../../domains/order/types";
 import type { DoughInventoryAmounts } from "../../../domains/management/dough/types";
 import type { OrderStatusData } from "../../../domains/order-status/types";
-import type { StatsResponse } from "../../../domains/management/statistics/types";
+import type { StatsCompareRange, StatsResponse } from "../../../domains/management/statistics/types";
 import type { IBranch } from "../../../domains/management/inventory/types";
 import type { BenefitPaySession, BpgCheckoutResult, BpgPaymentResult, BpgRetryResult } from '../../../domains/payment/types';
 
@@ -39,6 +39,6 @@ export const getAllActiveOrders = jest.fn<Promise<Order[]>, [string]>();
 
 export const getHistory = jest.fn<Promise<GetHistoryResponse>, [GetHistoryParams]>();
 
-export const fetchStatistics = jest.fn<Promise<StatsResponse>, [string, string, string, string]>();
+export const fetchStatistics = jest.fn<Promise<StatsResponse>, [string, string, string, string, StatsCompareRange?]>();
 
 export const updateAvailability = jest.fn<Promise<string>, [AvailabilityChange[], string, DoughInventoryAmounts?]>();

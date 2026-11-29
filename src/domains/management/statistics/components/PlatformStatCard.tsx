@@ -7,6 +7,11 @@ interface StatItem {
     value: string | number;
     subValue?: string;
     previousValue?: number; // when set and value is numeric, renders a vs-previous trend
+    trendValue?: number; // the number the trend compares when `value` is pre-formatted text (e.g. AOV)
+}
+
+function trendCurrent(item: StatItem): number | undefined {
+    return item.trendValue ?? (typeof item.value === "number" ? item.value : undefined);
 }
 
 export const PlatformStatCard = ({ title, items }: { title: string; items: StatItem[] }) => {
@@ -51,8 +56,8 @@ export const PlatformStatCard = ({ title, items }: { title: string; items: StatI
                                             </Typography>
                                         )}
                                     </Typography>
-                                    {item.previousValue != null && typeof item.value === "number" && (
-                                        <TrendChip current={item.value} previous={item.previousValue} />
+                                    {item.previousValue != null && trendCurrent(item) != null && (
+                                        <TrendChip current={trendCurrent(item) ?? 0} previous={item.previousValue} />
                                     )}
                                 </Box>
                             </Box>

@@ -11,11 +11,20 @@ const DAYS_OF_WEEK = [
     'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
 ];
 
+const hasSales = (byDay: Record<string, number> | undefined): boolean =>
+    Object.values(byDay ?? {}).some(amount => amount > 0);
+
+// A single-day range leaves six empty weekday columns and every closed hour as blank rows, which
+// pushes the hours that matter off-screen. Only hours and weekdays with at least one sale are kept.
 const transformDataForDataGrid = (backendData: any) => {
 
     if (!Array.isArray(backendData) || backendData.length === 0) {
-        return { flatRows: [], maxAmount: 0 };
+        return { flatRows: [], maxAmount: 0, activeDays: [] as string[] };
     }
+
+    backendData = backendData.filter(item => hasSales(item.sellsByDay));
+    const activeDays = DAYS_OF_WEEK.filter(day =>
+        backendData.some(item => (item.sellsByDay?.[day] ?? 0) > 0));
 
     const allAmounts = backendData.flatMap(item =>
         Object.values(item.sellsByDay)
@@ -30,7 +39,7 @@ const transformDataForDataGrid = (backendData: any) => {
         counts: item.ordersByDay,
     }));
 
-    return { flatRows, maxAmount };
+    return { flatRows, maxAmount, activeDays };
 };
 
 const getHeatmapColor = (amount, maxAmount) => {
@@ -48,7 +57,7 @@ const getHeatmapColor = (amount, maxAmount) => {
 
 export function RevenueByHourTable({rawData}: Props) {
 
-    const { flatRows, maxAmount } = useMemo(() =>
+    const { flatRows, maxAmount, activeDays } = useMemo(() =>
             transformDataForDataGrid(rawData),
         [rawData]
     );
@@ -100,7 +109,7 @@ export function RevenueByHourTable({rawData}: Props) {
             headerAlign: 'center',
             cellClassName: 'time-label-cell',
         },
-        ...DAYS_OF_WEEK.map(day => createDayColumn(day, day)),
+        ...activeDays.map(day => createDayColumn(day, day)),
     ];
 
     return (

@@ -38,7 +38,7 @@ export function DateRangeStatsCard({stats, sellStats}: Props): JSX.Element {
                                 </Typography>
                                 {stats.previous && (
                                     <Typography variant="caption" color="text.secondary" sx={{display: "block", mb: 1}}>
-                                        revenue trend vs {formatStatRange(stats.previous.startDate, stats.previous.finishDate)}
+                                        trend vs {formatStatRange(stats.previous.startDate, stats.previous.finishDate)}
                                     </Typography>
                                 )}
                                 <PlatformsStatisticsGrid stats={stats}/>

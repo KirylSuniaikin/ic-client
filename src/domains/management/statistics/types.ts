@@ -39,6 +39,27 @@ export type DateRangeState = {
     key: string;
 };
 
+// What the date-range stats are trended against. Resolved to concrete days by
+// utils/comparePeriod#resolveComparisonRange and sent as compare_start_date/compare_finish_date.
+export type CompareMode =
+    | "previousPeriod"
+    | "sameWeekdayLastWeek"
+    | "sameWeekOfPreviousMonth"
+    | "samePeriodLastYear"
+    | "custom";
+
+export type CompareSelection = {
+    mode: CompareMode;
+    // Only read in "custom" mode; kept when switching away so switching back restores it.
+    customRange?: {startDate: Date; endDate: Date};
+};
+
+// The resolved comparison window as sent to GET /api/get_statistics, `YYYY-MM-DD`.
+export type StatsCompareRange = {
+    startDate: string;
+    finishDate: string;
+};
+
 // One row per menu item NAME (sizes folded), every menu item including zero-sale ones, sorted by
 // `quantity` descending by the backend. Mirrors backend TopFiveProducts -- the name predates the
 // all-items list and is kept so the response shape stays stable.
