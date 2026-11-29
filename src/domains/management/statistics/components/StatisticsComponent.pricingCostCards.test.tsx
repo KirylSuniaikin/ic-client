@@ -19,6 +19,7 @@ jest.mock("./tabs/DeliveryTab", () => ({ DeliveryTab: () => null }));
 jest.mock("./PrepPlanTable", () => ({ __esModule: true, default: () => null }));
 jest.mock("./DoughUsageTable", () => ({ DoughUsageTable: () => null }));
 jest.mock("../../consumption/components/ConsumptionStatistics", () => ({ ConsumptionStatistics: () => null }));
+jest.mock("../../consumption/components/VendorSpendCard", () => ({ VendorSpendCard: () => null }));
 jest.mock("./VatReportCard", () => ({ VatReportCard: () => null }));
 // ProductsTable is stubbed, but keeps the props it was given so a test can play the part of a
 // successful inline save through its onSettingsSaved callback.

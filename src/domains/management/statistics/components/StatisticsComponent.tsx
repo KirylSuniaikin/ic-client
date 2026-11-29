@@ -2,6 +2,7 @@ import React, {useCallback, useState} from 'react';
 import {Box, Button, CircularProgress, ToggleButton, ToggleButtonGroup} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {ConsumptionStatistics} from "../../consumption/components/ConsumptionStatistics";
+import {VendorSpendCard} from "../../consumption/components/VendorSpendCard";
 import {DoughUsageTable} from "./DoughUsageTable";
 import {ProductsTable} from "./ProductsTable";
 import {VatReportCard} from "./VatReportCard";
@@ -105,6 +106,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     }, [role, refreshBusinessStats]);
 
     const joinedConsumptionBranchIds = multiScope.selected.map(b => b.id).join(",");
+    // Vendor spend is business-wide by request: every branch, whatever the branch selector says.
+    const allBranchIds = multiScope.branches.map(b => b.id).join(",");
 
     /**
      * What the availability card pins in its header, so two readings of the same figure can be
@@ -373,6 +376,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             <DoughUsageTable rows={doughUsage}/>
                             <Box sx={{mt: 1}}/>
                             <ConsumptionStatistics branchId={joinedConsumptionBranchIds}/>
+                            <Box sx={{mt: 2}}/>
+                            <VendorSpendCard branchIds={allBranchIds}/>
                         </Box>
                     )}
                     {mode === "Reports" && <VatReportCard branchId={singleScope.branch.id}/>}

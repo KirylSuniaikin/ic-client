@@ -30,3 +30,7 @@ export type ProductPriceTrend = {
     changePercent: number | null;
 };
 export type SpendHistoryTO = { months: SpendMonth[]; products: ProductPriceTrend[] };
+
+// Purchase spend per invoice vendor for the current calendar month; vendorName null = no vendor recorded.
+export type VendorSpend = { vendorName: string | null; spent: number };
+export type VendorSpendTO = { month: string; vendors: VendorSpend[] };

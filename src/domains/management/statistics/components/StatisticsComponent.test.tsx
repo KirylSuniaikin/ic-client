@@ -19,6 +19,7 @@ jest.mock("./tabs/DeliveryTab", () => ({ DeliveryTab: () => null }));
 jest.mock("./PrepPlanTable", () => ({ __esModule: true, default: () => null }));
 jest.mock("./DoughUsageTable", () => ({ DoughUsageTable: () => null }));
 jest.mock("../../consumption/components/ConsumptionStatistics", () => ({ ConsumptionStatistics: () => null }));
+jest.mock("../../consumption/components/VendorSpendCard", () => ({ VendorSpendCard: () => null }));
 jest.mock("./VatReportCard", () => ({ VatReportCard: () => null }));
 jest.mock("./ProductsTable", () => ({ ProductsTable: () => <div data-testid="products-table"/> }));
 jest.mock("../../shift/components/StaffSummaryContent", () => ({ StaffSummaryContent: () => null }));
