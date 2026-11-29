@@ -3,7 +3,6 @@ import {ButtonBase, Table, TableBody, TableCell, TableHead, TableRow, Typography
 import {fetchVendorSpend} from "../../../../shared/api/management";
 import {VendorSpendTO} from "../types";
 import {SpendHistoryDialog} from "./SpendHistoryDialog";
-import {monthYearLabel} from "../spendHistory";
 
 type Props = {
     // Comma-joined branch ids; the caller passes every branch so the figures are business-wide.
@@ -15,7 +14,7 @@ export function vendorSpendTotal(data: VendorSpendTO): number {
     return data.vendors.reduce((sum, v) => sum + v.spent, 0);
 }
 
-/** This month's purchase spend per vendor; pressing an amount opens that vendor's monthly history. */
+/** Purchase spend per vendor for the consumption report's month; pressing an amount opens that vendor's monthly history. */
 export function VendorSpendTable({branchIds, onLoaded}: Props): JSX.Element {
     const [data, setData] = useState<VendorSpendTO | null>(null);
     const [err, setErr] = useState<string | null>(null);
@@ -41,7 +40,7 @@ export function VendorSpendTable({branchIds, onLoaded}: Props): JSX.Element {
     if (err) return <Typography color="error">{err}</Typography>;
     if (data === null) return <Typography color="text.secondary">Loading…</Typography>;
     if (data.vendors.length === 0) {
-        return <Typography color="text.secondary">No purchases recorded in {monthYearLabel(data.month)}.</Typography>;
+        return <Typography color="text.secondary">No purchases recorded for this report month.</Typography>;
     }
 
     return (
@@ -50,7 +49,7 @@ export function VendorSpendTable({branchIds, onLoaded}: Props): JSX.Element {
                 <TableHead>
                     <TableRow>
                         <TableCell sx={{fontWeight: 600}}>Vendor</TableCell>
-                        <TableCell sx={{fontWeight: 600}} align="right">Spent in {monthYearLabel(data.month)} (BD)</TableCell>
+                        <TableCell sx={{fontWeight: 600}} align="right">Spent (BD)</TableCell>
                     </TableRow>
                 </TableHead>
                 <TableBody>

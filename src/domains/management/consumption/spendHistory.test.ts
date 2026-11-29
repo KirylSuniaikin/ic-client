@@ -1,14 +1,10 @@
 import {describe, it, expect} from "@jest/globals";
-import {monthLabel, monthYearLabel, priceDirection, pricedPoints} from "./spendHistory";
+import {monthLabel, priceDirection, pricedPoints} from "./spendHistory";
 
 describe("spendHistory helpers", () => {
     it("turns an ISO month into a short name", () => {
         expect(monthLabel("2026-05")).toBe("May");
         expect(monthLabel("2026-12")).toBe("Dec");
-    });
-
-    it("turns an ISO month into a short name with the year", () => {
-        expect(monthYearLabel("2026-11")).toBe("Nov 2026");
     });
 
     it("classifies the price change direction", () => {

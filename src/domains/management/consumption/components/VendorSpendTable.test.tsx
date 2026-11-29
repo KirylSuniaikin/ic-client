@@ -24,7 +24,7 @@ const history: SpendHistoryTO = {
 };
 
 describe("VendorSpendTable", () => {
-    it("lists each vendor's spend this month with a total", async () => {
+    it("lists each vendor's spend with a total", async () => {
         jest.mocked(fetchVendorSpend).mockResolvedValue(data);
         render(<VendorSpendTable branchIds="b1,b2"/>);
 
@@ -32,7 +32,7 @@ describe("VendorSpendTable", () => {
         expect(within(table).getByText("Gulf Dairy")).toBeTruthy();
         expect(within(table).getByText("No vendor")).toBeTruthy();
         expect(within(table).getByText("165.500")).toBeTruthy();
-        expect(within(table).getByText("Spent in Nov 2026 (BD)")).toBeTruthy();
+        expect(within(table).getByText("Spent (BD)")).toBeTruthy();
         expect(fetchVendorSpend).toHaveBeenCalledWith("b1,b2");
     });
 
@@ -54,10 +54,10 @@ describe("VendorSpendTable", () => {
         expect(screen.getAllByRole("button", {name: /Show monthly spend of/})).toHaveLength(2);
     });
 
-    it("says so when nothing was bought this month", async () => {
+    it("says so when nothing was bought that month", async () => {
         jest.mocked(fetchVendorSpend).mockResolvedValue({month: "2026-11", vendors: []});
         render(<VendorSpendTable branchIds="b1"/>);
 
-        expect(await screen.findByText("No purchases recorded in Nov 2026.")).toBeTruthy();
+        expect(await screen.findByText("No purchases recorded for this report month.")).toBeTruthy();
     });
 });
