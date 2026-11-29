@@ -7,6 +7,9 @@ import type { IBranch } from "../../inventory/types";
 import { fetchMyDiscipline, fetchMyWorkSummary } from "../../../../shared/api/management";
 import { useKeetaStoreState } from "../../keeta/store/useKeetaStoreState";
 import { makeStore } from "../../keeta/keetaFixtures.testutil";
+import { ThemeProvider } from "@mui/material/styles";
+import baseTheme from "../../../../shared/utils/theme";
+import { emotionRulesFor } from "../../couriers/components/emotionRules.testutil";
 // The Keeta pill words itself from the keetaAdmin namespace.
 import "../../../../shared/i18n";
 
@@ -44,7 +47,8 @@ function renderTopbar(
     role: StaffRoles | null,
     activeTab: "orders" | "board" = "orders",
     onAggregatorsOpen: () => void = jest.fn(),
-    onMenuEditorOpen: () => void = jest.fn()
+    onMenuEditorOpen: () => void = jest.fn(),
+    wrapper?: React.JSXElementConstructor<{ children: React.ReactNode }>
 ): void {
     render(
         <AdminTopbar
@@ -78,8 +82,30 @@ function renderTopbar(
             role={role}
             logout={jest.fn()}
             userName="Test User"
-        />
+        />,
+        { wrapper }
     );
+}
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The declarations of the element's own emotion rule (no :hover / nested selector), the last one of each property winning. */
+function ownDeclarations(element: Element): Map<string, string> {
+    const css = emotionRulesFor(element);
+    const declarations = new Map<string, string>();
+    Array.from(element.classList)
+        .filter(name => name.startsWith("css-"))
+        .forEach(name => {
+            const rule = new RegExp(`(?:^|\\} )\\.${escapeRegExp(name)} \\{([^}]*)\\}`).exec(css);
+            if (rule === null) return;
+            rule[1].split(";").forEach(declaration => {
+                const colon = declaration.indexOf(":");
+                if (colon > 0) declarations.set(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
+            });
+        });
+    return declarations;
 }
 
 function openMenu(): void {
@@ -452,5 +478,77 @@ describe("AdminTopbar — Keeta store pill", () => {
         renderTopbar(StaffRoles.MANAGER, "board");
 
         expect(screen.getByTestId("keeta-store-pill-101")).toBeTruthy();
+    });
+
+    it("sizes the Keeta pill like the Branch and Workload selects", () => {
+        stubMatchMedia(true);
+        // The app's theme, so body1 resolves to the same font size for the pill as for the selects.
+        const Themed = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
+            <ThemeProvider theme={baseTheme}>{children}</ThemeProvider>
+        );
+        renderTopbar(StaffRoles.OWNER, "orders", jest.fn(), jest.fn(), Themed);
+
+        const pill = ownDeclarations(screen.getByTestId("keeta-store-pill-101"));
+        const comboboxes = screen.getAllByRole("combobox");
+        const selectRoots = comboboxes.map(combobox => {
+            const root = combobox.closest(".MuiOutlinedInput-root");
+            if (root === null) throw new Error("combobox is not inside an outlined input");
+            return ownDeclarations(root);
+        });
+
+        expect(selectRoots).toHaveLength(2);
+        selectRoots.forEach(select => {
+            ["border-radius", "font-size", "font-weight"].forEach(property => {
+                expect([property, select.get(property)]).not.toEqual([property, undefined]);
+                expect([property, pill.get(property)]).toEqual([property, select.get(property)]);
+            });
+        });
+        // The pill's height is 1px + 1.4375em + 8.5px; pin the select metrics it is derived from, so a MUI
+        // change to the small input's inset fails here instead of silently unlevelling the pill.
+        comboboxes.forEach(combobox => {
+            const input = ownDeclarations(combobox);
+            expect([input.get("padding"), input.get("padding-top"), input.get("height")]).toEqual([
+                "8.5px 14px",
+                "1px",
+                "1.4375em",
+            ]);
+        });
+        expect(pill.get("height")).toBe("calc(1.4375em + 9.5px)");
+    });
+
+    it("keeps the Branch and Workload selects at their 9999px radius and weight 500", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.OWNER);
+
+        const selectRoots = screen.getAllByRole("combobox").map(combobox => {
+            const root = combobox.closest(".MuiOutlinedInput-root");
+            if (root === null) throw new Error("combobox is not inside an outlined input");
+            return ownDeclarations(root);
+        });
+
+        expect(selectRoots).toHaveLength(2);
+        selectRoots.forEach(select => {
+            expect([select.get("border-radius"), select.get("font-weight")]).toEqual(["9999px", "500"]);
+        });
+    });
+
+    it("keeps the pill at the select height next to the menu button on the board tab", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.MANAGER, "board");
+
+        expect(screen.queryAllByRole("combobox")).toHaveLength(0);
+        expect(ownDeclarations(screen.getByTestId("keeta-store-pill-101")).get("height")).toBe("calc(1.4375em + 9.5px)");
+    });
+
+    it("leaves the round menu button at its own 40 px, not the pill height", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.OWNER);
+
+        const menuButton = screen.getByTestId("MenuIcon").closest("button");
+        if (menuButton === null) throw new Error("MenuIcon is not inside a button");
+        const button = ownDeclarations(menuButton);
+
+        expect(button.get("height")).toBe("40px");
+        expect(button.get("border-radius")).toBe("999px");
     });
 });

@@ -12,6 +12,10 @@ import {
     ADMIN_TABS_SX,
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
+    ADMIN_TOPBAR_CONTROL_FONT_WEIGHT,
+    ADMIN_TOPBAR_CONTROL_HEIGHT,
+    ADMIN_TOPBAR_CONTROL_RADIUS,
+    ADMIN_TOPBAR_PILL_SX,
 } from "./adminStyles";
 
 // The values are the ones the Keeta screen used before these tokens moved here (DESIGN.md). The twin
@@ -82,5 +86,35 @@ describe("adminStyles sx objects", () => {
                 "&:hover": { backgroundColor: "#D0393A", borderColor: "#D0393A" },
             },
         });
+    });
+});
+
+// The top bar's Branch and Workload selects are MUI size="small" outlined Selects; the Keeta pill must stand
+// exactly as tall, round and heavy as they do.
+describe("adminStyles top-bar control tokens", () => {
+    it.each([
+        // 1px top + 1.4375em line + 8.5px bottom: the small outlined Select's real height in MUI 7.3.4.
+        ["ADMIN_TOPBAR_CONTROL_HEIGHT (a small outlined Select)", ADMIN_TOPBAR_CONTROL_HEIGHT, "calc(1.4375em + 9.5px)"],
+        ["ADMIN_TOPBAR_CONTROL_RADIUS", ADMIN_TOPBAR_CONTROL_RADIUS, "9999px"],
+        ["ADMIN_TOPBAR_CONTROL_FONT_WEIGHT", ADMIN_TOPBAR_CONTROL_FONT_WEIGHT, 500],
+    ])("%s keeps its value", (_name, actual, expected) => {
+        expect(actual).toBe(expected);
+    });
+
+    it("builds the top-bar pill from those tokens, in the select's body1 font and its 14 px text inset", () => {
+        expect(ADMIN_TOPBAR_PILL_SX).toEqual({
+            height: "calc(1.4375em + 9.5px)",
+            borderRadius: "9999px",
+            typography: "body1",
+            fontWeight: 500,
+            px: 1.75,
+            boxSizing: "border-box",
+        });
+    });
+
+    it("puts fontWeight after typography so the weight overrides body1's", () => {
+        const keys = Object.keys(ADMIN_TOPBAR_PILL_SX);
+
+        expect(keys.indexOf("fontWeight")).toBeGreaterThan(keys.indexOf("typography"));
     });
 });

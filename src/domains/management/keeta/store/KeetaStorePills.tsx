@@ -9,6 +9,7 @@ import { describeStoreBadge, storePillTone } from "./storeBadge";
 import type { StorePillTone } from "./storeBadge";
 import { useKeetaStoreAction } from "./useKeetaStoreAction";
 import { useKeetaStoreState } from "./useKeetaStoreState";
+import { ADMIN_TOPBAR_PILL_SX } from "../../_shared/components/adminStyles";
 
 const PILL_ROLES: ReadonlySet<StaffRoles> = new Set([
     StaffRoles.COOK,
@@ -31,19 +32,14 @@ const TONE_PALETTE: Record<StorePillTone, "success" | "primary"> = {
 function pillSx(tone: StorePillTone): SxProps<Theme> {
     const palette = TONE_PALETTE[tone];
     return {
+        ...ADMIN_TOPBAR_PILL_SX,
         display: "inline-flex",
         alignItems: "center",
         gap: 0.75,
         flexShrink: 0,
         whiteSpace: "nowrap",
-        height: 28,
-        px: 1.25,
-        borderRadius: "999px",
         bgcolor: `${palette}.main`,
         color: "#fff",
-        fontSize: "0.8rem",
-        fontWeight: 700,
-        lineHeight: 1,
         transition: "background-color 150ms",
         "&:hover": { bgcolor: `${palette}.dark` },
         "&.Mui-focusVisible": {

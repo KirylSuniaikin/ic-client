@@ -6,7 +6,10 @@ import "../../../../shared/i18n";
 jest.mock("./useKeetaStoreState");
 jest.mock("../../../../shared/api/keetaStore");
 
+import { ThemeProvider } from "@mui/material/styles";
 import { pauseKeetaShop, resumeKeetaShop } from "../../../../shared/api/keetaStore";
+import baseTheme from "../../../../shared/utils/theme";
+import { emotionRulesFor } from "../../couriers/components/emotionRules.testutil";
 import { StaffRoles } from "../../../auth/types";
 import { makeStore } from "../keetaFixtures.testutil";
 import type { KeetaStoreStateTO } from "../types";
@@ -173,6 +176,98 @@ describe("KeetaStorePills", () => {
         expect(screen.queryByTestId("keeta-store-pills")).toBeNull();
         expect(mockPause).not.toHaveBeenCalled();
         expect(mockResume).not.toHaveBeenCalled();
+    });
+});
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The declarations of the element's own emotion rule (no :hover / nested selector), the last one of each property winning. */
+function ownDeclarations(element: Element): Map<string, string> {
+    const css = emotionRulesFor(element);
+    const declarations = new Map<string, string>();
+    Array.from(element.classList)
+        .filter(name => name.startsWith("css-"))
+        .forEach(name => {
+            const rule = new RegExp(`(?:^|\\} )\\.${escapeRegExp(name)} \\{([^}]*)\\}`).exec(css);
+            if (rule === null) return;
+            rule[1].split(";").forEach(declaration => {
+                const colon = declaration.indexOf(":");
+                if (colon > 0) declarations.set(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
+            });
+        });
+    return declarations;
+}
+
+// The pill must stand level with the top bar's small outlined Selects (32.5 px, body1 at 500, 14 px inset),
+// while keeping its own green / red fill.
+describe("KeetaStorePills look", () => {
+    function renderThemed(shops: KeetaStoreStateTO[]): void {
+        shopsAre(shops);
+        render(
+            <ThemeProvider theme={baseTheme}>
+                <KeetaStorePills branchId="branch-1" />
+            </ThemeProvider>
+        );
+    }
+
+    it("is as tall, round and heavy as the top bar's selects, with their text inset", () => {
+        renderThemed([OPEN]);
+
+        const declarations = ownDeclarations(pill(101));
+        expect(declarations.get("height")).toBe("calc(1.4375em + 9.5px)");
+        expect(declarations.get("border-radius")).toBe("9999px");
+        expect(declarations.get("font-size")).toBe("1rem");
+        expect(declarations.get("font-weight")).toBe("500");
+        expect(declarations.get("padding-left")).toBe("14px");
+        expect(declarations.get("padding-right")).toBe("14px");
+    });
+
+    it("no longer carries the old small pill's height and bold weight", () => {
+        renderThemed([OPEN]);
+
+        const css = emotionRulesFor(pill(101));
+        expect(css).not.toContain("height:28px");
+        expect(css).not.toContain("font-weight:700");
+    });
+
+    it("stays a centred, unwrapped inline-flex row with its 8 px white dot", () => {
+        renderThemed([OPEN]);
+
+        const declarations = ownDeclarations(pill(101));
+        const dot = pill(101).firstElementChild;
+        if (dot === null) throw new Error("the pill has no dot");
+        const dotDeclarations = ownDeclarations(dot);
+
+        expect(declarations.get("display")).toBe("inline-flex");
+        expect(declarations.get("align-items")).toBe("center");
+        expect(declarations.get("white-space")).toBe("nowrap");
+        expect(declarations.get("gap")).toBe("6px");
+        expect(declarations.get("color")).toBe("#fff");
+        expect([dotDeclarations.get("width"), dotDeclarations.get("height")]).toEqual(["8px", "8px"]);
+        expect(dotDeclarations.get("background-color")).toBe("#fff");
+    });
+
+    it("gives every pill the same metrics when the branch has two shops", () => {
+        renderThemed([OPEN, { ...BLOCKED, shopId: 102 }]);
+
+        const metrics = (shopId: number): (string | undefined)[] => {
+            const declarations = ownDeclarations(pill(shopId));
+            return ["height", "border-radius", "font-size", "font-weight", "padding-left", "padding-right"].map(
+                property => declarations.get(property)
+            );
+        };
+
+        expect(metrics(102)).toEqual(metrics(101));
+        expect(metrics(101)).not.toContain(undefined);
+    });
+
+    it("keeps the green fill while open and the brand red while stopped", () => {
+        renderThemed([OPEN, { ...BLOCKED, shopId: 102 }]);
+
+        expect(ownDeclarations(pill(101)).get("background-color")?.toLowerCase()).toBe("#4caf50");
+        expect(ownDeclarations(pill(102)).get("background-color")?.toLowerCase()).toBe("#e44b4c");
     });
 });
 

@@ -35,6 +35,26 @@ export const ADMIN_PRIMARY_BUTTON_SX = {
     "&:hover": { bgcolor: "#D0393A" },
 } satisfies SxProps<Theme>;
 
+/**
+ * The height of the admin top bar's pill-shaped controls, the MUI size="small" outlined Selects (Branch, Workload).
+ * In MUI 7.3.4 InputBase.js emits the small input's `paddingTop: 1` after OutlinedInput's `8.5px 14px` inset, so a
+ * small outlined Select is 1px + a 1.4375em line + 8.5px tall (32.5 px at body1), not the 40 px MUI documents.
+ * Kept in em so it tracks the font exactly as the select does. The round menu IconButton is not a pill and keeps its own 40 px.
+ */
+export const ADMIN_TOPBAR_CONTROL_HEIGHT = "calc(1.4375em + 9.5px)";
+export const ADMIN_TOPBAR_CONTROL_RADIUS = "9999px";
+export const ADMIN_TOPBAR_CONTROL_FONT_WEIGHT = 500;
+
+/** A filled pill (e.g. the Keeta store pill) that must sit level with the top bar's Selects' outlines. */
+export const ADMIN_TOPBAR_PILL_SX = {
+    height: ADMIN_TOPBAR_CONTROL_HEIGHT,
+    borderRadius: ADMIN_TOPBAR_CONTROL_RADIUS,
+    typography: "body1", // the font MUI's InputBase uses
+    fontWeight: ADMIN_TOPBAR_CONTROL_FONT_WEIGHT, // must come after `typography` so it wins
+    px: 1.75, // 14 px: the small OutlinedInput's text inset
+    boxSizing: "border-box",
+} satisfies SxProps<Theme>;
+
 /** The pill tab strip of ConfigComponent, so the admin tabs read as the same family. */
 export const ADMIN_TABS_SX = {
     columnGap: 1,

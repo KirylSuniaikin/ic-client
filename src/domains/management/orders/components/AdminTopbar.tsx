@@ -19,6 +19,7 @@ import {updateWorkload} from "../../../../shared/api/public";
 import MyProfileDrawer from "../../discipline/components/MyProfileDrawer";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import AdminNavDrawer from "../../_shared/components/AdminNavDrawer";
+import {ADMIN_TOPBAR_CONTROL_FONT_WEIGHT, ADMIN_TOPBAR_CONTROL_RADIUS} from "../../_shared/components/adminStyles";
 import {KeetaStorePills, canSeeKeetaStorePill} from "../../keeta/store/KeetaStorePills";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from '../../../auth/types';
@@ -237,9 +238,9 @@ export default function AdminTopbar({
                             onChange={handleChangeWorkloadLevel}
                             label="Workload"
                             sx={{
-                                borderRadius: "9999px",
+                                borderRadius: ADMIN_TOPBAR_CONTROL_RADIUS,
                                 border: colorRed,
-                                fontWeight: 500,
+                                fontWeight: ADMIN_TOPBAR_CONTROL_FONT_WEIGHT,
                                 textTransform: "capitalize",
                             }}
                         >
