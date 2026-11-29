@@ -31,10 +31,10 @@ describe("makeTotalsDynamic", () => {
         expect(result.id).toBe("__total_row");
     });
 
-    it("sets doughType to 'Total dough (grams)'", () => {
+    it("sets doughType to 'Total dough (kg)'", () => {
         const result = makeTotalsDynamic([], []);
 
-        expect(result.doughType).toBe("Total dough (grams)");
+        expect(result.doughType).toBe("Total dough (kg)");
     });
 
     it("sets isTotal to true", () => {

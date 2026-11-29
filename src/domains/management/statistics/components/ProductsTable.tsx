@@ -5,8 +5,6 @@ import {
     Alert,
     Box,
     Button,
-    Card,
-    CardContent,
     CircularProgress,
     InputAdornment,
     MenuItem,
@@ -25,8 +23,9 @@ import type {VendorTO} from "../../purchases/types";
 import CreateProductSheet from "../../_shared/components/CreateProductSheet";
 import {BRAND_SWITCH_SX, roundedMenuProps} from "../../_shared/components/roundedSelect";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
-import {formatUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
+import {formatStockUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
 import {BRAND_RED} from "../../../../shared/utils/theme";
+import CollapsibleCard from "./business/CollapsibleCard";
 
 type Props = {
     /** Create and the inline settings are MANAGER / SUPER_MANAGER / OWNER only, like the server. */
@@ -168,13 +167,13 @@ function buildColumns({canEdit, vendors, updateSettings}: SettingsCellContext): 
                             const unit = MEASURE_UNITS.find(u => u === e.target.value);
                             if (unit) void updateSettings(row.id, {unit});
                         }}
-                        renderValue={(value) => value === "" ? "—" : formatUnit(value)}
+                        renderValue={(value) => value === "" ? "—" : formatStockUnit(value)}
                         inputProps={{"aria-label": `Unit: ${row.name}`}}
                         MenuProps={roundedMenuProps()}
                         sx={cellSelectSx}
                     >
                         {MEASURE_UNITS.map(u => (
-                            <MenuItem key={u} value={u}>{formatUnit(u)}</MenuItem>
+                            <MenuItem key={u} value={u}>{formatStockUnit(u)}</MenuItem>
                         ))}
                     </Select>
                 </CellControl>
@@ -291,16 +290,9 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
                 </Box>
             )}
             <Box sx={{display: "flex", flexDirection: "column", gap: 1, mt: 1}}>
-                <Card sx={{borderRadius: 3, boxShadow: 3}}>
-                    <Box
-                        sx={{
-                            p: 2
-                        }}
-                    >
-                        <Box sx={{display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 1}}>
-                            <Typography variant="h6">
-                                <b>Products</b>
-                            </Typography>
+                <CollapsibleCard title="Products" defaultExpanded>
+                    <Box>
+                        <Box sx={{display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 1}}>
                             {canEdit && (
                                 <Button
                                     variant="outlined"
@@ -347,18 +339,16 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
                             }}
                         />
                     </Box>
-                    <CardContent>
-                        <Box sx={{flex: 1, minHeight: 0}}>
-                            <DataGrid rows={gridRows}
-                                      columns={columns}
-                                      disableRowSelectionOnClick
-                                      filterModel={filterModel}
-                                      onFilterModelChange={setFilterModel}
-                                      initialState={{pagination: {paginationModel: {pageSize: 25}}}}
-                            />
-                        </Box>
-                    </CardContent>
-                </Card>
+                    <Box sx={{flex: 1, minHeight: 0, mt: 2}}>
+                        <DataGrid rows={gridRows}
+                                  columns={columns}
+                                  disableRowSelectionOnClick
+                                  filterModel={filterModel}
+                                  onFilterModelChange={setFilterModel}
+                                  initialState={{pagination: {paginationModel: {pageSize: 25}}}}
+                        />
+                    </Box>
+                </CollapsibleCard>
             </Box>
 
             {canEdit && (

@@ -3,10 +3,11 @@ import {fetchLatestConsumptionReport} from "../../../../shared/api/management";
 import {ConsumptionProductTO, ConsumptionReportTO} from "../types";
 import {ConsumptionSummaryRow} from "./ConsumptionSummaryRow";
 import {SpendHistoryDialog} from "./SpendHistoryDialog";
+import CollapsibleCard from "../../statistics/components/business/CollapsibleCard";
 import {distinctVendors, filterRows, NO_VENDOR, Row, summarizeRows} from "../consumptionRows";
 import {DataGrid, GridColDef} from "@mui/x-data-grid";
 import { getDaysInMonth } from "date-fns";
-import {Badge, Box, Button, ButtonBase, Card, Chip, Collapse, InputAdornment, MenuItem, TextField, Typography} from "@mui/material";
+import {Badge, Box, Button, ButtonBase, Chip, Collapse, InputAdornment, MenuItem, TextField, Typography} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import FilterListIcon from "@mui/icons-material/FilterList";
 
@@ -119,9 +120,8 @@ export function ConsumptionStatistics({branchId}: Props) {
     const handleFilterParamChange = (e: React.ChangeEvent<HTMLInputElement>) => setNameQuery(e.target.value);
 
     return (
-        <Card variant="outlined" sx={{ borderRadius: 3 }}>
-            <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
-                {report && <Typography variant="h6" sx={{ fontWeight: 700 }}>{report.title}</Typography>}
+        <CollapsibleCard title={report?.title ?? "Consumption"} defaultExpanded>
+            <Box sx={{ pb: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
                 {report?.missingBranches && report.missingBranches.length > 0 && (
                     <Typography variant="caption" color="error">
                         No report for this month from: {report.missingBranches.join(", ")} — totals below are partial.
@@ -204,7 +204,7 @@ export function ConsumptionStatistics({branchId}: Props) {
                     }}
                 />
             </Box>
-            <Box sx={{ p: 2 }}>
+            <Box sx={{ pt: 2 }}>
                 {report && (
                     <Typography sx={{ fontWeight: 600 }}>
                         Report total spent: {reportSpent.toFixed(3)} BD
@@ -219,6 +219,6 @@ export function ConsumptionStatistics({branchId}: Props) {
                 vendor={history?.vendor ?? ""}
                 product={history?.product ?? ""}
             />
-        </Card>
+        </CollapsibleCard>
     );
 }
