@@ -254,6 +254,8 @@ export interface KeetaSyncReportTO {
     syncId: number | null;
     /** The body a dry run would send. Never rendered. */
     payload: unknown;
+    /** What went wrong preparing product photos before a push, one entry per product. Always present; [] for dry runs and refusals. Separate from `warnings` (the menu build's findings). */
+    photoWarnings: KeetaMenuIssueTO[];
 }
 
 export type KeetaSyncState = "PENDING" | "COMPLETED" | "COMPLETED_WITH_ERRORS" | "UNSOLICITED";

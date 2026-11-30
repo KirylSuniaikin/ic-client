@@ -1,7 +1,7 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import "../../../../../shared/i18n";
+import i18n from "../../../../../shared/i18n";
 
 import { AggregatorsSection } from "./AggregatorsSection";
 import { dryRunKeeta, fetchAggregators, pushKeeta } from "../../../../../shared/api/menuAdmin";
@@ -278,6 +278,121 @@ describe("AggregatorsSection: confirming the send", () => {
 
         await waitFor(() => expect(screen.queryByTestId("menu-aggregators-notes-101")).toBeNull());
         expect(textOf("menu-aggregators-notes-toggle-101")).toBe("Show notes (2)");
+    });
+
+    describe("photo warnings", () => {
+        const REJECTED = makeIssue({
+            code: "PHOTO_UPLOAD_REJECTED",
+            openItemCode: "spu-31",
+            message: "Keeta refused the photo (code 107000711): picture too small",
+            itemName: "Coca Cola",
+            menuItemGroupId: 31,
+        });
+        const DOWNLOAD_FAILED = makeIssue({ code: "PHOTO_DOWNLOAD_FAILED", message: "HTTP 404", itemName: "Margherita", menuItemGroupId: 12 });
+        const UNKNOWN = makeIssue({ code: "PHOTO_SOMETHING_NEW", message: "new thing", itemName: null, menuItemGroupId: 40 });
+        const BUILD_WARNINGS = [
+            makeIssue({ code: "PICTURE_SMALL", message: "Build note one", itemName: "Pepsi", menuItemGroupId: 7 }),
+            makeIssue({ code: "PICTURE_SMALL", message: "Build note two", itemName: null, menuItemGroupId: null }),
+        ];
+
+        function submittedWith(photoWarnings: KeetaSyncReportTO["photoWarnings"], warnings: KeetaSyncReportTO["warnings"] = []): KeetaSyncReportTO {
+            return makeSyncReport({ outcome: "SUBMITTED", taskId: 777, payload: null, warnings, photoWarnings });
+        }
+
+        async function openNotes(): Promise<HTMLElement> {
+            fireEvent.click(buttonOf("menu-aggregators-notes-toggle-101"));
+            return screen.findByTestId("menu-aggregators-notes-101");
+        }
+
+        function lineTexts(notes: HTMLElement): string[] {
+            return within(notes).getAllByRole("listitem").map(line => line.textContent ?? "");
+        }
+
+        it("shows the notes toggle for photo warnings alone, counting them", async () => {
+            mockPushKeeta.mockResolvedValue(submittedWith([REJECTED, DOWNLOAD_FAILED]));
+            await renderLoaded();
+
+            await sendAndSettle();
+
+            expect(textOf("menu-aggregators-notes-toggle-101")).toBe("Show notes (2)");
+        });
+
+        it("counts both lists and lists the photo sentences first, then the build warnings verbatim", async () => {
+            mockPushKeeta.mockResolvedValue(submittedWith([DOWNLOAD_FAILED], BUILD_WARNINGS));
+            await renderLoaded();
+            await sendAndSettle();
+
+            expect(textOf("menu-aggregators-notes-toggle-101")).toBe("Show notes (3)");
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual([
+                "Margherita — Its photo could not be downloaded, so the photo on Keeta was not changed.",
+                "Pepsi — Build note one",
+                "Build note two",
+            ]);
+            expect(within(notes).getByText("Margherita").tagName).toBe("STRONG");
+        });
+
+        it("quotes Keeta's words for a rejected photo, never the code, and names an unnamed product", async () => {
+            mockPushKeeta.mockResolvedValue(submittedWith([REJECTED, UNKNOWN]));
+            await renderLoaded();
+            await sendAndSettle();
+
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual([
+                "Coca Cola — Keeta refused its photo: \"picture too small\". The photo on Keeta was not changed.",
+                "An entry — Something went wrong with its photo, so the photo on Keeta may not have changed.",
+            ]);
+            expect(within(notes).getByText("Coca Cola").tagName).toBe("STRONG");
+            expect(within(notes).getByText("An entry").tagName).toBe("STRONG");
+            for (const text of lineTexts(notes)) {
+                expect(text).not.toContain("PHOTO_");
+                expect(text).not.toContain("107000711");
+            }
+        });
+
+        it("shows no notes for photo warnings on a push that did not go through (INVALID)", async () => {
+            mockPushKeeta.mockResolvedValue(
+                makeSyncReport({
+                    outcome: "INVALID",
+                    valid: false,
+                    counts: null,
+                    errors: [makeIssue({ code: "NEGATIVE_PRICE", openItemCode: "spu-9", itemName: "Garlic Bread", menuItemGroupId: 9 })],
+                    payload: null,
+                    photoWarnings: [REJECTED, DOWNLOAD_FAILED],
+                })
+            );
+            await renderLoaded();
+            await openConfirm();
+
+            await confirmSend();
+
+            await screen.findByTestId("menu-aggregators-problems-101");
+            await waitFor(() => expect(screen.queryByTestId("menu-aggregators-confirm")).toBeNull());
+            expect(screen.queryByTestId("menu-aggregators-notes-toggle-101")).toBeNull();
+        });
+
+        describe("in Arabic", () => {
+            afterEach(async () => {
+                await act(async () => {
+                    await i18n.changeLanguage("en");
+                });
+            });
+
+            it("shows the Arabic sentence with the product name as sent", async () => {
+                await act(async () => {
+                    await i18n.changeLanguage("ar");
+                });
+                mockPushKeeta.mockResolvedValue(submittedWith([DOWNLOAD_FAILED]));
+                await renderLoaded();
+                await sendAndSettle();
+
+                const notes = await openNotes();
+
+                expect(lineTexts(notes)).toEqual(["Margherita — تعذّر تنزيل صورته، لذلك لم تتغيّر صورته في كيتا."]);
+            });
+        });
     });
 
     it("shows no notes toggle for a push without warnings", async () => {

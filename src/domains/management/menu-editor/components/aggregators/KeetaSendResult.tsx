@@ -36,7 +36,8 @@ export function KeetaSendProblems({ lines, testId }: { lines: readonly SendProbl
 
 /**
  * What Keeta or the photo prep noted on a Send that went through, folded away: they do not stop anything, so
- * they stay out of the way until asked for. The messages are verbatim (they may quote Keeta's code).
+ * they stay out of the way until asked for. Build warnings are verbatim; photo warnings are translated
+ * sentences that never show the PHOTO_* code.
  */
 export function KeetaSendNotes({
     lines,
@@ -50,6 +51,7 @@ export function KeetaSendNotes({
 }): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const [expanded, setExpanded] = useState(false);
+    const unnamed = t("aggregators.problems.unnamed");
 
     return (
         <Box>
@@ -64,12 +66,17 @@ export function KeetaSendNotes({
             </Button>
             <Collapse in={expanded} unmountOnExit>
                 <Box component="ul" sx={LIST_SX} data-testid={testId}>
-                    {lines.map((line, index) => (
-                        <li key={`${line.name ?? ""}-${index}`}>
-                            {line.name !== null && <strong>{line.name}</strong>}
-                            {line.name !== null ? ` — ${line.message}` : line.message}
-                        </li>
-                    ))}
+                    {lines.map((line, index) => {
+                        const text = line.key === null ? line.message : t(line.key, { detail: line.detail });
+                        // A photo note always names its product; a build warning keeps its old rule (no name, no prefix).
+                        const name = line.key === null ? line.name : line.name ?? unnamed;
+                        return (
+                            <li key={`${line.name ?? ""}-${index}`}>
+                                {name !== null && <strong>{name}</strong>}
+                                {name !== null ? ` — ${text}` : text}
+                            </li>
+                        );
+                    })}
                 </Box>
             </Collapse>
         </Box>

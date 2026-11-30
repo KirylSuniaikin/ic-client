@@ -374,6 +374,17 @@
       "show": "Show notes ({{total}})",
       "hide": "Hide notes"
     },
+    "photoNotes": {
+      "PHOTO_DOWNLOAD_FAILED": "Its photo could not be downloaded, so the photo on Keeta was not changed.",
+      "PHOTO_TOO_LARGE": "Its photo is larger than 15 MB, so the photo on Keeta was not changed.",
+      "PHOTO_UNSUPPORTED_FORMAT": "Its photo is not a JPEG or PNG, so the photo on Keeta was not changed.",
+      "PHOTO_NOT_PREPARED": "Its photo could not be prepared for Keeta, so the photo on Keeta was not changed.",
+      "PHOTO_UPLOAD_REJECTED": "Keeta refused its photo, so the photo on Keeta was not changed.",
+      "rejectedWithReason": "Keeta refused its photo: \"{{detail}}\". The photo on Keeta was not changed.",
+      "PHOTO_UPLOAD_UNREACHABLE": "Keeta could not be reached to upload its photo, so the photo on Keeta was not changed. Try sending again later.",
+      "PHOTO_SOURCE_SMALL": "Its photo is smaller than Keeta's minimum, so it was enlarged and may look blurry.",
+      "other": "Something went wrong with its photo, so the photo on Keeta may not have changed."
+    },
     "live": {
       "title": "Keeta's menu: {{shop}}",
       "fetchedAt": "Read from Keeta at {{at}}",

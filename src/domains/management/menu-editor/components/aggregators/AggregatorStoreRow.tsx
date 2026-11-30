@@ -12,7 +12,7 @@ import { KeetaOutcomeNotice } from "../../../keeta/components/KeetaOutcomeNotice
 import { KeetaSyncStateChip } from "../../../keeta/components/KeetaSyncStateChip";
 import type { AggregatorShopAnswers, AggregatorWorking } from "../../hooks/useAggregators";
 import type { AggregatorShopTO } from "../../types";
-import { lastSyncStamp, menuIssueLines, sendNoteLines, sendProblemLines } from "../../utils/aggregators";
+import { lastSyncStamp, menuIssueLines, photoNoteLines, sendNoteLines, sendProblemLines } from "../../utils/aggregators";
 import { KeetaSendNotes, KeetaSendProblems } from "./KeetaSendResult";
 
 interface AggregatorStoreRowProps {
@@ -40,6 +40,8 @@ export function AggregatorStoreRow({ shop, label, answers, working, onSend, onFe
     const failure = answers?.error ?? null;
     const busy = working !== null;
     const sending = working !== null && working.shopId === shopId;
+    const noteLines =
+        push !== null && push.outcome === "SUBMITTED" ? [...photoNoteLines(push.photoWarnings), ...sendNoteLines(push.warnings)] : [];
 
     return (
         <Box
@@ -123,9 +125,9 @@ export function AggregatorStoreRow({ shop, label, answers, working, onSend, onFe
                             testId={`menu-aggregators-push-result-${shopId}`}
                         />
                     )}
-                    {push !== null && push.outcome === "SUBMITTED" && push.warnings.length > 0 && (
+                    {noteLines.length > 0 && (
                         <KeetaSendNotes
-                            lines={sendNoteLines(push.warnings)}
+                            lines={noteLines}
                             testId={`menu-aggregators-notes-${shopId}`}
                             toggleTestId={`menu-aggregators-notes-toggle-${shopId}`}
                         />

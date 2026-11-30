@@ -68,10 +68,31 @@ export interface SendProblemLine {
     menuItemGroupId: number | null;
 }
 
-/** One note Keeta or the photo prep left on a Send that went through; the message is shown verbatim. */
+/** The photo-prep codes the backend can raise on a push; each has a sentence under `aggregators.photoNotes`. */
+export const KEETA_PHOTO_WARNING_CODES = [
+    "PHOTO_DOWNLOAD_FAILED",
+    "PHOTO_TOO_LARGE",
+    "PHOTO_UNSUPPORTED_FORMAT",
+    "PHOTO_NOT_PREPARED",
+    "PHOTO_UPLOAD_REJECTED",
+    "PHOTO_UPLOAD_UNREACHABLE",
+    "PHOTO_SOURCE_SMALL",
+] as const;
+export type KeetaPhotoWarningCode = (typeof KEETA_PHOTO_WARNING_CODES)[number];
+
+function isPhotoWarningCode(code: string): code is KeetaPhotoWarningCode {
+    return (KEETA_PHOTO_WARNING_CODES as readonly string[]).includes(code);
+}
+
+/** One note on a Send that went through. */
 export interface SendNoteLine {
     name: string | null;
+    /** Verbatim text; used when `key` is null (build warnings). */
     message: string;
+    /** i18n key under menuAdmin for a photo warning (`aggregators.photoNotes.*`); null → show `message`. */
+    key: string | null;
+    /** Keeta's own words for `aggregators.photoNotes.rejectedWithReason`; null otherwise. */
+    detail: string | null;
 }
 
 // `?? null`: sync rows and live-menu payloads written before the backend named its findings omit both members.
@@ -85,7 +106,32 @@ export function sendProblemLines(issues: readonly KeetaMenuIssueTO[]): SendProbl
 }
 
 export function sendNoteLines(issues: readonly KeetaMenuIssueTO[]): SendNoteLine[] {
-    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message }));
+    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message, key: null, detail: null }));
+}
+
+const PHOTO_NOTES_PREFIX = "aggregators.photoNotes";
+const KEETA_DETAIL_SEPARATOR = "): ";
+
+// The backend joins Keeta's numeric code and its message into one string; only Keeta's message is meant for the owner.
+function keetaRejectionDetail(message: string): string | null {
+    const at = message.indexOf(KEETA_DETAIL_SEPARATOR);
+    const detail = at < 0 ? "" : message.slice(at + KEETA_DETAIL_SEPARATOR.length).trim();
+    return detail === "" || detail === "null" ? null : detail;
+}
+
+function photoNoteKeyAndDetail(issue: KeetaMenuIssueTO): { key: string; detail: string | null } {
+    if (issue.code === "PHOTO_UPLOAD_REJECTED") {
+        const detail = keetaRejectionDetail(issue.message);
+        return detail === null
+            ? { key: `${PHOTO_NOTES_PREFIX}.PHOTO_UPLOAD_REJECTED`, detail: null }
+            : { key: `${PHOTO_NOTES_PREFIX}.rejectedWithReason`, detail };
+    }
+    return { key: isPhotoWarningCode(issue.code) ? `${PHOTO_NOTES_PREFIX}.${issue.code}` : `${PHOTO_NOTES_PREFIX}.other`, detail: null };
+}
+
+/** The photo prep's warnings on a push as translated sentences; the PHOTO_* code is never shown. */
+export function photoNoteLines(issues: readonly KeetaMenuIssueTO[]): SendNoteLine[] {
+    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message, ...photoNoteKeyAndDetail(issue) }));
 }
 
 /**

@@ -126,6 +126,7 @@ export function makeSyncReport(overrides: Partial<KeetaSyncReportTO> = {}): Keet
         taskId: null,
         syncId: null,
         payload: { categories: [] },
+        photoWarnings: [],
         ...overrides,
     };
 }

@@ -1,12 +1,14 @@
 import { describe, it, expect } from "@jest/globals";
 import {
     KEETA_BLOCKING_CODES,
+    KEETA_PHOTO_WARNING_CODES,
     SYNC_COUNT_KEYS,
     isCleanDryRun,
     lastSyncStamp,
     liveMenuIsSame,
     liveProductsByCategory,
     menuIssueLines,
+    photoNoteLines,
     sendNoteLines,
     sendProblemLines,
 } from "./aggregators";
@@ -256,13 +258,56 @@ describe("sendNoteLines", () => {
         const message = "Keeta answered 107000711: picture too small";
 
         expect(sendNoteLines([makeIssue({ code: "PICTURE_UPLOAD_FAILED", itemName: "Coca Cola", message })])).toEqual([
-            { name: "Coca Cola", message },
+            { name: "Coca Cola", message, key: null, detail: null },
         ]);
     });
 
     it("turns a missing itemName into null", () => {
         const legacy: KeetaMenuIssueTO = JSON.parse('{"code":"X","openItemCode":null,"message":"Menu note"}');
 
-        expect(sendNoteLines([legacy])).toEqual([{ name: null, message: "Menu note" }]);
+        expect(sendNoteLines([legacy])).toEqual([{ name: null, message: "Menu note", key: null, detail: null }]);
+    });
+});
+
+describe("photoNoteLines", () => {
+    // The message has no "): ", so a rejected upload also lands on its own plain sentence here.
+    it.each([...KEETA_PHOTO_WARNING_CODES])("maps the photo code %s to its own sentence", code => {
+        const [line] = photoNoteLines([makeIssue({ code, itemName: "Coca Cola", message: "no separator here" })]);
+
+        expect(line).toEqual({ name: "Coca Cola", message: "no separator here", key: `aggregators.photoNotes.${code}`, detail: null });
+    });
+
+    it("quotes Keeta's own words for a rejected upload, trimmed and without Keeta's code", () => {
+        const message = "Keeta refused the photo (code 107000711):   picture too small  ";
+
+        expect(photoNoteLines([makeIssue({ code: "PHOTO_UPLOAD_REJECTED", itemName: "Coca Cola", message })])).toEqual([
+            { name: "Coca Cola", message, key: "aggregators.photoNotes.rejectedWithReason", detail: "picture too small" },
+        ]);
+    });
+
+    it.each([
+        ["a null Keeta message", "Keeta refused the photo (code 5): null"],
+        ["a blank Keeta message", "Keeta refused the photo (code 5): "],
+        ["no separator", "oops"],
+    ])("uses the plain rejected sentence for %s", (_label, message) => {
+        const [line] = photoNoteLines([makeIssue({ code: "PHOTO_UPLOAD_REJECTED", message })]);
+
+        expect(line.key).toBe("aggregators.photoNotes.PHOTO_UPLOAD_REJECTED");
+        expect(line.detail).toBeNull();
+    });
+
+    it("maps an unknown code to photoNotes.other", () => {
+        const [line] = photoNoteLines([makeIssue({ code: "PHOTO_SOMETHING_NEW", message: "x (code 1): y" })]);
+
+        expect(line.key).toBe("aggregators.photoNotes.other");
+        expect(line.detail).toBeNull();
+    });
+
+    it("passes itemName through and turns a missing one into null, keeping the order", () => {
+        const missing: KeetaMenuIssueTO = JSON.parse('{"code":"PHOTO_TOO_LARGE","openItemCode":"spu-9","message":"too big"}');
+        const lines = photoNoteLines([makeIssue({ code: "PHOTO_SOURCE_SMALL", itemName: "7Up" }), missing]);
+
+        expect(lines.map(line => line.name)).toEqual(["7Up", null]);
+        expect(lines.map(line => line.key)).toEqual(["aggregators.photoNotes.PHOTO_SOURCE_SMALL", "aggregators.photoNotes.PHOTO_TOO_LARGE"]);
     });
 });
