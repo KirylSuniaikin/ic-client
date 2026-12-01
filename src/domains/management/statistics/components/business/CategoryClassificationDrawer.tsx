@@ -9,6 +9,7 @@ import {
 } from "./businessFormat";
 import {BRAND_RED} from "../../../../../shared/utils/theme";
 import ErrorSnackbar from "../../../../../shared/components/ErrorSnackbar";
+import {SHEET_MENU_PROPS, SHEET_Z_INDEX} from "../../../_shared/components/ResponsiveSheet";
 
 type Props = {
     open: boolean;
@@ -44,7 +45,7 @@ export default function CategoryClassificationDrawer(
             anchor="bottom"
             open={open}
             onClose={onClose}
-            sx={{zIndex: 1350}}
+            sx={{zIndex: SHEET_Z_INDEX}}
             PaperProps={{
                 sx: {
                     borderTopLeftRadius: 16,
@@ -113,6 +114,9 @@ export default function CategoryClassificationDrawer(
                                     <InputLabel id={`pnl-${row.id}`}>P&L class</InputLabel>
                                     <Select<PnlClass | "">
                                         labelId={`pnl-${row.id}`}
+                                        // The drawer sits on SHEET_Z_INDEX; a default Select menu opens on
+                                        // the modal layer (1300) BEHIND it and looks like an empty dropdown.
+                                        MenuProps={SHEET_MENU_PROPS}
                                         label="P&L class"
                                         value={row.pnlClass ?? ""}
                                         onChange={e => {
@@ -131,6 +135,7 @@ export default function CategoryClassificationDrawer(
                                     <InputLabel id={`kpi-${row.id}`}>KPI tag</InputLabel>
                                     <Select<KpiTag | "">
                                         labelId={`kpi-${row.id}`}
+                                        MenuProps={SHEET_MENU_PROPS}
                                         label="KPI tag"
                                         value={row.kpiTag ?? ""}
                                         onChange={e => {
