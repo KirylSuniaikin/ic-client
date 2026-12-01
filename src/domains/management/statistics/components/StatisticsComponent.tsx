@@ -24,9 +24,8 @@ import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorCo
 import {BranchMultiSelectComponent, renderSelectedLabel} from "../../_shared/components/BranchMultiSelectComponent";
 import {useBranchScope, useMultiBranchScope} from "../../_shared/hooks/useBranchScope";
 import CalendarTodayRoundedIcon from "@mui/icons-material/CalendarTodayRounded";
+import {PICKER_PILL_SX} from "./pickerPill";
 import type {IBranch} from "../../inventory/types";
-
-const BRAND = "#E44B4C";
 
 interface StatisticsComponentProps {
     onClose: () => void;
@@ -259,17 +258,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     size="small"
                                     startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
                                     onClick={(e) => setDateRangeAnchorEl(e.currentTarget)}
-                                    sx={{
-                                        borderRadius: "9999px",
-                                        textTransform: "none",
-                                        fontWeight: 600,
-                                        px: 1.75,
-                                        height: 40,
-                                        color: "text.primary",
-                                        backgroundColor: "#fff",
-                                        borderColor: "#e0e0e0",
-                                        "&:hover": {borderColor: BRAND, backgroundColor: "#fff"},
-                                    }}
+                                    sx={PICKER_PILL_SX}
                                 >
                                     {formatStatDate(dateRange[0].startDate)} — {formatStatDate(dateRange[0].endDate)}
                                 </Button>
@@ -297,17 +286,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     size="small"
                                     startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
                                     onClick={(e) => setMonthRangeAnchorEl(e.currentTarget)}
-                                    sx={{
-                                        borderRadius: "9999px",
-                                        textTransform: "none",
-                                        fontWeight: 600,
-                                        px: 1.75,
-                                        height: 40,
-                                        color: "text.primary",
-                                        backgroundColor: "#fff",
-                                        borderColor: "#e0e0e0",
-                                        "&:hover": {borderColor: BRAND, backgroundColor: "#fff"},
-                                    }}
+                                    sx={PICKER_PILL_SX}
                                 >
                                     {businessStats.rangeLabel}
                                 </Button>

@@ -1,10 +1,11 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
 import { downloadReportExport } from "../../../../shared/api/management";
 import type { ReportExportDownload } from "../../../../shared/api/management";
 import { downloadBlob } from "../../discipline/utils/downloadBlob";
+import { previousCalendarMonth } from "../reportExport";
 import { ReportsExportCard } from "./ReportsExportCard";
 
 jest.mock("../../../../shared/api/management");
@@ -23,21 +24,36 @@ function renderCard(role: StaffRoles | null = StaffRoles.MANAGER): ReturnType<ty
     return render(<ReportsExportCard branchId="branch-1" role={role}/>);
 }
 
-function downloadButton(): HTMLButtonElement {
-    const button = screen.getByRole("button", { name: "Download" });
-    if (!(button instanceof HTMLButtonElement)) throw new Error("Download is not a button");
-    return button;
+function asButton(element: HTMLElement): HTMLButtonElement {
+    if (!(element instanceof HTMLButtonElement)) throw new Error("not a button");
+    return element;
 }
 
-function monthInput(): HTMLInputElement {
-    const input = screen.getByLabelText("Month");
-    if (!(input instanceof HTMLInputElement)) throw new Error("Month is not an input");
-    return input;
+// The CTA's label follows the selection, so it is found by that label.
+function cta(name: string | RegExp): HTMLButtonElement {
+    return asButton(screen.getByRole("button", { name }));
 }
+
+function chip(label: string): HTMLElement {
+    return screen.getByRole("button", { name: label });
+}
+
+function chipLabels(): string[] {
+    return screen.getAllByRole("button")
+        .filter((button) => button.hasAttribute("aria-pressed"))
+        .map((button) => button.textContent ?? "");
+}
+
+// Replaced by the error tests to prove nothing reaches window.alert.
+const originalAlert = window.alert;
 
 beforeEach(() => {
     jest.clearAllMocks();
     mockIsNativePlatform = false;
+});
+
+afterEach(() => {
+    window.alert = originalAlert;
 });
 
 describe("ReportsExportCard", () => {
@@ -46,6 +62,7 @@ describe("ReportsExportCard", () => {
             renderCard(role);
 
             expect(screen.getByText("Download reports")).toBeTruthy();
+            expect(screen.getByText("Monthly CSV files for analysis")).toBeTruthy();
         });
 
         it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER, null])("renders nothing for %s", (role) => {
@@ -63,130 +80,218 @@ describe("ReportsExportCard", () => {
         });
     });
 
-    describe("options", () => {
+    describe("report chips", () => {
         it("offers Business stats to an OWNER, after the other four in order", () => {
             renderCard(StaffRoles.OWNER);
 
-            const labels = screen.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
-            expect(labels).toEqual(["Shifts", "Consumption", "Purchase", "Accounting", "Business stats"]);
+            expect(chipLabels()).toEqual(["Shifts", "Consumption", "Purchase", "Accounting", "Business stats"]);
         });
 
         it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("does not offer Business stats to %s", (role) => {
             renderCard(role);
 
-            expect(screen.queryByLabelText("Business stats")).toBeNull();
-            expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+            expect(screen.queryByRole("button", { name: "Business stats" })).toBeNull();
+            expect(chipLabels()).toEqual(["Shifts", "Consumption", "Purchase", "Accounting"]);
         });
 
-        it("starts with nothing checked", () => {
+        it("renders no checkboxes and starts with nothing pressed", () => {
             renderCard(StaffRoles.OWNER);
 
-            screen.getAllByRole("checkbox").forEach((box) => {
-                expect(box instanceof HTMLInputElement && box.checked).toBe(false);
+            expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+            chipLabels().forEach((label) => {
+                expect(chip(label).getAttribute("aria-pressed")).toBe("false");
             });
+        });
+
+        it("toggles a chip's pressed state on click", () => {
+            renderCard();
+
+            fireEvent.click(chip("Purchase"));
+            expect(chip("Purchase").getAttribute("aria-pressed")).toBe("true");
+
+            fireEvent.click(chip("Purchase"));
+            expect(chip("Purchase").getAttribute("aria-pressed")).toBe("false");
+        });
+
+        it("All selects every visible report and None clears them", () => {
+            renderCard(StaffRoles.SUPER_MANAGER);
+
+            fireEvent.click(screen.getByRole("button", { name: "All" }));
+            chipLabels().forEach((label) => {
+                expect(chip(label).getAttribute("aria-pressed")).toBe("true");
+            });
+            expect(cta("Download 4 reports (.zip)").disabled).toBe(false);
+
+            fireEvent.click(screen.getByRole("button", { name: "None" }));
+            chipLabels().forEach((label) => {
+                expect(chip(label).getAttribute("aria-pressed")).toBe("false");
+            });
+            expect(cta("Select reports").disabled).toBe(true);
+        });
+    });
+
+    describe("CTA label", () => {
+        it("reads Select reports and is disabled with nothing selected", () => {
+            renderCard();
+
+            expect(cta("Select reports").disabled).toBe(true);
+        });
+
+        it("names the one report selected", () => {
+            renderCard();
+
+            fireEvent.click(chip("Shifts"));
+
+            expect(cta("Download Shifts").disabled).toBe(false);
+        });
+
+        it("counts two or more reports as a zip", () => {
+            renderCard();
+
+            fireEvent.click(chip("Shifts"));
+            fireEvent.click(chip("Accounting"));
+
+            expect(cta("Download 2 reports (.zip)").disabled).toBe(false);
+        });
+
+        it("returns to disabled when the last report is unselected", () => {
+            renderCard();
+
+            fireEvent.click(chip("Shifts"));
+            fireEvent.click(chip("Shifts"));
+
+            expect(cta("Select reports").disabled).toBe(true);
         });
     });
 
     describe("month", () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date(2026, 0, 15, 12, 0, 0));
+        });
+
         afterEach(() => {
             jest.useRealTimers();
         });
 
-        it("defaults to the previous calendar month and caps at the current month", () => {
-            jest.useFakeTimers();
-            jest.setSystemTime(new Date(2026, 0, 15, 12, 0, 0));
+        // Lets the popover's exit transition finish, so a closed popover is really gone.
+        function flushTransitions(): void {
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+        }
 
-            renderCard();
+        it("renders no native month input and defaults to the previous calendar month", () => {
+            const { container } = renderCard();
 
-            expect(monthInput().value).toBe("2025-12");
-            expect(monthInput().max).toBe("2026-01");
-        });
-    });
-
-    describe("download button", () => {
-        it("is disabled until a report is selected", () => {
-            renderCard();
-
-            expect(downloadButton().disabled).toBe(true);
-
-            fireEvent.click(screen.getByLabelText("Shifts"));
-            expect(downloadButton().disabled).toBe(false);
-
-            fireEvent.click(screen.getByLabelText("Shifts"));
-            expect(downloadButton().disabled).toBe(true);
+            expect(container.querySelector("input")).toBeNull();
+            expect(screen.getByRole("button", { name: "Dec 2025" })).toBeTruthy();
         });
 
-        it("is disabled while the month is not yyyy-MM", () => {
+        it("picks a month in one click, closes the popover and updates the label", () => {
             renderCard();
-            fireEvent.click(screen.getByLabelText("Shifts"));
 
-            fireEvent.change(monthInput(), { target: { value: "" } });
+            fireEvent.click(screen.getByRole("button", { name: "Dec 2025" }));
+            fireEvent.click(screen.getByRole("button", { name: "Oct 2025" }));
+            flushTransitions();
 
-            expect(downloadButton().disabled).toBe(true);
+            expect(screen.queryByRole("button", { name: "Previous year" })).toBeNull();
+            expect(screen.getByRole("button", { name: "Oct 2025" })).toBeTruthy();
+        });
+
+        it("disables months after the current one", () => {
+            renderCard();
+
+            fireEvent.click(screen.getByRole("button", { name: "Dec 2025" }));
+            fireEvent.click(screen.getByRole("button", { name: "Next year" }));
+
+            expect(asButton(screen.getByRole("button", { name: "Jan 2026" })).disabled).toBe(false);
+            expect(asButton(screen.getByRole("button", { name: "Feb 2026" })).disabled).toBe(true);
+            expect(asButton(screen.getByRole("button", { name: "Dec 2026" })).disabled).toBe(true);
         });
 
         it("keeps the selection when the month changes", () => {
             renderCard();
-            fireEvent.click(screen.getByLabelText("Purchase"));
+            fireEvent.click(chip("Purchase"));
 
-            fireEvent.change(monthInput(), { target: { value: "2025-06" } });
+            fireEvent.click(screen.getByRole("button", { name: "Dec 2025" }));
+            fireEvent.click(screen.getByRole("button", { name: "Jun 2025" }));
+            flushTransitions();
 
-            const purchase = screen.getByLabelText("Purchase");
-            expect(purchase instanceof HTMLInputElement && purchase.checked).toBe(true);
+            expect(chip("Purchase").getAttribute("aria-pressed")).toBe("true");
         });
 
-        it("keeps the selection when the branch changes", () => {
-            const { rerender } = renderCard();
-            fireEvent.click(screen.getByLabelText("Accounting"));
+        it("requests the picked month", async () => {
+            mDownload.mockResolvedValue({ blob: new Blob(["x"]), filename: "jun-25-shifts.csv" });
+            renderCard();
+            fireEvent.click(chip("Shifts"));
+            fireEvent.click(screen.getByRole("button", { name: "Dec 2025" }));
+            fireEvent.click(screen.getByRole("button", { name: "Jun 2025" }));
+            flushTransitions();
 
-            rerender(<ReportsExportCard branchId="branch-2" role={StaffRoles.MANAGER}/>);
+            fireEvent.click(cta("Download Shifts"));
 
-            const accounting = screen.getByLabelText("Accounting");
-            expect(accounting instanceof HTMLInputElement && accounting.checked).toBe(true);
+            await waitFor(() => expect(mBlob).toHaveBeenCalled());
+            expect(mDownload).toHaveBeenCalledWith("branch-1", "2025-06", ["SHIFTS"]);
+            await waitFor(() => expect(cta("Download Shifts").disabled).toBe(false));
         });
+    });
+
+    it("keeps the selection when the branch changes", () => {
+        const { rerender } = renderCard();
+        fireEvent.click(chip("Accounting"));
+
+        rerender(<ReportsExportCard branchId="branch-2" role={StaffRoles.MANAGER}/>);
+
+        expect(chip("Accounting").getAttribute("aria-pressed")).toBe("true");
     });
 
     it("requests the selection in canonical order and hands the blob to downloadBlob", async () => {
         const blob = new Blob(["PK"]);
         mDownload.mockResolvedValue({ blob, filename: "nov-26-reports.zip" });
         renderCard(StaffRoles.OWNER);
-        fireEvent.change(monthInput(), { target: { value: "2026-11" } });
-        fireEvent.click(screen.getByLabelText("Business stats"));
-        fireEvent.click(screen.getByLabelText("Accounting"));
-        fireEvent.click(screen.getByLabelText("Shifts"));
+        fireEvent.click(chip("Business stats"));
+        fireEvent.click(chip("Accounting"));
+        fireEvent.click(chip("Shifts"));
 
-        fireEvent.click(downloadButton());
+        fireEvent.click(cta("Download 3 reports (.zip)"));
 
         await waitFor(() => expect(mBlob).toHaveBeenCalledWith(blob, "nov-26-reports.zip"));
-        expect(mDownload).toHaveBeenCalledWith("branch-1", "2026-11", ["SHIFTS", "ACCOUNTING", "BUSINESS_STATS"]);
+        expect(mDownload).toHaveBeenCalledWith(
+            "branch-1", previousCalendarMonth(new Date()), ["SHIFTS", "ACCOUNTING", "BUSINESS_STATS"],
+        );
+        await waitFor(() => expect(cta("Download 3 reports (.zip)").disabled).toBe(false));
     });
 
     it("shows a spinner and disables the button while the download is pending", async () => {
         let resolve: (value: ReportExportDownload) => void = () => undefined;
         mDownload.mockReturnValue(new Promise<ReportExportDownload>((r) => { resolve = r; }));
         renderCard();
-        fireEvent.click(screen.getByLabelText("Shifts"));
+        fireEvent.click(chip("Shifts"));
 
-        fireEvent.click(downloadButton());
+        fireEvent.click(cta("Download Shifts"));
 
         await waitFor(() => expect(screen.getByRole("progressbar")).toBeTruthy());
-        expect(downloadButton().disabled).toBe(true);
+        expect(cta("Download Shifts").disabled).toBe(true);
 
         resolve({ blob: new Blob(["x"]), filename: "nov-26-shifts.csv" });
         await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
-        expect(downloadButton().disabled).toBe(false);
+        expect(cta("Download Shifts").disabled).toBe(false);
     });
 
     it("shows the error inline and re-enables the button when the download fails", async () => {
+        const alertSpy = jest.fn<void, [unknown?]>();
+        window.alert = alertSpy;
         mDownload.mockRejectedValue(new Error("Business stats are owner-only"));
         renderCard();
-        fireEvent.click(screen.getByLabelText("Shifts"));
+        fireEvent.click(chip("Shifts"));
 
-        fireEvent.click(downloadButton());
+        fireEvent.click(cta("Download Shifts"));
 
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toBe("Business stats are owner-only");
         expect(mBlob).not.toHaveBeenCalled();
-        expect(downloadButton().disabled).toBe(false);
+        expect(alertSpy).not.toHaveBeenCalled();
+        expect(cta("Download Shifts").disabled).toBe(false);
     });
 });
