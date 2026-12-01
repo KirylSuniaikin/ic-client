@@ -21,6 +21,11 @@ type Props = {
     onRangeChange: (range: MonthRange) => void;
     onClose: () => void;
     onApply: () => void;
+    /**
+     * One month, not a range: no presets or range wording, no Apply -- a click picks that month
+     * and applies it at once -- and months after the current one cannot be picked.
+     */
+    single?: boolean;
 };
 
 /**
@@ -88,7 +93,7 @@ const PRESETS: { label: string; months: number }[] = [
  * in one click.
  */
 export default function MonthRangePickerPopover(
-    {open, anchorEl, range, onRangeChange, onClose, onApply}: Props
+    {open, anchorEl, range, onRangeChange, onClose, onApply, single = false}: Props
 ): React.JSX.Element {
     // Null = the next click starts a new range. Set = we are waiting for the closing click.
     const [pendingFrom, setPendingFrom] = useState<Date | null>(null);
@@ -102,6 +107,12 @@ export default function MonthRangePickerPopover(
 
     const pick = (monthIndex: number): void => {
         const picked = new Date(year, monthIndex, 1);
+
+        if (single) {
+            onRangeChange({from: picked, to: picked});
+            onApply();
+            return;
+        }
 
         // The first click already selects that one month, as the day calendar on the Performance tab
         // does with a day: looking at last month is one click, not the same month clicked twice.
@@ -129,6 +140,9 @@ export default function MonthRangePickerPopover(
     const monthState = (monthIndex: number): RangePosition =>
         rangePosition(year * 12 + monthIndex, lo, hi);
 
+    const currentOrdinal = ordinal(new Date());
+    const isFuture = (monthIndex: number): boolean => single && year * 12 + monthIndex > currentOrdinal;
+
     return (
         <Popover
             open={open}
@@ -153,29 +167,33 @@ export default function MonthRangePickerPopover(
             }}
         >
             <Box sx={{p: 2, width: 320}}>
-                {/* Wraps rather than overflowing. Three chips reading "Last 12 months" are wider
-                    than the 288px of content this popover has, and the paper clipped the third
-                    instead of the row moving. flexWrap makes that impossible whatever the labels
-                    later say; the shorter labels mean it does not have to. */}
-                <Stack direction="row" useFlexGap sx={{mb: 1.5, gap: 1, flexWrap: 'wrap'}}>
-                    {PRESETS.map(p => (
-                        <Chip
-                            key={p.label}
-                            label={p.label}
-                            size="small"
-                            onClick={() => applyPreset(p.months)}
-                            sx={{borderRadius: 999}}
-                        />
-                    ))}
-                </Stack>
+                {!single && (
+                    <>
+                        {/* Wraps rather than overflowing. Three chips reading "Last 12 months" are wider
+                            than the 288px of content this popover has, and the paper clipped the third
+                            instead of the row moving. flexWrap makes that impossible whatever the labels
+                            later say; the shorter labels mean it does not have to. */}
+                        <Stack direction="row" useFlexGap sx={{mb: 1.5, gap: 1, flexWrap: 'wrap'}}>
+                            {PRESETS.map(p => (
+                                <Chip
+                                    key={p.label}
+                                    label={p.label}
+                                    size="small"
+                                    onClick={() => applyPreset(p.months)}
+                                    sx={{borderRadius: 999}}
+                                />
+                            ))}
+                        </Stack>
 
-                <Typography variant="body2" fontWeight="bold" sx={{color: '#3b352c'}}>
-                    {`${label(range.from)} — ${label(range.to)}`}
-                </Typography>
-                <Typography variant="caption" sx={{display: 'block', color: '#8a807a', mb: 1}}>
-                    {pendingFrom ? "Apply for this month, or click another month for a range."
-                                 : "Click a month to see it, or two months for a range."}
-                </Typography>
+                        <Typography variant="body2" fontWeight="bold" sx={{color: '#3b352c'}}>
+                            {`${label(range.from)} — ${label(range.to)}`}
+                        </Typography>
+                        <Typography variant="caption" sx={{display: 'block', color: '#8a807a', mb: 1}}>
+                            {pendingFrom ? "Apply for this month, or click another month for a range."
+                                         : "Click a month to see it, or two months for a range."}
+                        </Typography>
+                    </>
+                )}
 
                 <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{mb: 0.5}}>
                     <IconButton size="small" aria-label="Previous year" onClick={() => setYear(y => y - 1)}>
@@ -191,6 +209,7 @@ export default function MonthRangePickerPopover(
                     {MONTHS.map((name, i) => {
                         const state = monthState(i);
                         const isEnd = state === "single" || state === "start" || state === "end";
+                        const disabled = isFuture(i);
                         return (
                             <Box
                                 key={name}
@@ -198,11 +217,13 @@ export default function MonthRangePickerPopover(
                                 type="button"
                                 aria-label={`${name} ${year}`}
                                 aria-pressed={state !== "none"}
+                                disabled={disabled}
                                 onClick={() => pick(i)}
                                 sx={{
                                     py: 1,
                                     border: 'none',
                                     cursor: 'pointer',
+                                    '&:disabled': {cursor: 'default', opacity: 0.35, pointerEvents: 'none'},
                                     fontSize: 14,
                                     fontWeight: isEnd ? 700 : 500,
                                     fontFamily: 'inherit',
@@ -228,26 +249,28 @@ export default function MonthRangePickerPopover(
                     })}
                 </Box>
 
-                <Button
-                    variant="contained"
-                    fullWidth
-                    disableElevation
-                    onClick={() => {
-                        setPendingFrom(null);
-                        onApply();
-                    }}
-                    sx={{
-                        mt: 2,
-                        borderRadius: "9999px",
-                        textTransform: "none",
-                        fontWeight: 700,
-                        py: 1.1,
-                        backgroundColor: BRAND_RED,
-                        "&:hover": {backgroundColor: "#c73c3d"},
-                    }}
-                >
-                    🔁 Apply
-                </Button>
+                {!single && (
+                    <Button
+                        variant="contained"
+                        fullWidth
+                        disableElevation
+                        onClick={() => {
+                            setPendingFrom(null);
+                            onApply();
+                        }}
+                        sx={{
+                            mt: 2,
+                            borderRadius: "9999px",
+                            textTransform: "none",
+                            fontWeight: 700,
+                            py: 1.1,
+                            backgroundColor: BRAND_RED,
+                            "&:hover": {backgroundColor: "#c73c3d"},
+                        }}
+                    >
+                        🔁 Apply
+                    </Button>
+                )}
             </Box>
         </Popover>
     );

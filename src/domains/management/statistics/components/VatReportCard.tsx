@@ -1,11 +1,16 @@
-import { logger } from "../../../../shared/utils/logger";
-import {Box, Button, Card, CardContent, CircularProgress, Divider, Grid, Paper, Typography} from "@mui/material";
 import React, {useState} from "react";
-import PrintIcon from '@mui/icons-material/Print';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import {Box, Button, CircularProgress, Divider, Typography} from "@mui/material";
+import PercentRoundedIcon from "@mui/icons-material/PercentRounded";
+import CalendarTodayRoundedIcon from "@mui/icons-material/CalendarTodayRounded";
+import {endOfDay, format, isSameDay, isSameYear, startOfDay, startOfMonth} from "date-fns";
+import {logger} from "../../../../shared/utils/logger";
 import {getVatStats} from "../../../../shared/api/management";
 import {splitGrossVat} from "../../../../shared/utils/decimalUtils";
-
+import {BRAND_RED} from "../../../../shared/utils/theme";
+import type {DateRangeState} from "../types";
+import {DateRangePickerPopover} from "./performance/DateRangePickerPopover";
+import {PICKER_PILL_SX} from "./pickerPill";
+import {REPORT_CTA_SX, ReportCardShell, ReportInlineError} from "./reports/ReportCardShell";
 
 type Stats = {
     totalOrders: number;
@@ -13,170 +18,125 @@ type Stats = {
     branchName: string;
 }
 
-export const inputStyle: React.CSSProperties = {
-    padding: "10px",
-    fontSize: "16px",
-    width: "100%",
-    border: "1px solid #c4c4c4",
-    borderRadius: "4px",
-    fontFamily: "inherit",
-    outline: "none"
-};
+type VatReport = {
+    stats: Stats;
+    period: string;
+}
 
-export function VatReportCard({branchId}: { branchId: string }) {
-    const getToday = () => new Date().toISOString().split('T')[0];
+const API_DATE = "yyyy-MM-dd";
 
-    const getFirstOfMonth = () => {
-        const date = new Date();
-        return new Date(date.getFullYear(), date.getMonth(), 1).toISOString().split('T')[0];
-    };
+/** "1 Nov — 30 Nov 2026"; the year is written once unless the range crosses one. */
+export function formatVatPeriod(start: Date, end: Date): string {
+    if (isSameDay(start, end)) return format(end, "d MMM yyyy");
+    const startFormat = isSameYear(start, end) ? "d MMM" : "d MMM yyyy";
+    return `${format(start, startFormat)} — ${format(end, "d MMM yyyy")}`;
+}
 
-    const [startDate, setStartDate] = useState(getFirstOfMonth());
-    const [endDate, setEndDate] = useState(getToday());
+function defaultRange(): DateRangeState[] {
+    const today = new Date();
+    return [{startDate: startOfMonth(today), endDate: endOfDay(today), key: "selection"}];
+}
+
+function SummaryRow({label, value}: { label: string; value: string }): JSX.Element {
+    return (
+        <Box sx={{display: "flex", justifyContent: "space-between", gap: 2, py: 0.5}}>
+            <Typography variant="body2" sx={{color: "#8a807a"}}>{label}</Typography>
+            <Typography variant="body2" sx={{color: "#3b352c", fontWeight: 600, textAlign: "right"}}>
+                {value}
+            </Typography>
+        </Box>
+    );
+}
+
+export function VatReportCard({branchId}: { branchId: string }): JSX.Element {
+    const [range, setRange] = useState<DateRangeState[]>(defaultRange);
+    const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const [loading, setLoading] = useState(false);
-    const [reportStats, setReportStats] = useState<Stats | null>(null);
+    const [report, setReport] = useState<VatReport | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
-    const handleGenerateReport = async () => {
+    const {startDate, endDate} = range[0];
+
+    const handleGenerateReport = async (): Promise<void> => {
         if (!branchId) return;
         setLoading(true);
+        setError(null);
 
         try {
-            const stats: Stats = await getVatStats(
-                {
-                    branchId: branchId,
-                    fromDate: startDate,
-                    toDate: endDate
-                });
-
-            setReportStats(stats);
-
-        } catch (error) {
-            logger.error("Failed to generate report:", error);
-            alert("Error generating report. Check console.");
+            const stats: Stats = await getVatStats({
+                branchId,
+                fromDate: format(startOfDay(startDate), API_DATE),
+                toDate: format(startOfDay(endDate), API_DATE),
+            });
+            setReport({stats, period: formatVatPeriod(startDate, endDate)});
+        } catch (e: unknown) {
+            logger.error("Failed to generate report:", e);
+            setReport(null);
+            setError("Couldn't generate the report. Please try again.");
         } finally {
             setLoading(false);
         }
     };
 
-    const vat = splitGrossVat(reportStats?.totalRevenue);
-
-    const StatRow = ({label, value, bold = false}: {label: string, value: string, bold?: boolean}) => (
-        <Box sx={{display: 'flex', justifyContent: 'space-between', mb: 1}}>
-            <Typography variant="body2" color={bold ? "text.primary" : "text.secondary"} fontWeight={bold ? 600 : 400}>
-                {label}
-            </Typography>
-            <Typography variant="body2" fontWeight={bold ? 700 : 500}>
-                {value}
-            </Typography>
-        </Box>
-    );
+    const vat = report ? splitGrossVat(report.stats.totalRevenue) : null;
 
     return (
-        <Card variant="outlined"
-              sx={{mb: 2, borderRadius: 3, borderColor: '#eee', backgroundColor: '#fff', boxShadow: 3, mt: 1}}>
-            <CardContent sx={{pb: 2, "&:last-child": {pb: 2}}}>
-                <Box sx={{display: "flex", alignItems: "center", gap: 1, mb: 2}}>
-                    <Typography variant="subtitle1" fontWeight="bold">
-                        📊 VAT Report
-                    </Typography>
+        <ReportCardShell
+            icon={<PercentRoundedIcon fontSize="small"/>}
+            title="VAT report"
+            subtitle="Net, VAT and gross for a period"
+        >
+            <Button
+                variant="outlined"
+                size="small"
+                startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
+                onClick={(e) => setAnchorEl(e.currentTarget)}
+                sx={PICKER_PILL_SX}
+            >
+                {formatVatPeriod(startDate, endDate)}
+            </Button>
+            <DateRangePickerPopover
+                mode="range"
+                id="vat-report-range-popover"
+                open={Boolean(anchorEl)}
+                anchorEl={anchorEl}
+                onClose={() => setAnchorEl(null)}
+                range={range}
+                onRangeChange={setRange}
+                applyLabel="Apply"
+                onApply={() => setAnchorEl(null)}
+            />
+
+            <Button
+                variant="contained"
+                fullWidth
+                onClick={() => void handleGenerateReport()}
+                disabled={loading || !branchId}
+                startIcon={loading ? <CircularProgress size={20} color="inherit"/> : undefined}
+                sx={{...REPORT_CTA_SX, mt: 2}}
+            >
+                Get report
+            </Button>
+            {error && <ReportInlineError message={error}/>}
+
+            {report && vat && (
+                <Box data-testid="vat-report-summary" sx={{mt: 2, pt: 1.5, borderTop: "1px solid #f1eae4"}}>
+                    <SummaryRow label="Branch" value={report.stats.branchName}/>
+                    <SummaryRow label="Period" value={report.period}/>
+                    <SummaryRow label="Orders" value={String(report.stats.totalOrders)}/>
+                    <SummaryRow label="Net" value={`${vat.net.toFixed(3)} BD`}/>
+                    <SummaryRow label="VAT (10%)" value={`${vat.vat.toFixed(3)} BD`}/>
+                    <Divider sx={{my: 1, borderColor: "#f1eae4"}}/>
+                    <Box sx={{display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 2}}>
+                        <Typography variant="subtitle1" sx={{color: "#3b352c", fontWeight: 700}}>
+                            Grand total
+                        </Typography>
+                        <Typography variant="h6" sx={{color: BRAND_RED, fontWeight: 700}}>
+                            {vat.grand.toFixed(3)} BD
+                        </Typography>
+                    </Box>
                 </Box>
-
-
-                <Grid container spacing={2} alignItems="flex-end">
-
-                    <Grid size={{xs: 12, sm: 4}}>
-                        <Typography variant="caption"
-                                    sx={{ml: 0.5, mb: 0.5, display: "block", fontWeight: 600, color: "text.secondary"}}>
-                            From Date
-                        </Typography>
-                        <input
-                            type="date"
-                            value={startDate}
-                            max={endDate}
-                            onChange={(e) => setStartDate(e.target.value)}
-                            style={inputStyle}
-                        />
-                    </Grid>
-
-                    {/* ARROW ICON */}
-                    <Grid size={{xs: 12, sm: 0.5}}
-                          sx={{display: {xs: 'none', sm: 'flex'}, justifyContent: "center", pb: 1.5}}>
-                        <ArrowForwardIcon color="action"/>
-                    </Grid>
-
-                    {/* END DATE */}
-                    <Grid size={{xs: 12, sm: 4}}>
-                        <Typography variant="caption"
-                                    sx={{ml: 0.5, mb: 0.5, display: "block", fontWeight: 600, color: "text.secondary"}}>
-                            To Date
-                        </Typography>
-                        <input
-                            type="date"
-                            value={endDate}
-                            min={startDate}
-                            onChange={(e) => setEndDate(e.target.value)}
-                            style={inputStyle}
-                        />
-                    </Grid>
-
-                    {/* BUTTON */}
-                    <Grid size={{xs: 12, sm: 3.5}}> {/* sm: 3.5 так как 4+0.5+4 = 8.5, остается 3.5 до 12 */}
-                        <Typography variant="caption" sx={{display: "block", mb: "2px"}}>&nbsp;</Typography>
-                        <Button
-                            variant="contained"
-                            fullWidth
-                            onClick={handleGenerateReport}
-                            disabled={loading}
-                            startIcon={loading ? <CircularProgress size={20} color="inherit"/> : <PrintIcon/>}
-                            sx={{
-                                backgroundColor: '#E44B4C',
-                                color: '#fff',
-                                py: 1.2,
-                                borderRadius: 2,
-                                textTransform: 'none',
-                                fontWeight: 'bold',
-                                boxShadow: "none",
-                                '&:hover': {
-                                    backgroundColor: '#c73c3d',
-                                    boxShadow: "0 4px 12px rgba(228, 75, 76, 0.2)"
-                                },
-                            }}
-                        >
-                            Get Report
-                        </Button>
-                    </Grid>
-
-                    {reportStats && (
-                        <Box sx={{mt: 3, pt: 2, borderTop: '1px dashed #ddd'}}>
-                            <Typography variant="subtitle2" sx={{mb: 2, textAlign: 'center', color: '#E44B4C', fontWeight: 'bold'}}>
-                                REPORT PREVIEW
-                            </Typography>
-
-                            <Paper variant="outlined" sx={{p: 2, bgcolor: '#f9f9f9', borderRadius: 2}}>
-                                <StatRow label="Branch" value={reportStats.branchName} />
-                                <StatRow label="Period" value={`${startDate} — ${endDate}`} />
-                                <StatRow label="Total Orders" value={String(reportStats.totalOrders)} />
-
-                                <Divider sx={{my: 1.5}} />
-
-                                <StatRow label="Net Amount (Total)" value={`${vat.net.toFixed(3)} BD`} />
-                                <StatRow label="VAT (10%)" value={`${vat.vat.toFixed(3)} BD`} />
-
-                                <Divider sx={{my: 1.5}} />
-
-                                <Box sx={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-                                    <Typography variant="h6" fontWeight="bold">Grand Total:  </Typography>
-                                    <Typography variant="h6" fontWeight="bold" color="primary">
-                                        {vat.grand.toFixed(3)} BD
-                                    </Typography>
-                                </Box>
-                            </Paper>
-
-
-                        </Box>
-                    )}
-                </Grid>
-            </CardContent>
-        </Card>
-    )
+            )}
+        </ReportCardShell>
+    );
 }
