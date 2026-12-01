@@ -17,6 +17,7 @@ import {
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import {PurchaseCard} from "./PurchaseCard";
+import type {StaffRoles} from "../../../auth/types";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {PurchaseTablePopup} from "./PurchaseTablePopup";
 import {UnpaidInvoicesDrawer} from "./UnpaidInvoicesDrawer";
@@ -34,13 +35,14 @@ type Props = {
     onClose: () => void;
     adminId: number;
     branch: IBranch;
+    role?: StaffRoles | null;
 };
 
 function plural(n: number, word: string): string {
     return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-export function PurchasePopup({open, onClose, adminId, branch}: Props) {
+export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
     const [purchaseReports, setPurchaseReports] = useState<BasePurchaseResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -265,6 +267,8 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                                     <PurchaseCard
                                         key={r.id}
                                         report={r}
+                                        branchId={branch.id.toString()}
+                                        role={role}
                                         onEditClick={() => handleEditClick(r.id)}
                                     />
                                 ))}

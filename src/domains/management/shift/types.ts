@@ -89,6 +89,9 @@ export type StaffShiftSummary = {
     basicSalary: number | null;
     allowance: number | null;
     totalSalary: number | null;
+    // BD cost of the STAFF_FOOD write-offs this person recorded in the branch over the report window.
+    // Null for a caller below MANAGER; absent from a backend that predates write-offs. Not pay.
+    staffFoodCost?: number | null;
 };
 
 export type MonthlyShiftReport = {

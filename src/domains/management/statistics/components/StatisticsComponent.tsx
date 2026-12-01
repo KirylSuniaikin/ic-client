@@ -358,7 +358,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             <PrepPlanTable branchIds={multiScope.selected.map(b => b.id)}/>
                             <DoughUsageTable rows={doughUsage}/>
                             <Box sx={{mt: 1}}/>
-                            <ConsumptionStatistics branchId={joinedConsumptionBranchIds}/>
+                            <ConsumptionStatistics branchId={joinedConsumptionBranchIds} role={role}/>
                             <Box sx={{mt: 2}}/>
                             <VendorSpendCard branchIds={allBranchIds}/>
                         </Box>

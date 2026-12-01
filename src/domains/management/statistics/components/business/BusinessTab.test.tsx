@@ -3,7 +3,8 @@ import React from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BusinessTab from "./BusinessTab";
-import type { BusinessStatsResponse, CategoryClassification, ChannelField } from "../../types";
+import type { BusinessStatsResponse, CategoryClassification, ChannelField, WriteOffMonth } from "../../types";
+import type { WriteOffReasonOption } from "../../../writeoffs/types";
 import { PreResponseNetworkError } from "../../../../../shared/api/client";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts. useBusinessCategories
@@ -11,7 +12,7 @@ import { PreResponseNetworkError } from "../../../../../shared/api/client";
 jest.mock("../../../../../shared/api/management");
 
 import {
-    getBusinessCategories, getComponentCosts, getMenuCostCards, updateCategoryClassification
+    downloadBusinessSheet, getBusinessCategories, getComponentCosts, getMenuCostCards, updateCategoryClassification
 } from "../../../../../shared/api/management";
 
 const mockGet = jest.mocked(getBusinessCategories);
@@ -27,6 +28,28 @@ const rent: CategoryClassification = {
     id: 2, name: "Rent", type: "DEBIT", pnlClass: "OPEX", kpiTag: "RENT",
     entryCount: 14, lifetimeTotal: 2521.54,
 };
+
+// The server always sends all ten reasons per month, zero-filled; this mirrors that shape.
+const WRITE_OFF_REASONS: WriteOffReasonOption[] = [
+    { reason: "SPOILAGE", label: "Spoilage", group: "WASTE" },
+    { reason: "CANCELLED_ORDER", label: "Cancelled Order", group: "WASTE" },
+    { reason: "TESTING", label: "Testing", group: "WASTE" },
+    { reason: "STAFF_FOOD", label: "Staff Food", group: "STAFF_MEALS" },
+    { reason: "BUSINESS_EXPENSE", label: "Business Expenses", group: "COMPS_MARKETING" },
+    { reason: "MARKETING", label: "Marketing", group: "COMPS_MARKETING" },
+    { reason: "KITCHEN_MANUAL", label: "Kitchen manual", group: "COMPS_MARKETING" },
+    { reason: "PERSONAL_USE", label: "Personal Use", group: "OWNER_WITHDRAWAL_IN_KIND" },
+    { reason: "FAMILY_USE", label: "Family Use", group: "OWNER_WITHDRAWAL_IN_KIND" },
+    { reason: "FRIENDS", label: "Friends", group: "OWNER_WITHDRAWAL_IN_KIND" },
+];
+
+function zeroWriteOffMonth(period: string): WriteOffMonth {
+    return {
+        period, waste: 0, staffMeals: 0, compsMarketing: 0, ownerWithdrawalsInKind: 0,
+        total: 0, lines: 0, uncostedLines: 0, importedLines: 0,
+        byReason: WRITE_OFF_REASONS.map(r => ({ ...r, total: 0, lines: 0, uncostedLines: 0 })),
+    };
+}
 
 const report: BusinessStatsResponse = {
     months: ["2026-06", "2026-07"],
@@ -125,7 +148,7 @@ const report: BusinessStatsResponse = {
         {
             period: "2026-06",
             grossRevenue: 3261.626, appFees: 672.836, netRevenue: 2588.79,
-            recipeCogs: 800.0, grossProfit: 1788.79,
+            recipeCogs: 800.0, grossProfit: 1749.094,
             operatingExpenses: 936.17, notApplicable: 0, operatingProfit: 852.62,
             capex: 763.906, financing: 0, ownerWithdrawals: 21.38, adjustments: 0,
             netProfit: 67.334, unclassified: 4102.5,
@@ -134,8 +157,12 @@ const report: BusinessStatsResponse = {
                 openingInventory: 553.679, endingInventory: 522.673, inventoryDelta: 31.006,
                 movementCogs: 839.696, recipeCogs: 800.0, unexplainedVariance: 39.696,
                 variancePercentOfGrossRevenue: 1.53, netCashMovement: 58.644, complete: true,
+                recordedWriteOffs: 0, spoilage: 0, otherWriteOffs: 0,
             },
             flags: ["UNCLASSIFIED_SPEND"],
+            waste: 0, staffMeals: 0, compsMarketing: 0, ownerWithdrawalsInKind: 0,
+            // Counted month: the whole stock movement, nothing written off.
+            cogs: 839.696,
         },
         {
             period: "2026-07",
@@ -149,8 +176,12 @@ const report: BusinessStatsResponse = {
                 openingInventory: 522.673, endingInventory: 896.003, inventoryDelta: -373.33,
                 movementCogs: null, recipeCogs: 1000.0, unexplainedVariance: null,
                 variancePercentOfGrossRevenue: null, netCashMovement: null, complete: false,
+                recordedWriteOffs: 0, spoilage: 0, otherWriteOffs: 0,
             },
-            flags: ["RECONCILIATION_INCOMPLETE"],
+            flags: ["RECONCILIATION_INCOMPLETE", "COGS_ESTIMATED_NO_STOCK_COUNT"],
+            waste: 0, staffMeals: 0, compsMarketing: 0, ownerWithdrawalsInKind: 0,
+            // No closing count: the estimate recipe COGS + spoilage.
+            cogs: 1000.0,
         },
     ],
     kpi: [
@@ -213,6 +244,10 @@ const report: BusinessStatsResponse = {
         }],
     },
     notices: ["Revenue here includes orders recorded before branches existed."],
+    writeOffs: {
+        months: [zeroWriteOffMonth("2026-06"), zeroWriteOffMonth("2026-07")],
+        total: 0, uncostedLines: 0, importedLines: 0, topItems: [], byStaff: [],
+    },
 };
 
 const mockRefresh = jest.fn<Promise<void>, []>();
@@ -467,7 +502,9 @@ describe("BusinessTab", () => {
             const rows = (await screen.findAllByRole("row")).map(labelOf);
             const na = rows.indexOf("N/A");
             expect(na).toBeGreaterThan(-1);
-            expect(rows[na - 1]).toBe("Operating expenses");
+            // The write-off "of which" rows belong under operating expenses, so they sit between it and N/A.
+            expect(rows[na - 1]).toBe("of which comps / marketing (write-offs)");
+            expect(rows[na - 3]).toBe("Operating expenses");
             expect(rows[na + 1]).toBe("Operating profit (EBITDA)");
             const row = screen.getAllByRole("row")[na];
             expect(within(row).getAllByRole("cell")[1].textContent).toBe("-25.500");
@@ -479,7 +516,7 @@ describe("BusinessTab", () => {
             await userEvent.hover(await screen.findByRole("img", { name: "About 📈 Profit & loss" }));
 
             expect(await screen.findByText(/N\/A is subtracted before operating profit, but is not part of operating expenses\./)).toBeTruthy();
-            expect(screen.getByText(/Net profit is a cash view with one exception/)).toBeTruthy();
+            expect(screen.getByText(/Net profit is a cash view with two exceptions/)).toBeTruthy();
         });
 
         it("renders the N/A block in the pivot, outside operating expenses, and counts it", async () => {
@@ -653,15 +690,16 @@ describe("BusinessTab", () => {
 
     describe("profit and loss", () => {
         it("shows the reconciliation memo inside the same card as the statement", async () => {
-            // Beside it in its own card it would be scrolled past -- which matters, because with
-            // recipe-costed COGS the net profit line above is no longer a cash figure.
+            // Beside it in its own card it would be scrolled past -- which matters, because COGS is
+            // measured from stock, so the net profit line above is no longer a cash figure.
             renderTab();
             await openCard("📈 Profit & loss");
 
             expect(await screen.findByText(/COGS reconciliation/)).toBeTruthy();
             expect(screen.getByText("COGS from stock movement")).toBeTruthy();
-            // The variance moved to the Inventory COGS card.
-            expect(screen.queryByText(/Unexplained variance/)).toBeNull();
+            // The variance is a part of the COGS line here; its percentage lives on the Inventory
+            // COGS card.
+            expect(screen.getByText("of which unexplained variance")).toBeTruthy();
             expect(screen.queryByText("as % of gross revenue")).toBeNull();
         });
 
@@ -674,7 +712,7 @@ describe("BusinessTab", () => {
 
             await userEvent.hover(await screen.findByRole("img", {name: /About .*Profit/}));
 
-            expect(await screen.findByText(/COGS is recipe-costed, not cash/)).toBeTruthy();
+            expect(await screen.findByText(/COGS is the actual cost of goods consumed/)).toBeTruthy();
         });
 
         it("shows an em dash rather than a variance when a stock count is missing", async () => {
@@ -748,7 +786,7 @@ describe("BusinessTab", () => {
                     ? { ...block, kpis: [...block.kpis,
                         {
                             key: "foodCost", label: "Food cost", value: 27.45, unit: "%",
-                            previousValue: 25, unavailableReason: null, detail: "inventory COGS, of gross revenue",
+                            previousValue: 25, unavailableReason: null, detail: "actual COGS, of gross revenue",
                         },
                         {
                             key: "foodCostRecipe", label: "Food cost (recipe cards)", value: 22.68, unit: "%",
@@ -761,7 +799,7 @@ describe("BusinessTab", () => {
 
             const tile = await screen.findByTestId("kpi-foodCost");
             expect(tile.textContent).toContain("27.45%");
-            expect(tile.textContent).toContain("inventory COGS");
+            expect(tile.textContent).toContain("actual COGS");
             // The browser no longer drops the comparison: the previous month comes from the server.
             // 27.45 against 25.00 is up 10%.
             expect(tile.textContent).toContain("10%");
@@ -776,7 +814,7 @@ describe("BusinessTab", () => {
                         key: "foodCost", label: "Food cost", value: null, unit: "%",
                         previousValue: null,
                         unavailableReason: "COGS is not available for this month yet — a stock count or purchases are missing (see Inventory COGS).",
-                        detail: "inventory COGS, of gross revenue",
+                        detail: "actual COGS, of gross revenue",
                     }] }
                     : block),
             };
@@ -792,7 +830,7 @@ describe("BusinessTab", () => {
 
             await userEvent.hover(await screen.findByRole("img", { name: "About 📊 Key metrics" }));
 
-            expect(await screen.findByText(/Prime cost is inventory COGS plus labour/)).toBeTruthy();
+            expect(await screen.findByText(/Prime cost is the actual COGS plus labour/)).toBeTruthy();
         });
 
         it("shows the latest month in the range", async () => {
@@ -840,13 +878,13 @@ describe("BusinessTab", () => {
             return within(row).getAllByRole("cell").map(cell => cell.textContent);
         }
 
-        it("shows the recipe COGS per month as Current COGS", async () => {
+        it("shows the recipe COGS per month", async () => {
             renderTab();
             await openCard("📦 Inventory COGS");
 
-            await screen.findByText("Current COGS (recipe)");
-            expect(cellsOfRow("Current COGS (recipe)"))
-                .toEqual(["Current COGS (recipe)", "800.000", "1,000.000"]);
+            await screen.findByText("Recipe COGS");
+            expect(cellsOfRow("Recipe COGS"))
+                .toEqual(["Recipe COGS", "800.000", "1,000.000"]);
         });
 
         it("shows the unexplained variance, with a dash for a month that has none", async () => {
@@ -881,6 +919,78 @@ describe("BusinessTab", () => {
         });
     });
 
+    describe("write-offs", () => {
+        it("is the last card, after Inventory COGS, and starts collapsed", async () => {
+            renderTab();
+
+            const cards = (await screen.findAllByRole("button", { name: /^(Expand|Collapse) / }))
+                .map(button => button.getAttribute("aria-label"));
+
+            expect(cards).toEqual([
+                "Collapse 📊 Key metrics",
+                "Expand 🛵 Channel performance",
+                "Expand 📈 Profit & loss",
+                "Expand 🧾 Monthly expenses",
+                "Expand 📦 Inventory COGS",
+                "Expand 🗑️ Write-offs",
+            ]);
+            expect(screen.queryByText("Monthly totals")).toBeNull();
+        });
+
+        it("says how much was written off while shut, as a real zero when nothing was", async () => {
+            renderTab();
+
+            expect(await screen.findByText("0.000 BHD written off")).toBeTruthy();
+            expect(screen.queryByText(/uncosted$/)).toBeNull();
+        });
+
+        it("flags uncosted lines on the shut card", async () => {
+            renderTab({ ...report, writeOffs: { ...report.writeOffs, uncostedLines: 2 } });
+
+            expect(await screen.findByText("⚠ 2 uncosted")).toBeTruthy();
+        });
+
+        it("shows the monthly table when opened", async () => {
+            const month = { ...zeroWriteOffMonth("2026-06"), lines: 1, total: 4, waste: 4 };
+            renderTab({ ...report, writeOffs: { ...report.writeOffs, months: [month, zeroWriteOffMonth("2026-07")] } });
+
+            await openCard("🗑️ Write-offs");
+
+            expect(await screen.findByText("Monthly totals")).toBeTruthy();
+        });
+
+        it("renders the other cards, and no Write-offs card, against a server that predates write-offs", async () => {
+            // One missing section must not white-screen the tab.
+            const { writeOffs: _dropped, ...withoutWriteOffs } = report;
+            const legacy: Omit<BusinessStatsResponse, "writeOffs"> = withoutWriteOffs;
+            // The cast is the point of the test: an older server sends exactly this shape, which the
+            // current type no longer admits.
+            renderTab(legacy as BusinessStatsResponse);
+
+            expect(await screen.findByRole("button", { name: "Expand 📦 Inventory COGS" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Expand 📈 Profit & loss" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Expand 🗑️ Write-offs" })).toBeNull();
+        });
+
+        it("explains where write-offs land in the P&L and what an uncosted line does", async () => {
+            renderTab();
+
+            await userEvent.hover(await screen.findByRole("img", { name: "About 🗑️ Write-offs" }));
+
+            expect(await screen.findByText(
+                "Items that left stock without being sold, as recorded on POS (and imported from the Spoilage sheet), valued at cost when they were recorded. Business-wide; months run 05:00 to 05:00 like the rest of the business day. Waste (spoilage) is part of COGS; staff meals and comps / marketing are inside operating expenses and taken out of COGS so nothing is counted twice; personal, family and friends use is inside owner withdrawals. A line that could not be costed is counted but adds nothing to any total. Top items and staff cover the whole range."
+            )).toBeTruthy();
+        });
+
+        it("says in the Inventory COGS info that the variance also subtracts recorded write-offs", async () => {
+            renderTab();
+
+            await userEvent.hover(await screen.findByRole("img", { name: "About 📦 Inventory COGS" }));
+
+            expect(await screen.findByText(/minus the recorded write-offs/)).toBeTruthy();
+        });
+    });
+
     it("surfaces the server's notices", async () => {
         renderTab();
 
@@ -891,5 +1001,72 @@ describe("BusinessTab", () => {
         renderTab(null);
 
         expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
+    });
+});
+
+
+describe("BusinessTab downloads", () => {
+    const mockDownload = jest.mocked(downloadBusinessSheet);
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockGet.mockResolvedValue([]);
+        mockCostCards.mockResolvedValue({
+            cards: [], menuItemsWithoutRecipe: [],
+            costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
+        });
+        mockComponents.mockResolvedValue([]);
+        mockDownload.mockResolvedValue({ blob: new Blob(["PK"]), filename: "x.xlsx" });
+    });
+
+    it.each([
+        ["Key metrics", ["KPI"]],
+        ["Channel performance", ["CHANNELS"]],
+        ["Profit and loss", ["PNL"]],
+        ["Monthly expenses", ["EXPENSES"]],
+        ["Inventory COGS", ["INVENTORY_COGS"]],
+        ["Write-offs", ["WRITE_OFFS"]],
+    ])("%s downloads only its own tab for the months on screen", async (card: string, sections: string[]) => {
+        renderTab();
+
+        await userEvent.click(await screen.findByRole("button", { name: `Download ${card}` }));
+
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", sections));
+        expect(mockDownload).toHaveBeenCalledTimes(1);
+    });
+
+    it("the full report button asks for every tab (no sections)", async () => {
+        renderTab();
+
+        await userEvent.click(await screen.findByRole("button", { name: "Download full business report" }));
+
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", undefined));
+    });
+
+    it("downloading does not expand the collapsed card", async () => {
+        renderTab();
+
+        await userEvent.click(await screen.findByRole("button", { name: "Download Profit and loss" }));
+
+        await waitFor(() => expect(mockDownload).toHaveBeenCalled());
+        expect(screen.getByRole("button", { name: "Expand 📈 Profit & loss" })).toBeTruthy();
+    });
+
+    it("the menu cost cards button (inside Inventory COGS) asks for COST_CARDS", async () => {
+        renderTab();
+        await openCard("📦 Inventory COGS");
+
+        await userEvent.click(await screen.findByRole("button", { name: "Download Menu cost cards" }));
+
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", ["COST_CARDS"]));
+    });
+
+    it("shows the server's message when the export is refused", async () => {
+        mockDownload.mockRejectedValue(new Error("Business stats are owner-only"));
+        renderTab();
+
+        await userEvent.click(await screen.findByRole("button", { name: "Download Key metrics" }));
+
+        expect(await screen.findByText("Business stats are owner-only")).toBeTruthy();
     });
 });

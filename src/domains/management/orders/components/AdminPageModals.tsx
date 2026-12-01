@@ -11,6 +11,7 @@ import ManagementPage from '../../inventory/components/InventoryPage';
 import { ShiftHomePage } from '../../shift/components/ShiftHomePage';
 import { AccountingHomePage } from '../../accounting/components/AccountingHomePage';
 import AccountManagerScreen from '../../staff/components/AccountManagerScreen';
+import { WriteOffsScreen } from '../../writeoffs/components/WriteOffsScreen';
 import type { StaffRoles } from '../../../auth/types';
 
 type Props = {
@@ -33,6 +34,8 @@ type Props = {
     onCourierDispatcherClose: () => void;
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
+    writeOffsOpen: boolean;
+    onWriteOffsClose: () => void;
     role: StaffRoles | null;
 };
 
@@ -56,6 +59,8 @@ export function AdminPageModals({
     onCourierDispatcherClose,
     accountManagerOpen,
     onAccountManagerClose,
+    writeOffsOpen,
+    onWriteOffsClose,
     role,
 }: Props): JSX.Element {
     const currentUser = { userName: username, id: userId };
@@ -63,7 +68,7 @@ export function AdminPageModals({
     return (
         <>
             {purchasePopupOpen && selectedBranch && (
-                <PurchasePopup open={purchasePopupOpen} onClose={onPurchaseClose} adminId={userId ?? 0} branch={selectedBranch} />
+                <PurchasePopup open={purchasePopupOpen} onClose={onPurchaseClose} adminId={userId ?? 0} branch={selectedBranch} role={role} />
             )}
             {blacklistOpen && (
                 <BlacklistHomepage open={blacklistOpen} handleClose={onBlacklistClose} />
@@ -73,16 +78,19 @@ export function AdminPageModals({
             )}
             {managementPageOpen && selectedBranch && currentUser.id && (
                 <ManagementPage isOpen={managementPageOpen} onClose={onManagementPageClose}
-                    user={currentUser as { userName: string | null; id: number }} branch={selectedBranch} />
+                    user={currentUser as { userName: string | null; id: number }} branch={selectedBranch} role={role} />
             )}
             {shiftManagementPageOpen && selectedBranch && (
                 <ShiftHomePage open={shiftManagementPageOpen} onClose={onShiftManagementPageClose} branch={selectedBranch} />
             )}
             {accountingOpen && selectedBranch && (
-                <AccountingHomePage open={accountingOpen} onClose={onAccountingClose} branch={selectedBranch} />
+                <AccountingHomePage open={accountingOpen} onClose={onAccountingClose} branch={selectedBranch} role={role} />
             )}
             {accountManagerOpen && selectedBranch && (
                 <AccountManagerScreen open={accountManagerOpen} onClose={onAccountManagerClose} role={role} branch={selectedBranch} />
+            )}
+            {writeOffsOpen && selectedBranch && (
+                <WriteOffsScreen open={writeOffsOpen} onClose={onWriteOffsClose} branch={selectedBranch} role={role} />
             )}
 
             {/* §4. Not branch-scoped like the others: the panel lists every courier across

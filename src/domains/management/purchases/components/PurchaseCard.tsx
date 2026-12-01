@@ -1,15 +1,19 @@
 import {BasePurchaseResponse} from "../types";
 import {Button, Card, CardHeader, Chip, Stack, Typography} from "@mui/material";
 import dayjs from "dayjs";
+import ReportCardDownload from "../../_shared/components/ReportCardDownload";
+import type {StaffRoles} from "../../../auth/types";
 
 const BRAND = "#E44B4C";
 
 export type PurchaseCardProps = {
     report: BasePurchaseResponse;
     onEditClick: () => void;
+    branchId?: string;
+    role?: StaffRoles | null;
 };
 
-export function PurchaseCard({ report, onEditClick }: PurchaseCardProps) {
+export function PurchaseCard({ report, onEditClick, branchId, role }: PurchaseCardProps) {
     const unpaidCount = report.unpaidCount ?? 0;
 
     const created = report.createdAt ? dayjs(report.createdAt) : null;
@@ -52,23 +56,26 @@ export function PurchaseCard({ report, onEditClick }: PurchaseCardProps) {
                     </Stack>
                 }
                 action={
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => onEditClick()}
-                        sx={{
-                            borderRadius: 4,
-                            borderWidth: 1,
-                            textTransform: "none",
-                            fontWeight: 700,
-                            px: 2,
-                            borderColor: BRAND,
-                            color: BRAND,
-                            "&:hover": { borderColor: BRAND, backgroundColor: `${BRAND}14` },
-                        }}
-                    >
-                        Edit
-                    </Button>
+                    <Stack direction="row" alignItems="center" gap={0.5}>
+                        <ReportCardDownload title={report.title} branchId={branchId ?? null} type="PURCHASE" role={role}/>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => onEditClick()}
+                            sx={{
+                                borderRadius: 4,
+                                borderWidth: 1,
+                                textTransform: "none",
+                                fontWeight: 700,
+                                px: 2,
+                                borderColor: BRAND,
+                                color: BRAND,
+                                "&:hover": { borderColor: BRAND, backgroundColor: `${BRAND}14` },
+                            }}
+                        >
+                            Edit
+                        </Button>
+                    </Stack>
                 }
                 sx={{
                     alignItems: "center",

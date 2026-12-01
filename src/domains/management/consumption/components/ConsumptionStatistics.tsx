@@ -7,21 +7,16 @@ import CollapsibleCard from "../../statistics/components/business/CollapsibleCar
 import {distinctVendors, filterRows, NO_VENDOR, Row, summarizeRows} from "../consumptionRows";
 import {DataGrid, GridColDef} from "@mui/x-data-grid";
 import { getDaysInMonth } from "date-fns";
+import ReportCardDownload from "../../_shared/components/ReportCardDownload";
+import {parseYearMonthFromTitle} from "../../statistics/reportExport";
+import type {StaffRoles} from "../../../auth/types";
 import {Badge, Box, Button, ButtonBase, Chip, Collapse, InputAdornment, MenuItem, TextField, Typography} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import FilterListIcon from "@mui/icons-material/FilterList";
 
 type Props = {
     branchId: string;
-}
-
-function parseYearMonthFromTitle(title: string): { year: number; month: number } | null {
-    const m = title.trim().toLowerCase().match(/^([a-z]{3})-(\d{2})/);
-    if (!m) return null;
-    const mm = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[1]) + 1;
-    if (mm <= 0) return null;
-    const yy = 2000 + parseInt(m[2], 10);
-    return { year: yy, month: mm };
+    role?: StaffRoles | null;
 }
 
 function countMondays(year: number, month1to12: number): number {
@@ -34,7 +29,7 @@ function countMondays(year: number, month1to12: number): number {
     return count;
 }
 
-export function ConsumptionStatistics({branchId}: Props) {
+export function ConsumptionStatistics({branchId, role}: Props) {
     const [report, setReport] = useState<ConsumptionReportTO | null>(null);
     const [loading, setLoading] = useState(true);
     const [err, setErr] = useState<string | null>(null);
@@ -120,7 +115,18 @@ export function ConsumptionStatistics({branchId}: Props) {
     const handleFilterParamChange = (e: React.ChangeEvent<HTMLInputElement>) => setNameQuery(e.target.value);
 
     return (
-        <CollapsibleCard title={report?.title ?? "Consumption"}>
+        <CollapsibleCard
+            title={report?.title ?? "Consumption"}
+            action={report && (
+                // branchId is comma-joined when several branches are selected; the export takes one.
+                <ReportCardDownload
+                    title={report.title}
+                    branchId={branchId.includes(",") ? null : branchId}
+                    type="CONSUMPTION"
+                    role={role}
+                />
+            )}
+        >
             <Box sx={{ pb: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
                 {report?.missingBranches && report.missingBranches.length > 0 && (
                     <Typography variant="caption" color="error">

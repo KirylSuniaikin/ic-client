@@ -19,6 +19,7 @@ import {
     Typography,
 } from "@mui/material";
 import { AccountingCard } from "./AccountingCard";
+import type { StaffRoles } from "../../../auth/types";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { useIncrementalList } from "../../../../shared/hooks/useIncrementalList";
 import { InfiniteScrollSentinel } from "../../../../shared/components/InfiniteScrollSentinel";
@@ -27,9 +28,10 @@ type Props = {
     open: boolean;
     onClose: () => void;
     branch: IBranch;
+    role?: StaffRoles | null;
 };
 
-export function AccountingHomePage({ open, onClose, branch }: Props): JSX.Element {
+export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.Element {
     const [reports, setReports] = useState<AccountingReportSummary[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
@@ -148,6 +150,8 @@ export function AccountingHomePage({ open, onClose, branch }: Props): JSX.Elemen
                                     <Box key={r.id}>
                                         <AccountingCard
                                             report={r}
+                                            branchId={branch.id.toString()}
+                                            role={role}
                                             onEditClick={() => handleEditClick(r.id)}
                                         />
                                     </Box>

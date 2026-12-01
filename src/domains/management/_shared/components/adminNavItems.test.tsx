@@ -17,6 +17,7 @@ function makeHandlers(): AdminNavHandlers {
         onCourierDispatcherOpen: jest.fn(),
         onBlacklistopen: jest.fn(),
         onAccountManagerOpen: jest.fn(),
+        onWriteOffsOpen: jest.fn(),
         onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
@@ -44,6 +45,7 @@ describe("buildAdminNavSections", () => {
                 // The dispatcher board (DELIVERY_SPEC.md §4), manager-and-up like Account
                 // Manager and behind the same class of backend gate.
                 "Delivery",
+                "Write-offs",
             ].sort()
         );
         expect(labelsOf(sections)).not.toContain("Logout");
@@ -52,27 +54,53 @@ describe("buildAdminNavSections", () => {
     // The board is the one item a null role does NOT inherit from the manager default: it is
     // gated on isManagerRole, which is also what AdminHomePage uses to decide whether the board
     // renders at all -- a row that switched to a surface that never appears would be a dead end.
-    it("gives a null role the same set as MANAGER, minus the board toggle", () => {
+    // Write-offs is the other: the backend 403s a null role on /api/write-offs/**, so the row
+    // could only ever fail (task-spec I2).
+    it("gives a null role the same set as MANAGER, minus the board toggle and Write-offs", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
-        expect(labelsOf(sections).sort()).toEqual(managerLabels.filter(l => l !== "Task Board").sort());
+        expect(labelsOf(sections).sort()).toEqual(
+            managerLabels.filter(l => l !== "Task Board" && l !== "Write-offs").sort()
+        );
     });
 
-    it("gives a COOK only the cook base items", () => {
+    it("gives a COOK the cook base items plus Write-offs", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
         expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics"].sort()
+            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Write-offs"].sort()
         );
     });
 
-    it("gives a SUPERVISOR the cook base items plus Cash Register only", () => {
+    it("gives a SUPERVISOR the cook base items plus Cash Register and Write-offs", () => {
         const sections = buildAdminNavSections(StaffRoles.SUPERVISOR, makeHandlers());
 
         expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register"].sort()
+            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Write-offs"].sort()
         );
+    });
+
+    // Kitchen staff log write-offs (DECISIONS Q1: COOK and above), next to Inventory.
+    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "puts Write-offs in Management directly after Inventory for role %s and wires onWriteOffsOpen",
+        role => {
+            const handlers = makeHandlers();
+            const management = buildAdminNavSections(role, handlers).find(s => s.title === "Management");
+            const labels = management?.items.map(i => i.label) ?? [];
+            const index = labels.indexOf("Write-offs");
+
+            expect(index).toBeGreaterThanOrEqual(0);
+            // COOK and SUPERVISOR do not see Inventory, so there Write-offs leads the section.
+            expect(index).toBe(labels.includes("Inventory") ? labels.indexOf("Inventory") + 1 : 0);
+            management?.items[index].onClick();
+
+            expect(handlers.onWriteOffsOpen).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it.each([StaffRoles.REVIEWER, null])("hides Write-offs from role %s", role => {
+        expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Write-offs");
     });
 
     it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(

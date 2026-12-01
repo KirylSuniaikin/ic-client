@@ -9,6 +9,7 @@ import {
     CircularProgress, Container, Dialog, Stack, Typography
 } from "@mui/material";
 import ReportCard from "./ReportCard";
+import type {StaffRoles} from "../../../auth/types";
 import * as React from "react";
 import InventoryPopup from "./InventoryPopup";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
@@ -22,9 +23,10 @@ type Props = {
     onClose: () => void;
     branch: IBranch;
     user: IUser;
+    role?: StaffRoles | null;
 };
 
-export default function ManagementPage({isOpen, onClose, branch, user}: Props) {
+export default function ManagementPage({isOpen, onClose, branch, user, role}: Props) {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(branch);
     const [reports, setReports] = useState<IManagementResponse[]>([]);
     const [error, setError] = useState<string | null>(null);
@@ -142,6 +144,8 @@ export default function ManagementPage({isOpen, onClose, branch, user}: Props) {
                                     <Box key={r.id}>
                                         <ReportCard
                                             report={r}
+                                            branchId={scopedBranch.id.toString()}
+                                            role={role}
                                             onEditClick={() => handleEditClick(r.id)}
                                         />
                                     </Box>

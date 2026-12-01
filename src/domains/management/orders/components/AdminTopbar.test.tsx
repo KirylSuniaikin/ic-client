@@ -53,6 +53,7 @@ function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "
             onCashRegisterOpen={jest.fn()}
             onAccountingOpen={jest.fn()}
             onAccountManagerOpen={jest.fn()}
+            onWriteOffsOpen={jest.fn()}
             onCourierDispatcherOpen={jest.fn()}
             activeTab={activeTab}
             onSwitchSurface={jest.fn()}
@@ -243,6 +244,14 @@ describe("AdminTopbar — role-based menu items", () => {
         expect(
             cashRegister.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING
         ).toBeTruthy();
+    });
+
+    // Kitchen staff are the ones who log write-offs (DECISIONS Q1).
+    it("shows Write-offs in a COOK's nav drawer", () => {
+        renderTopbar(StaffRoles.COOK);
+        openMenu();
+
+        expect(screen.getByText("Write-offs")).toBeTruthy();
     });
 
     it("does not render Cash Register for role COOK (regression: COOK menu is unchanged)", () => {

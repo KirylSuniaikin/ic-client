@@ -151,6 +151,7 @@ function AdminHomePage(): JSX.Element {
                     onBlacklistopen={() => ui.setBlacklistOpen(true)} onCashRegisterOpen={() => ui.setCashRegisterOpen(true)}
                     onAccountingOpen={() => ui.setAccountingOpen(true)} onAccountManagerOpen={() => ui.setAccountManagerOpen(true)}
                     onCourierDispatcherOpen={() => ui.setCourierDispatcherOpen(true)}
+                    onWriteOffsOpen={() => ui.setWriteOffsOpen(true)}
                     activeTab={ui.activeAdminTab}
                     onSwitchSurface={() => ui.setActiveAdminTab(ui.activeAdminTab === 'board' ? 'orders' : 'board')}
                     role={role} logout={logout} userName={fullName ?? username ?? ""}
@@ -196,6 +197,7 @@ function AdminHomePage(): JSX.Element {
                 shiftManagementPageOpen={ui.shiftManagementPageOpen} onShiftManagementPageClose={() => ui.setShiftManagementPageOpen(false)}
                 accountingOpen={ui.accountingOpen} onAccountingClose={() => ui.setAccountingOpen(false)}
                 accountManagerOpen={ui.accountManagerOpen} onAccountManagerClose={() => ui.setAccountManagerOpen(false)} role={role}
+                writeOffsOpen={ui.writeOffsOpen} onWriteOffsClose={() => ui.setWriteOffsOpen(false)}
                 courierDispatcherOpen={ui.courierDispatcherOpen}
                 onCourierDispatcherClose={() => ui.setCourierDispatcherOpen(false)} />
             <ExternalOrderAlert alertOrder={alertOrder} onDismiss={() => { stopSound(); setAlertOrder(null); }} onStopSound={stopSound} {...orderActions} />

@@ -28,7 +28,7 @@ import { DuplicateVendorNameError } from '../../domains/management/purchases/typ
 import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
 import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
-import type { ReportExportType } from '../../domains/management/statistics/types';
+import type { BusinessExportSection, ReportExportType } from '../../domains/management/statistics/types';
 import { reportExportFallbackFilename } from '../../domains/management/statistics/reportExport';
 import type {
     BaseShiftResponse,
@@ -100,6 +100,13 @@ import type {
 } from '../../domains/management/discipline/types';
 
 import type {PayrollSettingsTO, UpdatePayrollSettingsRequest} from '../../domains/management/config/types';
+import type {
+    CreateWriteOffRequest,
+    WriteOffPageTO,
+    WriteOffPickerTO,
+    WriteOffStaffViewTO,
+    WriteOffTO
+} from '../../domains/management/writeoffs/types';
 
 type VatStatsResponse = { totalOrders: number; totalRevenue: number; branchName: string };
 
@@ -695,6 +702,20 @@ export async function downloadReportExport(
     const blob = await res.blob();
     const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
         ?? reportExportFallbackFilename(month, reports);
+    return {blob, filename};
+}
+
+// OWNER-only .xlsx in the Backoffice sheet's layout; from/to are yyyy-MM. No sections = every tab.
+export async function downloadBusinessSheet(
+    from: string, to: string, sections?: ReadonlyArray<BusinessExportSection>,
+): Promise<ReportExportDownload> {
+    const params = new URLSearchParams({from, to});
+    sections?.forEach((section) => params.append("sections", section));
+    const res = await authFetch(BASE_URL + "/business-stats/export?" + params, {method: "GET"});
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
+        ?? "business-report.xlsx";
     return {blob, filename};
 }
 
@@ -1570,6 +1591,58 @@ export async function fetchPayrollSettings(): Promise<PayrollSettingsTO> {
     });
     if (!res.ok) throw await disciplineRequestError(res);
     return await res.json();
+}
+
+// ── Write-offs ─────────────────────────────────────────────────────────────────
+// Types co-located in domains/management/writeoffs/types.ts per the domain-first pattern.
+
+export async function fetchWriteOffPicker(): Promise<WriteOffPickerTO> {
+    const res = await authFetch(BASE_URL + "/write-offs/picker", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export async function fetchWriteOffs(page: number, size: number): Promise<WriteOffPageTO> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    const res = await authFetch(BASE_URL + "/write-offs?" + params.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+// No range = the server's default (current business month to date), echoed back on the view.
+export async function fetchWriteOffsByStaff(branchId: string, range?: ShiftDateRange): Promise<WriteOffStaffViewTO> {
+    const params = new URLSearchParams({ branchId });
+    appendShiftDateRange(params, range);
+    const res = await authFetch(BASE_URL + "/write-offs/by-staff?" + params.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+// No retry options: there is no idempotency key, so a retried POST could record the write-off twice.
+export async function createWriteOff(request: CreateWriteOffRequest): Promise<WriteOffTO> {
+    const res = await authFetch(BASE_URL + "/write-offs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(request),
+    });
+    if (!res.ok) throw await saveRequestError(res);
+    return res.json();
+}
+
+export async function deleteWriteOff(id: number): Promise<void> {
+    const res = await authFetch(BASE_URL + "/write-offs/" + id, {
+        method: "DELETE",
+    });
+    if (!res.ok) throw await saveRequestError(res);
 }
 
 export async function updatePayrollSettings(request: UpdatePayrollSettingsRequest): Promise<PayrollSettingsTO> {
