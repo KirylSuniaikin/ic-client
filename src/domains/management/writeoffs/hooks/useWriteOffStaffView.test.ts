@@ -76,7 +76,7 @@ describe("useWriteOffStaffView", () => {
         const { result } = renderHook(() => useWriteOffStaffView(true, "branch-1", null));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(result.current.error).toBe("Could not load write-offs: HTTP 403");
+        expect(result.current.error).toBe("Could not load spoilage entries: HTTP 403");
         act(() => result.current.clearError());
         expect(result.current.error).toBeNull();
     });

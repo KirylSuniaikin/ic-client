@@ -125,7 +125,7 @@ function MonthlyTable({months}: { months: WriteOffMonth[] }): React.JSX.Element 
 
 function TopItemsTable({report}: Props): React.JSX.Element {
     if (report.topItems.length === 0) {
-        return <Typography variant="body2" sx={{color: '#8a807a'}}>No costed write-offs in this range.</Typography>;
+        return <Typography variant="body2" sx={{color: '#8a807a'}}>No costed spoilage entries in this range.</Typography>;
     }
     return (
         <TableContainer sx={tableContainerSx}>
@@ -158,7 +158,7 @@ function TopItemsTable({report}: Props): React.JSX.Element {
 
 function ByStaffTable({report}: Props): React.JSX.Element {
     if (report.byStaff.length === 0) {
-        return <Typography variant="body2" sx={{color: '#8a807a'}}>No write-offs in this range.</Typography>;
+        return <Typography variant="body2" sx={{color: '#8a807a'}}>No spoilage entries in this range.</Typography>;
     }
     return (
         <TableContainer sx={tableContainerSx}>
@@ -201,7 +201,7 @@ export default function WriteOffsCard({report}: Props): React.JSX.Element {
     if (report.months.every(m => m.lines === 0)) {
         return (
             <Typography variant="body2" sx={{color: '#8a807a'}}>
-                No write-offs recorded in this range.
+                No spoilage entries recorded in this range.
             </Typography>
         );
     }
@@ -210,7 +210,7 @@ export default function WriteOffsCard({report}: Props): React.JSX.Element {
         <>
             {report.uncostedLines > 0 && (
                 <Alert severity="warning" sx={{mb: 2, borderRadius: 2}}>
-                    {report.uncostedLines} write-off line{plural(report.uncostedLines)} in this range could
+                    {report.uncostedLines} spoilage entry line{plural(report.uncostedLines)} in this range could
                     not be costed. They are counted but add nothing to any BHD figure, so these totals — and
                     the P&L lines they feed — are understated.
                 </Alert>

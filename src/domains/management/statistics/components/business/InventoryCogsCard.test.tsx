@@ -50,32 +50,32 @@ function cellsOfRow(label: string): (string | null)[] {
     return within(row).getAllByRole("cell").map(cell => cell.textContent);
 }
 
-describe("InventoryCogsCard write-off memo rows", () => {
-    it("puts Spoilage immediately above the unexplained variance, with Other write-offs above it", () => {
+describe("InventoryCogsCard spoilage entry memo rows", () => {
+    it("puts Spoilage immediately above the unexplained variance, with Staff food, comps & personal use above it", () => {
         renderCard();
 
         const rows = labels();
         const spoilage = rows.indexOf("Spoilage");
         expect(spoilage).toBeGreaterThan(-1);
         expect(rows[spoilage + 1]).toBe("Unexplained variance (waste / yield / theft)");
-        expect(rows[spoilage - 1]).toBe("Other write-offs");
+        expect(rows[spoilage - 1]).toBe("Staff food, comps & personal use");
         expect(rows[spoilage - 2]).toBe("Recipe COGS");
     });
 
-    it("no longer shows a combined recorded write-offs row", () => {
+    it("no longer shows a combined recorded spoilage entries row", () => {
         renderCard();
 
-        expect(labels()).not.toContain("Recorded write-offs");
+        expect(labels()).not.toContain("Recorded spoilage list");
     });
 
     it("shows the matching P&L month's figures, and an em dash for a month with no P&L row", () => {
         renderCard();
 
         expect(cellsOfRow("Spoilage")).toEqual(["Spoilage", "40.000", "—"]);
-        expect(cellsOfRow("Other write-offs")).toEqual(["Other write-offs", "60.000", "—"]);
+        expect(cellsOfRow("Staff food, comps & personal use")).toEqual(["Staff food, comps & personal use", "60.000", "—"]);
     });
 
-    it("adds up: movement COGS − recipe COGS − spoilage − other write-offs is the unexplained variance", () => {
+    it("adds up: movement COGS − recipe COGS − spoilage − staff food, comps & personal use is the unexplained variance", () => {
         renderCard();
 
         // 800 − 300 − 40 − 60 = 400, exactly what the server sent.
@@ -93,17 +93,17 @@ describe("InventoryCogsCard write-off memo rows", () => {
         )).toBeTruthy();
     });
 
-    it("says what the other write-offs are and why they leave the variance", async () => {
+    it("says what the staff food, comps & personal use are and why they leave the variance", async () => {
         renderCard();
 
-        await userEvent.hover(screen.getByText("Other write-offs"));
+        await userEvent.hover(screen.getByText("Staff food, comps & personal use"));
 
         expect(await screen.findByText(
             "Staff meals, comps / marketing and withdrawals in kind recorded on POS, at cost. They left stock for a known reason, so they are taken out of the variance below."
         )).toBeTruthy();
     });
 
-    it("still shows both write-off rows when stock-movement COGS is missing and the variance cannot be computed", () => {
+    it("still shows both spoilage entry rows when stock-movement COGS is missing and the variance cannot be computed", () => {
         // The write-offs are known from POS whatever the stock count says; only the variance needs the count.
         const noCount: ProfitAndLoss = {
             ...november,
@@ -112,7 +112,7 @@ describe("InventoryCogsCard write-off memo rows", () => {
         render(<InventoryCogsCard months={[{ ...inventoryMonth("2026-11"), movementCogs: null }]} profitAndLoss={[noCount]}/>);
 
         expect(cellsOfRow("Spoilage")).toEqual(["Spoilage", "40.000"]);
-        expect(cellsOfRow("Other write-offs")).toEqual(["Other write-offs", "60.000"]);
+        expect(cellsOfRow("Staff food, comps & personal use")).toEqual(["Staff food, comps & personal use", "60.000"]);
         expect(cellsOfRow("Unexplained variance (waste / yield / theft)"))
             .toEqual(["Unexplained variance (waste / yield / theft)", "—"]);
     });
@@ -124,14 +124,14 @@ describe("InventoryCogsCard write-off memo rows", () => {
         render(<InventoryCogsCard months={[inventoryMonth("2026-11")]} profitAndLoss={[legacy]}/>);
 
         expect(cellsOfRow("Spoilage")).toEqual(["Spoilage", "—"]);
-        expect(cellsOfRow("Other write-offs")).toEqual(["Other write-offs", "—"]);
+        expect(cellsOfRow("Staff food, comps & personal use")).toEqual(["Staff food, comps & personal use", "—"]);
     });
 
-    it("says the variance subtracts spoilage and the other write-offs", async () => {
+    it("says the variance subtracts spoilage and the staff food, comps & personal use", async () => {
         renderCard();
 
         await userEvent.hover(screen.getByText("Unexplained variance (waste / yield / theft)"));
 
-        expect(await screen.findByText(/− spoilage − other write-offs/)).toBeTruthy();
+        expect(await screen.findByText(/− spoilage − staff food, comps & personal use/)).toBeTruthy();
     });
 });

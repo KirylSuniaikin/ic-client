@@ -503,7 +503,7 @@ describe("BusinessTab", () => {
             const na = rows.indexOf("N/A");
             expect(na).toBeGreaterThan(-1);
             // The write-off "of which" rows belong under operating expenses, so they sit between it and N/A.
-            expect(rows[na - 1]).toBe("of which comps / marketing (write-offs)");
+            expect(rows[na - 1]).toBe("of which comps / marketing");
             expect(rows[na - 3]).toBe("Operating expenses");
             expect(rows[na + 1]).toBe("Operating profit (EBITDA)");
             const row = screen.getAllByRole("row")[na];
@@ -919,7 +919,7 @@ describe("BusinessTab", () => {
         });
     });
 
-    describe("write-offs", () => {
+    describe("spoilage entries", () => {
         it("is the last card, after Inventory COGS, and starts collapsed", async () => {
             renderTab();
 
@@ -932,7 +932,7 @@ describe("BusinessTab", () => {
                 "Expand 📈 Profit & loss",
                 "Expand 🧾 Monthly expenses",
                 "Expand 📦 Inventory COGS",
-                "Expand 🗑️ Write-offs",
+                "Expand 🗑️ Spoilage",
             ]);
             expect(screen.queryByText("Monthly totals")).toBeNull();
         });
@@ -954,12 +954,12 @@ describe("BusinessTab", () => {
             const month = { ...zeroWriteOffMonth("2026-06"), lines: 1, total: 4, waste: 4 };
             renderTab({ ...report, writeOffs: { ...report.writeOffs, months: [month, zeroWriteOffMonth("2026-07")] } });
 
-            await openCard("🗑️ Write-offs");
+            await openCard("🗑️ Spoilage");
 
             expect(await screen.findByText("Monthly totals")).toBeTruthy();
         });
 
-        it("renders the other cards, and no Write-offs card, against a server that predates write-offs", async () => {
+        it("renders the other cards, and no Spoilage card, against a server that predates spoilage entries", async () => {
             // One missing section must not white-screen the tab.
             const { writeOffs: _dropped, ...withoutWriteOffs } = report;
             const legacy: Omit<BusinessStatsResponse, "writeOffs"> = withoutWriteOffs;
@@ -969,25 +969,25 @@ describe("BusinessTab", () => {
 
             expect(await screen.findByRole("button", { name: "Expand 📦 Inventory COGS" })).toBeTruthy();
             expect(screen.getByRole("button", { name: "Expand 📈 Profit & loss" })).toBeTruthy();
-            expect(screen.queryByRole("button", { name: "Expand 🗑️ Write-offs" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Expand 🗑️ Spoilage" })).toBeNull();
         });
 
-        it("explains where write-offs land in the P&L and what an uncosted line does", async () => {
+        it("explains where spoilage entries land in the P&L and what an uncosted line does", async () => {
             renderTab();
 
-            await userEvent.hover(await screen.findByRole("img", { name: "About 🗑️ Write-offs" }));
+            await userEvent.hover(await screen.findByRole("img", { name: "About 🗑️ Spoilage" }));
 
             expect(await screen.findByText(
                 "Items that left stock without being sold, as recorded on POS (and imported from the Spoilage sheet), valued at cost when they were recorded. Business-wide; months run 05:00 to 05:00 like the rest of the business day. Waste (spoilage) is part of COGS; staff meals and comps / marketing are inside operating expenses and taken out of COGS so nothing is counted twice; personal, family and friends use is inside owner withdrawals. A line that could not be costed is counted but adds nothing to any total. Top items and staff cover the whole range."
             )).toBeTruthy();
         });
 
-        it("says in the Inventory COGS info that the variance also subtracts recorded write-offs", async () => {
+        it("says in the Inventory COGS info that the variance also subtracts recorded spoilage entries", async () => {
             renderTab();
 
             await userEvent.hover(await screen.findByRole("img", { name: "About 📦 Inventory COGS" }));
 
-            expect(await screen.findByText(/minus the recorded write-offs/)).toBeTruthy();
+            expect(await screen.findByText(/minus the recorded spoilage entries/)).toBeTruthy();
         });
     });
 

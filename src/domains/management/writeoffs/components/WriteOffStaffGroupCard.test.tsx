@@ -51,7 +51,7 @@ describe("WriteOffStaffGroupCard", () => {
         render(<WriteOffStaffGroupCard group={makeGroup()} onDeleteClick={onDeleteClick}/>);
         fireEvent.click(screen.getByRole("button", { name: "Expand Fatima" }));
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
 
         expect(onDeleteClick).toHaveBeenCalledWith(makeEntry(1));
     });

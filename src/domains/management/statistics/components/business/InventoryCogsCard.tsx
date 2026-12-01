@@ -203,7 +203,7 @@ export default function InventoryCogsCard({months, profitAndLoss}: Props): React
                             variance at the owner's request: it is the recorded part of the waste the
                             variance is hunting for. `?? null` so an older server prints an em dash. */}
                         <SimpleRow
-                            label="Other write-offs"
+                            label="Staff food, comps & personal use"
                             hint="Staff meals, comps / marketing and withdrawals in kind recorded on POS, at cost. They left stock for a known reason, so they are taken out of the variance below."
                             pick={m => pnlFor(m.period)?.reconciliation.otherWriteOffs ?? null}
                             months={months}
@@ -216,7 +216,7 @@ export default function InventoryCogsCard({months, profitAndLoss}: Props): React
                         />
                         <SimpleRow
                             label="Unexplained variance (waste / yield / theft)"
-                            hint="Stock-movement COGS − recipe COGS − spoilage − other write-offs. Positive means more was consumed than the recipes and the write-off log account for."
+                            hint="Stock-movement COGS − recipe COGS − spoilage − staff food, comps & personal use. Positive means more was consumed than the recipes and the spoilage entry log account for."
                             emphasis
                             pick={m => pnlFor(m.period)?.reconciliation.unexplainedVariance ?? null}
                             months={months}

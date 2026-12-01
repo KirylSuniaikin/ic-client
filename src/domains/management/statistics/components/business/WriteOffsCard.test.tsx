@@ -215,7 +215,7 @@ describe("WriteOffsCard", () => {
             render(<WriteOffsCard report={writeOffReport([month])}/>);
 
             expect(screen.getByRole("alert").textContent).toBe(
-                "1 write-off line in this range could not be costed. They are counted but add nothing to any BHD figure, so these totals — and the P&L lines they feed — are understated."
+                "1 spoilage entry line in this range could not be costed. They are counted but add nothing to any BHD figure, so these totals — and the P&L lines they feed — are understated."
             );
         });
 
@@ -224,7 +224,7 @@ describe("WriteOffsCard", () => {
             render(<WriteOffsCard report={writeOffReport([month])}/>);
 
             expect(screen.getByRole("alert").textContent)
-                .toMatch(/^3 write-off lines in this range could not be costed\./);
+                .toMatch(/^3 spoilage entry lines in this range could not be costed\./);
         });
 
         it("is absent when every line was costed", () => {
@@ -269,7 +269,7 @@ describe("WriteOffsCard", () => {
         it("says so when nothing in the range was costed", () => {
             render(<WriteOffsCard report={writeOffReport([POWERS_OF_TWO])}/>);
 
-            expect(screen.getByText("No costed write-offs in this range.")).toBeTruthy();
+            expect(screen.getByText("No costed spoilage entries in this range.")).toBeTruthy();
         });
     });
 
@@ -291,14 +291,14 @@ describe("WriteOffsCard", () => {
         it("says so when nobody recorded anything", () => {
             render(<WriteOffsCard report={writeOffReport([POWERS_OF_TWO])}/>);
 
-            expect(screen.getByText("No write-offs in this range.")).toBeTruthy();
+            expect(screen.getByText("No spoilage entries in this range.")).toBeTruthy();
         });
     });
 
-    it("shows only an empty message, with no tables and no warning, for a range with no write-offs", () => {
+    it("shows only an empty message, with no tables and no warning, for a range with no spoilage entries", () => {
         render(<WriteOffsCard report={writeOffReport([writeOffMonth("2026-11", {}), writeOffMonth("2026-12", {})])}/>);
 
-        expect(screen.getByText("No write-offs recorded in this range.")).toBeTruthy();
+        expect(screen.getByText("No spoilage entries recorded in this range.")).toBeTruthy();
         expect(screen.queryByRole("table")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.queryByText("Monthly totals")).toBeNull();

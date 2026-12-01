@@ -187,7 +187,7 @@ describe("WriteOffsScreen manager view", () => {
         renderScreen(StaffRoles.MANAGER);
         await waitForLoaded();
 
-        expect(screen.getByText("No write-offs in this period")).toBeTruthy();
+        expect(screen.getByText("No spoilage entries in this period")).toBeTruthy();
     });
 
     it("flags a card whose staff member has uncosted lines", async () => {
@@ -203,7 +203,7 @@ describe("WriteOffsScreen manager view", () => {
         mockFetchByStaff.mockRejectedValue(new Error("HTTP 403"));
         renderScreen(StaffRoles.MANAGER);
 
-        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load write-offs: HTTP 403"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load spoilage entries: HTTP 403"));
         fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
 
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -217,12 +217,12 @@ describe("WriteOffsScreen manager view", () => {
         await waitForLoaded();
         fireEvent.click(screen.getByRole("button", { name: "Expand Ali Hasan" }));
 
-        fireEvent.click(within(await screen.findByTestId("write-off-card-1")).getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(within(await screen.findByTestId("write-off-card-1")).getByRole("button", { name: "Delete spoilage entry" }));
         fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Delete" }));
 
         await waitFor(() => expect(mockFetchByStaff).toHaveBeenCalledTimes(2));
         expect(mockDelete).toHaveBeenCalledWith(1);
-        expect(await screen.findByText("No write-offs in this period")).toBeTruthy();
+        expect(await screen.findByText("No spoilage entries in this period")).toBeTruthy();
     });
 });
 
@@ -239,7 +239,7 @@ describe("WriteOffsScreen sheet export", () => {
         renderScreen(StaffRoles.OWNER);
         await waitForLoaded();
 
-        fireEvent.click(screen.getByRole("button", { name: "Download write-offs report" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download spoilage entries report" }));
 
         await waitFor(() => expect(mockDownloadBusinessSheet).toHaveBeenCalledWith("2026-12", "2026-12", ["WRITE_OFFS"]));
     });
@@ -248,6 +248,6 @@ describe("WriteOffsScreen sheet export", () => {
         renderScreen(role);
         await waitForLoaded();
 
-        expect(screen.queryByRole("button", { name: "Download write-offs report" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Download spoilage entries report" })).toBeNull();
     });
 });

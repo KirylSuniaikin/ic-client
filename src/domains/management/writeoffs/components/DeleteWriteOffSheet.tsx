@@ -41,7 +41,7 @@ export function DeleteWriteOffSheet({ entry, onCancel, onConfirm }: DeleteWriteO
                 <Box sx={{ p: 3, pb: 4 }} data-testid="delete-write-off-sheet">
                     <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 2 }} />
                     <Typography variant="h6" sx={{ fontWeight: 700, color: "#3b352c", textAlign: "center" }}>
-                        Delete this write-off?
+                        Delete this spoilage entry?
                     </Typography>
                     <Typography sx={{ color: "#8a807a", textAlign: "center", mt: 0.5, mb: 3 }}>
                         {entry.itemName} · {formatWriteOffQuantity(entry.quantity, entry.unit)}

@@ -247,11 +247,11 @@ describe("AdminTopbar — role-based menu items", () => {
     });
 
     // Kitchen staff are the ones who log write-offs (DECISIONS Q1).
-    it("shows Write-offs in a COOK's nav drawer", () => {
+    it("shows Spoilage in a COOK's nav drawer", () => {
         renderTopbar(StaffRoles.COOK);
         openMenu();
 
-        expect(screen.getByText("Write-offs")).toBeTruthy();
+        expect(screen.getByText("Spoilage")).toBeTruthy();
     });
 
     it("does not render Cash Register for role COOK (regression: COOK menu is unchanged)", () => {

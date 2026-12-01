@@ -72,12 +72,12 @@ export function buildAdminNavSections(
     const visibleLabels: Set<string> = isReviewer
         ? new Set(["Order History"])
         : isCook
-            ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Write-offs"])
+            ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Spoilage"])
             : isSupervisor
-                ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Write-offs"])
+                ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Spoilage"])
                 : new Set([
                     "New Order", "Shifts", "Order History", "Statistics", "Config",
-                    "Inventory", "Write-offs", "Purchase", "Cash Register", "Accounting", "Blacklist",
+                    "Inventory", "Spoilage", "Purchase", "Cash Register", "Accounting", "Blacklist",
                     // Manager-and-up only, matching the backend gate on /api/staff/**. A COOK or
                     // SUPERVISOR reaching it would only be 403'd.
                     "Account Manager",
@@ -86,7 +86,7 @@ export function buildAdminNavSections(
                 ]);
     // Write-offs are for COOK and above (DECISIONS Q1), and the backend 403s a null role on
     // /api/write-offs/** -- a null role otherwise falls through to the manager set above.
-    if (role === null) visibleLabels.delete("Write-offs");
+    if (role === null) visibleLabels.delete("Spoilage");
 
     // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. The
     // board is manager-and-up only, which is the same gate AdminHomePage puts on rendering it --
@@ -114,7 +114,7 @@ export function buildAdminNavSections(
 
     const management: AdminNavItem[] = [
         {label: "Inventory", icon: <Inventory2OutlinedIcon fontSize="small"/>, onClick: handlers.onManagementPageOpen},
-        {label: "Write-offs", icon: <DeleteSweepRoundedIcon fontSize="small"/>, onClick: handlers.onWriteOffsOpen},
+        {label: "Spoilage", icon: <DeleteSweepRoundedIcon fontSize="small"/>, onClick: handlers.onWriteOffsOpen},
         {label: "Statistics", icon: <StackedLineChartIcon fontSize="small"/>, onClick: handlers.onOpenStatistics},
         {label: "Config", icon: <SettingsIcon fontSize="small"/>, onClick: handlers.onOpenConfig},
         {label: "Blacklist", icon: <PersonOffIcon fontSize="small"/>, onClick: handlers.onBlacklistopen},

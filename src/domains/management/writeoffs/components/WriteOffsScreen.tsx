@@ -110,7 +110,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                 PaperProps={{ sx: { backgroundColor: "#fbfaf6" } }}
             >
                 <ManagementTopBar
-                    title="Write-offs"
+                    title="Spoilage"
                     onBack={onClose}
                     actions={
                         <Button
@@ -120,7 +120,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                             disabled={!canRecord}
                             sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED }}
                         >
-                            New write-off
+                            New spoilage entry
                         </Button>
                     }
                 />
@@ -142,7 +142,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                                 />
                                 {exportView && (
                                     <CardDownloadButton
-                                        cardName="write-offs report"
+                                        cardName="spoilage entries report"
                                         onDownload={() => downloadBusinessSheet(
                                             exportView.from.slice(0, 7), exportView.to.slice(0, 7), ["WRITE_OFFS"],
                                         )}
@@ -172,7 +172,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                                     }}
                                 >
                                     <DeleteSweepRoundedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
-                                    <Typography color="text.secondary">No write-offs in this period</Typography>
+                                    <Typography color="text.secondary">No spoilage entries in this period</Typography>
                                 </Stack>
                             ) : (
                                 <Box>
@@ -213,7 +213,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                                 >
                                     <DeleteSweepRoundedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
                                     <Typography color="text.secondary">
-                                        No write-offs today
+                                        No spoilage entries today
                                     </Typography>
                                     <Button
                                         onClick={openEntrySheet}
