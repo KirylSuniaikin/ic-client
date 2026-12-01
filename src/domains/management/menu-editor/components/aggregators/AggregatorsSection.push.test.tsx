@@ -9,7 +9,7 @@ import { MenuAdminApiError } from "../../types";
 import type { AggregatorsTO } from "../../types";
 import type { KeetaSyncOutcome, KeetaSyncReportTO } from "../../../keeta/types";
 import { makeAggregatorShop, makeAggregators } from "../../menuEditorFixtures.testutil";
-import { makeIssue, makeSyncLog, makeSyncReport } from "../../../keeta/keetaFixtures.testutil";
+import { makeIssue, makePhotoResult, makeSyncLog, makeSyncReport } from "../../../keeta/keetaFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 
@@ -391,6 +391,137 @@ describe("AggregatorsSection: confirming the send", () => {
                 const notes = await openNotes();
 
                 expect(lineTexts(notes)).toEqual(["Margherita — تعذّر تنزيل صورته، لذلك لم تتغيّر صورته في كيتا."]);
+            });
+        });
+    });
+
+    describe("photo results", () => {
+        const FAILED = makePhotoResult({
+            productId: 31,
+            itemName: "Coca Cola",
+            outcome: "FAILED",
+            reasonCode: "PHOTO_UPLOAD_REJECTED",
+            reason: "Keeta refused the photo (code 107000711): picture too small",
+        });
+        const UPLOADED = makePhotoResult({ productId: 12, itemName: "Margherita", outcome: "UPLOADED" });
+        const UNCHANGED = makePhotoResult({ productId: 40, itemName: "Pepsi", outcome: "UNCHANGED" });
+        const NOT_AN_IMAGE = makePhotoResult({ productId: 50, itemName: "BBQ Baguette", outcome: "FAILED", reasonCode: "PHOTO_NOT_AN_IMAGE", reason: "HTML" });
+        const NOT_FOUND = makePhotoResult({ productId: 51, itemName: "Garlic Bread", outcome: "FAILED", reasonCode: "PHOTO_NOT_FOUND", reason: "gone" });
+        const WARNING = makeIssue({ code: "PHOTO_DOWNLOAD_FAILED", message: "HTTP 404", itemName: "Margherita", menuItemGroupId: 12 });
+
+        function submittedWithResults(
+            photoResults: KeetaSyncReportTO["photoResults"],
+            photoWarnings: KeetaSyncReportTO["photoWarnings"] = [],
+            warnings: KeetaSyncReportTO["warnings"] = []
+        ): KeetaSyncReportTO {
+            return makeSyncReport({ outcome: "SUBMITTED", taskId: 777, payload: null, photoResults, photoWarnings, warnings });
+        }
+
+        async function openNotes(): Promise<HTMLElement> {
+            fireEvent.click(buttonOf("menu-aggregators-notes-toggle-101"));
+            return screen.findByTestId("menu-aggregators-notes-101");
+        }
+
+        function lineTexts(notes: HTMLElement): string[] {
+            return within(notes).getAllByRole("listitem").map(line => line.textContent ?? "");
+        }
+
+        it("lists one line per product, failed first", async () => {
+            mockPushKeeta.mockResolvedValue(submittedWithResults([UNCHANGED, UPLOADED, FAILED]));
+            await renderLoaded();
+            await sendAndSettle();
+
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual([
+                "Coca Cola — Failed: Keeta refused its photo: \"picture too small\". The photo on Keeta was not changed.",
+                "Margherita — Uploaded: The new photo is on Keeta.",
+                "Pepsi — Unchanged: The photo on Keeta is already up to date.",
+            ]);
+            for (const text of lineTexts(notes)) {
+                expect(text).not.toContain("PHOTO_");
+                expect(text).not.toContain("107000711");
+            }
+        });
+
+        it("lists the results instead of the photo warnings, so no product appears twice", async () => {
+            mockPushKeeta.mockResolvedValue(
+                submittedWithResults([makePhotoResult({ itemName: "Margherita", outcome: "FAILED", reasonCode: "PHOTO_DOWNLOAD_FAILED" })], [WARNING])
+            );
+            await renderLoaded();
+            await sendAndSettle();
+
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual([
+                "Margherita — Failed: Its photo could not be downloaded, so the photo on Keeta was not changed.",
+            ]);
+        });
+
+        it("falls back to the photo warnings when there are no results", async () => {
+            mockPushKeeta.mockResolvedValue(submittedWithResults([], [WARNING]));
+            await renderLoaded();
+            await sendAndSettle();
+
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual(["Margherita — Its photo could not be downloaded, so the photo on Keeta was not changed."]);
+        });
+
+        it("falls back to the photo warnings when the backend sends no photoResults member at all", async () => {
+            // A backend without per-product photo results leaves the member out of the JSON.
+            const legacy: KeetaSyncReportTO = JSON.parse(JSON.stringify({ ...submittedWithResults([], [WARNING]), photoResults: undefined }));
+            mockPushKeeta.mockResolvedValue(legacy);
+            await renderLoaded();
+            await sendAndSettle();
+
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual(["Margherita — Its photo could not be downloaded, so the photo on Keeta was not changed."]);
+        });
+
+        it("counts the result lines in the notes toggle", async () => {
+            mockPushKeeta.mockResolvedValue(
+                submittedWithResults([FAILED, UPLOADED, UNCHANGED], [], [makeIssue({ code: "PICTURE_SMALL", message: "Build note", itemName: null, menuItemGroupId: null })])
+            );
+            await renderLoaded();
+
+            await sendAndSettle();
+
+            expect(textOf("menu-aggregators-notes-toggle-101")).toBe("Show notes (4)");
+        });
+
+        it("words the web-page and not-found failures", async () => {
+            mockPushKeeta.mockResolvedValue(submittedWithResults([NOT_AN_IMAGE, NOT_FOUND]));
+            await renderLoaded();
+            await sendAndSettle();
+
+            const notes = await openNotes();
+
+            expect(lineTexts(notes)).toEqual([
+                "BBQ Baguette — Failed: Its photo link returned a web page, not an image, so the photo on Keeta was not changed.",
+                "Garlic Bread — Failed: Its photo was not found in our menu photos, so the photo on Keeta was not changed.",
+            ]);
+        });
+
+        describe("in Arabic", () => {
+            afterEach(async () => {
+                await act(async () => {
+                    await i18n.changeLanguage("en");
+                });
+            });
+
+            it("shows the Arabic outcome word and sentence", async () => {
+                await act(async () => {
+                    await i18n.changeLanguage("ar");
+                });
+                mockPushKeeta.mockResolvedValue(submittedWithResults([UPLOADED]));
+                await renderLoaded();
+                await sendAndSettle();
+
+                const notes = await openNotes();
+
+                expect(lineTexts(notes)).toEqual(["Margherita — تم الرفع: الصورة الجديدة موجودة على كيتا."]);
             });
         });
     });

@@ -2,6 +2,7 @@ import type { IBranch } from "../inventory/types";
 import type {
     KeetaHoursResultTO,
     KeetaMenuIssueTO,
+    KeetaPhotoResultTO,
     KeetaShopTO,
     KeetaStatusTO,
     KeetaStoreStatusTO,
@@ -127,6 +128,20 @@ export function makeSyncReport(overrides: Partial<KeetaSyncReportTO> = {}): Keet
         syncId: null,
         payload: { categories: [] },
         photoWarnings: [],
+        photoResults: [],
+        ...overrides,
+    };
+}
+
+export function makePhotoResult(overrides: Partial<KeetaPhotoResultTO> = {}): KeetaPhotoResultTO {
+    return {
+        productId: 12,
+        openItemCode: "spu-12",
+        itemName: "Margherita",
+        menuItemGroupId: 12,
+        outcome: "UPLOADED",
+        reasonCode: null,
+        reason: null,
         ...overrides,
     };
 }

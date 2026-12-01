@@ -12,7 +12,7 @@ import { KeetaOutcomeNotice } from "../../../keeta/components/KeetaOutcomeNotice
 import { KeetaSyncStateChip } from "../../../keeta/components/KeetaSyncStateChip";
 import type { AggregatorShopAnswers, AggregatorWorking } from "../../hooks/useAggregators";
 import type { AggregatorShopTO } from "../../types";
-import { lastSyncStamp, menuIssueLines, photoNoteLines, sendNoteLines, sendProblemLines } from "../../utils/aggregators";
+import { lastSyncStamp, menuIssueLines, photoNoteLines, photoResultLines, sendNoteLines, sendProblemLines } from "../../utils/aggregators";
 import { KeetaSendNotes, KeetaSendProblems } from "./KeetaSendResult";
 
 interface AggregatorStoreRowProps {
@@ -40,8 +40,16 @@ export function AggregatorStoreRow({ shop, label, answers, working, onSend, onFe
     const failure = answers?.error ?? null;
     const busy = working !== null;
     const sending = working !== null && working.shopId === shopId;
-    const noteLines =
-        push !== null && push.outcome === "SUBMITTED" ? [...photoNoteLines(push.photoWarnings), ...sendNoteLines(push.warnings)] : [];
+    // `?? []`: a backend without per-product photo results omits the member, and the photo warnings are then all there is.
+    const photoResults = push?.photoResults ?? [];
+    // Each FAILED result carries the same message as its photo warning, so listing both would name a product twice.
+    const photoLines =
+        push === null || push.outcome !== "SUBMITTED"
+            ? []
+            : photoResults.length > 0
+              ? photoResultLines(photoResults)
+              : photoNoteLines(push.photoWarnings);
+    const noteLines = push !== null && push.outcome === "SUBMITTED" ? [...photoLines, ...sendNoteLines(push.warnings)] : [];
 
     return (
         <Box

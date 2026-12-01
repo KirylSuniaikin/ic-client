@@ -18,7 +18,7 @@ import {
     unitLabelKey,
     unitNameKey,
 } from "../../domains/management/menu-editor/utils/menuLabels";
-import { KEETA_BLOCKING_CODES } from "../../domains/management/menu-editor/utils/aggregators";
+import { KEETA_BLOCKING_CODES, KEETA_PHOTO_WARNING_CODES } from "../../domains/management/menu-editor/utils/aggregators";
 import { BUILT_IN_TRAITS, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
 import type { ItemSize } from "../../domains/management/menu-editor/types";
 
@@ -815,6 +815,40 @@ describe("the photo field strings", () => {
         expect(keys.length).toBeGreaterThan(0);
         for (const language of LANGUAGES) {
             expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+const PHOTO_W2_ENGLISH = {
+    aggregators: {
+        photoNotes: {
+            PHOTO_UNSUPPORTED_FORMAT: "Its photo is not a JPEG, PNG or WebP, so the photo on Keeta was not changed.",
+            PHOTO_NOT_AN_IMAGE: "Its photo link returned a web page, not an image, so the photo on Keeta was not changed.",
+            PHOTO_NOT_FOUND: "Its photo was not found in our menu photos, so the photo on Keeta was not changed.",
+        },
+        photoResults: {
+            outcome: { UPLOADED: "Uploaded", UNCHANGED: "Unchanged", FAILED: "Failed" },
+            reasons: {
+                UPLOADED: "The new photo is on Keeta.",
+                UNCHANGED: "The photo on Keeta is already up to date.",
+                PHOTO_NONE: "No photo is set on the menu item.",
+                PHOTO_NOT_A_LINK: "The menu item's photo is not a web address, so it cannot be sent.",
+                PHOTO_REMOVED: "The photo was removed on purpose, so Keeta is sent no photo.",
+                PHOTO_UPLOADED_BY_HAND: "The photo uploaded by hand in the Keeta catalog is kept.",
+                PHOTO_CHANGED_DURING_SEND: "The product changed while sending; the next Send prepares its photo.",
+            },
+        },
+    },
+};
+
+describe("the Send photo result strings", () => {
+    it("ships the English strings the Send notes' tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(PHOTO_W2_ENGLISH);
+    });
+
+    it.each(KEETA_PHOTO_WARNING_CODES)("words the photo warning code %s under photoNotes in both languages", code => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, `aggregators.photoNotes.${code}`)).toBe("string");
         }
     });
 });

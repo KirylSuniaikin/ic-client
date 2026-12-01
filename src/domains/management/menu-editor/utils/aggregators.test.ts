@@ -9,12 +9,13 @@ import {
     liveProductsByCategory,
     menuIssueLines,
     photoNoteLines,
+    photoResultLines,
     sendNoteLines,
     sendProblemLines,
 } from "./aggregators";
 import { makeLiveMenu } from "../menuEditorFixtures.testutil";
 import type { KeetaLiveMenuDiffTO, KeetaLiveProductTO } from "../types";
-import { makeIssue, makeSyncLog, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
+import { makeIssue, makePhotoResult, makeSyncLog, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
 import type { KeetaMenuIssueTO, KeetaSyncCountsTO, KeetaSyncOutcome } from "../../keeta/types";
 
 interface Refusal {
@@ -258,14 +259,78 @@ describe("sendNoteLines", () => {
         const message = "Keeta answered 107000711: picture too small";
 
         expect(sendNoteLines([makeIssue({ code: "PICTURE_UPLOAD_FAILED", itemName: "Coca Cola", message })])).toEqual([
-            { name: "Coca Cola", message, key: null, detail: null },
+            { name: "Coca Cola", message, key: null, detail: null, outcome: null, code: null },
         ]);
     });
 
     it("turns a missing itemName into null", () => {
         const legacy: KeetaMenuIssueTO = JSON.parse('{"code":"X","openItemCode":null,"message":"Menu note"}');
 
-        expect(sendNoteLines([legacy])).toEqual([{ name: null, message: "Menu note", key: null, detail: null }]);
+        expect(sendNoteLines([legacy])).toEqual([{ name: null, message: "Menu note", key: null, detail: null, outcome: null, code: null }]);
+    });
+});
+
+describe("photoResultLines", () => {
+    it("orders failed, then uploaded, then unchanged, keeping the server's order within each", () => {
+        const lines = photoResultLines([
+            makePhotoResult({ productId: 1, itemName: "A", outcome: "UNCHANGED" }),
+            makePhotoResult({ productId: 2, itemName: "B", outcome: "UPLOADED" }),
+            makePhotoResult({ productId: 3, itemName: "C", outcome: "FAILED", reasonCode: "PHOTO_DOWNLOAD_FAILED" }),
+            makePhotoResult({ productId: 4, itemName: "D", outcome: "UPLOADED" }),
+            makePhotoResult({ productId: 5, itemName: "E", outcome: "FAILED", reasonCode: "PHOTO_TOO_LARGE" }),
+            makePhotoResult({ productId: 6, itemName: "F", outcome: "UNCHANGED" }),
+        ]);
+
+        expect(lines.map(line => line.name)).toEqual(["C", "E", "B", "D", "A", "F"]);
+    });
+
+    it("maps each FAILED code to its photo note and an unknown one to other", () => {
+        const failed = (reasonCode: string | null): string =>
+            photoResultLines([makePhotoResult({ outcome: "FAILED", reasonCode, reason: "no separator" })])[0].key ?? "";
+
+        for (const code of KEETA_PHOTO_WARNING_CODES) {
+            expect(failed(code)).toBe(`aggregators.photoNotes.${code}`);
+        }
+        expect(failed("PHOTO_SOMETHING_NEW")).toBe("aggregators.photoNotes.other");
+        expect(failed(null)).toBe("aggregators.photoNotes.other");
+    });
+
+    it("reads Keeta's words out of a rejected photo's reason", () => {
+        const [line] = photoResultLines([
+            makePhotoResult({ outcome: "FAILED", reasonCode: "PHOTO_UPLOAD_REJECTED", reason: "Keeta refused the photo (code 107000711): picture too small" }),
+        ]);
+
+        expect(line).toMatchObject({ key: "aggregators.photoNotes.rejectedWithReason", detail: "picture too small", outcome: "FAILED", code: "PHOTO_UPLOAD_REJECTED" });
+    });
+
+    it("words an enlarged upload with the small-source note", () => {
+        const [small, plain] = photoResultLines([
+            makePhotoResult({ outcome: "UPLOADED", reasonCode: "PHOTO_SOURCE_SMALL" }),
+            makePhotoResult({ outcome: "UPLOADED", reasonCode: null }),
+        ]);
+
+        expect(small.key).toBe("aggregators.photoNotes.PHOTO_SOURCE_SMALL");
+        expect(plain.key).toBe("aggregators.photoResults.reasons.UPLOADED");
+    });
+
+    it("words each UNCHANGED reason and falls back for an unknown one", () => {
+        const unchanged = (reasonCode: string | null): string | null =>
+            photoResultLines([makePhotoResult({ outcome: "UNCHANGED", reasonCode })])[0].key;
+
+        for (const code of ["PHOTO_NONE", "PHOTO_NOT_A_LINK", "PHOTO_REMOVED", "PHOTO_UPLOADED_BY_HAND", "PHOTO_CHANGED_DURING_SEND"]) {
+            expect(unchanged(code)).toBe(`aggregators.photoResults.reasons.${code}`);
+        }
+        expect(unchanged(null)).toBe("aggregators.photoResults.reasons.UNCHANGED");
+        expect(unchanged("PHOTO_SOMETHING_NEW")).toBe("aggregators.photoResults.reasons.UNCHANGED");
+    });
+
+    it("marks photo-warning and build-warning lines with no outcome", () => {
+        const [photo] = photoNoteLines([makeIssue({ code: "PHOTO_TOO_LARGE" })]);
+        const [build] = sendNoteLines([makeIssue({ code: "X" })]);
+
+        expect(photo.outcome).toBeNull();
+        expect(build.outcome).toBeNull();
+        expect(build.code).toBeNull();
     });
 });
 
@@ -274,14 +339,18 @@ describe("photoNoteLines", () => {
     it.each([...KEETA_PHOTO_WARNING_CODES])("maps the photo code %s to its own sentence", code => {
         const [line] = photoNoteLines([makeIssue({ code, itemName: "Coca Cola", message: "no separator here" })]);
 
-        expect(line).toEqual({ name: "Coca Cola", message: "no separator here", key: `aggregators.photoNotes.${code}`, detail: null });
+        expect(line).toEqual({ name: "Coca Cola", message: "no separator here", key: `aggregators.photoNotes.${code}`,
+            detail: null,
+            outcome: null,
+            code,
+        });
     });
 
     it("quotes Keeta's own words for a rejected upload, trimmed and without Keeta's code", () => {
         const message = "Keeta refused the photo (code 107000711):   picture too small  ";
 
         expect(photoNoteLines([makeIssue({ code: "PHOTO_UPLOAD_REJECTED", itemName: "Coca Cola", message })])).toEqual([
-            { name: "Coca Cola", message, key: "aggregators.photoNotes.rejectedWithReason", detail: "picture too small" },
+            { name: "Coca Cola", message, key: "aggregators.photoNotes.rejectedWithReason", detail: "picture too small", outcome: null, code: "PHOTO_UPLOAD_REJECTED" },
         ]);
     });
 

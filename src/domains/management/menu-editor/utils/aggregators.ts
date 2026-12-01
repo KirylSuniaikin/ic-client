@@ -1,7 +1,14 @@
 // What the Aggregators section derives from Keeta's answers. Pure, so the section and its hook share one
 // reading of "clean", of Keeta's findings and of the last sync time.
 import type { KeetaIssueLine } from "../../keeta/components/KeetaIssueList";
-import type { KeetaMenuIssueTO, KeetaSyncCountsTO, KeetaSyncLogTO, KeetaSyncReportTO } from "../../keeta/types";
+import type {
+    KeetaMenuIssueTO,
+    KeetaPhotoOutcome,
+    KeetaPhotoResultTO,
+    KeetaSyncCountsTO,
+    KeetaSyncLogTO,
+    KeetaSyncReportTO,
+} from "../../keeta/types";
 import { formatStamp } from "../../keeta/utils/keetaFormat";
 import type { KeetaLiveCategoryTO, KeetaLiveMenuDiffTO, KeetaLiveMenuTO, KeetaLiveProductTO } from "../types";
 
@@ -77,6 +84,8 @@ export const KEETA_PHOTO_WARNING_CODES = [
     "PHOTO_UPLOAD_REJECTED",
     "PHOTO_UPLOAD_UNREACHABLE",
     "PHOTO_SOURCE_SMALL",
+    "PHOTO_NOT_AN_IMAGE",
+    "PHOTO_NOT_FOUND",
 ] as const;
 export type KeetaPhotoWarningCode = (typeof KEETA_PHOTO_WARNING_CODES)[number];
 
@@ -93,6 +102,10 @@ export interface SendNoteLine {
     key: string | null;
     /** Keeta's own words for `aggregators.photoNotes.rejectedWithReason`; null otherwise. */
     detail: string | null;
+    /** Set on a per-product photo result; null on photo warnings and build warnings. */
+    outcome: KeetaPhotoOutcome | null;
+    /** The reason or issue code, for `data-issue-code` only; null for build warnings. */
+    code: string | null;
 }
 
 // `?? null`: sync rows and live-menu payloads written before the backend named its findings omit both members.
@@ -106,7 +119,7 @@ export function sendProblemLines(issues: readonly KeetaMenuIssueTO[]): SendProbl
 }
 
 export function sendNoteLines(issues: readonly KeetaMenuIssueTO[]): SendNoteLine[] {
-    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message, key: null, detail: null }));
+    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message, key: null, detail: null, outcome: null, code: null }));
 }
 
 const PHOTO_NOTES_PREFIX = "aggregators.photoNotes";
@@ -119,19 +132,60 @@ function keetaRejectionDetail(message: string): string | null {
     return detail === "" || detail === "null" ? null : detail;
 }
 
-function photoNoteKeyAndDetail(issue: KeetaMenuIssueTO): { key: string; detail: string | null } {
-    if (issue.code === "PHOTO_UPLOAD_REJECTED") {
-        const detail = keetaRejectionDetail(issue.message);
+function photoNoteKeyAndDetail(code: string, message: string): { key: string; detail: string | null } {
+    if (code === "PHOTO_UPLOAD_REJECTED") {
+        const detail = keetaRejectionDetail(message);
         return detail === null
             ? { key: `${PHOTO_NOTES_PREFIX}.PHOTO_UPLOAD_REJECTED`, detail: null }
             : { key: `${PHOTO_NOTES_PREFIX}.rejectedWithReason`, detail };
     }
-    return { key: isPhotoWarningCode(issue.code) ? `${PHOTO_NOTES_PREFIX}.${issue.code}` : `${PHOTO_NOTES_PREFIX}.other`, detail: null };
+    return { key: isPhotoWarningCode(code) ? `${PHOTO_NOTES_PREFIX}.${code}` : `${PHOTO_NOTES_PREFIX}.other`, detail: null };
 }
 
 /** The photo prep's warnings on a push as translated sentences; the PHOTO_* code is never shown. */
 export function photoNoteLines(issues: readonly KeetaMenuIssueTO[]): SendNoteLine[] {
-    return issues.map(issue => ({ name: issue.itemName ?? null, message: issue.message, ...photoNoteKeyAndDetail(issue) }));
+    return issues.map(issue => ({
+        name: issue.itemName ?? null,
+        message: issue.message,
+        ...photoNoteKeyAndDetail(issue.code, issue.message),
+        outcome: null,
+        code: issue.code,
+    }));
+}
+
+const PHOTO_RESULTS_PREFIX = "aggregators.photoResults";
+// The reasons an UNCHANGED result can carry; each has a sentence under `aggregators.photoResults.reasons`.
+const UNCHANGED_REASON_CODES = [
+    "PHOTO_NONE",
+    "PHOTO_NOT_A_LINK",
+    "PHOTO_REMOVED",
+    "PHOTO_UPLOADED_BY_HAND",
+    "PHOTO_CHANGED_DURING_SEND",
+] as const;
+const OUTCOME_RANK: Record<KeetaPhotoOutcome, number> = { FAILED: 0, UPLOADED: 1, UNCHANGED: 2 };
+
+function photoResultKeyAndDetail(result: KeetaPhotoResultTO): { key: string; detail: string | null } {
+    const code = result.reasonCode ?? "";
+    if (result.outcome === "FAILED") return photoNoteKeyAndDetail(code, result.reason ?? "");
+    if (result.outcome === "UPLOADED") {
+        const key = code === "PHOTO_SOURCE_SMALL" ? `${PHOTO_NOTES_PREFIX}.PHOTO_SOURCE_SMALL` : `${PHOTO_RESULTS_PREFIX}.reasons.UPLOADED`;
+        return { key, detail: null };
+    }
+    const known = (UNCHANGED_REASON_CODES as readonly string[]).includes(code);
+    return { key: `${PHOTO_RESULTS_PREFIX}.reasons.${known ? code : "UNCHANGED"}`, detail: null };
+}
+
+/** The photo prep's per-product results as note lines: failures first, then uploads, then unchanged; the server's order within each. */
+export function photoResultLines(results: readonly KeetaPhotoResultTO[]): SendNoteLine[] {
+    const lines = results.map(result => ({
+        name: result.itemName ?? null,
+        message: result.reason ?? "",
+        ...photoResultKeyAndDetail(result),
+        outcome: result.outcome,
+        code: result.reasonCode,
+    }));
+    // Array.prototype.sort is stable, so equal ranks keep the server's order.
+    return lines.sort((a, b) => OUTCOME_RANK[a.outcome] - OUTCOME_RANK[b.outcome]);
 }
 
 /**

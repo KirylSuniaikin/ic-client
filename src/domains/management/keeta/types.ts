@@ -241,6 +241,18 @@ export interface KeetaMenuIssueTO {
     menuItemGroupId: number | null;
 }
 
+export type KeetaPhotoOutcome = "UPLOADED" | "UNCHANGED" | "FAILED";
+
+export interface KeetaPhotoResultTO {
+    productId: number;
+    openItemCode: string;
+    itemName: string | null;
+    menuItemGroupId: number | null;
+    outcome: KeetaPhotoOutcome;
+    reasonCode: string | null;
+    reason: string | null;
+}
+
 export interface KeetaSyncReportTO {
     outcome: KeetaSyncOutcome;
     shopId: number | null;
@@ -256,6 +268,8 @@ export interface KeetaSyncReportTO {
     payload: unknown;
     /** What went wrong preparing product photos before a push, one entry per product. Always present; [] for dry runs and refusals. Separate from `warnings` (the menu build's findings). */
     photoWarnings: KeetaMenuIssueTO[];
+    /** One entry per product the push's photo prep considered; always present, [] for dry runs and refusals. */
+    photoResults: KeetaPhotoResultTO[];
 }
 
 export type KeetaSyncState = "PENDING" | "COMPLETED" | "COMPLETED_WITH_ERRORS" | "UNSOLICITED";

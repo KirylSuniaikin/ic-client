@@ -70,10 +70,15 @@ export function KeetaSendNotes({
                         const text = line.key === null ? line.message : t(line.key, { detail: line.detail });
                         // A photo note always names its product; a build warning keeps its old rule (no name, no prefix).
                         const name = line.key === null ? line.name : line.name ?? unnamed;
+                        const outcomeWord = line.outcome === null ? null : t(`aggregators.photoResults.outcome.${line.outcome}`);
                         return (
-                            <li key={`${line.name ?? ""}-${index}`}>
+                            <li
+                                key={`${line.name ?? ""}-${index}`}
+                                data-photo-outcome={line.outcome ?? undefined}
+                                data-issue-code={line.outcome === null ? undefined : line.code ?? undefined}
+                            >
                                 {name !== null && <strong>{name}</strong>}
-                                {name !== null ? ` — ${text}` : text}
+                                {name !== null ? ` — ${outcomeWord === null ? "" : `${outcomeWord}: `}${text}` : text}
                             </li>
                         );
                     })}

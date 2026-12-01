@@ -383,13 +383,31 @@
     "photoNotes": {
       "PHOTO_DOWNLOAD_FAILED": "Its photo could not be downloaded, so the photo on Keeta was not changed.",
       "PHOTO_TOO_LARGE": "Its photo is larger than 15 MB, so the photo on Keeta was not changed.",
-      "PHOTO_UNSUPPORTED_FORMAT": "Its photo is not a JPEG or PNG, so the photo on Keeta was not changed.",
+      "PHOTO_UNSUPPORTED_FORMAT": "Its photo is not a JPEG, PNG or WebP, so the photo on Keeta was not changed.",
+      "PHOTO_NOT_AN_IMAGE": "Its photo link returned a web page, not an image, so the photo on Keeta was not changed.",
+      "PHOTO_NOT_FOUND": "Its photo was not found in our menu photos, so the photo on Keeta was not changed.",
       "PHOTO_NOT_PREPARED": "Its photo could not be prepared for Keeta, so the photo on Keeta was not changed.",
       "PHOTO_UPLOAD_REJECTED": "Keeta refused its photo, so the photo on Keeta was not changed.",
       "rejectedWithReason": "Keeta refused its photo: \"{{detail}}\". The photo on Keeta was not changed.",
       "PHOTO_UPLOAD_UNREACHABLE": "Keeta could not be reached to upload its photo, so the photo on Keeta was not changed. Try sending again later.",
       "PHOTO_SOURCE_SMALL": "Its photo is smaller than Keeta's minimum, so it was enlarged and may look blurry.",
       "other": "Something went wrong with its photo, so the photo on Keeta may not have changed."
+    },
+    "photoResults": {
+      "outcome": {
+        "UPLOADED": "Uploaded",
+        "UNCHANGED": "Unchanged",
+        "FAILED": "Failed"
+      },
+      "reasons": {
+        "UPLOADED": "The new photo is on Keeta.",
+        "UNCHANGED": "The photo on Keeta is already up to date.",
+        "PHOTO_NONE": "No photo is set on the menu item.",
+        "PHOTO_NOT_A_LINK": "The menu item's photo is not a web address, so it cannot be sent.",
+        "PHOTO_REMOVED": "The photo was removed on purpose, so Keeta is sent no photo.",
+        "PHOTO_UPLOADED_BY_HAND": "The photo uploaded by hand in the Keeta catalog is kept.",
+        "PHOTO_CHANGED_DURING_SEND": "The product changed while sending; the next Send prepares its photo."
+      }
     },
     "live": {
       "title": "Keeta's menu: {{shop}}",
