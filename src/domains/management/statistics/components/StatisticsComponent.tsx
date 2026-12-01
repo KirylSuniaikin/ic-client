@@ -6,6 +6,7 @@ import {VendorSpendCard} from "../../consumption/components/VendorSpendCard";
 import {DoughUsageTable} from "./DoughUsageTable";
 import {ProductsTable} from "./ProductsTable";
 import {VatReportCard} from "./VatReportCard";
+import {ReportsExportCard} from "./ReportsExportCard";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import {StaffSummaryContent} from "../../shift/components/StaffSummaryContent";
 import PrepPlanTable from "./PrepPlanTable";
@@ -383,7 +384,12 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             <VendorSpendCard branchIds={allBranchIds}/>
                         </Box>
                     )}
-                    {mode === "Reports" && <VatReportCard branchId={singleScope.branch.id}/>}
+                    {mode === "Reports" && (
+                        <>
+                            <ReportsExportCard branchId={singleScope.branch.id} role={role}/>
+                            <VatReportCard branchId={singleScope.branch.id}/>
+                        </>
+                    )}
                     {mode === "Pricing" && (
                         <>
                             <ProductsTable role={role} onSettingsSaved={handleProductSettingsSaved}/>

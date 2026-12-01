@@ -13,7 +13,7 @@ type Stats = {
     branchName: string;
 }
 
-const inputStyle: React.CSSProperties = {
+export const inputStyle: React.CSSProperties = {
     padding: "10px",
     fontSize: "16px",
     width: "100%",

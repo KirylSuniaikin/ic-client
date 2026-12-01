@@ -956,3 +956,5 @@ export type CourierProductivitySingle = {
     splitCoverage: MetricCoverage;
     row: CourierProductivityRow;
 };
+
+export type ReportExportType = "SHIFTS" | "CONSUMPTION" | "PURCHASE" | "ACCOUNTING" | "BUSINESS_STATS";

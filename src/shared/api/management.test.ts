@@ -1762,3 +1762,49 @@ describe.each(PDF_CASES)("discipline PDF: $name", ({ call, url, fallback }) => {
         await expect(call()).rejects.toThrow("the server had a problem — try again in a minute");
     });
 });
+
+describe("downloadReportExport", () => {
+    it("GETs the export URL with one repeated reports param per type and returns the header filename", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="nov-26-reports.zip"' },
+        }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "ACCOUNTING"]);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/reports/export?branchId=b1&month=2026-11&reports=SHIFTS&reports=ACCOUNTING");
+        expect(init.method).toBe("GET");
+        expect(result.filename).toBe("nov-26-reports.zip");
+        expect(result.blob).toBeInstanceOf(Blob);
+    });
+
+    it("falls back to the single-report CSV name when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("csv", { status: 200 }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"]);
+
+        expect(result.filename).toBe("nov-26-shifts.csv");
+    });
+
+    it("falls back to the ZIP name for two or more reports when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "PURCHASE"]);
+
+        expect(result.filename).toBe("nov-26-reports.zip");
+    });
+
+    it("throws the server message on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Business stats are owner-only" }, 403));
+
+        await expect(discipline.downloadReportExport("b1", "2026-11", ["BUSINESS_STATS"]))
+            .rejects.toThrow("Business stats are owner-only");
+    });
+
+    it("throws HTTP <status> on a bodiless 500", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"])).rejects.toThrow("HTTP 500");
+    });
+});
