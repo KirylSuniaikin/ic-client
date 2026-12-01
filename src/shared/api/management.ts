@@ -28,6 +28,8 @@ import { DuplicateVendorNameError } from '../../domains/management/purchases/typ
 import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
 import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
+import type { ReportExportType } from '../../domains/management/statistics/types';
+import { reportExportFallbackFilename } from '../../domains/management/statistics/reportExport';
 import type {
     BaseShiftResponse,
     CreateShiftReportTO,
@@ -677,6 +679,22 @@ export async function downloadSalarySlip(
     const blob = await res.blob();
     const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
         ?? `Salary_Slip_${yearMonth}.pdf`;
+    return {blob, filename};
+}
+
+export type ReportExportDownload = SalarySlipDownload;
+
+// One CSV for a single report, a ZIP for two or more; the server names the file.
+export async function downloadReportExport(
+    branchId: string, month: string, reports: ReadonlyArray<ReportExportType>,
+): Promise<ReportExportDownload> {
+    const params = new URLSearchParams({branchId, month});
+    reports.forEach((type) => params.append("reports", type));
+    const res = await authFetch(BASE_URL + "/reports/export?" + params, {method: "GET"});
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
+        ?? reportExportFallbackFilename(month, reports);
     return {blob, filename};
 }
 

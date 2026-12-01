@@ -20,7 +20,8 @@ jest.mock("./PrepPlanTable", () => ({ __esModule: true, default: () => null }));
 jest.mock("./DoughUsageTable", () => ({ DoughUsageTable: () => null }));
 jest.mock("../../consumption/components/ConsumptionStatistics", () => ({ ConsumptionStatistics: () => null }));
 jest.mock("../../consumption/components/VendorSpendCard", () => ({ VendorSpendCard: () => null }));
-jest.mock("./VatReportCard", () => ({ VatReportCard: () => null }));
+jest.mock("./VatReportCard", () => ({ VatReportCard: () => <div data-testid="vat-report-card"/> }));
+jest.mock("./ReportsExportCard", () => ({ ReportsExportCard: () => <div data-testid="reports-export-card"/> }));
 jest.mock("./ProductsTable", () => ({ ProductsTable: () => <div data-testid="products-table"/> }));
 jest.mock("../../shift/components/StaffSummaryContent", () => ({ StaffSummaryContent: () => null }));
 jest.mock("./business/BusinessTab", () => ({ __esModule: true, default: () => null }));
@@ -270,6 +271,18 @@ describe("StatisticsComponent", () => {
 
             await switchTab("Reports");
             expect(screen.queryByRole("combobox")).toBeNull();
+        });
+    });
+
+    describe("Reports tab", () => {
+        it("renders the export card before the VAT report card", async () => {
+            renderWithTwoBranches();
+
+            await switchTab("Reports");
+
+            const exportCard = screen.getByTestId("reports-export-card");
+            const vatCard = screen.getByTestId("vat-report-card");
+            expect(exportCard.compareDocumentPosition(vatCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         });
     });
 
