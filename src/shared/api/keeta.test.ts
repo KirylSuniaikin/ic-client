@@ -15,6 +15,7 @@ import {
     fetchKeetaProduct,
     fetchKeetaProducts,
     fetchKeetaStatus,
+    fetchKeetaStatuses,
     fetchKeetaSyncs,
     mapKeetaShopToBranch,
     pushKeetaHours,
@@ -24,6 +25,7 @@ import {
     runKeetaConnectionTest,
     setKeetaItemAvailableTime,
     setKeetaOptionRelatedProduct,
+    setKeetaProductStatus,
     syncKeetaMenu,
     updateKeetaGroup,
     updateKeetaOption,
@@ -412,6 +414,53 @@ describe("keeta api: catalog modifier URLs, methods and bodies", () => {
 
         expect(calledUrl()).toBe(url);
         expect(calledInit().method).toBe("DELETE");
+    });
+});
+
+describe("keeta api: the Sell on Keeta switches", () => {
+    const CATALOG = `${BASE}/menu/catalog`;
+
+    it("reads the statuses from GET …/catalog/statuses", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ products: [], options: [] }));
+
+        const statuses = await fetchKeetaStatuses();
+
+        expect(calledUrl()).toBe(`${CATALOG}/statuses`);
+        expect(calledInit().method).toBe("GET");
+        expect(statuses).toEqual({ products: [], options: [] });
+    });
+
+    it("puts the product switch and returns the answer", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ outcome: "PUSHED", enabled: false, message: "ok", shops: [] }));
+
+        const change = await setKeetaProductStatus(12, false);
+
+        expect(calledUrl()).toBe(`${CATALOG}/products/12/status`);
+        expect(calledInit().method).toBe("PUT");
+        expect(JSON.parse(String(calledInit().body))).toEqual({ enabled: false });
+        expect(change.outcome).toBe("PUSHED");
+    });
+
+    it.each([
+        [409, "BUSY"],
+        [409, "NOT_CONNECTED"],
+        [502, "FAILED"],
+    ])("returns the outcome body of a %i (%s) instead of throwing", async (status, outcome) => {
+        mockAuthFetch.mockResolvedValueOnce(json({ outcome, enabled: true, message: "no", shops: [] }, status));
+
+        const change = await setKeetaProductStatus(12, false);
+
+        expect(change).toMatchObject({ outcome, enabled: true });
+    });
+
+    it("throws a KeetaApiError with Spring's message on a 404", async () => {
+        const message = "No Keeta product 12";
+        mockAuthFetch.mockResolvedValueOnce(json({ status: 404, error: "Not Found", message }, 404));
+
+        const error = await caught(setKeetaProductStatus(12, true));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status: 404, outcome: null });
     });
 });
 

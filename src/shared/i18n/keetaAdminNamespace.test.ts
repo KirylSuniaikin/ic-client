@@ -225,6 +225,9 @@ const KEETA_NAMESPACE_FILES = [
     "keeta/hooks/useKeetaProductList.ts",
     "keeta/components/modifiers/RelatedProductField.tsx",
     "keeta/components/modifiers/NestedGroupsField.tsx",
+    "keeta/hooks/useKeetaStatuses.ts",
+    "keeta/utils/keetaStatusText.ts",
+    "keeta/components/modifiers/KeetaStatusPill.tsx",
 ];
 
 /**
@@ -256,7 +259,47 @@ describe("i18n keetaAdmin namespace: the Keeta tab and the Aggregators screen", 
 const MODIFIERS_W1_ENGLISH = {
     tabs: { modifiers: "Modifiers" },
     modifiers: {
-        hint: "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab.",
+        hint: "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab; the Sell on Keeta switches reach Keeta at once.",
+    },
+};
+
+// The English the Sell on Keeta switches' tests assert, word for word.
+const MODIFIERS_STATUS_ENGLISH = {
+    modifiers: {
+        status: {
+            onSale: "On sale",
+            soldOut: "Sold out",
+            soldOutNotAvailable: "Sold out (not available at the branch)",
+            soldOutRequiredGroup: "Sold out (a required choice has nothing on sale)",
+            notOnKeeta: "Not on Keeta",
+            notAvailableNote: "Not available at {{branches}}. The POS availability switch controls it; this switch can only keep it sold out.",
+            requiredGroupNote: "A required choice group has no option on sale, so Keeta cannot sell it.",
+            switchLabel: "Sell {{name}} on Keeta",
+            loadFailed: "Could not read the Keeta statuses: {{error}}",
+            toast: {
+                soldOut: "Sold out on Keeta",
+                onSale: "On sale on Keeta",
+                staysSoldOut: "Saved. It stays sold out on Keeta because it is not available at {{branches}}.",
+                staysSoldOutRequiredGroup: "Saved. It stays sold out on Keeta because a required choice group has nothing on sale.",
+                requiredGroup: "This is the last option on sale in a required group, so {{products}} goes sold out on Keeta.",
+                savedNotPushed: "Saved. It reaches Keeta at the next Send to Keeta.",
+                notChangedOn: "Not changed on {{shop}}: {{why}}.",
+                shop: "shop {{id}}",
+                why: {
+                    refused: "Keeta refused it: {{reason}}",
+                    refusedBare: "Keeta refused it",
+                    unreachable: "Keeta could not be reached",
+                    busy: "another menu update was running",
+                    notConnected: "Keeta is not connected",
+                },
+                busy: "Keeta is busy with another menu update, so nothing was changed. Try again in a minute.",
+                notConnected: "Keeta is not connected, so nothing was changed. Reconnect it under Aggregators → Keeta → Status.",
+                refused: "Keeta refused the change, so nothing was changed: {{reason}}",
+                refusedBare: "Keeta refused the change, so nothing was changed.",
+                unreachable: "Keeta could not be reached, so nothing was changed. Try again.",
+                requestFailed: "Could not change the Keeta status: {{error}}",
+            },
+        },
     },
 };
 
@@ -404,6 +447,7 @@ const MODIFIERS_W6_ENGLISH = {
 describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
     it("ships the English strings the Modifiers tab's tests assert word for word", () => {
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
+        expect(enKeetaAdmin).toMatchObject(MODIFIERS_STATUS_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W2_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W3_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W5_ENGLISH);

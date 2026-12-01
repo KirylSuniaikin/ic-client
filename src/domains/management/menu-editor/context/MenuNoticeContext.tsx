@@ -6,12 +6,23 @@ import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 
 export type MenuNoticeKind = "created" | "saved" | "archived" | "restored" | "deleted";
 
+export type MenuNoticeSeverity = "success" | "warning" | "error";
+
 /** What a form reports once the server has taken a write: what happened, to what, and what the server remarked on. */
-export interface MenuNotice {
+export interface MenuWriteNotice {
     kind: MenuNoticeKind;
     name: string;
     warnings: string[];
 }
+
+/** A finished sentence the caller worded itself (the Keeta status switches), shown as is with its own severity. */
+export interface MenuMessageNotice {
+    kind: "message";
+    text: string;
+    severity: MenuNoticeSeverity;
+}
+
+export type MenuNotice = MenuWriteNotice | MenuMessageNotice;
 
 type Notify = (notice: MenuNotice) => void;
 
@@ -21,6 +32,16 @@ const WARNING_DURATION_MS = 10000;
 // notice that has nowhere to show is harmless there. Only the Menu screen shows them.
 // Exported for tests, which pass a jest.fn as the value; production code goes through MenuNoticeProvider and useMenuNotice.
 export const MenuNoticeContext = createContext<Notify>(() => undefined);
+
+function describeNotice(
+    notice: MenuNotice | null,
+    t: (key: string, values?: Record<string, string>) => string
+): { message: string; severity: MenuNoticeSeverity } {
+    if (notice === null) return { message: "", severity: "success" };
+    if (notice.kind === "message") return { message: notice.text, severity: notice.severity };
+    const message = [t(`notices.${notice.kind}`, { name: notice.name }), ...notice.warnings].join(" ");
+    return { message, severity: notice.warnings.length > 0 ? "warning" : "success" };
+}
 
 /** Renders the one snackbar of the Menu screen; a newer notice replaces the older one. */
 export function MenuNoticeProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -35,9 +56,8 @@ export function MenuNoticeProvider({ children }: { children: React.ReactNode }):
     }, []);
 
     const { notice, open } = state;
-    const hasWarnings = notice !== null && notice.warnings.length > 0;
-    const message =
-        notice === null ? "" : [t(`notices.${notice.kind}`, { name: notice.name }), ...notice.warnings].join(" ");
+    const { message, severity } = describeNotice(notice, t);
+    const longLived = severity !== "success";
 
     const value = useMemo(() => notify, [notify]);
     return (
@@ -49,8 +69,8 @@ export function MenuNoticeProvider({ children }: { children: React.ReactNode }):
                 <ErrorSnackbar
                     open={open}
                     message={message}
-                    severity={hasWarnings ? "warning" : "success"}
-                    duration={hasWarnings ? WARNING_DURATION_MS : undefined}
+                    severity={severity}
+                    duration={longLived ? WARNING_DURATION_MS : undefined}
                     handleClose={handleClose}
                 />
             </Portal>

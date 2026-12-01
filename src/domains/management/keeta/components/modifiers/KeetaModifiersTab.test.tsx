@@ -15,6 +15,7 @@ import {
     fetchKeetaProduct,
     fetchKeetaProducts,
     fetchKeetaStatus,
+    fetchKeetaStatuses,
     fetchKeetaSyncs,
     mapKeetaShopToBranch,
     pushKeetaHours,
@@ -27,7 +28,7 @@ import {
     updateKeetaGroup,
     updateKeetaOption,
 } from "../../../../../shared/api/keeta";
-import { makeGroup, makeKeetaCategory, makeProductSummary } from "../../keetaCatalogFixtures.testutil";
+import { makeGroup, makeKeetaCategory, makeProductStatus, makeProductSummary, makeStatuses } from "../../keetaCatalogFixtures.testutil";
 import { KeetaModifiersTab } from "./KeetaModifiersTab";
 
 jest.mock("../../../../../shared/api/keeta");
@@ -47,6 +48,7 @@ const EVERY_KEETA_CALL = {
     fetchKeetaProduct,
     fetchKeetaProducts,
     fetchKeetaStatus,
+    fetchKeetaStatuses,
     fetchKeetaSyncs,
     mapKeetaShopToBranch,
     pushKeetaHours,
@@ -71,7 +73,7 @@ describe("KeetaModifiersTab", () => {
 
         expect(screen.getByTestId("keeta-modifiers")).toBeTruthy();
         expect(screen.getByTestId("keeta-modifiers-hint").textContent).toBe(
-            "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab."
+            "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab; the Sell on Keeta switches reach Keeta at once."
         );
         await screen.findByTestId("keeta-group-row-41");
     });
@@ -117,6 +119,22 @@ describe("KeetaModifiersTab: the Products card", () => {
             makeProductSummary({ id: 30, categoryId: 1, displayName: "Cola" }),
         ]);
         jest.mocked(fetchKeetaCategories).mockResolvedValue([makeKeetaCategory({ id: 1 })]);
+        jest.mocked(fetchKeetaStatuses).mockResolvedValue(makeStatuses({ products: [makeProductStatus({ productId: 12 })] }));
+    });
+
+    it("reads the Keeta statuses only once the Products card opens", async () => {
+        render(
+            <React.StrictMode>
+                <KeetaModifiersTab />
+            </React.StrictMode>
+        );
+        await screen.findByTestId("keeta-group-row-41");
+        expect(fetchKeetaStatuses).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByTestId("keeta-modifiers-products-toggle"));
+
+        await screen.findByTestId("keeta-product-status-12");
+        expect(fetchKeetaStatuses).toHaveBeenCalledTimes(1);
     });
 
     it("starts folded and reads no product or category", async () => {

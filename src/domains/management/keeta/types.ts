@@ -558,3 +558,80 @@ export interface KeetaItemAvailableTimeTO {
     availableTime: KeetaAvailableTimeTO | null;
     mixed: boolean;
 }
+
+// ---- Sell on Keeta switches (GET /statuses, PUT /products/{id}/status, PUT /options/{id}/status) ----
+
+export type KeetaSellStatus = "ON_SALE" | "SOLD_OUT" | "NOT_ON_KEETA";
+export type KeetaSoldOutReason = "NOT_AVAILABLE_AT_BRANCH" | "SWITCHED_OFF" | "REQUIRED_GROUP";
+
+export interface KeetaBranchRefTO {
+    branchId: string;
+    branchName: string | null;
+}
+
+export interface KeetaProductStatusTO {
+    productId: number;
+    code: string;
+    /** The owner's "sell on Keeta" setting; the pill shows keetaStatus, the effective result. */
+    enabled: boolean;
+    keetaStatus: KeetaSellStatus;
+    soldOutReason: KeetaSoldOutReason | null;
+    unavailableAt: KeetaBranchRefTO[];
+}
+
+export interface KeetaOptionStatusTO {
+    optionId: number;
+    code: string;
+    groupId: number;
+    enabled: boolean;
+    keetaStatus: KeetaSellStatus;
+    soldOutReason: KeetaSoldOutReason | null;
+    unavailableAt: KeetaBranchRefTO[];
+}
+
+export interface KeetaCatalogStatusesTO {
+    products: KeetaProductStatusTO[];
+    options: KeetaOptionStatusTO[];
+}
+
+export interface KeetaStatusRequest {
+    enabled: boolean;
+}
+
+export type KeetaToggleOutcome = "PUSHED" | "PARTIAL" | "SAVED_NOT_PUSHED" | "BUSY" | "NOT_CONNECTED" | "FAILED";
+export type KeetaShopPushOutcome =
+    | "PUSHED"
+    | "ALREADY_ON_KEETA"
+    | "NOT_SENT_YET"
+    | "SKIPPED"
+    | "BUSY"
+    | "NOT_CONNECTED"
+    | "REFUSED"
+    | "UNREACHABLE";
+
+export interface KeetaShopPushTO {
+    shopId: number;
+    shopName: string | null;
+    branchId: string | null;
+    outcome: KeetaShopPushOutcome;
+    keetaCode: number | null;
+    keetaMessage: string | null;
+}
+
+/** The last option on sale of a required group went off, so these products are sold out on Keeta. */
+export interface KeetaRequiredGroupEffectTO {
+    groupId: number;
+    groupCode: string;
+    groupName: string;
+    products: KeetaUsageRefTO[];
+}
+
+export interface KeetaStatusChangeTO {
+    outcome: KeetaToggleOutcome;
+    enabled: boolean;
+    message: string;
+    product: KeetaProductStatusTO | null;
+    option: KeetaOptionStatusTO | null;
+    shops: KeetaShopPushTO[];
+    requiredGroup: KeetaRequiredGroupEffectTO | null;
+}

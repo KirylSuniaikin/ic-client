@@ -1,9 +1,13 @@
 import type {
+    KeetaCatalogStatusesTO,
     KeetaCategoryTO,
     KeetaGroupSummaryTO,
     KeetaItemAvailableTimeTO,
+    KeetaProductStatusTO,
     KeetaProductSummaryTO,
     KeetaProductTO,
+    KeetaShopPushTO,
+    KeetaStatusChangeTO,
 } from "./types";
 
 /**
@@ -102,6 +106,47 @@ export function makeGroup(overrides: Partial<KeetaGroupSummaryTO> = {}): KeetaGr
         optionCount: 3,
         productCount: 1,
         nestingOptionCount: 0,
+        ...overrides,
+    };
+}
+
+export function makeProductStatus(overrides: Partial<KeetaProductStatusTO> = {}): KeetaProductStatusTO {
+    return {
+        productId: 12,
+        code: "spu-12",
+        enabled: true,
+        keetaStatus: "ON_SALE",
+        soldOutReason: null,
+        unavailableAt: [],
+        ...overrides,
+    };
+}
+
+export function makeStatuses(overrides: Partial<KeetaCatalogStatusesTO> = {}): KeetaCatalogStatusesTO {
+    return { products: [], options: [], ...overrides };
+}
+
+export function makeShopPush(overrides: Partial<KeetaShopPushTO> = {}): KeetaShopPushTO {
+    return {
+        shopId: 7,
+        shopName: "Seef shop",
+        branchId: "branch-b",
+        outcome: "PUSHED",
+        keetaCode: null,
+        keetaMessage: null,
+        ...overrides,
+    };
+}
+
+export function makeStatusChange(overrides: Partial<KeetaStatusChangeTO> = {}): KeetaStatusChangeTO {
+    return {
+        outcome: "PUSHED",
+        enabled: false,
+        message: "Done",
+        product: null,
+        option: null,
+        shops: [makeShopPush()],
+        requiredGroup: null,
         ...overrides,
     };
 }

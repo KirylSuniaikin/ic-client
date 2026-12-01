@@ -5,6 +5,7 @@ import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { knownCount } from "../../../_shared/utils/requestText";
 import { MenuNoticeProvider } from "../../../menu-editor/context/MenuNoticeContext";
+import { KeetaStatusProvider } from "../../context/KeetaStatusContext";
 import { useKeetaGroupList } from "../../hooks/useKeetaGroups";
 import { useKeetaProductList } from "../../hooks/useKeetaProductList";
 import { GroupList } from "./GroupList";
@@ -18,7 +19,9 @@ import { ProductList } from "./ProductList";
 export function KeetaModifiersTab(): React.JSX.Element {
     return (
         <MenuNoticeProvider>
-            <ModifiersContent />
+            <KeetaStatusProvider>
+                <ModifiersContent />
+            </KeetaStatusProvider>
         </MenuNoticeProvider>
     );
 }

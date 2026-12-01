@@ -13,6 +13,7 @@ import type {
     GroupRequest,
     ItemAvailableTimeRequest,
     KeetaAvailableTimeTO,
+    KeetaCatalogStatusesTO,
     KeetaCategoryTO,
     KeetaConnectionTestTO,
     KeetaGroupDetailTO,
@@ -24,6 +25,8 @@ import type {
     KeetaProductSummaryTO,
     KeetaProductTO,
     KeetaShopTO,
+    KeetaStatusChangeTO,
+    KeetaStatusRequest,
     KeetaStatusTO,
     KeetaSyncLogTO,
     KeetaSyncReportTO,
@@ -317,5 +320,24 @@ export function replaceKeetaOptionGroups(id: number, groupIds: number[]): Promis
         method: "PUT",
         headers: JSON_HEADERS,
         body: JSON.stringify({ groupIds }),
+    });
+}
+
+// ---- Sell on Keeta switches ----
+
+export function fetchKeetaStatuses(): Promise<KeetaCatalogStatusesTO> {
+    return requestJson<KeetaCatalogStatusesTO>(`${CATALOG}/statuses`, { method: "GET" });
+}
+
+/**
+ * The answer is the outcome: 409 (busy, not connected) and 502 (Keeta refused) return their body; a 404, 400 or 403
+ * is thrown. A change takes up to 30 s per shop.
+ */
+export function setKeetaProductStatus(id: number, enabled: boolean): Promise<KeetaStatusChangeTO> {
+    const body: KeetaStatusRequest = { enabled };
+    return requestOutcome<KeetaStatusChangeTO>(`${CATALOG}/products/${id}/status`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
     });
 }

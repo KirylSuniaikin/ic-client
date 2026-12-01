@@ -78,6 +78,24 @@ describe("MenuNoticeContext", () => {
         await waitFor(() => expect(screen.queryByText("Pepperoni restored")).toBeNull());
     });
 
+    it("shows a worded message as is, with its own severity", () => {
+        render(<MenuNoticeProvider><Raiser notice={{ kind: "message", text: "Sold out on Keeta", severity: "success" }} /></MenuNoticeProvider>);
+
+        fireEvent.click(screen.getByTestId("raise"));
+
+        const message = screen.getByText("Sold out on Keeta");
+        expect(message.closest(".MuiAlert-root")?.className).toContain("MuiAlert-filledSuccess");
+    });
+
+    it("shows an error message as an error", () => {
+        render(<MenuNoticeProvider><Raiser notice={{ kind: "message", text: "Keeta refused it", severity: "error" }} /></MenuNoticeProvider>);
+
+        fireEvent.click(screen.getByTestId("raise"));
+
+        const message = screen.getByText("Keeta refused it");
+        expect(message.closest(".MuiAlert-root")?.className).toContain("MuiAlert-filledError");
+    });
+
     it("is a no-op outside a provider", () => {
         const { result } = renderHook(() => useMenuNotice());
 
