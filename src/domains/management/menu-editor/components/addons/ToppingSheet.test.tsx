@@ -421,6 +421,7 @@ describe("ToppingSheet: the photo", () => {
         const { onClose } = renderSheet({ ...STORED, photo: LEGACY_LINK });
 
         fireEvent.click(screen.getByTestId("menu-drizzle-photo-remove"));
+        fireEvent.click(await screen.findByTestId("menu-drizzle-photo-delete-confirm-confirm"));
         await waitFor(() => expect(textOf("menu-drizzle-photo-source")).toBe("No photo"));
         save();
 
@@ -431,11 +432,13 @@ describe("ToppingSheet: the photo", () => {
     it("lets an upload win over an earlier Remove, and a Remove win over an earlier upload", async () => {
         renderSheet({ ...STORED, photo: OWN_PHOTO });
         fireEvent.click(screen.getByTestId("menu-drizzle-photo-remove"));
+        fireEvent.click(await screen.findByTestId("menu-drizzle-photo-delete-confirm-confirm"));
         await waitFor(() => expect(textOf("menu-drizzle-photo-source")).toBe("No photo"));
 
         chooseFile(new File(["bytes"], "ranch.jpg", { type: "image/jpeg" }));
         await waitFor(() => expect(textOf("menu-drizzle-photo-source")).toBe("Uploaded photo"));
         fireEvent.click(screen.getByTestId("menu-drizzle-photo-remove"));
+        fireEvent.click(await screen.findByTestId("menu-drizzle-photo-delete-confirm-confirm"));
         await waitFor(() => expect(textOf("menu-drizzle-photo-source")).toBe("No photo"));
         save();
 
@@ -447,6 +450,22 @@ describe("ToppingSheet: the photo", () => {
         renderSheet(STORED);
 
         expect(screen.queryByTestId("menu-drizzle-photo-remove")).toBeNull();
+    });
+
+    it("asks before deleting the photo and keeps it on Cancel", async () => {
+        const { onClose } = renderSheet({ ...STORED, photo: OWN_PHOTO });
+
+        fireEvent.click(screen.getByTestId("menu-drizzle-photo-remove"));
+        const sheet = await screen.findByTestId("menu-drizzle-photo-delete-confirm");
+        expect(sheet.textContent).toContain("The photo is removed when you save. You can upload a new one any time.");
+        fireEvent.click(screen.getByTestId("menu-drizzle-photo-delete-confirm-cancel"));
+
+        await waitFor(() => expect(screen.queryByTestId("menu-drizzle-photo-delete-confirm")).toBeNull());
+        expect(textOf("menu-drizzle-photo-source")).toBe("Uploaded photo");
+        expect(screen.getByTestId("menu-drizzle-photo-remove")).toBeTruthy();
+        save();
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: false });
     });
 });
 

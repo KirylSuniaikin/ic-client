@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import { describeError } from "../utils/requestText";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "./adminStyles";
@@ -139,7 +140,7 @@ export function PhotoUploadField({
                         color="error"
                         onClick={() => void runAction("remove", onRemove)}
                         disabled={locked}
-                        startIcon={busy === "remove" ? <CircularProgress size={16} color="inherit" /> : undefined}
+                        startIcon={busy === "remove" ? <CircularProgress size={16} color="inherit" /> : <DeleteOutlineRoundedIcon fontSize="small" />}
                         sx={ADMIN_PILL_BUTTON_SX}
                         data-testid={`${testId}-remove`}
                     >

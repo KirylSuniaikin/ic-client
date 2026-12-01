@@ -148,14 +148,20 @@
   "photo": {
     "upload": "Upload photo",
     "replace": "Replace photo",
-    "remove": "Remove photo",
+    "remove": "Delete photo",
     "alt": "Photo",
-    "hint": "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450 in 4:3.",
+    "hint": "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges.",
     "source": {
       "uploaded": "Uploaded photo",
       "builtIn": "Built-in photo, matched by name",
       "link": "Linked photo",
       "none": "No photo"
+    },
+    "deleteConfirm": {
+      "title": "Delete photo?",
+      "message": "The photo is removed when you save. You can upload a new one any time.",
+      "messageBuiltIn": "The photo is removed when you save. The website may keep showing the built-in photo matched by name, but Keeta gets no photo.",
+      "confirm": "Delete photo"
     }
   },
   "addons": {

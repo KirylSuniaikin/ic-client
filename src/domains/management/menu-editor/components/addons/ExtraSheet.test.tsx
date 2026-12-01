@@ -547,6 +547,7 @@ describe("ExtraSheet: the photo", () => {
         const { onClose } = renderSheet({ ...STORED, photo: OWN_PHOTO });
 
         fireEvent.click(screen.getByTestId("menu-extra-photo-remove"));
+        fireEvent.click(await screen.findByTestId("menu-extra-photo-delete-confirm-confirm"));
 
         await waitFor(() => expect(textOf("menu-extra-photo-source")).toBe("No photo"));
         expect(screen.queryByTestId("menu-extra-photo-remove")).toBeNull();
@@ -567,12 +568,29 @@ describe("ExtraSheet: the photo", () => {
         expect(screen.queryByTestId("menu-extra-photo-remove")).toBeNull();
     });
 
+    it("asks before deleting the photo and keeps it on Cancel", async () => {
+        const { onClose } = renderSheet({ ...STORED, photo: OWN_PHOTO });
+
+        fireEvent.click(screen.getByTestId("menu-extra-photo-remove"));
+        const sheet = await screen.findByTestId("menu-extra-photo-delete-confirm");
+        expect(sheet.textContent).toContain("The photo is removed when you save. You can upload a new one any time.");
+        fireEvent.click(screen.getByTestId("menu-extra-photo-delete-confirm-cancel"));
+
+        await waitFor(() => expect(screen.queryByTestId("menu-extra-photo-delete-confirm")).toBeNull());
+        expect(textOf("menu-extra-photo-source")).toBe("Uploaded photo");
+        expect(screen.getByTestId("menu-extra-photo-remove")).toBeTruthy();
+        save();
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: false });
+    });
+
     it("clears the photo after an upload is removed again", async () => {
         const { onClose } = renderSheet(STORED);
         chooseFile(new File(["bytes"], "cheese.jpg", { type: "image/jpeg" }));
         await waitFor(() => expect(textOf("menu-extra-photo-source")).toBe("Uploaded photo"));
 
         fireEvent.click(screen.getByTestId("menu-extra-photo-remove"));
+        fireEvent.click(await screen.findByTestId("menu-extra-photo-delete-confirm-confirm"));
         await waitFor(() => expect(textOf("menu-extra-photo-source")).toBe("No photo"));
         save();
 
@@ -583,6 +601,7 @@ describe("ExtraSheet: the photo", () => {
     it("lets an upload win over an earlier Remove", async () => {
         const { onClose } = renderSheet({ ...STORED, photo: OWN_PHOTO });
         fireEvent.click(screen.getByTestId("menu-extra-photo-remove"));
+        fireEvent.click(await screen.findByTestId("menu-extra-photo-delete-confirm-confirm"));
         await waitFor(() => expect(textOf("menu-extra-photo-source")).toBe("No photo"));
 
         chooseFile(new File(["bytes"], "cheese.jpg", { type: "image/jpeg" }));

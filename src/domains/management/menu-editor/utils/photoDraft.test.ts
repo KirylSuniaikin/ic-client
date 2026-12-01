@@ -3,7 +3,7 @@ import {
     CLEARED_PHOTO,
     UNCHANGED_PHOTO,
     addonPhotoPreview,
-    canRemovePhoto,
+    hasStoredPhoto,
     itemPhotoPreview,
     photoRequestFields,
     uploadedPhoto,
@@ -122,16 +122,23 @@ describe("addonPhotoPreview: an extra or drizzle is shown raw", () => {
     });
 });
 
-describe("canRemovePhoto (D5)", () => {
-    const REMOVABLE: Array<[PhotoSource, boolean]> = [
-        ["uploaded", true],
-        ["link", true],
-        ["builtIn", false],
-        ["none", false],
+describe("hasStoredPhoto (S6)", () => {
+    const STORED_CASES: Array<[string, string | null, PhotoDraft, boolean]> = [
+        ["answers true for a stored link the built-in photo hides", LINK, UNCHANGED_PHOTO, true],
+        ["answers true for our own upload", OWN, UNCHANGED_PHOTO, true],
+        ["answers false for nothing stored", null, UNCHANGED_PHOTO, false],
+        ["answers false for a blank stored link", "   ", UNCHANGED_PHOTO, false],
+        ["answers false once Delete was confirmed", OWN, CLEARED_PHOTO, false],
+        ["answers true for an upload over nothing stored", null, UPLOADED, true],
     ];
 
-    it.each(REMOVABLE)("for a %s photo answers %s", (source, expected) => {
-        expect(canRemovePhoto({ url: source === "none" ? null : OWN, source })).toBe(expected);
+    it.each(STORED_CASES)("%s", (_label, stored, draft, expected) => {
+        expect(hasStoredPhoto(stored, draft)).toBe(expected);
+    });
+
+    it("answers true for the stored link of a name whose preview is built in", () => {
+        expect(itemPhotoPreview("Margherita", LINK, UNCHANGED_PHOTO).source).toBe("builtIn");
+        expect(hasStoredPhoto(LINK, UNCHANGED_PHOTO)).toBe(true);
     });
 });
 

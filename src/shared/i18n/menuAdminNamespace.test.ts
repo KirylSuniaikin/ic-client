@@ -789,3 +789,32 @@ describe("i18n menuAdmin namespace: the Keeta selling time strings", () => {
         }
     });
 });
+
+const PHOTO_W1_ENGLISH = {
+    photo: {
+        remove: "Delete photo",
+        hint: "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges.",
+        deleteConfirm: {
+            title: "Delete photo?",
+            message: "The photo is removed when you save. You can upload a new one any time.",
+            messageBuiltIn:
+                "The photo is removed when you save. The website may keep showing the built-in photo matched by name, but Keeta gets no photo.",
+            confirm: "Delete photo",
+        },
+    },
+};
+
+describe("the photo field strings", () => {
+    it("ships the English strings the photo field's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(PHOTO_W1_ENGLISH);
+    });
+
+    it("finds in both languages every key the photo field names", () => {
+        const keys = keysNamedIn("components/MenuPhotoField.tsx");
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

@@ -1042,9 +1042,10 @@ describe("ItemEditor: the photo", () => {
         ["the built-in photo of a name the map knows", "Margherita", null, "Built-in photo, matched by name", "/menuImages/Margherita-Pizza.webp", false],
         ["a linked photo", "Truffle Pizza", LEGACY_LINK, "Linked photo", LEGACY_LINK, true],
         ["no photo", "Truffle Pizza", null, "No photo", null, false],
+        ["a stored link the map overrides", "Margherita", LEGACY_LINK, "Built-in photo, matched by name", "/menuImages/Margherita-Pizza.webp", true],
     ];
 
-    it.each(PHOTO_CASES)("shows %s with its caption, and offers Remove only for what is stored", async (_, name, stored, caption, thumbnail, removable) => {
+    it.each(PHOTO_CASES)("shows %s with its caption, and offers Delete only for what is stored", async (_, name, stored, caption, thumbnail, removable) => {
         mockFetchItem.mockResolvedValue(makeGroup({ name, photo: stored }));
         renderEditor({ groupId: 10 });
         await screen.findByTestId("menu-item-name");
@@ -1087,16 +1088,60 @@ describe("ItemEditor: the photo", () => {
         expect(textOf("menu-item-photo-source")).toBe("No photo");
     });
 
-    it("sends clearPhoto when the photo is removed", async () => {
+    it("sends clearPhoto when the photo is deleted and confirmed", async () => {
         mockFetchItem.mockResolvedValue(makeGroup({ photo: OWN_PHOTO }));
         renderEditor({ groupId: 10 });
         await screen.findByTestId("menu-item-name");
 
         click("menu-item-photo-remove");
+        fireEvent.click(await screen.findByTestId("menu-item-photo-delete-confirm-confirm"));
         click("menu-item-submit");
 
         await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
+    });
+
+    it("sends nothing to clear when the delete is cancelled", async () => {
+        mockFetchItem.mockResolvedValue(makeGroup({ photo: OWN_PHOTO }));
+        renderEditor({ groupId: 10 });
+        await screen.findByTestId("menu-item-name");
+
+        click("menu-item-photo-remove");
+        fireEvent.click(await screen.findByTestId("menu-item-photo-delete-confirm-cancel"));
+        click("menu-item-submit");
+
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+        expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: false });
+        expect(textOf("menu-item-photo-source")).toBe("Uploaded photo");
+    });
+
+    it("asks with the built-in message, and hides Delete once confirmed, leaving the built-in photo showing", async () => {
+        mockFetchItem.mockResolvedValue(makeGroup({ name: "Margherita", photo: LEGACY_LINK }));
+        renderEditor({ groupId: 10 });
+        await screen.findByTestId("menu-item-name");
+
+        const remove = screen.getByTestId("menu-item-photo-remove");
+        expect(remove.textContent).toBe("Delete photo");
+        expect(remove.querySelector("svg")).not.toBeNull();
+        click("menu-item-photo-remove");
+        const sheet = await screen.findByTestId("menu-item-photo-delete-confirm");
+        expect(sheet.textContent).toContain("The website may keep showing the built-in photo matched by name, but Keeta gets no photo.");
+        fireEvent.click(screen.getByTestId("menu-item-photo-delete-confirm-confirm"));
+
+        await waitFor(() => expect(screen.queryByTestId("menu-item-photo-remove")).toBeNull());
+        expect(textOf("menu-item-photo-source")).toBe("Built-in photo, matched by name");
+        expect(screen.getByTestId("menu-item-photo-thumb").getAttribute("src")).toBe("/menuImages/Margherita-Pizza.webp");
+        click("menu-item-submit");
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+        expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
+    });
+
+    it("shows the new hint under the photo", async () => {
+        renderEditor();
+
+        expect(textOf("menu-item-photo-hint")).toBe(
+            "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
+        );
     });
 
     it("sends the new photo, not clearPhoto, when a photo is uploaded after a removal", async () => {
@@ -1106,8 +1151,11 @@ describe("ItemEditor: the photo", () => {
         await screen.findByTestId("menu-item-name");
 
         click("menu-item-photo-remove");
+        fireEvent.click(await screen.findByTestId("menu-item-photo-delete-confirm-confirm"));
+        await waitFor(() => expect(screen.queryByTestId("menu-item-photo-remove")).toBeNull());
         chooseFile(new File(["jpeg"], "truffle.jpg", { type: "image/jpeg" }));
         await waitFor(() => expect(screen.getByTestId("menu-item-photo-thumb").getAttribute("src")).toBe(UPLOADED_URL));
+        expect(screen.getByTestId("menu-item-photo-remove")).toBeTruthy();
         click("menu-item-submit");
 
         await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));

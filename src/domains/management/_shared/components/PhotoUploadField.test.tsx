@@ -335,6 +335,14 @@ describe("PhotoUploadField: look", () => {
         expect(uploadButton().className).toContain("MuiButton-outlined");
         expect(removeButton().className).toContain("MuiButton-colorError");
     });
+
+    it("shows a delete icon on the remove button", () => {
+        renderField({ previewUrl: UPLOADED_PREVIEW, onRemove: jest.fn<void, []>() });
+
+        expect(removeButton().querySelector("svg[data-testid='DeleteOutlineRoundedIcon']")).not.toBeNull();
+        expect(within(removeButton()).queryByRole("progressbar")).toBeNull();
+        expect(removeButton().textContent).toBe("Drop the photo");
+    });
 });
 
 describe("PhotoUploadField: upload", () => {

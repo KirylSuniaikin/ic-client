@@ -60,9 +60,12 @@ export function addonPhotoPreview(stored: string | null, draft: PhotoDraft): Pho
     return { url: effective, source: isOwnMenuPhoto(effective) ? "uploaded" : "link" };
 }
 
-/** D5: only an uploaded or linked photo can be removed; a built-in one has nothing stored that customers see. */
-export function canRemovePhoto(preview: PhotoPreview): boolean {
-    return preview.source === "uploaded" || preview.source === "link";
+/**
+ * S6: Delete is offered whenever a photo is stored after this session's draft, even when the bundled photo of the
+ * name hides it in the preview, because Keeta is still sent the stored photo.
+ */
+export function hasStoredPhoto(stored: string | null, draft: PhotoDraft): boolean {
+    return presentOrNull(effectivePhoto(stored, draft)) !== null;
 }
 
 export function photoRequestFields(draft: PhotoDraft): { photoId: number | null; clearPhoto: boolean } {

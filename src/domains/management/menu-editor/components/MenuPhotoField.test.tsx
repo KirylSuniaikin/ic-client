@@ -73,7 +73,9 @@ describe("MenuPhotoField: what it says about the photo", () => {
     it("tells the owner the formats, the size limit and what Keeta wants", () => {
         mount("none");
 
-        expect(screen.getByTestId("photo-hint").textContent).toBe("JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450 in 4:3.");
+        expect(screen.getByTestId("photo-hint").textContent).toBe(
+            "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
+        );
     });
 });
 
@@ -142,18 +144,75 @@ describe("MenuPhotoField: Remove", () => {
         expect(screen.queryByTestId("photo-remove")).toBeNull();
     });
 
-    it("calls onRemove when Remove is pressed", async () => {
+    it("labels the action Delete photo, with an icon", () => {
+        mount("uploaded", { withRemove: true });
+
+        const remove = screen.getByTestId("photo-remove");
+        expect(remove.textContent).toBe("Delete photo");
+        expect(remove.querySelector("svg")).not.toBeNull();
+    });
+
+    it("asks before deleting and calls onRemove only on Confirm", async () => {
         const { onRemove } = mount("uploaded", { withRemove: true });
 
         fireEvent.click(screen.getByTestId("photo-remove"));
 
-        await waitFor(() => expect(onRemove).toHaveBeenCalledTimes(1));
-        expect(screen.getByTestId("photo-remove").textContent).toBe("Remove photo");
+        const sheet = await screen.findByTestId("photo-delete-confirm");
+        expect(sheet.textContent).toContain("Delete photo?");
+        expect(onRemove).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByTestId("photo-delete-confirm-confirm"));
+
+        expect(onRemove).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.queryByTestId("photo-delete-confirm")).toBeNull());
+    });
+
+    it("calls nothing when the confirm is cancelled", async () => {
+        const { onRemove } = mount("uploaded", { withRemove: true });
+
+        fireEvent.click(screen.getByTestId("photo-remove"));
+        await screen.findByTestId("photo-delete-confirm");
+        fireEvent.click(screen.getByTestId("photo-delete-confirm-cancel"));
+
+        await waitFor(() => expect(screen.queryByTestId("photo-delete-confirm")).toBeNull());
+        expect(onRemove).not.toHaveBeenCalled();
+        expect(screen.getByTestId("photo-remove")).toBeTruthy();
+    });
+
+    it("says the website may keep the built-in photo when the preview is built in", async () => {
+        mount("builtIn", { withRemove: true });
+
+        fireEvent.click(screen.getByTestId("photo-remove"));
+
+        expect((await screen.findByTestId("photo-delete-confirm")).textContent).toContain(
+            "The photo is removed when you save. The website may keep showing the built-in photo matched by name, but Keeta gets no photo."
+        );
+    });
+
+    const PLAIN_SOURCES: PhotoSource[] = ["uploaded", "link"];
+
+    it.each(PLAIN_SOURCES)("uses the plain message for an uploaded or linked photo (%s)", async source => {
+        mount(source, { withRemove: true });
+
+        fireEvent.click(screen.getByTestId("photo-remove"));
+
+        const sheet = await screen.findByTestId("photo-delete-confirm");
+        expect(sheet.textContent).toContain("The photo is removed when you save. You can upload a new one any time.");
+        expect(sheet.textContent).not.toContain("built-in");
     });
 
     it("offers no Remove when there is no photo to remove, even with an onRemove", () => {
         mount("none", { withRemove: true });
 
         expect(screen.queryByTestId("photo-remove")).toBeNull();
+    });
+
+    it("cannot open the confirm while the field is disabled", () => {
+        const { onRemove } = mount("builtIn", { withRemove: true, disabled: true });
+
+        fireEvent.click(screen.getByTestId("photo-remove"));
+
+        expect(screen.queryByTestId("photo-delete-confirm")).toBeNull();
+        expect(onRemove).not.toHaveBeenCalled();
     });
 });

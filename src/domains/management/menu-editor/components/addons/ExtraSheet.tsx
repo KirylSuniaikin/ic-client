@@ -19,7 +19,7 @@ import { hasExtraErrors, shownError } from "../../utils/addonDraft";
 import { sizeLabelKey } from "../../utils/menuLabels";
 import { NAME_MAX_LENGTH, OPTION_KEETA_DECIMALS, OUR_PRICE_DECIMALS, PIZZA_SIZES } from "../../utils/menuRules";
 import type { MoneyError } from "../../utils/menuRules";
-import { canRemovePhoto } from "../../utils/photoDraft";
+import { hasStoredPhoto } from "../../utils/photoDraft";
 import { MenuPhotoField } from "../MenuPhotoField";
 
 interface ExtraSheetProps {
@@ -117,7 +117,7 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                 <MenuPhotoField
                     preview={form.photo}
                     onUpload={form.uploadPhoto}
-                    onRemove={canRemovePhoto(form.photo) ? form.removePhoto : undefined}
+                    onRemove={hasStoredPhoto(extra?.photo ?? null, form.draft.photo) ? form.removePhoto : undefined}
                     disabled={locked}
                     testId="menu-extra-photo"
                 />

@@ -19,7 +19,7 @@ import { useItemForm } from "../../hooks/useItemForm";
 import type { ItemWriteKind, UseItemFormResult } from "../../hooks/useItemForm";
 import type { CategoryTO, IngredientTO, MenuItemGroupTO } from "../../types";
 import { hasItemErrors } from "../../utils/itemDraft";
-import { canRemovePhoto, itemPhotoPreview } from "../../utils/photoDraft";
+import { hasStoredPhoto, itemPhotoPreview } from "../../utils/photoDraft";
 import { IngredientSheet } from "../ingredients/IngredientSheet";
 import { MenuPhotoField } from "../MenuPhotoField";
 import { CostPanel, CostStrip } from "../recipe/CostPanel";
@@ -299,8 +299,8 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                         <MenuPhotoField
                             preview={photo}
                             onUpload={form.uploadPhoto}
-                            // D5: a built-in photo has nothing stored that customers see, so there is nothing to remove.
-                            onRemove={canRemovePhoto(photo) ? form.removePhoto : undefined}
+                            // S6: offered whenever a photo is stored, even one the built-in photo hides, since Keeta is sent it.
+                            onRemove={hasStoredPhoto(group?.photo ?? null, draft.photo) ? form.removePhoto : undefined}
                             disabled={locked}
                             testId="menu-item-photo"
                         />
