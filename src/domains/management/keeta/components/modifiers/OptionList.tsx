@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, ButtonBase, Chip, Typography } from "@mui/material";
 import AccountTreeRoundedIcon from "@mui/icons-material/AccountTreeRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
@@ -7,11 +7,14 @@ import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { useTranslation } from "react-i18next";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
-import type { KeetaGroupDetailTO, KeetaOptionTO } from "../../types";
+import { useKeetaStatusStore } from "../../context/KeetaStatusContext";
+import type { KeetaGroupDetailTO, KeetaOptionStatusTO, KeetaOptionTO } from "../../types";
 import { isOptionOrderLocked } from "../../utils/optionDraft";
+import { KeetaStatusNote, KeetaStatusPill, KeetaStatusesAlert } from "./KeetaStatusPill";
 
 interface OptionListProps {
     /** The group and its live options, in the order Keeta shows them. */
@@ -45,6 +48,34 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
         disabled: orderLocked,
     });
 
+    const statuses = useKeetaStatusStore();
+    const ensureStatusesLoaded = statuses?.ensureLoaded;
+    const reloadStatuses = statuses?.reload;
+    const statusesReady = statuses?.status === "ready";
+    const optionStatuses = statuses?.options;
+    // Options already re-read for, so one that never gets a status cannot loop the read.
+    const reReadFor = useRef<Set<number>>(new Set());
+
+    useEffect(() => {
+        ensureStatusesLoaded?.();
+    }, [ensureStatusesLoaded]);
+
+    // An option created since the statuses were read has none yet; read once more to pick it up.
+    useEffect(() => {
+        if (!statusesReady || optionStatuses === undefined || reloadStatuses === undefined) return;
+        const missing = detail.options.filter(option => !optionStatuses.has(option.id) && !reReadFor.current.has(option.id));
+        if (missing.length === 0) return;
+        missing.forEach(option => reReadFor.current.add(option.id));
+        void reloadStatuses();
+    }, [statusesReady, optionStatuses, reloadStatuses, detail.options]);
+
+    // A required group with nothing on sale makes every product that offers it sold out on Keeta (S5).
+    const allRequiredSoldOut =
+        optionStatuses !== undefined &&
+        detail.group.minNumber >= 1 &&
+        detail.options.length > 0 &&
+        detail.options.every(option => optionStatuses.get(option.id)?.keetaStatus === "SOLD_OUT");
+
     return (
         <Box data-testid="keeta-option-list">
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
@@ -58,6 +89,12 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
             {error !== null && (
                 <Alert severity="error" sx={{ mb: 1.5 }} data-testid="keeta-options-error">
                     {error}
+                </Alert>
+            )}
+            {statuses !== null && <KeetaStatusesAlert store={statuses} />}
+            {allRequiredSoldOut && (
+                <Alert severity="warning" sx={{ mb: 1.5 }} data-testid="keeta-options-required-sold-out">
+                    {t("modifiers.options.requiredSoldOut")}
                 </Alert>
             )}
             {orderLocked && (
@@ -88,6 +125,9 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
                                     />
                                 )
                             }
+                            status={statuses?.options.get(option.id) ?? null}
+                            pending={statuses?.pendingOptions[option.id]}
+                            onToggle={enabled => void statuses?.setOptionEnabled(option.id, enabled)}
                             onOpen={() => onOpen(option)}
                         />
                     );
@@ -102,10 +142,15 @@ interface OptionRowProps {
     rowRef: (element: HTMLElement | null) => void;
     /** The drag handle; null while the order is locked. */
     handle: React.ReactNode;
+    /** Null: nothing to show (none read yet, none for this option, or no store above), so no pill or switch. */
+    status: KeetaOptionStatusTO | null;
+    /** The value asked for while the change is out. */
+    pending: boolean | undefined;
+    onToggle: (enabled: boolean) => void;
     onOpen: () => void;
 }
 
-function OptionRow({ option, rowRef, handle, onOpen }: OptionRowProps): React.JSX.Element {
+function OptionRow({ option, rowRef, handle, status, pending, onToggle, onOpen }: OptionRowProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const { id } = option;
     return (
@@ -161,9 +206,22 @@ function OptionRow({ option, rowRef, handle, onOpen }: OptionRowProps): React.JS
                                 data-testid={`keeta-option-nested-${id}`}
                             />
                         )}
+                        {status !== null && <KeetaStatusPill status={status} testId={`keeta-option-status-${id}`} />}
                     </Box>
+                    {status !== null && <KeetaStatusNote status={status} testId={`keeta-option-status-note-${id}`} />}
                 </Box>
             </ButtonBase>
+            {status !== null && (
+                <Box sx={{ flexShrink: 0, display: "flex" }}>
+                    <AdminSwitch
+                        checked={pending ?? status.enabled}
+                        disabled={pending !== undefined}
+                        onChange={onToggle}
+                        ariaLabel={t("modifiers.status.switchLabel", { name: option.displayName ?? option.code })}
+                        testId={`keeta-option-switch-${id}`}
+                    />
+                </Box>
+            )}
             {handle}
         </Box>
     );

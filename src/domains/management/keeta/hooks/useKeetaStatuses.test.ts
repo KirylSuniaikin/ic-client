@@ -4,17 +4,19 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import "../../../../shared/i18n";
 
 import { useKeetaStatuses } from "./useKeetaStatuses";
-import { fetchKeetaStatuses, setKeetaProductStatus } from "../../../../shared/api/keeta";
+import { fetchKeetaStatuses, setKeetaOptionStatus, setKeetaProductStatus } from "../../../../shared/api/keeta";
 import { MenuNoticeContext } from "../../menu-editor/context/MenuNoticeContext";
 import type { MenuNotice } from "../../menu-editor/context/MenuNoticeContext";
 import { KeetaApiError } from "../types";
 import type { KeetaCatalogStatusesTO, KeetaStatusChangeTO } from "../types";
 import { makeProductStatus, makeShopPush, makeStatusChange, makeStatuses } from "../keetaCatalogFixtures.testutil";
+import { makeOptionStatus } from "../keetaGroupFixtures.testutil";
 
 jest.mock("../../../../shared/api/keeta");
 
 const mockRead = jest.mocked(fetchKeetaStatuses);
 const mockSet = jest.mocked(setKeetaProductStatus);
+const mockSetOption = jest.mocked(setKeetaOptionStatus);
 const notify = jest.fn<void, [MenuNotice]>();
 
 const ON_SALE = makeProductStatus({ productId: 12, enabled: true });
@@ -47,6 +49,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 beforeEach(() => {
     mockRead.mockReset();
     mockSet.mockReset();
+    mockSetOption.mockReset();
     notify.mockReset();
     mockRead.mockResolvedValue(STATUSES);
 });
@@ -194,5 +197,66 @@ describe("useKeetaStatuses", () => {
         await waitFor(() => expect(result.current.status).toBe("ready"));
         expect(mockRead).toHaveBeenCalledTimes(3);
         expect(result.current.products.get(12)?.enabled).toBe(false);
+    });
+
+    it("re-reads every status after an option toggle", async () => {
+        const option = makeOptionStatus({ optionId: 501, enabled: true });
+        mockRead.mockResolvedValue(makeStatuses({ products: [ON_SALE], options: [option] }));
+        const { result } = await loaded();
+        const off = makeOptionStatus({ optionId: 501, enabled: false, keetaStatus: "SOLD_OUT", soldOutReason: "SWITCHED_OFF" });
+        mockSetOption.mockResolvedValue(makeStatusChange({ enabled: false, option: off }));
+        const productOff = makeProductStatus({ productId: 12, enabled: true, keetaStatus: "SOLD_OUT", soldOutReason: "REQUIRED_GROUP" });
+        mockRead.mockResolvedValue(makeStatuses({ products: [productOff], options: [off] }));
+
+        await act(() => result.current.setOptionEnabled(501, false));
+
+        await waitFor(() => expect(result.current.products.get(12)?.soldOutReason).toBe("REQUIRED_GROUP"));
+        expect(mockSetOption).toHaveBeenCalledWith(501, false);
+        expect(mockRead).toHaveBeenCalledTimes(2);
+        expect(result.current.options.get(501)).toEqual(off);
+        expect(result.current.pendingOptions).toEqual({});
+    });
+
+    it("holds an option's asked value as pending and takes the reverted row on a failure", async () => {
+        const option = makeOptionStatus({ optionId: 501, enabled: true });
+        mockRead.mockResolvedValue(makeStatuses({ options: [option] }));
+        const { result } = await loaded();
+        const answer = deferred<KeetaStatusChangeTO>();
+        mockSetOption.mockReturnValue(answer.promise);
+
+        act(() => void result.current.setOptionEnabled(501, false));
+        expect(result.current.pendingOptions).toEqual({ 501: false });
+        await act(async () =>
+            answer.resolve(makeStatusChange({ outcome: "FAILED", enabled: true, option, shops: [makeShopPush({ outcome: "UNREACHABLE" })] }))
+        );
+
+        expect(result.current.options.get(501)?.enabled).toBe(true);
+        expect(result.current.pendingOptions).toEqual({});
+        expect(notify).toHaveBeenCalledWith(expect.objectContaining({ severity: "error" }));
+    });
+
+    it("rolls an option back and says why when the request itself fails", async () => {
+        const option = makeOptionStatus({ optionId: 501, enabled: true });
+        mockRead.mockResolvedValue(makeStatuses({ options: [option] }));
+        const { result } = await loaded();
+        mockSetOption.mockRejectedValue(new KeetaApiError("No Keeta option 501", 404));
+
+        await act(() => result.current.setOptionEnabled(501, false));
+
+        expect(result.current.options.get(501)).toEqual(option);
+        expect(result.current.pendingOptions).toEqual({});
+        expect(notify).toHaveBeenCalledWith({
+            kind: "message",
+            text: "Could not change the Keeta status: No Keeta option 501",
+            severity: "error",
+        });
+    });
+
+    it("ignores an option flip for an option with no status", async () => {
+        const { result } = await loaded();
+
+        await act(() => result.current.setOptionEnabled(999, false));
+
+        expect(mockSetOption).not.toHaveBeenCalled();
     });
 });

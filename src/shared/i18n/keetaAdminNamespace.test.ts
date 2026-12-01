@@ -266,6 +266,9 @@ const MODIFIERS_W1_ENGLISH = {
 // The English the Sell on Keeta switches' tests assert, word for word.
 const MODIFIERS_STATUS_ENGLISH = {
     modifiers: {
+        options: {
+            requiredSoldOut: "No option of this required group is on sale, so the products offering it are sold out on Keeta.",
+        },
         status: {
             onSale: "On sale",
             soldOut: "Sold out",

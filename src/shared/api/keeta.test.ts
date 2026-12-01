@@ -25,6 +25,7 @@ import {
     runKeetaConnectionTest,
     setKeetaItemAvailableTime,
     setKeetaOptionRelatedProduct,
+    setKeetaOptionStatus,
     setKeetaProductStatus,
     syncKeetaMenu,
     updateKeetaGroup,
@@ -438,6 +439,17 @@ describe("keeta api: the Sell on Keeta switches", () => {
         expect(calledUrl()).toBe(`${CATALOG}/products/12/status`);
         expect(calledInit().method).toBe("PUT");
         expect(JSON.parse(String(calledInit().body))).toEqual({ enabled: false });
+        expect(change.outcome).toBe("PUSHED");
+    });
+
+    it("puts the option switch and returns the answer", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ outcome: "PUSHED", enabled: true, message: "ok", shops: [] }));
+
+        const change = await setKeetaOptionStatus(501, true);
+
+        expect(calledUrl()).toBe(`${CATALOG}/options/501/status`);
+        expect(calledInit().method).toBe("PUT");
+        expect(JSON.parse(String(calledInit().body))).toEqual({ enabled: true });
         expect(change.outcome).toBe("PUSHED");
     });
 

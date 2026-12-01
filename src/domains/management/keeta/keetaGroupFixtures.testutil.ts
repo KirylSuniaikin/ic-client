@@ -1,4 +1,4 @@
-import type { KeetaGroupDetailTO, KeetaGroupUsageTO, KeetaOptionTO } from "./types";
+import type { KeetaGroupDetailTO, KeetaGroupUsageTO, KeetaOptionStatusTO, KeetaOptionTO } from "./types";
 import { makeGroup } from "./keetaCatalogFixtures.testutil";
 
 /**
@@ -24,6 +24,19 @@ export function makeOption(overrides: Partial<KeetaOptionTO> = {}): KeetaOptionT
         relatedKind: null,
         relatedProductName: null,
         nestedGroups: [],
+        ...overrides,
+    };
+}
+
+export function makeOptionStatus(overrides: Partial<KeetaOptionStatusTO> = {}): KeetaOptionStatusTO {
+    return {
+        optionId: 90,
+        code: "opt-90",
+        groupId: 21,
+        enabled: true,
+        keetaStatus: "ON_SALE",
+        soldOutReason: null,
+        unavailableAt: [],
         ...overrides,
     };
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchKeetaStatuses, setKeetaProductStatus } from "../../../../shared/api/keeta";
+import { fetchKeetaStatuses, setKeetaOptionStatus, setKeetaProductStatus } from "../../../../shared/api/keeta";
 import { describeError } from "../../_shared/utils/requestText";
 import { useMenuNotice } from "../../menu-editor/context/MenuNoticeContext";
 import type { LoadStatus } from "../../menu-editor/types";
@@ -16,12 +16,14 @@ export interface UseKeetaStatusesResult {
     options: ReadonlyMap<number, KeetaOptionStatusTO>;
     /** Ids whose switch change is out, with the value asked for. */
     pendingProducts: Readonly<Record<number, boolean>>;
+    pendingOptions: Readonly<Record<number, boolean>>;
     /** Idle: reads the statuses once. Any other state: nothing. Safe to call from an effect that runs twice. */
     ensureLoaded: () => void;
     /** Reads the statuses again; the rows on screen stay meanwhile. */
     reload: () => Promise<void>;
     /** Never rejects: the answer or the failure is reported through the menu notice. */
     setProductEnabled: (productId: number, enabled: boolean) => Promise<void>;
+    setOptionEnabled: (optionId: number, enabled: boolean) => Promise<void>;
 }
 
 /**
@@ -41,6 +43,7 @@ export function useKeetaStatuses(): UseKeetaStatusesResult {
     const [products, setProducts] = useState<ReadonlyMap<number, KeetaProductStatusTO>>(() => new Map());
     const [options, setOptions] = useState<ReadonlyMap<number, KeetaOptionStatusTO>>(() => new Map());
     const [pendingProducts, setPendingProducts] = useState<Readonly<Record<number, boolean>>>({});
+    const [pendingOptions, setPendingOptions] = useState<Readonly<Record<number, boolean>>>({});
     const [status, setStatus] = useState<LoadStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const mounted = useRef(true);
@@ -50,7 +53,10 @@ export function useKeetaStatuses(): UseKeetaStatusesResult {
     // The switch's own bookkeeping, readable without closing over state.
     const productsNow = useRef(products);
     productsNow.current = products;
+    const optionsNow = useRef(options);
+    optionsNow.current = options;
     const pendingNow = useRef<Record<number, boolean>>({});
+    const pendingOptionsNow = useRef<Record<number, boolean>>({});
 
     useEffect(() => {
         mounted.current = true;
@@ -98,6 +104,26 @@ export function useKeetaStatuses(): UseKeetaStatusesResult {
         });
     }, []);
 
+    const clearPendingOption = useCallback((optionId: number): void => {
+        delete pendingOptionsNow.current[optionId];
+        if (!mounted.current) return;
+        setPendingOptions(prev => {
+            const rest = { ...prev };
+            delete rest[optionId];
+            return rest;
+        });
+    }, []);
+
+    /** Words the answer as a toast; an outcome the web does not know shows the backend's own message. */
+    const announce = useCallback((change: KeetaStatusChangeTO): void => {
+        const words = describeStatusChange(change, (key, values) => translate.current(key, values));
+        notifyRef.current(
+            words === null
+                ? { kind: "message", text: change.message, severity: "warning" }
+                : { kind: "message", text: words.text, severity: words.severity }
+        );
+    }, []);
+
     const takeAnswer = useCallback(
         (productId: number, change: KeetaStatusChangeTO): void => {
             // A read that was out when the answer came may hold the old value.
@@ -112,16 +138,36 @@ export function useKeetaStatuses(): UseKeetaStatusesResult {
                 });
             }
             clearPending(productId);
-            const words = describeStatusChange(change, (key, values) => translate.current(key, values));
-            notifyRef.current(
-                words === null
-                    ? { kind: "message", text: change.message, severity: "warning" }
-                    : { kind: "message", text: words.text, severity: words.severity }
-            );
+            announce(change);
             if (readWasOut) void reload();
         },
-        [clearPending, reload]
+        [clearPending, announce, reload]
     );
+
+    // An option's switch can move products too (the required-group rule), so every status is read again.
+    const takeOptionAnswer = useCallback(
+        (optionId: number, change: KeetaStatusChangeTO): void => {
+            loadSequence.current += 1;
+            readOut.current = false;
+            if (mounted.current) {
+                setOptions(prev => {
+                    const current = prev.get(optionId);
+                    const next = change.option ?? (current === undefined ? undefined : { ...current, enabled: change.enabled });
+                    return next === undefined ? prev : new Map(prev).set(optionId, next);
+                });
+            }
+            clearPendingOption(optionId);
+            announce(change);
+            void reload();
+        },
+        [clearPendingOption, announce, reload]
+    );
+
+    const reportFailure = useCallback((failure: unknown): void => {
+        const t = translate.current;
+        const reason = describeError(failure, t("common.requestFailed"));
+        notifyRef.current({ kind: "message", severity: "error", text: t("modifiers.status.toast.requestFailed", { error: reason }) });
+    }, []);
 
     const setProductEnabled = useCallback(
         async (productId: number, enabled: boolean): Promise<void> => {
@@ -132,21 +178,41 @@ export function useKeetaStatuses(): UseKeetaStatusesResult {
                 takeAnswer(productId, await setKeetaProductStatus(productId, enabled));
             } catch (failure) {
                 clearPending(productId);
-                const t = translate.current;
-                const reason = describeError(failure, t("common.requestFailed"));
-                notifyRef.current({
-                    kind: "message",
-                    severity: "error",
-                    text: t("modifiers.status.toast.requestFailed", { error: reason }),
-                });
+                reportFailure(failure);
             }
         },
-        [takeAnswer, clearPending]
+        [takeAnswer, clearPending, reportFailure]
+    );
+
+    const setOptionEnabled = useCallback(
+        async (optionId: number, enabled: boolean): Promise<void> => {
+            if (!optionsNow.current.has(optionId) || pendingOptionsNow.current[optionId] !== undefined) return;
+            pendingOptionsNow.current[optionId] = enabled;
+            setPendingOptions(prev => ({ ...prev, [optionId]: enabled }));
+            try {
+                takeOptionAnswer(optionId, await setKeetaOptionStatus(optionId, enabled));
+            } catch (failure) {
+                clearPendingOption(optionId);
+                reportFailure(failure);
+            }
+        },
+        [takeOptionAnswer, clearPendingOption, reportFailure]
     );
 
     // Handed to a context, so a fresh object per render would re-render every consumer on every render.
     return useMemo(
-        () => ({ status, error, products, options, pendingProducts, ensureLoaded, reload, setProductEnabled }),
-        [status, error, products, options, pendingProducts, ensureLoaded, reload, setProductEnabled]
+        () => ({
+            status,
+            error,
+            products,
+            options,
+            pendingProducts,
+            pendingOptions,
+            ensureLoaded,
+            reload,
+            setProductEnabled,
+            setOptionEnabled,
+        }),
+        [status, error, products, options, pendingProducts, pendingOptions, ensureLoaded, reload, setProductEnabled, setOptionEnabled]
     );
 }

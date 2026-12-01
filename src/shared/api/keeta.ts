@@ -341,3 +341,13 @@ export function setKeetaProductStatus(id: number, enabled: boolean): Promise<Kee
         body: JSON.stringify(body),
     });
 }
+
+/** Same answers as the product switch, for `…/options/{id}/status`. */
+export function setKeetaOptionStatus(id: number, enabled: boolean): Promise<KeetaStatusChangeTO> {
+    const body: KeetaStatusRequest = { enabled };
+    return requestOutcome<KeetaStatusChangeTO>(`${CATALOG}/options/${id}/status`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+    });
+}

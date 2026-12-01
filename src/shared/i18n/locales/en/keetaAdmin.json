@@ -331,6 +331,7 @@
             "noPrice": "No Keeta price",
             "price": "BD {{price}}",
             "reorderLocked": "The order of ingredient-removal options follows the menu editor.",
+            "requiredSoldOut": "No option of this required group is on sale, so the products offering it are sold out on Keeta.",
             "boundTo": "Bound to {{name}} ({{kind}})",
             "opens_one": "Opens 1 group",
             "opens_other": "Opens {{count}} groups",
