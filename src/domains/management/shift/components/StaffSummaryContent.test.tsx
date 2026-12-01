@@ -17,12 +17,13 @@ jest.mock("@capacitor/core", () => ({
     Capacitor: { isNativePlatform: () => mockIsNativePlatform },
 }));
 
-import { getMonthlyShiftReport, downloadSalarySlip, getSalarySlipPreview } from "../../../../shared/api/management";
+import { getMonthlyShiftReport, downloadReportExport, downloadSalarySlip, getSalarySlipPreview } from "../../../../shared/api/management";
 import type { SalarySlipForm } from "../types";
 
 const mockGetMonthlyShiftReport = jest.mocked(getMonthlyShiftReport);
 const mockDownloadSalarySlip = jest.mocked(downloadSalarySlip);
 const mockGetSalarySlipPreview = jest.mocked(getSalarySlipPreview);
+const mockDownloadReportExport = jest.mocked(downloadReportExport);
 
 // The slip is now confirmed in a popup before it downloads, so every download test first opens
 // the popup on these previewed defaults.
@@ -465,24 +466,97 @@ describe("StaffSummaryContent", () => {
         await waitFor(() => expect(screen.queryByTestId("slip-confirm")).toBeNull());
     });
 
-    it("sizes the empty-state cell to span all 6 columns when the slip column is shown to an OWNER", async () => {
+    it("sizes the empty-state cell to span all 7 columns when the staff food and slip columns are shown to an OWNER", async () => {
         mockGetMonthlyShiftReport.mockResolvedValue(makeReport([]));
 
         render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.OWNER} />);
 
         await waitFor(() => expect(screen.getByText("No data for this period")).toBeTruthy());
         const cell = screen.getByText("No data for this period").closest("td");
-        expect(cell?.getAttribute("colspan")).toBe("6");
+        expect(cell?.getAttribute("colspan")).toBe("7");
     });
 
-    it("sizes the empty-state cell to span only 5 columns when the slip column is hidden", async () => {
+    it("sizes the empty-state cell to span 6 columns when a MANAGER sees staff food but not the slip", async () => {
         mockGetMonthlyShiftReport.mockResolvedValue(makeReport([]));
 
         render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.MANAGER} />);
 
         await waitFor(() => expect(screen.getByText("No data for this period")).toBeTruthy());
         const cell = screen.getByText("No data for this period").closest("td");
+        expect(cell?.getAttribute("colspan")).toBe("6");
+    });
+
+    it("sizes the empty-state cell to span only 5 columns when neither staff food nor the slip is shown", async () => {
+        mockGetMonthlyShiftReport.mockResolvedValue(makeReport([]));
+
+        render(<StaffSummaryContent branchId="branch-1" role={null} />);
+
+        await waitFor(() => expect(screen.getByText("No data for this period")).toBeTruthy());
+        const cell = screen.getByText("No data for this period").closest("td");
         expect(cell?.getAttribute("colspan")).toBe("5");
+    });
+
+    // ── Staff food ───────────────────────────────────────────────────────────────
+    // A write-off cost, not pay: MANAGER and above, never folded into the salary total.
+
+    describe("Staff food column", () => {
+        function headers(): string[] {
+            return screen.getAllByRole("columnheader").map(h => h.textContent ?? "");
+        }
+
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+            "shows the header right after the salary total to %s",
+            async (role: StaffRoles) => {
+                mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ staffFoodCost: 1.5 })]));
+
+                render(<StaffSummaryContent branchId="branch-1" role={role} />);
+
+                await waitFor(() => expect(screen.getByText("Staff food")).toBeTruthy());
+                const h = headers();
+                expect(h[h.indexOf("Total(Basic Salary + Allowance + OT)") + 1]).toBe("Staff food");
+            });
+
+        it("hides the column from a caller below MANAGER", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ staffFoodCost: null })]));
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.SUPERVISOR} />);
+
+            await waitFor(() => expect(screen.getByText("Penalty Hrs")).toBeTruthy());
+            expect(screen.queryByText("Staff food")).toBeNull();
+            expect(screen.queryByTestId("staff-food-cell")).toBeNull();
+        });
+
+        it("shows the figure in BD with three decimals", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ staffFoodCost: 2.25 })]));
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.MANAGER} />);
+
+            await waitFor(() => expect(screen.getByTestId("staff-food-cell").textContent).toBe("2.250"));
+        });
+
+        it("shows zero, not a dash, when the staff member ate nothing", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ staffFoodCost: 0 })]));
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.MANAGER} />);
+
+            await waitFor(() => expect(screen.getByTestId("staff-food-cell").textContent).toBe("0.000"));
+        });
+
+        it("shows a dash when the field is absent (older backend)", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary()]));
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.MANAGER} />);
+
+            await waitFor(() => expect(screen.getByTestId("staff-food-cell").textContent).toBe("—"));
+        });
+
+        it("leaves the salary total untouched by staff food", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ totalSalary: 280, staffFoodCost: 5 })]));
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.OWNER} />);
+
+            await waitFor(() => expect(screen.getByText("280.000")).toBeTruthy());
+        });
     });
 
     // ── Date range ───────────────────────────────────────────────────────────────
@@ -680,5 +754,30 @@ describe("StaffSummaryContent", () => {
 
         expect(input("slip-employee-name").value).toBe("Bob Baker");
         expect(screen.queryByTestId("salary-slip-loading")).toBeNull();
+    });
+});
+
+describe("StaffSummaryContent shifts export", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockIsNativePlatform = false;
+        mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary()]));
+        mockDownloadReportExport.mockResolvedValue({ blob: new Blob(["csv"]), filename: "x-shifts.csv" });
+    });
+
+    it("downloads the SHIFTS report for the branch and the month on screen", async () => {
+        render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.MANAGER} />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Download shifts report" }));
+
+        const month = (screen.getByDisplayValue(/^\d{4}-\d{2}$/) as HTMLInputElement).value;
+        await waitFor(() => expect(mockDownloadReportExport).toHaveBeenCalledWith("branch-1", month, ["SHIFTS"]));
+    });
+
+    it.each([StaffRoles.COOK, null])("hides the button from role %s", async (role: StaffRoles | null) => {
+        render(<StaffSummaryContent branchId="branch-1" role={role} />);
+
+        await waitFor(() => expect(mockGetMonthlyShiftReport).toHaveBeenCalled());
+        expect(screen.queryByRole("button", { name: "Download shifts report" })).toBeNull();
     });
 });

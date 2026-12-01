@@ -25,8 +25,9 @@ import type { AuthContextType } from "../domains/auth/types";
 
 // Stands in for the nav drawer rows that are the only way into these surfaces now that neither
 // is a tab. `activeTab` is echoed out so the switch's direction can be asserted.
-function mockAdminTopbar({ onAccountManagerOpen, activeTab, onSwitchSurface, onGoToMenu }: {
+function mockAdminTopbar({ onAccountManagerOpen, onWriteOffsOpen, activeTab, onSwitchSurface, onGoToMenu }: {
     onAccountManagerOpen: () => void;
+    onWriteOffsOpen: () => void;
     activeTab: string;
     onSwitchSurface: () => void;
     onGoToMenu: () => void;
@@ -35,6 +36,7 @@ function mockAdminTopbar({ onAccountManagerOpen, activeTab, onSwitchSurface, onG
         <div data-testid="admin-topbar" data-active-tab={activeTab}>
             <button data-testid="topbar-new-order" onClick={onGoToMenu}>New Order</button>
             <button data-testid="topbar-open-account-manager" onClick={onAccountManagerOpen}>Account Manager</button>
+            <button data-testid="topbar-open-write-offs" onClick={onWriteOffsOpen}>Write-offs</button>
             <button data-testid="topbar-switch-surface" onClick={onSwitchSurface}>Switch surface</button>
         </div>
     );
@@ -52,18 +54,22 @@ function mockHistoryComponent(): JSX.Element {
 // Stub AdminPageModals so this file can assert AdminHomePage's own wiring -- whether the
 // Account Manager surface is open, and what role reaches it -- without rendering any of the
 // full-screen management surfaces it hosts. Each of those has its own test file.
-function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, role }: {
+function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, writeOffsOpen, onWriteOffsClose, role }: {
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
+    writeOffsOpen: boolean;
+    onWriteOffsClose: () => void;
     role: StaffRoles | null;
 }): JSX.Element {
     return (
         <div
             data-testid="admin-page-modals"
             data-account-manager-open={String(accountManagerOpen)}
+            data-write-offs-open={String(writeOffsOpen)}
             data-role={role ?? ""}
         >
             <button data-testid="close-account-manager" onClick={onAccountManagerClose}>close</button>
+            <button data-testid="close-write-offs" onClick={onWriteOffsClose}>close write-offs</button>
         </div>
     );
 }
@@ -486,6 +492,37 @@ describe("AdminHomePage Account Manager surface", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
         expect(screen.queryByTestId("admin-tab-staff")).toBeNull();
+    });
+});
+
+// Write-offs open from the nav drawer as a full-screen surface hosted by AdminPageModals.
+// AdminHomePage only holds the open flag; the screen's behaviour lives in WriteOffsScreen.test.tsx.
+describe("AdminHomePage Write-offs surface", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("keeps Write-offs closed until something opens it", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-write-offs-open")).toBe("false");
+    });
+
+    it("opens it from the nav action", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        fireEvent.click(screen.getByTestId("topbar-open-write-offs"));
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-write-offs-open")).toBe("true");
+    });
+
+    it("closes it again from onWriteOffsClose", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        fireEvent.click(screen.getByTestId("topbar-open-write-offs"));
+        fireEvent.click(screen.getByTestId("close-write-offs"));
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-write-offs-open")).toBe("false");
     });
 });
 

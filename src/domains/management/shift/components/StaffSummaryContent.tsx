@@ -23,13 +23,14 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 // DownloadListener on the host Activity) rather than a visible failure.
 import {Capacitor} from "@capacitor/core";
 import dayjs from "dayjs";
-import {downloadSalarySlip, getMonthlyShiftReport, getSalarySlipPreview} from "../../../../shared/api/management";
+import {downloadReportExport, downloadSalarySlip, getMonthlyShiftReport, getSalarySlipPreview} from "../../../../shared/api/management";
+import CardDownloadButton from "../../_shared/components/CardDownloadButton";
 import SalarySlipPopup from "./SalarySlipPopup";
 import ShiftDateRangeFields from "./ShiftDateRangeFields";
 import type {SalarySlipForm, ShiftDateRange} from "../types";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {shortStaffName, staffDisplayName} from "../../../../shared/utils/staffName";
-import {StaffRoles} from "../../../auth/types";
+import {isManagerRole, StaffRoles} from "../../../auth/types";
 import type {MonthlyShiftReport} from "../types";
 
 type Props = {
@@ -53,6 +54,8 @@ const overtimePillSx = {
 };
 
 const COLUMN_HEADERS = ["Staff", "Role", "Total Hrs", "Penalty Hrs", "Total(Basic Salary + Allowance + OT)"];
+// Not part of the total: what the staff member ate from stock (STAFF_FOOD write-offs), at cost.
+const STAFF_FOOD_HEADER = "Staff food";
 
 const DATE_RANGE_HINT = "Hours are summed by each shift's own date across all of this branch's shift reports, "
     + "so a single report card's total won't match. An overnight shift counts on the day it started. "
@@ -86,6 +89,12 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
     // download silently does nothing, so the action is hidden there too rather than appearing
     // to work.
     const showSlipColumn = role === StaffRoles.OWNER && !Capacitor.isNativePlatform();
+    // Staff food is a write-off cost, not pay, so it follows the write-off money rule (MANAGER and
+    // above) rather than the OWNER-only salary redaction.
+    const showStaffFoodColumn = isManagerRole(role);
+    // Same audience as Statistics -> Reports: the export endpoint refuses anyone below MANAGER.
+    const showMonthExport = isManagerRole(role) && /^\d{4}-\d{2}$/.test(yearMonth);
+    const columnCount = COLUMN_HEADERS.length + (showStaffFoodColumn ? 1 : 0) + (showSlipColumn ? 1 : 0);
 
     function slipErrorMessage(e: unknown): string {
         return e instanceof Error && e.message.endsWith("409")
@@ -186,6 +195,12 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                     variant="outlined"
                     sx={{"& .MuiOutlinedInput-root": {borderRadius: 2}}}
                 />
+                {showMonthExport && (
+                    <CardDownloadButton
+                        cardName="shifts report"
+                        onDownload={() => downloadReportExport(branchId, yearMonth, ["SHIFTS"])}
+                    />
+                )}
                 <ShiftDateRangeFields
                     value={range ?? reportWindow}
                     onChange={setRange}
@@ -231,6 +246,9 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                                 {COLUMN_HEADERS.map((header) => (
                                     <TableCell key={header} sx={{fontWeight: "bold", color: "text.secondary"}}>{header}</TableCell>
                                 ))}
+                                {showStaffFoodColumn && (
+                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>{STAFF_FOOD_HEADER}</TableCell>
+                                )}
                                 {showSlipColumn && (
                                     <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}/>
                                 )}
@@ -349,6 +367,25 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                                             </Box>
                                         </TableCell>
 
+                                        {/* Staff food -- an older backend omits the field */}
+                                        {showStaffFoodColumn && (
+                                            <TableCell data-testid="staff-food-cell">
+                                                <Box sx={{
+                                                    backgroundColor: pillSx.bg,
+                                                    color: pillSx.text,
+                                                    py: 0.5,
+                                                    px: 1.5,
+                                                    borderRadius: 2,
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    fontWeight: "bold",
+                                                    fontSize: "0.9rem",
+                                                }}>
+                                                    {s.staffFoodCost != null ? s.staffFoodCost.toFixed(3) : "—"}
+                                                </Box>
+                                            </TableCell>
+                                        )}
+
                                         {/* Salary slip */}
                                         {showSlipColumn && (
                                             <TableCell sx={{width: 40, pr: 1}}>
@@ -374,7 +411,7 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                             {rows.length === 0 && (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={COLUMN_HEADERS.length + (showSlipColumn ? 1 : 0)}
+                                        colSpan={columnCount}
                                         align="center"
                                         sx={{py: 3, color: "text.secondary"}}
                                     >

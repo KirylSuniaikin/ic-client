@@ -48,6 +48,7 @@ interface AdminTopbarProps {
     onCashRegisterOpen: () => void;
     onAccountingOpen: () => void;
     onAccountManagerOpen: () => void;
+    onWriteOffsOpen: () => void;
     /** Courier dispatcher panel (DELIVERY_SPEC.md §4). */
     onCourierDispatcherOpen: () => void;
     activeTab: AdminTabKey;
@@ -80,6 +81,7 @@ export default function AdminTopbar({
                                         onCashRegisterOpen,
                                         onAccountingOpen,
                                         onAccountManagerOpen,
+                                        onWriteOffsOpen,
                                         onCourierDispatcherOpen,
                                         activeTab,
                                         onSwitchSurface,
@@ -283,6 +285,7 @@ export default function AdminTopbar({
                         onCashRegisterOpen,
                         onAccountingOpen,
                         onAccountManagerOpen,
+                        onWriteOffsOpen,
                         onCourierDispatcherOpen,
                         onSwitchSurface,
                         onBlacklistopen,

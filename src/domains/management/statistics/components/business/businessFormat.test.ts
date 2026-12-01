@@ -1,5 +1,21 @@
 import { describe, it, expect } from "@jest/globals";
-import { parseCellInput, PNL_CLASSES, PNL_CLASS_LABELS, PNL_CLASS_HINTS } from "./businessFormat";
+import {
+    parseCellInput, PNL_CLASSES, PNL_CLASS_LABELS, PNL_CLASS_HINTS, WRITE_OFF_GROUPS, WRITE_OFF_GROUP_LABELS
+} from "./businessFormat";
+
+describe("write-off groups", () => {
+    it("lists the groups in P&L order: COGS first, then operating expenses, then owner withdrawals", () => {
+        // The Write-offs card walks this array to lay out its table, so the order is the statement's.
+        expect(WRITE_OFF_GROUPS).toEqual(["WASTE", "STAFF_MEALS", "COMPS_MARKETING", "OWNER_WITHDRAWAL_IN_KIND"]);
+    });
+
+    it("has a label for every group", () => {
+        // The server sends no group label, so a missing one here would be a blank row header.
+        WRITE_OFF_GROUPS.forEach(group => {
+            expect(WRITE_OFF_GROUP_LABELS[group].length).toBeGreaterThan(0);
+        });
+    });
+});
 
 describe("PNL classes", () => {
     it("offers NOT_APPLICABLE directly after OPEX", () => {

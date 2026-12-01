@@ -13,6 +13,7 @@ import TwoWheelerOutlinedIcon from "@mui/icons-material/TwoWheelerOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
 import { StaffRoles, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
@@ -43,6 +44,8 @@ export type AdminNavHandlers = {
     onCourierDispatcherOpen: () => void;
     onBlacklistopen: () => void;
     onAccountManagerOpen: () => void;
+    /** POS write-offs: items that left stock without being sold. */
+    onWriteOffsOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -69,18 +72,21 @@ export function buildAdminNavSections(
     const visibleLabels: Set<string> = isReviewer
         ? new Set(["Order History"])
         : isCook
-            ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics"])
+            ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Write-offs"])
             : isSupervisor
-                ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register"])
+                ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Write-offs"])
                 : new Set([
                     "New Order", "Shifts", "Order History", "Statistics", "Config",
-                    "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
+                    "Inventory", "Write-offs", "Purchase", "Cash Register", "Accounting", "Blacklist",
                     // Manager-and-up only, matching the backend gate on /api/staff/**. A COOK or
                     // SUPERVISOR reaching it would only be 403'd.
                     "Account Manager",
                     // Manager-and-up, matching the backend gate on /api/management/delivery/**.
                     "Delivery",
                 ]);
+    // Write-offs are for COOK and above (DECISIONS Q1), and the backend 403s a null role on
+    // /api/write-offs/** -- a null role otherwise falls through to the manager set above.
+    if (role === null) visibleLabels.delete("Write-offs");
 
     // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. The
     // board is manager-and-up only, which is the same gate AdminHomePage puts on rendering it --
@@ -108,6 +114,7 @@ export function buildAdminNavSections(
 
     const management: AdminNavItem[] = [
         {label: "Inventory", icon: <Inventory2OutlinedIcon fontSize="small"/>, onClick: handlers.onManagementPageOpen},
+        {label: "Write-offs", icon: <DeleteSweepRoundedIcon fontSize="small"/>, onClick: handlers.onWriteOffsOpen},
         {label: "Statistics", icon: <StackedLineChartIcon fontSize="small"/>, onClick: handlers.onOpenStatistics},
         {label: "Config", icon: <SettingsIcon fontSize="small"/>, onClick: handlers.onOpenConfig},
         {label: "Blacklist", icon: <PersonOffIcon fontSize="small"/>, onClick: handlers.onBlacklistopen},

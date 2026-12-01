@@ -1808,3 +1808,43 @@ describe("downloadReportExport", () => {
         await expect(discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"])).rejects.toThrow("HTTP 500");
     });
 });
+
+describe("downloadBusinessSheet", () => {
+    it("GETs the export URL with one repeated sections param per tab and returns the header filename", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="Oct-26_Nov-26-pnl.xlsx"' },
+        }));
+
+        const result = await discipline.downloadBusinessSheet("2026-10", "2026-11", ["PNL", "KPI"]);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-10&to=2026-11&sections=PNL&sections=KPI");
+        expect(init.method).toBe("GET");
+        expect(result.filename).toBe("Oct-26_Nov-26-pnl.xlsx");
+        expect(result.blob).toBeInstanceOf(Blob);
+    });
+
+    it("sends no sections param for the full report and falls back to a default name without the header", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadBusinessSheet("2026-11", "2026-11");
+
+        const [calledUrl] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-11&to=2026-11");
+        expect(result.filename).toBe("business-report.xlsx");
+    });
+
+    it("throws the server message on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Business stats are owner-only" }, 403));
+
+        await expect(discipline.downloadBusinessSheet("2026-11", "2026-11", ["PNL"]))
+            .rejects.toThrow("Business stats are owner-only");
+    });
+
+    it("throws HTTP <status> on a bodiless 500", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(discipline.downloadBusinessSheet("2026-11", "2026-11")).rejects.toThrow("HTTP 500");
+    });
+});

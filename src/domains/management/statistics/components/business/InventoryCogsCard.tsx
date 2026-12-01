@@ -35,8 +35,9 @@ function monthLabel(period: string): string {
 /**
  * Inventory-movement COGS: opening + purchases − ending.
  *
- * <p>This is <strong>not</strong> the P&L's COGS line, which is recipe-costed. The gap between the
- * two is the waste/yield variance, and keeping both visible is the point.
+ * <p>This is <strong>not</strong> the P&L's COGS line, though it is that line's source: the P&L takes
+ * this figure less the staff meals, comps / marketing and in-kind write-offs, which have lines of
+ * their own. The rows below break it into recipe COGS, the write-offs and the unexplained variance.
  *
  * <p>A month with a missing input shows an em dash and says which document is missing. It never
  * shows a zero: zero is a claim about the business, absence is a claim about the paperwork, and
@@ -192,14 +193,30 @@ export default function InventoryCogsCard({months, profitAndLoss}: Props): React
                         </TableRow>
 
                         <SimpleRow
-                            label="Current COGS (recipe)"
-                            hint="Recipe-costed, not cash. What the recipes say the month's sales should have consumed."
+                            label="Recipe COGS"
+                            hint="What the recipe cards say the month's sales should have consumed. One part of the profit statement's COGS line, with spoilage and the unexplained variance."
                             pick={m => pnlFor(m.period)?.recipeCogs ?? null}
+                            months={months}
+                        />
+                        {/* The variance below subtracts both write-off rows, so without them the
+                            card no longer adds up on screen. Spoilage sits directly above the
+                            variance at the owner's request: it is the recorded part of the waste the
+                            variance is hunting for. `?? null` so an older server prints an em dash. */}
+                        <SimpleRow
+                            label="Other write-offs"
+                            hint="Staff meals, comps / marketing and withdrawals in kind recorded on POS, at cost. They left stock for a known reason, so they are taken out of the variance below."
+                            pick={m => pnlFor(m.period)?.reconciliation.otherWriteOffs ?? null}
+                            months={months}
+                        />
+                        <SimpleRow
+                            label="Spoilage"
+                            hint="Spoilage, cancelled orders and testing recorded on POS, at cost. Recorded waste, so it is taken out of the variance below."
+                            pick={m => pnlFor(m.period)?.reconciliation.spoilage ?? null}
                             months={months}
                         />
                         <SimpleRow
                             label="Unexplained variance (waste / yield / theft)"
-                            hint="Positive means more was consumed than the recipes predict."
+                            hint="Stock-movement COGS − recipe COGS − spoilage − other write-offs. Positive means more was consumed than the recipes and the write-off log account for."
                             emphasis
                             pick={m => pnlFor(m.period)?.reconciliation.unexplainedVariance ?? null}
                             months={months}

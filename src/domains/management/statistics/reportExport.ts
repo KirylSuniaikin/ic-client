@@ -21,6 +21,22 @@ const MONTH_ABBREVIATIONS: ReadonlyArray<string> = [
     "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
 
+export interface ParsedReportMonth { year: number; month: number }
+
+// A report is titled "<mon>-<yy>…" (nov-26); mirrors the backend's Titles.parseYearMonthPrefix.
+export function parseYearMonthFromTitle(title: string): ParsedReportMonth | null {
+    const match = title.trim().toLowerCase().match(/^([a-z]{3})-(\d{2})/);
+    if (!match) return null;
+    const month = MONTH_ABBREVIATIONS.indexOf(match[1]) + 1;
+    if (month <= 0) return null;
+    return { year: 2000 + parseInt(match[2], 10), month };
+}
+
+export function titleToYearMonth(title: string): string | null {
+    const parsed = parseYearMonthFromTitle(title);
+    return parsed ? formatYearMonth(parsed.year, parsed.month - 1) : null;
+}
+
 const YEAR_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export function isYearMonth(value: string): boolean {
@@ -59,8 +75,9 @@ export function reportExportFallbackFilename(
     const prefix = toMonthPrefix(yearMonth);
     const distinct = Array.from(new Set(reports));
     if (distinct.length === 1) {
+        // Card-only types (INVENTORY) have no picker option; their slug is the lower-cased type.
         const option = REPORT_EXPORT_OPTIONS.find((candidate) => candidate.type === distinct[0]);
-        if (option) return `${prefix}-${option.slug}.csv`;
+        return `${prefix}-${option?.slug ?? distinct[0].toLowerCase()}.csv`;
     }
     return `${prefix}-reports.zip`;
 }

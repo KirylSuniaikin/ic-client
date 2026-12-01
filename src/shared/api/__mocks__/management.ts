@@ -49,7 +49,7 @@ import type {
 } from '../../../domains/management/discipline/types';
 import type { AuthRequest } from '../../../domains/auth/types';
 import type { GeneratePrepPlanRequest, PrepPlanResponse } from '../../../domains/management/prep-plan/types';
-import type { VatStatePayload, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, CourierProductivity, DeliveryQualityStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, ReportExportType } from '../../../domains/management/statistics/types';
+import type { VatStatePayload, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, CourierProductivity, DeliveryQualityStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, ReportExportType, BusinessExportSection } from '../../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../../domains/management/config/types';
 import type {
     BaseShiftResponse,
@@ -90,6 +90,13 @@ import type {
     EntryImageMetaTO,
     UpdateAccountingReportPayload
 } from '../../../domains/management/accounting/types';
+import type {
+    CreateWriteOffRequest,
+    WriteOffPageTO,
+    WriteOffPickerTO,
+    WriteOffStaffViewTO,
+    WriteOffTO
+} from '../../../domains/management/writeoffs/types';
 
 // Manual mock for shared/api/management.ts.
 // jest.fn() is at module level here — no jest.mock() factory restrictions apply.
@@ -213,6 +220,7 @@ export const updateStaffPayroll = jest.fn<Promise<StaffAdminTO>, [number, Update
 export const updateStaffDetails = jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffDetailsRequest]>();
 export const getSalarySlipPreview = jest.fn<Promise<SalarySlipForm>, [number, string, ShiftDateRange?]>();
 export const downloadSalarySlip = jest.fn<Promise<SalarySlipDownload>, [number, string, SalarySlipForm]>();
+export const downloadBusinessSheet = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<BusinessExportSection>?]>();
 export const downloadReportExport = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<ReportExportType>]>();
 
 // Business Stats (Statistics -> Business tab).
@@ -286,3 +294,10 @@ export const updateDisciplineSettings =
     jest.fn<Promise<DisciplineSettingsTO>, [UpdateDisciplineSettingsRequest]>();
 export const fetchPayrollSettings = jest.fn<Promise<PayrollSettingsTO>, []>();
 export const updatePayrollSettings = jest.fn<Promise<PayrollSettingsTO>, [UpdatePayrollSettingsRequest]>();
+
+// Write-offs (POS -> Write-offs screen).
+export const fetchWriteOffPicker = jest.fn<Promise<WriteOffPickerTO>, []>();
+export const fetchWriteOffs = jest.fn<Promise<WriteOffPageTO>, [number, number]>();
+export const fetchWriteOffsByStaff = jest.fn<Promise<WriteOffStaffViewTO>, [string, ShiftDateRange?]>();
+export const createWriteOff = jest.fn<Promise<WriteOffTO>, [CreateWriteOffRequest]>();
+export const deleteWriteOff = jest.fn<Promise<void>, [number]>();

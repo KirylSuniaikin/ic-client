@@ -11,6 +11,8 @@ type Props = {
     badge?: React.ReactNode;
     /** The card's explanation, behind an ⓘ rather than as a paragraph above the figures. */
     info?: React.ReactNode;
+    /** A header control (e.g. a download button). Clicking it does not toggle the card. */
+    action?: React.ReactNode;
     defaultExpanded?: boolean;
     children: React.ReactNode;
 };
@@ -23,7 +25,7 @@ type Props = {
  * open all six to find the one you wanted, which is the problem restated rather than solved.
  */
 export default function CollapsibleCard(
-    {title, summary, badge, info, defaultExpanded = false, children}: Props
+    {title, summary, badge, info, action, defaultExpanded = false, children}: Props
 ): React.JSX.Element {
     const [open, setOpen] = useState<boolean>(defaultExpanded);
 
@@ -45,11 +47,16 @@ export default function CollapsibleCard(
                         {summary}
                     </Typography>
                 )}
+                {action && (
+                    <Box onClick={e => e.stopPropagation()} sx={{ml: 'auto', display: 'flex'}}>
+                        {action}
+                    </Box>
+                )}
                 <IconButton
                     size="small"
                     aria-label={open ? `Collapse ${title}` : `Expand ${title}`}
                     sx={{
-                        ml: 'auto',
+                        ml: action ? 0 : 'auto',
                         transform: open ? 'rotate(180deg)' : 'none',
                         transition: 'transform 150ms',
                     }}
