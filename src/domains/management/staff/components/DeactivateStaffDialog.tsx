@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Typography } from "@mui/material";
 import { shortStaffName, staffDisplayName } from "../../../../shared/utils/staffName";
+import { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
 import type { StaffAdminTO } from "../types";
 
 export interface DeactivateStaffDialogProps {
@@ -25,6 +26,10 @@ export default function DeactivateStaffDialog({
         <Dialog
             open={open}
             onClose={onCancel}
+            // Opened from inside EditStaffDrawer's ResponsiveSheet (SHEET_Z_INDEX). A bare Dialog
+            // sits on theme.zIndex.modal (1300), i.e. BEHIND that sheet -- invisible and
+            // unclickable, so the Enabled switch could never be turned off.
+            sx={{ zIndex: SHEET_Z_INDEX + 10 }}
             PaperProps={{ sx: { borderRadius: "14px", width: 270, m: 2 } }}
         >
             <DialogTitle sx={{ fontSize: "13px", fontWeight: 600, textAlign: "center", pb: 0.5, pt: 2.5 }}>
