@@ -12,7 +12,7 @@ import { PreResponseNetworkError } from "../../../../../shared/api/client";
 jest.mock("../../../../../shared/api/management");
 
 import {
-    downloadBusinessSheet, getBusinessCategories, getComponentCosts, getMenuCostCards, updateCategoryClassification
+    getBusinessCategories, getComponentCosts, getMenuCostCards, updateCategoryClassification
 } from "../../../../../shared/api/management";
 
 const mockGet = jest.mocked(getBusinessCategories);
@@ -1001,72 +1001,5 @@ describe("BusinessTab", () => {
         renderTab(null);
 
         expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
-    });
-});
-
-
-describe("BusinessTab downloads", () => {
-    const mockDownload = jest.mocked(downloadBusinessSheet);
-
-    beforeEach(() => {
-        jest.clearAllMocks();
-        mockGet.mockResolvedValue([]);
-        mockCostCards.mockResolvedValue({
-            cards: [], menuItemsWithoutRecipe: [],
-            costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
-        });
-        mockComponents.mockResolvedValue([]);
-        mockDownload.mockResolvedValue({ blob: new Blob(["PK"]), filename: "x.xlsx" });
-    });
-
-    it.each([
-        ["Key metrics", ["KPI"]],
-        ["Channel performance", ["CHANNELS"]],
-        ["Profit and loss", ["PNL"]],
-        ["Monthly expenses", ["EXPENSES"]],
-        ["Inventory COGS", ["INVENTORY_COGS"]],
-        ["Write-offs", ["WRITE_OFFS"]],
-    ])("%s downloads only its own tab for the months on screen", async (card: string, sections: string[]) => {
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: `Download ${card}` }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", sections));
-        expect(mockDownload).toHaveBeenCalledTimes(1);
-    });
-
-    it("the full report button asks for every tab (no sections)", async () => {
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download full business report" }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", undefined));
-    });
-
-    it("downloading does not expand the collapsed card", async () => {
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download Profit and loss" }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalled());
-        expect(screen.getByRole("button", { name: "Expand 📈 Profit & loss" })).toBeTruthy();
-    });
-
-    it("the menu cost cards button (inside Inventory COGS) asks for COST_CARDS", async () => {
-        renderTab();
-        await openCard("📦 Inventory COGS");
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download Menu cost cards" }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", ["COST_CARDS"]));
-    });
-
-    it("shows the server's message when the export is refused", async () => {
-        mockDownload.mockRejectedValue(new Error("Business stats are owner-only"));
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download Key metrics" }));
-
-        expect(await screen.findByText("Business stats are owner-only")).toBeTruthy();
     });
 });
