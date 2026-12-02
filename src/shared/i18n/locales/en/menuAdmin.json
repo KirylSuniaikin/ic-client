@@ -441,5 +441,17 @@
       "liveMenu": "Keeta's live menu",
       "noCategory": "No category"
     }
+  },
+  "modifierAvailability": {
+    "heading": "Modifiers",
+    "allBranches": "Applies to all branches",
+    "extras": "Extras",
+    "drizzles": "Drizzles",
+    "keetaOnly": "Keeta-only options",
+    "switchLabel": "{{name}} available",
+    "loadFailed": "Could not load the modifiers: {{error}}",
+    "saveFailed": "Could not save the modifiers: {{error}}",
+    "itemsSaveFailed": "Could not save the menu availability: {{error}}",
+    "optionNotice": "{{name}}: {{text}}"
   }
 }

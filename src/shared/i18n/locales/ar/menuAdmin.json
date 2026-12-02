@@ -441,5 +441,17 @@
       "liveMenu": "قائمة كيتا الحالية",
       "noCategory": "بلا فئة"
     }
+  },
+  "modifierAvailability": {
+    "heading": "الخيارات الإضافية",
+    "allBranches": "ينطبق على جميع الفروع",
+    "extras": "الإضافات",
+    "drizzles": "رشّات الصوص",
+    "keetaOnly": "خيارات كيتا فقط",
+    "switchLabel": "{{name}} متاح",
+    "loadFailed": "تعذّر تحميل الخيارات الإضافية: {{error}}",
+    "saveFailed": "تعذّر حفظ الخيارات الإضافية: {{error}}",
+    "itemsSaveFailed": "تعذّر حفظ توفّر القائمة: {{error}}",
+    "optionNotice": "{{name}}: {{text}}"
   }
 }
