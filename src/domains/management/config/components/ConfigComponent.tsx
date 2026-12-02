@@ -22,7 +22,8 @@ import {useTranslation} from "react-i18next";
 import {describeError} from "../../_shared/utils/requestText";
 import {useModifierAvailability} from "../hooks/useModifierAvailability";
 import type {ModifierNotice} from "../modifierAvailabilityTypes";
-import {ModifiersAvailabilitySection} from "./ModifiersAvailabilitySection";
+import {ModifiersAvailabilitySection, countModifierRows} from "./ModifiersAvailabilitySection";
+import {FoldableCard} from "../../_shared/components/FoldableCard";
 import {ModifierSaveNotices} from "./ModifierSaveNotices";
 
 interface ConfigComponentProps {
@@ -72,6 +73,8 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     const modifiers = useModifierAvailability();
     const [isSaving, setIsSaving] = useState(false);
     const [saveNotices, setSaveNotices] = useState<ModifierNotice[]>([]);
+    // No count until the lists have loaded, and none after a failed load: a false "(0)" would read as "nothing to switch".
+    const modifierRowCount = modifiers.loaded && modifiers.loadError === null ? countModifierRows(modifiers) : undefined;
     const isSaveDisabled = (changes.length === 0 && !inventoryDirty && !modifiers.dirty) || isSaving;
     const hasUnsavedChanges = changes.length > 0 || inventoryDirty || modifiers.dirty || zonesDirty;
     // "Schedule" and "Delivery" are only available to MANAGER and city-level roles. Delivery
@@ -498,26 +501,31 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             loading={isLoading}
                         />
 
-                        <Typography variant="h5" sx={{ mt: 2, mb: 2, fontWeight: "bold" }}>
-                            Menu Availability
-                        </Typography>
-                        {groups.map(group => (
-                            <Box key={group.name} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eee", py: 1 }}>
-                                <Typography variant="body1" sx={{ fontWeight: 500 }}>{group.name}</Typography>
-                                <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
-                            </Box>
-                        ))}
+                        <Box sx={{ mt: 2 }}>
+                            <FoldableCard title="Menu Availability" foldable defaultExpanded={false} count={groups.length} testId="config-items-fold">
+                                {groups.map(group => (
+                                    <Box key={group.name} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eee", py: 1 }}>
+                                        <Typography variant="body1" sx={{ fontWeight: 500 }}>{group.name}</Typography>
+                                        <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
+                                    </Box>
+                                ))}
+                            </FoldableCard>
+                        </Box>
 
-                        <ModifiersAvailabilitySection
-                            extras={modifiers.extras}
-                            drizzles={modifiers.drizzles}
-                            keetaGroups={modifiers.keetaGroups}
-                            loadError={modifiers.loadError}
-                            disabled={isSaving}
-                            onToggleExtra={handleToggleExtra}
-                            onToggleDrizzle={handleToggleDrizzle}
-                            onToggleKeetaOption={handleToggleKeetaOption}
-                        />
+                        <Box sx={{ mt: 2 }}>
+                            <FoldableCard title={t("modifierAvailability.heading")} foldable defaultExpanded={false} count={modifierRowCount} testId="config-modifiers-fold">
+                                <ModifiersAvailabilitySection
+                                    extras={modifiers.extras}
+                                    drizzles={modifiers.drizzles}
+                                    keetaGroups={modifiers.keetaGroups}
+                                    loadError={modifiers.loadError}
+                                    disabled={isSaving}
+                                    onToggleExtra={handleToggleExtra}
+                                    onToggleDrizzle={handleToggleDrizzle}
+                                    onToggleKeetaOption={handleToggleKeetaOption}
+                                />
+                            </FoldableCard>
+                        </Box>
                     </Box>
 
                     <Box

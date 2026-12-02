@@ -98,16 +98,35 @@ beforeEach(() => {
 });
 
 describe("ConfigComponent: the Modifiers section", () => {
-    it("sits after the item rows in the scroll area", async () => {
+    it("sits in its own folded card after the items card, titled once, with its row count", async () => {
         await renderLoaded();
 
-        const area = screen.getByText("Menu Availability").parentElement;
-        if (area === null) throw new Error("no scroll area");
-        const children = Array.from(area.children);
-        // dough, heading, two item rows, then the section.
-        expect(children).toHaveLength(5);
-        expect(children[4]).toBe(screen.getByTestId("modifier-availability-section"));
-        expect(children.slice(2, 4).map(row => row.textContent)).toEqual(["Pepperoni", "Cola"]);
+        const items = screen.getByTestId("config-items-fold");
+        const card = screen.getByTestId("config-modifiers-fold");
+        expect(items.parentElement?.nextElementSibling).toBe(card.parentElement);
+        expect(screen.getByTestId("config-modifiers-fold-toggle").getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByTestId("config-modifiers-fold-toggle").textContent).toMatch(/^Modifiers \(\d+\)$/);
+        expect(screen.getAllByText("Modifiers")).toHaveLength(1);
+        expect(screen.getByTestId("config-modifiers-fold-body").contains(screen.getByTestId("modifier-availability-section"))).toBe(true);
+    });
+
+    it("counts the switch rows the section draws", async () => {
+        await renderLoaded();
+
+        const rows = screen.getAllByTestId(/^modifier-row-/).length;
+        expect(screen.getByTestId("config-modifiers-fold-count").textContent).toBe(`(${rows})`);
+    });
+
+    it("keeps a staged modifier and still saves it while the box is folded", async () => {
+        await renderLoaded();
+        fireEvent.click(screen.getByTestId("config-modifiers-fold-toggle"));
+        fireEvent.click(modifierSwitch("extra-1"));
+        fireEvent.click(screen.getByTestId("config-modifiers-fold-toggle"));
+
+        expect(saveButton().disabled).toBe(false);
+        pressSave();
+
+        await waitFor(() => expect(mockSaveBatch).toHaveBeenCalledTimes(1));
     });
 
     it("enables Save when a modifier is staged and disables it again when it is switched back", async () => {
@@ -254,14 +273,15 @@ describe("ConfigComponent: the Modifiers section", () => {
         });
     });
 
-    it("shows no section and no alert when there are no modifiers", async () => {
+    it("shows no section and no alert, and a (0) count, when there are no modifiers", async () => {
         mockAddons.mockResolvedValue({ extras: [], drizzles: [] });
         mockOptions.mockResolvedValue([]);
         renderConfig();
-        await screen.findByText("Menu Availability");
+        await screen.findByTestId("config-items-fold");
         await waitFor(() => expect(mockOptions).toHaveBeenCalled());
 
         expect(screen.queryByTestId("modifier-availability-section")).toBeNull();
+        expect((await screen.findByTestId("config-modifiers-fold-count")).textContent).toBe("(0)");
     });
 
     it("shows one inline alert when the staff endpoint fails, and the item list still works", async () => {
@@ -270,5 +290,6 @@ describe("ConfigComponent: the Modifiers section", () => {
 
         expect((await screen.findByTestId("modifier-availability-error")).textContent).toContain("Could not load the modifiers: forbidden");
         expect(screen.getByText("Pepperoni")).toBeTruthy();
+        expect(screen.queryByTestId("config-modifiers-fold-count")).toBeNull();
     });
 });

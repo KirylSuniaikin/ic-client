@@ -943,3 +943,85 @@ describe("FoldableCard: a memory key that changes after mount", () => {
         expect(window.localStorage.getItem("test.section.categories")).toBeNull();
     });
 });
+
+describe("FoldableCard: foldable without memory", () => {
+    beforeEach(() => {
+        window.localStorage.clear();
+    });
+
+    it("starts folded with defaultExpanded false", () => {
+        renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false });
+
+        expect(toggle().getAttribute("aria-expanded")).toBe("false");
+        expect(body().hidden).toBe(true);
+    });
+
+    it("opens expanded when only foldable is given", () => {
+        renderCard({ memoryKey: undefined, foldable: true });
+
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+        expect(body().hidden).toBe(false);
+        expect(toggle().getAttribute("aria-controls")).toBe(body().id);
+    });
+
+    it("toggles by click, Enter and Space, and aria-expanded follows", () => {
+        renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false });
+
+        userEvent.click(toggle());
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+
+        toggle().focus();
+        userEvent.keyboard("{enter}");
+        expect(toggle().getAttribute("aria-expanded")).toBe("false");
+
+        userEvent.keyboard(" ");
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("never touches storage", () => {
+        const getItem = jest.spyOn(Storage.prototype, "getItem");
+        const setItem = jest.spyOn(Storage.prototype, "setItem");
+        renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false });
+
+        userEvent.click(toggle());
+        userEvent.click(toggle());
+
+        expect(getItem).not.toHaveBeenCalled();
+        expect(setItem).not.toHaveBeenCalled();
+        expect(window.localStorage.length).toBe(0);
+        getItem.mockRestore();
+        setItem.mockRestore();
+    });
+
+    it("is folded again after a remount", () => {
+        const first = renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false });
+        userEvent.click(toggle());
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+        first.unmount();
+
+        renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false });
+
+        expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("shows the count while folded", () => {
+        renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false, count: 8 });
+
+        expect(screen.getByTestId("card-count").textContent).toBe("(8)");
+        expect(toggle().textContent).toBe("Categories (8)");
+    });
+
+    it("still remembers the choice when a memoryKey comes with it", () => {
+        renderCard({ foldable: true, defaultExpanded: false });
+
+        userEvent.click(toggle());
+
+        expect(window.localStorage.getItem("test.section.categories")).not.toBeNull();
+    });
+
+    it("keeps children mounted while folded, ignoring lazy without a key", () => {
+        renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false, lazy: true });
+
+        expect(screen.getByTestId("card-child")).toBeTruthy();
+    });
+});

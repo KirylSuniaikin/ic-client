@@ -59,7 +59,12 @@ function SubHeading({ testId, children }: { testId: string; children: React.Reac
     );
 }
 
-/** The staff Modifiers block under the item groups. It draws nothing until there is something to show. */
+/** The number of switch rows the section draws: extras, drizzles and Keeta-only options, never headings. */
+export function countModifierRows({ extras, drizzles, keetaGroups }: Pick<ModifiersAvailabilitySectionProps, "extras" | "drizzles" | "keetaGroups">): number {
+    return extras.length + drizzles.length + keetaGroups.reduce((total, group) => total + group.options.length, 0);
+}
+
+/** The staff Modifiers block under the item groups, drawn inside the "Modifiers" foldable card (which owns the title). It draws nothing until there is something to show. */
 export function ModifiersAvailabilitySection({
     extras, drizzles, keetaGroups, loadError, disabled, onToggleExtra, onToggleDrizzle, onToggleKeetaOption,
 }: ModifiersAvailabilitySectionProps): React.JSX.Element | null {
@@ -69,9 +74,6 @@ export function ModifiersAvailabilitySection({
 
     return (
         <Box data-testid="modifier-availability-section">
-            <Typography variant="h5" sx={{ mt: 2, mb: 0.5, fontWeight: "bold" }}>
-                {t("modifierAvailability.heading")}
-            </Typography>
             <Typography variant="body2" data-testid="modifier-availability-note" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }}>
                 {t("modifierAvailability.allBranches")}
             </Typography>

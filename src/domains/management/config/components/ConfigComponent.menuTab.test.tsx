@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access -- the structure of the Menu tab (what sits in its scroll area, a row beside its switch) IS what these tests pin */
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../shared/i18n";
 
 import ConfigComponent from "./ConfigComponent";
@@ -10,6 +10,7 @@ import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import { fetchBaseAppInfo, updateAvailability } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
 import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
+import { makeStaffAddons, makeStaffDrizzle, makeStaffExtra } from "../modifierAvailabilityFixtures.testutil";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import type { MenuItem } from "../../../menu/types";
@@ -88,14 +89,23 @@ function menuAdminCalls(): number {
     );
 }
 
-/** The scroll area of the Menu tab: the parent of the "Menu Availability" heading. */
+/** The scroll area of the Menu tab: the grandparent of the items card (card, then its spacing wrapper). */
 function plainScrollArea(): HTMLElement {
-    const parent = screen.getByText("Menu Availability").parentElement;
-    if (parent === null) throw new Error("the Menu Availability heading has no parent");
+    const parent = screen.getByTestId("config-items-fold").parentElement?.parentElement;
+    if (parent === null || parent === undefined) throw new Error("the items card has no scroll area");
     return parent;
 }
 
+function itemsToggle(): HTMLElement {
+    return screen.getByTestId("config-items-fold-toggle");
+}
+
+function expandItems(): void {
+    if (itemsToggle().getAttribute("aria-expanded") === "false") fireEvent.click(itemsToggle());
+}
+
 function groupSwitch(name: string): HTMLElement {
+    expandItems();
     const row = screen.getByText(name).parentElement;
     if (row === null) throw new Error(`the row of ${name} has no parent`);
     return within(row).getByRole("switch");
@@ -135,11 +145,78 @@ describe("ConfigComponent — the Menu tab for every role", () => {
         await renderLoadedConfig(role);
 
         const children = Array.from(plainScrollArea().children);
-        // The dough section, the heading, and one row per group: nothing else.
-        expect(children).toHaveLength(2 + GROUP_NAMES.length);
+        // The dough section, the items card and the Modifiers card (each in its spacing wrapper): nothing else.
+        expect(children).toHaveLength(3);
         expect(children[0].textContent).toContain("Dough inventory");
-        expect(children[1].textContent).toBe("Menu Availability");
-        expect(children.slice(2).map(row => row.textContent)).toEqual(GROUP_NAMES);
+        expect(children[1]).toBe(screen.getByTestId("config-items-fold").parentElement);
+        expect(children[2]).toBe(screen.getByTestId("config-modifiers-fold").parentElement);
+        expect(itemsToggle().textContent).toBe(`Menu Availability (${GROUP_NAMES.length})`);
+
+        expandItems();
+        const rows = Array.from(screen.getByTestId("config-items-fold-body").children);
+        expect(rows.map(row => row.textContent)).toEqual(GROUP_NAMES);
+    });
+
+    it.each(EVERY_ROLE)("starts both boxes collapsed for %s", async role => {
+        await renderLoadedConfig(role);
+
+        expect(itemsToggle().getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByTestId("config-modifiers-fold-toggle").getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("counts the group rows, one per distinct name, and shows 0 for an empty menu", async () => {
+        await renderLoadedConfig(StaffRoles.OWNER);
+        expect(screen.getByTestId("config-items-fold-count").textContent).toBe(`(${GROUP_NAMES.length})`);
+        cleanup();
+
+        mockFetchBaseAppInfo.mockResolvedValue(baseInfo([]));
+        await renderLoadedConfig(StaffRoles.OWNER);
+        expect(screen.getByTestId("config-items-fold-count").textContent).toBe("(0)");
+    });
+
+    it("shows the Modifiers count once loaded, and none while loading or after a failed load", async () => {
+        jest.mocked(fetchStaffAddonAvailability).mockResolvedValue(
+            makeStaffAddons({ extras: [makeStaffExtra({ groupId: 1, name: "Extra cheese" })], drizzles: [makeStaffDrizzle({ id: 11, name: "Ranch" })] })
+        );
+        await renderLoadedConfig(StaffRoles.OWNER);
+        await waitFor(() => expect(screen.getByTestId("config-modifiers-fold-count").textContent).toBe("(2)"));
+        cleanup();
+
+        jest.mocked(fetchStaffAddonAvailability).mockRejectedValue(new Error("forbidden"));
+        await renderLoadedConfig(StaffRoles.OWNER);
+        await waitFor(() => expect(jest.mocked(fetchStaffKeetaOptions)).toHaveBeenCalledTimes(2));
+        expect(screen.queryByTestId("config-modifiers-fold-count")).toBeNull();
+    });
+
+    it("starts both boxes collapsed again after a remount, with no storage access", async () => {
+        const getItem = jest.spyOn(Storage.prototype, "getItem");
+        const setItem = jest.spyOn(Storage.prototype, "setItem");
+        await renderLoadedConfig(StaffRoles.OWNER);
+        fireEvent.click(itemsToggle());
+        fireEvent.click(screen.getByTestId("config-modifiers-fold-toggle"));
+        expect(itemsToggle().getAttribute("aria-expanded")).toBe("true");
+        cleanup();
+
+        await renderLoadedConfig(StaffRoles.OWNER);
+
+        expect(itemsToggle().getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByTestId("config-modifiers-fold-toggle").getAttribute("aria-expanded")).toBe("false");
+        expect(getItem).not.toHaveBeenCalled();
+        expect(setItem).not.toHaveBeenCalled();
+    });
+
+    it("sends the same payload when a switch is toggled and the box is folded before Save", async () => {
+        await renderLoadedConfig(StaffRoles.OWNER);
+        fireEvent.click(groupSwitch("Cola"));
+        fireEvent.click(itemsToggle());
+        expect(itemsToggle().getAttribute("aria-expanded")).toBe("false");
+
+        const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+        expect(save.disabled).toBe(false);
+        fireEvent.click(save);
+
+        await waitFor(() => expect(mockUpdateAvailability).toHaveBeenCalledTimes(1));
+        expect(mockUpdateAvailability).toHaveBeenCalledWith([{ type: "group", name: "Cola", enabled: true }], "branch-a", undefined);
     });
 
     it.each(EVERY_ROLE)("labels the Save button \"Save\" for %s", async role => {
@@ -157,13 +234,16 @@ describe("ConfigComponent — the Menu tab for every role", () => {
         expect(screen.queryByText("Availability")).toBeNull();
     });
 
-    it.each(EVERY_ROLE)("makes no menuAdmin request and reads no fold choice for %s", async role => {
+    it.each(EVERY_ROLE)("makes no menuAdmin request and reads or writes no fold choice for %s", async role => {
         const getItem = jest.spyOn(Storage.prototype, "getItem");
+        const setItem = jest.spyOn(Storage.prototype, "setItem");
 
         await renderLoadedConfig(role);
+        fireEvent.click(itemsToggle());
 
         expect(menuAdminCalls()).toBe(0);
-        expect(getItem.mock.calls.filter(([key]) => key.startsWith("menuAdmin."))).toEqual([]);
+        expect(getItem).not.toHaveBeenCalled();
+        expect(setItem).not.toHaveBeenCalled();
     });
 
     it.each(EVERY_ROLE)("still reads the menu and the dough once each for %s", async role => {

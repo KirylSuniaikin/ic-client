@@ -1,7 +1,7 @@
 import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import i18n from "../../../../shared/i18n";
-import { ModifiersAvailabilitySection } from "./ModifiersAvailabilitySection";
+import { ModifiersAvailabilitySection, countModifierRows } from "./ModifiersAvailabilitySection";
 import type { ModifiersAvailabilitySectionProps } from "./ModifiersAvailabilitySection";
 import type { ModifierRow } from "../modifierAvailabilityTypes";
 
@@ -47,10 +47,10 @@ describe("ModifiersAvailabilitySection", () => {
         expect(container.firstChild).toBeNull();
     });
 
-    it("renders the heading, the note, the three lists and the choice-group heading", () => {
+    it("renders the note, the three lists and the choice-group heading, and leaves the title to the card", () => {
         render(<ModifiersAvailabilitySection {...props()} />);
 
-        expect(screen.getByText("Modifiers")).toBeTruthy();
+        expect(screen.queryByText("Modifiers")).toBeNull();
         expect(screen.getByTestId("modifier-availability-note").textContent).toBe("Applies to all branches");
         expect(screen.getByTestId("modifier-subheading-extras").textContent).toBe("Extras");
         expect(screen.getByTestId("modifier-subheading-drizzles").textContent).toBe("Drizzles");
@@ -130,5 +130,16 @@ describe("ModifiersAvailabilitySection", () => {
 
         expect(screen.getByTestId("modifier-availability-error").textContent).toContain("Could not load the modifiers: boom");
         expect(screen.queryByTestId("modifier-subheading-extras")).toBeNull();
+    });
+});
+
+describe("countModifierRows", () => {
+    it("counts every switch row and no group title", () => {
+        expect(countModifierRows(props())).toBe(4);
+    });
+
+    it("is 0 for empty lists, even with an empty Keeta group", () => {
+        const empty = props({ extras: [], drizzles: [], keetaGroups: [{ groupId: 5, groupName: "Empty", options: [] }] });
+        expect(countModifierRows(empty)).toBe(0);
     });
 });

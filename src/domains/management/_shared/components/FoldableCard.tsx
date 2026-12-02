@@ -13,7 +13,9 @@ export interface FoldableCardProps {
     testId?: string;
     /** Full storage key, used verbatim. Present: the title row folds the card and the choice is remembered. Absent: a plain card. Stable for the card's life. */
     memoryKey?: string;
-    /** Foldable only: open when the browser holds no usable choice. Default true. */
+    /** Folds the card without remembering the choice (nothing is read from or written to storage). Ignored when memoryKey is set. */
+    foldable?: boolean;
+    /** Foldable only: open when the browser holds no usable choice (with `foldable` alone: the starting state). Default true. */
     defaultExpanded?: boolean;
     /** Foldable only: children mount at the first open and stay mounted while folded. Default false. */
     lazy?: boolean;
@@ -45,7 +47,8 @@ function suffixed(testId: string | undefined, suffix: string): string | undefine
 
 /**
  * One white card of the admin screens: a title row (with optional actions) over its content. With a
- * `memoryKey` the title row folds the card; without one the card renders as a plain card.
+ * `memoryKey` the title row folds the card and remembers it; with `foldable` alone it folds and forgets; with neither
+ * the card renders as a plain card.
  */
 export function FoldableCard({
     title,
@@ -53,27 +56,31 @@ export function FoldableCard({
     actions,
     testId,
     memoryKey,
+    foldable: foldableWithoutMemory,
     defaultExpanded,
     lazy,
     count,
     children,
 }: FoldableCardProps): React.JSX.Element {
     const bodyId = useId();
-    const foldable = memoryKey !== undefined;
+    const foldable = memoryKey !== undefined || foldableWithoutMemory === true;
     // Read once at mount: this key is only ever written by this card's own toggle.
     const [expanded, setExpanded] = useState<boolean>(
-        () => memoryKey === undefined || readSectionExpanded(memoryKey, defaultExpanded ?? true)
+        () => {
+            if (memoryKey !== undefined) return readSectionExpanded(memoryKey, defaultExpanded ?? true);
+            return foldableWithoutMemory === true ? defaultExpanded ?? true : true;
+        }
     );
     // A lazy card keeps its children once it has shown them, so folding it again never discards what they hold.
     const [openedBefore, setOpenedBefore] = useState<boolean>(expanded);
-    const showChildren = !foldable || !lazy || openedBefore;
+    const showChildren = memoryKey === undefined || !lazy || openedBefore;
 
     const toggle = (): void => {
-        if (memoryKey === undefined) return;
+        if (!foldable) return;
         const next = !expanded;
         setExpanded(next);
         if (next) setOpenedBefore(true);
-        writeSectionExpanded(memoryKey, next);
+        if (memoryKey !== undefined) writeSectionExpanded(memoryKey, next);
     };
 
     // A space, not a gap: the heading and the toggle's accessible name read "Categories (6)".
