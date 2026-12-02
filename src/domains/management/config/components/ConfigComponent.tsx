@@ -18,6 +18,12 @@ import PayrollView from "./PayrollView";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
 import type {IBranch} from "../../inventory/types";
+import {useTranslation} from "react-i18next";
+import {describeError} from "../../_shared/utils/requestText";
+import {useModifierAvailability} from "../hooks/useModifierAvailability";
+import type {ModifierNotice} from "../modifierAvailabilityTypes";
+import {ModifiersAvailabilitySection} from "./ModifiersAvailabilitySection";
+import {ModifierSaveNotices} from "./ModifierSaveNotices";
 
 interface ConfigComponentProps {
     isOpen: boolean;
@@ -60,8 +66,14 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     // half-drawn polygon is the most expensive thing on this screen to lose.
     const [zonesDirty, setZonesDirty] = useState(false);
     const loadSequence = useRef(0);
-    const isSaveDisabled = changes.length === 0 && !inventoryDirty;
-    const hasUnsavedChanges = changes.length > 0 || inventoryDirty || zonesDirty;
+    const {t} = useTranslation("menuAdmin");
+    // Modifier state lives here, not in its section: the whole screen is swapped for the loading indicator
+    // on a branch switch, and staged modifier changes must survive that (the data is global).
+    const modifiers = useModifierAvailability();
+    const [isSaving, setIsSaving] = useState(false);
+    const [saveNotices, setSaveNotices] = useState<ModifierNotice[]>([]);
+    const isSaveDisabled = (changes.length === 0 && !inventoryDirty && !modifiers.dirty) || isSaving;
+    const hasUnsavedChanges = changes.length > 0 || inventoryDirty || modifiers.dirty || zonesDirty;
     // "Schedule" and "Delivery" are only available to MANAGER and city-level roles. Delivery
     // shares the gate rather than having one of its own: every control on it calls
     // /api/management/delivery/**, which requires exactly those roles server-side, so a
@@ -192,6 +204,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     // }, [selectedBranch.id]);
 
     const handleToggleGroup = (name: string): void => {
+        setSaveNotices([]);
         setGroups(prevGroups => {
             const newGroups = prevGroups.map(group =>
                 group.name === name ? {...group, enabled: !group.enabled} : group
@@ -214,6 +227,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     };
 
     const handleToggleDough = (size: string): void => {
+        setSaveNotices([]);
         setDoughAvailability(prev => {
             const newStatus = !prev[size];
 
@@ -238,20 +252,63 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         setInventoryDirty(true);
     };
 
-    const handleSave = (): void => {
-        // ConfigChange[] is passed as AvailabilityChange[] — the backend accepts both shapes
-        // The types differ because the API was designed before this change tracking was introduced
-        updateAvailability(
-            changes as unknown as AvailabilityChange[],
-            scopedBranch.id,
-            inventoryDirty ? inventoryBuffer : undefined
-        ).then(() => {
-            setOriginalGroups(groups);
-            setOriginalDough(doughAvailability);
-            setChanges([]);
-            setInventoryDirty(false);
-            onClose();
-        });
+    const saveItems = async (): Promise<ModifierNotice | null> => {
+        if (changes.length === 0 && !inventoryDirty) return null;
+        try {
+            // ConfigChange[] is passed as AvailabilityChange[] — the backend accepts both shapes
+            // The types differ because the API was designed before this change tracking was introduced
+            await updateAvailability(
+                changes as unknown as AvailabilityChange[],
+                scopedBranch.id,
+                inventoryDirty ? inventoryBuffer : undefined
+            );
+        } catch (error) {
+            return {
+                id: "items",
+                severity: "error",
+                text: t("modifierAvailability.itemsSaveFailed", {error: describeError(error, t("common.requestFailed"))}),
+            };
+        }
+        setOriginalGroups(groups);
+        setOriginalDough(doughAvailability);
+        setChanges([]);
+        setInventoryDirty(false);
+        return null;
+    };
+
+    // Items first, then the modifiers; the screen closes only when every step was clean. A failed item
+    // save stops the modifiers so a half-applied Save is never reported as done.
+    const handleSave = async (): Promise<void> => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setSaveNotices([]);
+        try {
+            const itemFailure = await saveItems();
+            if (itemFailure !== null) {
+                setSaveNotices([itemFailure]);
+                return;
+            }
+            const result = await modifiers.save();
+            setSaveNotices(result.notices);
+            if (result.ok) onClose();
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleToggleExtra = (id: number): void => {
+        setSaveNotices([]);
+        modifiers.toggleExtra(id);
+    };
+
+    const handleToggleDrizzle = (id: number): void => {
+        setSaveNotices([]);
+        modifiers.toggleDrizzle(id);
+    };
+
+    const handleToggleKeetaOption = (id: number): void => {
+        setSaveNotices([]);
+        modifiers.toggleKeetaOption(id);
     };
 
     // Discard-and-switch guard: pending menu/dough edits must never silently carry across
@@ -269,6 +326,8 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         setScopedBranch(pendingBranch);
         setChanges([]);
         setInventoryDirty(false);
+        setSaveNotices([]);
+        modifiers.discard();
         // zonesDirty is not cleared here: DeliveryZonesSection abandons its draft and reloads on
         // the new branch id, and reports the resulting clean state itself. Clearing it here as
         // well would race that report and could leave the flag stuck.
@@ -448,6 +507,17 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                                 <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
                             </Box>
                         ))}
+
+                        <ModifiersAvailabilitySection
+                            extras={modifiers.extras}
+                            drizzles={modifiers.drizzles}
+                            keetaGroups={modifiers.keetaGroups}
+                            loadError={modifiers.loadError}
+                            disabled={isSaving}
+                            onToggleExtra={handleToggleExtra}
+                            onToggleDrizzle={handleToggleDrizzle}
+                            onToggleKeetaOption={handleToggleKeetaOption}
+                        />
                     </Box>
 
                     <Box
@@ -457,8 +527,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             borderTop: "1px solid #eee",
                         }}
                     >
+                        <ModifierSaveNotices notices={saveNotices} />
                         <Button
-                            onClick={handleSave}
+                            onClick={() => void handleSave()}
                             variant="contained"
                             fullWidth
                             disabled={isSaveDisabled}

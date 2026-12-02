@@ -9,6 +9,7 @@ import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementB
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import { fetchBaseAppInfo, updateAvailability } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
+import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import type { MenuItem } from "../../../menu/types";
@@ -25,6 +26,7 @@ import type { DoughStatus } from "../../dough/types";
 
 jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
+jest.mock("../../../../shared/api/staffModifiers");
 jest.mock("../../../../shared/api/menuAdmin");
 
 const mockFetchBaseAppInfo = jest.mocked(fetchBaseAppInfo);
@@ -117,6 +119,8 @@ beforeEach(() => {
     window.localStorage.clear();
     mockFetchBaseAppInfo.mockResolvedValue(baseInfo(MENU));
     mockGetDoughInventory.mockResolvedValue(DOUGH);
+    jest.mocked(fetchStaffAddonAvailability).mockResolvedValue({ extras: [], drizzles: [] });
+    jest.mocked(fetchStaffKeetaOptions).mockResolvedValue([]);
     mockUpdateAvailability.mockResolvedValue("ok");
 });
 
