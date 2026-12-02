@@ -635,3 +635,13 @@ export interface KeetaStatusChangeTO {
     shops: KeetaShopPushTO[];
     requiredGroup: KeetaRequiredGroupEffectTO | null;
 }
+
+/** Mirrors KeetaAdminTOs.RefreshTO: the server omits the fields that do not belong to the outcome. */
+export type KeetaRefreshOutcome = "REFRESHED" | "RATE_LIMITED" | "LOCKED_BY_OTHER" | "NO_ACTIVE_TOKEN" | "DISABLED" | "FAILED";
+
+export interface KeetaRefreshTO {
+    outcome: KeetaRefreshOutcome;
+    expiresAt?: string;
+    retryAfterSeconds?: number;
+    lastRefreshError?: string | null;
+}

@@ -35,7 +35,7 @@ export function KeetaStatusTab({ status, keeta }: KeetaStatusTabProps): React.JS
                     onChanged={() => reloadStatus()}
                 />
             ))}
-            <KeetaIntegrationCard status={status} />
+            <KeetaIntegrationCard status={status} tokenRefresh={keeta.tokenRefresh} />
             <KeetaShopsCard
                 shops={status.shops}
                 branches={branches}

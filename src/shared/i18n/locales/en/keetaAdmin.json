@@ -96,7 +96,17 @@
             },
             "expiresAt": "Expires",
             "lastRefreshAt": "Last refresh",
-            "lastRefreshError": "The last token refresh failed: {{error}}"
+            "lastRefreshError": "The last token refresh failed: {{error}}",
+            "refresh": {
+                "button": "Refresh token",
+                "success": "Token refreshed",
+                "cooldown": "Keeta allows one refresh a minute — try again in {{seconds}} s",
+                "lockedByOther": "Another token refresh is already running. Try again in a moment.",
+                "failed": "Keeta did not accept the refresh: {{error}}",
+                "failedNoDetail": "Keeta did not accept the refresh. The old authorization is kept.",
+                "requestFailed": "The token refresh could not be completed: {{error}}",
+                "unreachable": "Could not reach the server. Check your connection and try again."
+            }
         },
         "shops": {
             "title": "Shops",

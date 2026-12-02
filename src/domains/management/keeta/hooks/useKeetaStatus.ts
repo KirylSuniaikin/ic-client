@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { fetchKeetaStatus, mapKeetaShopToBranch, runKeetaConnectionTest } from "../../../../shared/api/keeta";
 import type { KeetaConnectionTestTO, KeetaStatusTO } from "../types";
 import { describeError } from "../utils/keetaFormat";
+import { useKeetaTokenRefresh } from "./useKeetaTokenRefresh";
+import type { KeetaTokenRefreshState } from "./useKeetaTokenRefresh";
 
 export interface KeetaConnectionTestState {
     running: boolean;
@@ -27,6 +29,7 @@ export interface UseKeetaStatusResult {
     mapShopToBranch: (shopId: number, branchId: string) => Promise<void>;
     connectionTest: KeetaConnectionTestState;
     runConnectionTest: () => Promise<void>;
+    tokenRefresh: KeetaTokenRefreshState;
 }
 
 const IDLE_CONNECTION_TEST: KeetaConnectionTestState = { running: false, result: null, error: null };
@@ -94,5 +97,7 @@ export function useKeetaStatus(): UseKeetaStatusResult {
         }
     }, [requestFailed]);
 
-    return { status, loading, error, reload, mappingShopId, mappingFailure, mapShopToBranch, connectionTest, runConnectionTest };
+    const tokenRefresh = useKeetaTokenRefresh(reload);
+
+    return { status, loading, error, reload, mappingShopId, mappingFailure, mapShopToBranch, connectionTest, runConnectionTest, tokenRefresh };
 }

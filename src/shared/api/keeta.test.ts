@@ -19,6 +19,7 @@ import {
     fetchKeetaSyncs,
     mapKeetaShopToBranch,
     pushKeetaHours,
+    refreshKeetaToken,
     reorderKeetaOptions,
     replaceKeetaOptionGroups,
     replaceKeetaProductGroups,
@@ -536,5 +537,65 @@ describe("keeta api: catalog modifier refusals", () => {
 
         expect(error).toBeInstanceOf(KeetaApiError);
         expect(error).toMatchObject({ message, status: 409 });
+    });
+});
+
+describe("refreshKeetaToken", () => {
+    function jsonWith(body: unknown, status: number, headers: Record<string, string> = {}): Response {
+        return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+    }
+
+    it("sends one POST with no retry", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json({ outcome: "REFRESHED", expiresAt: "2026-11-05T09:15:00" }));
+
+        await refreshKeetaToken();
+
+        expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+        expect(calledUrl()).toBe(`${BASE}/token/refresh`);
+        expect(calledInit().method).toBe("POST");
+        expect(mockAuthFetch.mock.calls[0][2]).toEqual({ retryDelaysMs: [] });
+    });
+
+    it.each([
+        [200, { outcome: "REFRESHED", expiresAt: "2026-11-05T09:15:00" }],
+        [409, { outcome: "LOCKED_BY_OTHER" }],
+        [502, { outcome: "FAILED", lastRefreshError: "KeetaApiException: 5000 bad secret" }],
+    ])("returns the %i body as is", async (status, body) => {
+        mockAuthFetch.mockResolvedValueOnce(jsonWith(body, status));
+
+        expect(await refreshKeetaToken()).toEqual(body);
+    });
+
+    it("keeps the seconds of a 429 body", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonWith({ outcome: "RATE_LIMITED", retryAfterSeconds: 42 }, 429, { "Retry-After": "30" }));
+
+        expect(await refreshKeetaToken()).toEqual({ outcome: "RATE_LIMITED", retryAfterSeconds: 42 });
+    });
+
+    it("falls back to the Retry-After header when the body has no seconds", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonWith({ outcome: "RATE_LIMITED" }, 429, { "Retry-After": "30" }));
+
+        expect(await refreshKeetaToken()).toEqual({ outcome: "RATE_LIMITED", retryAfterSeconds: 30 });
+    });
+
+    it("resolves a 429 proxy page as RATE_LIMITED, with the header's seconds", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("<html>slow down</html>", { status: 429, headers: { "Retry-After": "12" } }));
+
+        expect(await refreshKeetaToken()).toEqual({ outcome: "RATE_LIMITED", retryAfterSeconds: 12 });
+    });
+
+    it("resolves a bare 429 as RATE_LIMITED with no seconds", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("", { status: 429 }));
+
+        expect(await refreshKeetaToken()).toEqual({ outcome: "RATE_LIMITED" });
+    });
+
+    it.each([403, 500])("throws a KeetaApiError for a %i with no outcome", async status => {
+        mockAuthFetch.mockResolvedValueOnce(jsonWith({ message: "Access Denied" }, status));
+
+        const error = await caught(refreshKeetaToken());
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message: "Access Denied", status });
     });
 });

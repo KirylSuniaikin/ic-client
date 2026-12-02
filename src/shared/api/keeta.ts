@@ -24,6 +24,7 @@ import type {
     KeetaOptionTO,
     KeetaProductSummaryTO,
     KeetaProductTO,
+    KeetaRefreshTO,
     KeetaShopTO,
     KeetaStatusChangeTO,
     KeetaStatusRequest,
@@ -121,6 +122,31 @@ export async function requestOutcome<T extends { outcome: string }>(
     if (res.ok) return parseSuccess<T>(text, res.status);
     const body = parseJson(text);
     if (isOutcomeBody<T>(body)) return body;
+    throw toApiError(res.status, body);
+}
+
+function positiveInteger(value: string | null): number | null {
+    if (value === null || !/^\d+$/.test(value.trim())) return null;
+    const seconds = Number(value);
+    return seconds > 0 ? seconds : null;
+}
+
+/**
+ * Asks Keeta for a new token. Every answer is an outcome body (200, 409, 429, 502). `Retry-After` is only a fallback
+ * for the body's own seconds: on another origin the browser may hide that header from the page.
+ */
+export async function refreshKeetaToken(): Promise<KeetaRefreshTO> {
+    const res = await authFetch(`${BASE}/token/refresh`, { method: "POST" }, NO_RETRY);
+    const text = await res.text();
+    if (res.ok) return parseSuccess<KeetaRefreshTO>(text, res.status);
+    const body = parseJson(text);
+    const headerSeconds = positiveInteger(res.headers.get("Retry-After"));
+    if (isOutcomeBody<KeetaRefreshTO>(body)) {
+        return body.retryAfterSeconds === undefined && headerSeconds !== null ? { ...body, retryAfterSeconds: headerSeconds } : body;
+    }
+    if (res.status === 429) {
+        return headerSeconds === null ? { outcome: "RATE_LIMITED" } : { outcome: "RATE_LIMITED", retryAfterSeconds: headerSeconds };
+    }
     throw toApiError(res.status, body);
 }
 
