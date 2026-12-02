@@ -91,7 +91,7 @@ function renderScreen(role: StaffRoles | null = StaffRoles.COOK) {
 }
 
 function newWriteOffButton(): HTMLButtonElement {
-    const button = screen.getByRole("button", { name: "New spoilage entry" });
+    const button = screen.getByRole("button", { name: "New spoilage report" });
     if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
     return button;
 }
@@ -135,7 +135,7 @@ describe("WriteOffsScreen", () => {
         expect(screen.getByRole("button", { name: "Record one" })).toBeTruthy();
     });
 
-    it("disables New spoilage entry and shows the item-list error when the picker fails", async () => {
+    it("disables New spoilage report and shows the item-list error when the picker fails", async () => {
         mockFetchPicker.mockRejectedValue(new Error("HTTP 500"));
         mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
 
@@ -347,7 +347,7 @@ describe("WriteOffsScreen", () => {
         expect(within(screen.getByTestId("write-off-row-1")).getByText("Mozzarella")).toBeTruthy();
         expect(screen.queryByTestId(/^write-off-staff-group-/)).toBeNull();
         expect(screen.queryByTestId(/^write-off-month-/)).toBeNull();
-        expect(screen.getByRole("button", { name: "New spoilage entry" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "New spoilage report" })).toBeTruthy();
     });
 
     it("offers no branch selector when the user has a single branch", async () => {

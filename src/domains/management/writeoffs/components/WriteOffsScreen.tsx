@@ -132,7 +132,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                             disabled={!canRecord}
                             sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED }}
                         >
-                            New spoilage entry
+                            New spoilage report
                         </Button>
                     }
                 />
@@ -212,6 +212,8 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                     error={deleteError ?? staffView.error}
                     onDismissError={handleDismissError}
                     currentStaffId={userId ?? null}
+                    onAddEntry={openEntrySheet}
+                    canRecord={canRecord}
                     onDeleteClick={setPendingDelete}
                 />
             )}

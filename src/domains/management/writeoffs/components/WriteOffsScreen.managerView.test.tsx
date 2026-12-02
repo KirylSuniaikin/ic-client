@@ -140,6 +140,16 @@ describe("WriteOffsScreen manager view", () => {
         await waitFor(() => expect(screen.queryByText("No spoilage entries in this month")).toBeNull());
     });
 
+    it("offers an Add entry button inside an opened month that opens the entry sheet", async () => {
+        mockFetchByStaff.mockResolvedValue(makeView([]));
+        renderScreen(StaffRoles.MANAGER);
+        await openMonth();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Add entry" }));
+
+        expect(await screen.findByTestId("write-off-entry-sheet")).toBeTruthy();
+    });
+
     it("renders one card per staff member with name, entry count, total and staff food", async () => {
         mockUseAuth.mockReturnValue({ userId: null });
         mockFetchByStaff.mockResolvedValue(makeView([

@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useState } from "react";
-import { Box, Button, Drawer, Stack, Typography } from "@mui/material";
-import { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
-import { PRIMARY_BUTTON_SX, SHEET_PAPER_SX, SUBTLE_BUTTON_SX } from "../../../delivery/components/sheetStyles";
+import { Box, Button, Stack, Typography } from "@mui/material";
+import ResponsiveSheet from "../../_shared/components/ResponsiveSheet";
+import { PRIMARY_BUTTON_SX, SUBTLE_BUTTON_SX } from "../../../delivery/components/sheetStyles";
 import { formatWriteOffQuantity } from "../writeOffQuantity";
 import type { WriteOffTO } from "../types";
 
@@ -30,16 +30,9 @@ export function DeleteWriteOffSheet({ entry, onCancel, onConfirm }: DeleteWriteO
     };
 
     return (
-        <Drawer
-            anchor="bottom"
-            open={entry !== null}
-            onClose={onCancel}
-            sx={{ zIndex: SHEET_Z_INDEX }}
-            PaperProps={{ sx: SHEET_PAPER_SX }}
-        >
+        <ResponsiveSheet open={entry !== null} onClose={onCancel} maxWidth={420}>
             {entry !== null && (
-                <Box sx={{ p: 3, pb: 4 }} data-testid="delete-write-off-sheet">
-                    <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 2 }} />
+                <Box data-testid="delete-write-off-sheet">
                     <Typography variant="h6" sx={{ fontWeight: 700, color: "#3b352c", textAlign: "center" }}>
                         Delete this spoilage entry?
                     </Typography>
@@ -62,6 +55,6 @@ export function DeleteWriteOffSheet({ entry, onCancel, onConfirm }: DeleteWriteO
                     </Stack>
                 </Box>
             )}
-        </Drawer>
+        </ResponsiveSheet>
     );
 }

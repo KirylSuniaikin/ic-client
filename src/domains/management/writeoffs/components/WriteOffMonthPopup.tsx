@@ -1,7 +1,8 @@
 import * as React from "react";
-import { Alert, Box, Container, Dialog, Skeleton, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Container, Dialog, Skeleton, Stack, Typography } from "@mui/material";
 import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { BRAND_RED } from "../../../../shared/utils/theme";
 import { WriteOffStaffGroupCard } from "./WriteOffStaffGroupCard";
 import type { WriteOffMonth } from "../writeOffMonths";
 import type { WriteOffStaffGroupTO, WriteOffStaffViewTO, WriteOffTO } from "../types";
@@ -16,6 +17,8 @@ type WriteOffMonthPopupProps = {
     /** The signed-in staff member: their own card leads and opens expanded. */
     currentStaffId: number | null;
     onDeleteClick: (entry: WriteOffTO) => void;
+    onAddEntry: () => void;
+    canRecord: boolean;
 };
 
 function groupKey(group: WriteOffStaffGroupTO): string {
@@ -31,7 +34,7 @@ function ownCardFirst(staff: WriteOffStaffGroupTO[], currentStaffId: number | nu
 
 /** One month's spoilage, one card per staff member (MANAGER and above). */
 export function WriteOffMonthPopup({
-    month, onClose, view, loading, error, onDismissError, currentStaffId, onDeleteClick,
+    month, onClose, view, loading, error, onDismissError, currentStaffId, onDeleteClick, onAddEntry, canRecord,
 }: WriteOffMonthPopupProps): React.JSX.Element {
     const groups = view ? ownCardFirst(view.staff, currentStaffId) : [];
 
@@ -42,7 +45,21 @@ export function WriteOffMonthPopup({
             onClose={onClose}
             PaperProps={{ sx: { backgroundColor: "#fbfaf6" } }}
         >
-            <ManagementTopBar title={month?.title ?? ""} onBack={onClose} />
+            <ManagementTopBar
+                title={month?.title ?? ""}
+                onBack={onClose}
+                actions={
+                    <Button
+                        variant="contained"
+                        disableElevation
+                        onClick={onAddEntry}
+                        disabled={!canRecord}
+                        sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED }}
+                    >
+                        Add entry
+                    </Button>
+                }
+            />
 
             <Container maxWidth="sm" sx={{ pt: 2, pb: 4 }}>
                 {error && (

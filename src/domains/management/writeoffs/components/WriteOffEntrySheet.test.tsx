@@ -98,6 +98,16 @@ beforeAll(() => {
 
 describe("WriteOffEntrySheet", () => {
     describe("item picker", () => {
+        it("filters the items by any part of the name, ignoring case", () => {
+            renderSheet();
+
+            itemInput().focus();
+            fireEvent.change(itemInput(), { target: { value: "ZZAR" } });
+
+            const names = screen.getAllByRole("option").map(o => o.textContent);
+            expect(names).toEqual(["Mozzarella"]);
+        });
+
         it("lists the three group headings in server order", () => {
             renderSheet();
 
