@@ -12,13 +12,12 @@ import { PreResponseNetworkError } from "../../../../../shared/api/client";
 jest.mock("../../../../../shared/api/management");
 
 import {
-    downloadBusinessSheet, getBusinessCategories, getComponentCosts, getMenuCostCards, updateCategoryClassification
+    getBusinessCategories, getMenuCostCards, updateCategoryClassification
 } from "../../../../../shared/api/management";
 
 const mockGet = jest.mocked(getBusinessCategories);
 const mockUpdate = jest.mocked(updateCategoryClassification);
 const mockCostCards = jest.mocked(getMenuCostCards);
-const mockComponents = jest.mocked(getComponentCosts);
 
 const marketing: CategoryClassification = {
     id: 1, name: "Marketing", type: "DEBIT", pnlClass: null, kpiTag: null,
@@ -297,13 +296,6 @@ describe("BusinessTab", () => {
         mockGet.mockResolvedValue([marketing, rent]);
         mockUpdate.mockResolvedValue({ ...marketing, pnlClass: "OPEX" });
         mockRefresh.mockResolvedValue(undefined);
-        // Inventory COGS embeds the menu cost cards; without these the factoryless mock returns
-        // undefined and the card crashes on data.cards.
-        mockCostCards.mockResolvedValue({
-            cards: [], menuItemsWithoutRecipe: [],
-            costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
-        });
-        mockComponents.mockResolvedValue([]);
     });
 
     describe("classification", () => {
@@ -503,7 +495,7 @@ describe("BusinessTab", () => {
             const na = rows.indexOf("N/A");
             expect(na).toBeGreaterThan(-1);
             // The write-off "of which" rows belong under operating expenses, so they sit between it and N/A.
-            expect(rows[na - 1]).toBe("of which comps / marketing (write-offs)");
+            expect(rows[na - 1]).toBe("of which comps / marketing");
             expect(rows[na - 3]).toBe("Operating expenses");
             expect(rows[na + 1]).toBe("Operating profit (EBITDA)");
             const row = screen.getAllByRole("row")[na];
@@ -863,11 +855,13 @@ describe("BusinessTab", () => {
             expect(await screen.findByText("Packaging Purchases")).toBeTruthy();
         });
 
-        it("embeds the menu cost cards card", async () => {
+        it("does not embed the menu cost cards card (it lives on the Pricing tab)", async () => {
             renderTab();
             await openCard("📦 Inventory COGS");
 
-            expect(await screen.findByRole("button", { name: "Expand 🍕 Menu cost cards" })).toBeTruthy();
+            await screen.findByText("Groceries Purchases");
+            expect(screen.queryByRole("button", { name: "Expand 🍕 Menu cost cards" })).toBeNull();
+            expect(mockCostCards).not.toHaveBeenCalled();
         });
 
         // Found by its text rather than by role name: the hinted labels sit in a Tooltip, which
@@ -919,7 +913,7 @@ describe("BusinessTab", () => {
         });
     });
 
-    describe("write-offs", () => {
+    describe("spoilage entries", () => {
         it("is the last card, after Inventory COGS, and starts collapsed", async () => {
             renderTab();
 
@@ -932,7 +926,7 @@ describe("BusinessTab", () => {
                 "Expand 📈 Profit & loss",
                 "Expand 🧾 Monthly expenses",
                 "Expand 📦 Inventory COGS",
-                "Expand 🗑️ Write-offs",
+                "Expand 🗑️ Spoilage",
             ]);
             expect(screen.queryByText("Monthly totals")).toBeNull();
         });
@@ -954,12 +948,12 @@ describe("BusinessTab", () => {
             const month = { ...zeroWriteOffMonth("2026-06"), lines: 1, total: 4, waste: 4 };
             renderTab({ ...report, writeOffs: { ...report.writeOffs, months: [month, zeroWriteOffMonth("2026-07")] } });
 
-            await openCard("🗑️ Write-offs");
+            await openCard("🗑️ Spoilage");
 
             expect(await screen.findByText("Monthly totals")).toBeTruthy();
         });
 
-        it("renders the other cards, and no Write-offs card, against a server that predates write-offs", async () => {
+        it("renders the other cards, and no Spoilage card, against a server that predates spoilage entries", async () => {
             // One missing section must not white-screen the tab.
             const { writeOffs: _dropped, ...withoutWriteOffs } = report;
             const legacy: Omit<BusinessStatsResponse, "writeOffs"> = withoutWriteOffs;
@@ -969,25 +963,25 @@ describe("BusinessTab", () => {
 
             expect(await screen.findByRole("button", { name: "Expand 📦 Inventory COGS" })).toBeTruthy();
             expect(screen.getByRole("button", { name: "Expand 📈 Profit & loss" })).toBeTruthy();
-            expect(screen.queryByRole("button", { name: "Expand 🗑️ Write-offs" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Expand 🗑️ Spoilage" })).toBeNull();
         });
 
-        it("explains where write-offs land in the P&L and what an uncosted line does", async () => {
+        it("explains where spoilage entries land in the P&L and what an uncosted line does", async () => {
             renderTab();
 
-            await userEvent.hover(await screen.findByRole("img", { name: "About 🗑️ Write-offs" }));
+            await userEvent.hover(await screen.findByRole("img", { name: "About 🗑️ Spoilage" }));
 
             expect(await screen.findByText(
                 "Items that left stock without being sold, as recorded on POS (and imported from the Spoilage sheet), valued at cost when they were recorded. Business-wide; months run 05:00 to 05:00 like the rest of the business day. Waste (spoilage) is part of COGS; staff meals and comps / marketing are inside operating expenses and taken out of COGS so nothing is counted twice; personal, family and friends use is inside owner withdrawals. A line that could not be costed is counted but adds nothing to any total. Top items and staff cover the whole range."
             )).toBeTruthy();
         });
 
-        it("says in the Inventory COGS info that the variance also subtracts recorded write-offs", async () => {
+        it("says in the Inventory COGS info that the variance also subtracts recorded spoilage entries", async () => {
             renderTab();
 
             await userEvent.hover(await screen.findByRole("img", { name: "About 📦 Inventory COGS" }));
 
-            expect(await screen.findByText(/minus the recorded write-offs/)).toBeTruthy();
+            expect(await screen.findByText(/minus the recorded spoilage entries/)).toBeTruthy();
         });
     });
 
@@ -1001,72 +995,5 @@ describe("BusinessTab", () => {
         renderTab(null);
 
         expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
-    });
-});
-
-
-describe("BusinessTab downloads", () => {
-    const mockDownload = jest.mocked(downloadBusinessSheet);
-
-    beforeEach(() => {
-        jest.clearAllMocks();
-        mockGet.mockResolvedValue([]);
-        mockCostCards.mockResolvedValue({
-            cards: [], menuItemsWithoutRecipe: [],
-            costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
-        });
-        mockComponents.mockResolvedValue([]);
-        mockDownload.mockResolvedValue({ blob: new Blob(["PK"]), filename: "x.xlsx" });
-    });
-
-    it.each([
-        ["Key metrics", ["KPI"]],
-        ["Channel performance", ["CHANNELS"]],
-        ["Profit and loss", ["PNL"]],
-        ["Monthly expenses", ["EXPENSES"]],
-        ["Inventory COGS", ["INVENTORY_COGS"]],
-        ["Write-offs", ["WRITE_OFFS"]],
-    ])("%s downloads only its own tab for the months on screen", async (card: string, sections: string[]) => {
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: `Download ${card}` }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", sections));
-        expect(mockDownload).toHaveBeenCalledTimes(1);
-    });
-
-    it("the full report button asks for every tab (no sections)", async () => {
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download full business report" }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", undefined));
-    });
-
-    it("downloading does not expand the collapsed card", async () => {
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download Profit and loss" }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalled());
-        expect(screen.getByRole("button", { name: "Expand 📈 Profit & loss" })).toBeTruthy();
-    });
-
-    it("the menu cost cards button (inside Inventory COGS) asks for COST_CARDS", async () => {
-        renderTab();
-        await openCard("📦 Inventory COGS");
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download Menu cost cards" }));
-
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-06", "2026-07", ["COST_CARDS"]));
-    });
-
-    it("shows the server's message when the export is refused", async () => {
-        mockDownload.mockRejectedValue(new Error("Business stats are owner-only"));
-        renderTab();
-
-        await userEvent.click(await screen.findByRole("button", { name: "Download Key metrics" }));
-
-        expect(await screen.findByText("Business stats are owner-only")).toBeTruthy();
     });
 });

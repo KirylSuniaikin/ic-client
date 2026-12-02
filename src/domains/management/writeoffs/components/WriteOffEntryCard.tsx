@@ -49,7 +49,7 @@ export function WriteOffEntryCard({ entry, showOwnerDetails, onDeleteClick }: Wr
                 </Box>
                 {entry.deletable && (
                     <IconButton
-                        aria-label="Delete write-off"
+                        aria-label="Delete spoilage entry"
                         size="small"
                         onClick={() => onDeleteClick(entry)}
                         sx={{ color: TEXT_SECONDARY }}

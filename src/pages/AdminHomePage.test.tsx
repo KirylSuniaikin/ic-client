@@ -36,7 +36,7 @@ function mockAdminTopbar({ onAccountManagerOpen, onWriteOffsOpen, activeTab, onS
         <div data-testid="admin-topbar" data-active-tab={activeTab}>
             <button data-testid="topbar-new-order" onClick={onGoToMenu}>New Order</button>
             <button data-testid="topbar-open-account-manager" onClick={onAccountManagerOpen}>Account Manager</button>
-            <button data-testid="topbar-open-write-offs" onClick={onWriteOffsOpen}>Write-offs</button>
+            <button data-testid="topbar-open-write-offs" onClick={onWriteOffsOpen}>Spoilage</button>
             <button data-testid="topbar-switch-surface" onClick={onSwitchSurface}>Switch surface</button>
         </div>
     );
@@ -69,7 +69,7 @@ function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, writeO
             data-role={role ?? ""}
         >
             <button data-testid="close-account-manager" onClick={onAccountManagerClose}>close</button>
-            <button data-testid="close-write-offs" onClick={onWriteOffsClose}>close write-offs</button>
+            <button data-testid="close-write-offs" onClick={onWriteOffsClose}>close spoilage entries</button>
         </div>
     );
 }
@@ -497,12 +497,12 @@ describe("AdminHomePage Account Manager surface", () => {
 
 // Write-offs open from the nav drawer as a full-screen surface hosted by AdminPageModals.
 // AdminHomePage only holds the open flag; the screen's behaviour lives in WriteOffsScreen.test.tsx.
-describe("AdminHomePage Write-offs surface", () => {
+describe("AdminHomePage Spoilage surface", () => {
     beforeEach(() => {
         jest.clearAllMocks();
     });
 
-    it("keeps Write-offs closed until something opens it", () => {
+    it("keeps Spoilage closed until something opens it", () => {
         renderAdminHomePage(StaffRoles.COOK);
 
         expect(screen.getByTestId("admin-page-modals").getAttribute("data-write-offs-open")).toBe("false");

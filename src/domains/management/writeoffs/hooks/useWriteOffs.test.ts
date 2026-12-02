@@ -139,7 +139,7 @@ describe("useWriteOffs", () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         expect(result.current.picker).toEqual(makePicker());
-        expect(result.current.error).toBe("Could not load write-offs: HTTP 503");
+        expect(result.current.error).toBe("Could not load spoilage entries: HTTP 503");
     });
 
     it("should_join_both_errors_when_both_fail", async () => {
@@ -149,7 +149,7 @@ describe("useWriteOffs", () => {
         const { result } = renderHook(() => useWriteOffs(true));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(result.current.error).toBe("Could not load the item list: A · Could not load write-offs: B");
+        expect(result.current.error).toBe("Could not load the item list: A · Could not load spoilage entries: B");
     });
 
     it("should_clear_the_error_when_clearError_is_called", async () => {
@@ -199,7 +199,7 @@ describe("useWriteOffs", () => {
 
         act(() => result.current.loadMore());
 
-        await waitFor(() => expect(result.current.error).toBe("Could not load write-offs: HTTP 500"));
+        await waitFor(() => expect(result.current.error).toBe("Could not load spoilage entries: HTTP 500"));
         expect(result.current.entries.map(e => e.id)).toEqual([1, 2]);
     });
 

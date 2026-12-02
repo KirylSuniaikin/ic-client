@@ -8,6 +8,7 @@ import type { WriteOffStaffGroupTO, WriteOffTO } from "../types";
 type WriteOffStaffGroupCardProps = {
     group: WriteOffStaffGroupTO;
     onDeleteClick: (entry: WriteOffTO) => void;
+    defaultExpanded?: boolean;
 };
 
 const TEXT_SECONDARY = "#8a807a";
@@ -22,7 +23,7 @@ function entryCountLabel(count: number): string {
  * same everywhere; the totals go in its always-visible `badge` slot because a manager scans the
  * headers for who ate or binned the most — hiding them once a card is open would lose the comparison.
  */
-export function WriteOffStaffGroupCard({ group, onDeleteClick }: WriteOffStaffGroupCardProps): React.JSX.Element {
+export function WriteOffStaffGroupCard({ group, onDeleteClick, defaultExpanded = false }: WriteOffStaffGroupCardProps): React.JSX.Element {
     const name = group.name ?? "Unknown";
     const testKey = group.staffId ?? `name-${name}`;
 
@@ -30,6 +31,7 @@ export function WriteOffStaffGroupCard({ group, onDeleteClick }: WriteOffStaffGr
         <Box data-testid={`write-off-staff-group-${testKey}`}>
             <CollapsibleCard
                 title={name}
+                defaultExpanded={defaultExpanded}
                 badge={
                     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
                         <Typography variant="body2" sx={{ color: TEXT_SECONDARY }} data-testid="write-off-staff-group-summary">

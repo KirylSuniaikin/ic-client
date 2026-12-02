@@ -61,7 +61,7 @@ export function WriteOffEntrySheet({ open, onClose, picker, onSubmit }: WriteOff
             <Box sx={{ p: 3, pb: 4 }} data-testid="write-off-entry-sheet">
                 <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 2 }} />
                 <Typography variant="h6" sx={{ fontWeight: 700, color: "#3b352c", mb: 2, textAlign: "center" }}>
-                    New write-off
+                    New spoilage entry
                 </Typography>
                 <WriteOffEntryForm picker={picker} onSubmit={onSubmit} />
             </Box>
@@ -113,7 +113,7 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
             await onSubmit(draft);
         } catch (err) {
             logger.error("Failed to save write-off:", err);
-            setFormError(err instanceof Error ? err.message : "Failed to save the write-off");
+            setFormError(err instanceof Error ? err.message : "Failed to save the spoilage entry");
         } finally {
             setSubmitting(false);
         }
@@ -216,7 +216,7 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
                 sx={PRIMARY_BUTTON_SX}
                 data-testid="write-off-save"
             >
-                {submitting ? "Saving…" : "Save write-off"}
+                {submitting ? "Saving…" : "Save spoilage entry"}
             </Button>
         </Box>
     );

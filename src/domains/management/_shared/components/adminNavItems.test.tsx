@@ -45,7 +45,7 @@ describe("buildAdminNavSections", () => {
                 // The dispatcher board (DELIVERY_SPEC.md §4), manager-and-up like Account
                 // Manager and behind the same class of backend gate.
                 "Delivery",
-                "Write-offs",
+                "Spoilage",
             ].sort()
         );
         expect(labelsOf(sections)).not.toContain("Logout");
@@ -56,39 +56,39 @@ describe("buildAdminNavSections", () => {
     // renders at all -- a row that switched to a surface that never appears would be a dead end.
     // Write-offs is the other: the backend 403s a null role on /api/write-offs/**, so the row
     // could only ever fail (task-spec I2).
-    it("gives a null role the same set as MANAGER, minus the board toggle and Write-offs", () => {
+    it("gives a null role the same set as MANAGER, minus the board toggle and Spoilage", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
         expect(labelsOf(sections).sort()).toEqual(
-            managerLabels.filter(l => l !== "Task Board" && l !== "Write-offs").sort()
+            managerLabels.filter(l => l !== "Task Board" && l !== "Spoilage").sort()
         );
     });
 
-    it("gives a COOK the cook base items plus Write-offs", () => {
+    it("gives a COOK the cook base items plus Spoilage", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
         expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Write-offs"].sort()
+            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Spoilage"].sort()
         );
     });
 
-    it("gives a SUPERVISOR the cook base items plus Cash Register and Write-offs", () => {
+    it("gives a SUPERVISOR the cook base items plus Cash Register and Spoilage", () => {
         const sections = buildAdminNavSections(StaffRoles.SUPERVISOR, makeHandlers());
 
         expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Write-offs"].sort()
+            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Spoilage"].sort()
         );
     });
 
     // Kitchen staff log write-offs (DECISIONS Q1: COOK and above), next to Inventory.
     it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
-        "puts Write-offs in Management directly after Inventory for role %s and wires onWriteOffsOpen",
+        "puts Spoilage in Management directly after Inventory for role %s and wires onWriteOffsOpen",
         role => {
             const handlers = makeHandlers();
             const management = buildAdminNavSections(role, handlers).find(s => s.title === "Management");
             const labels = management?.items.map(i => i.label) ?? [];
-            const index = labels.indexOf("Write-offs");
+            const index = labels.indexOf("Spoilage");
 
             expect(index).toBeGreaterThanOrEqual(0);
             // COOK and SUPERVISOR do not see Inventory, so there Write-offs leads the section.
@@ -99,8 +99,8 @@ describe("buildAdminNavSections", () => {
         }
     );
 
-    it.each([StaffRoles.REVIEWER, null])("hides Write-offs from role %s", role => {
-        expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Write-offs");
+    it.each([StaffRoles.REVIEWER, null])("hides Spoilage from role %s", role => {
+        expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Spoilage");
     });
 
     it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(

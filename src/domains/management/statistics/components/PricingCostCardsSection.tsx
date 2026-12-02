@@ -16,8 +16,6 @@ type Props = {
     onCostSaved?: () => Promise<void>;
     /** Bumping it refetches the cost cards (e.g. after a product's unit changed elsewhere on the tab). */
     refreshKey?: number;
-    /** Header control of the cost-cards card (the Business tab's owner-only download). */
-    action?: React.ReactNode;
 };
 
 /**
@@ -27,7 +25,7 @@ type Props = {
  * costs to make without needing the rest of the business-level report. This component only mounts
  * when the caller renders it, which is the access gate — no internal role check is needed.
  */
-export default function PricingCostCardsSection({onCostSaved, refreshKey = 0, action}: Props): React.JSX.Element {
+export default function PricingCostCardsSection({onCostSaved, refreshKey = 0}: Props): React.JSX.Element {
     const costCards = useCostCards(refreshKey);
     const [costDrawerOpen, setCostDrawerOpen] = useState<boolean>(false);
 
@@ -46,7 +44,6 @@ export default function PricingCostCardsSection({onCostSaved, refreshKey = 0, ac
     return (
         <>
             <CollapsibleCard
-                action={action}
                 title="🍕 Menu cost cards"
                 summary={costCards.cards ? `${costCards.cards.cards.length} items` : undefined}
                 info="What each item costs to make, at the latest price paid for every ingredient. Each line prints its resolved unit cost, which is the only place a per-kg price applied to a per-gram amount becomes visible. Batch recipes — doughs and sauces, which are not menu items — are on the second tab."

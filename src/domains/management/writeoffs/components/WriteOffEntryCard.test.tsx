@@ -78,14 +78,14 @@ describe("WriteOffEntryCard", () => {
     it("shows the delete button only when deletable", () => {
         renderCard(makeEntry({ deletable: false }));
 
-        expect(screen.queryByRole("button", { name: "Delete write-off" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Delete spoilage entry" })).toBeNull();
     });
 
     it("calls onDeleteClick with the entry when delete is clicked", () => {
         const entry = makeEntry();
         const { onDeleteClick } = renderCard(entry);
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
 
         expect(onDeleteClick).toHaveBeenCalledWith(entry);
     });

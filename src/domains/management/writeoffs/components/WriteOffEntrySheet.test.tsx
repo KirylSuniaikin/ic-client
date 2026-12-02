@@ -315,7 +315,7 @@ describe("WriteOffEntrySheet", () => {
             expect(onSubmit).toHaveBeenCalledTimes(1);
 
             resolveSave();
-            await waitFor(() => expect(saveButton().textContent).toBe("Save write-off"));
+            await waitFor(() => expect(saveButton().textContent).toBe("Save spoilage entry"));
         });
     });
 });

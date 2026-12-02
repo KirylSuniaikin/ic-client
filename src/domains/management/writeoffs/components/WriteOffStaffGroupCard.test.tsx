@@ -51,8 +51,19 @@ describe("WriteOffStaffGroupCard", () => {
         render(<WriteOffStaffGroupCard group={makeGroup()} onDeleteClick={onDeleteClick}/>);
         fireEvent.click(screen.getByRole("button", { name: "Expand Fatima" }));
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
 
         expect(onDeleteClick).toHaveBeenCalledWith(makeEntry(1));
+    });
+});
+
+describe("WriteOffStaffGroupCard defaultExpanded", () => {
+    it("opens expanded when asked and stays collapsed by default", () => {
+        const { unmount } = render(<WriteOffStaffGroupCard group={makeGroup()} onDeleteClick={jest.fn<void, [WriteOffTO]>()}/>);
+        expect(screen.queryByTestId("write-off-card-1")).toBeNull();
+        unmount();
+
+        render(<WriteOffStaffGroupCard group={makeGroup()} onDeleteClick={jest.fn<void, [WriteOffTO]>()} defaultExpanded/>);
+        expect(screen.getByTestId("write-off-card-1")).toBeTruthy();
     });
 });

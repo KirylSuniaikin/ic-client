@@ -91,7 +91,7 @@ function renderScreen(role: StaffRoles | null = StaffRoles.COOK) {
 }
 
 function newWriteOffButton(): HTMLButtonElement {
-    const button = screen.getByRole("button", { name: "New write-off" });
+    const button = screen.getByRole("button", { name: "New spoilage entry" });
     if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
     return button;
 }
@@ -131,11 +131,11 @@ describe("WriteOffsScreen", () => {
         await waitForLoaded();
 
         expect(screen.getByText("Today")).toBeTruthy();
-        expect(screen.getByText("No write-offs today")).toBeTruthy();
+        expect(screen.getByText("No spoilage entries today")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Record one" })).toBeTruthy();
     });
 
-    it("disables New write-off and shows the item-list error when the picker fails", async () => {
+    it("disables New spoilage entry and shows the item-list error when the picker fails", async () => {
         mockFetchPicker.mockRejectedValue(new Error("HTTP 500"));
         mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
 
@@ -144,10 +144,10 @@ describe("WriteOffsScreen", () => {
 
         expect(newWriteOffButton().disabled).toBe(true);
         expect(screen.getByRole("alert").textContent).toContain("Could not load the item list: HTTP 500");
-        expect(screen.getByTestId("write-off-card-1")).toBeTruthy();
+        expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
     });
 
-    it("creates a write-off for the selected branch and shows it first", async () => {
+    it("creates a spoilage entry for the selected branch and shows it first", async () => {
         mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
         mockCreate.mockResolvedValue(makeEntry(9, { itemName: "Mozzarella", quantity: 311 }));
         renderScreen();
@@ -173,37 +173,37 @@ describe("WriteOffsScreen", () => {
             branchId: "branch-uuid",
         });
         await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
-        const cards = screen.getAllByTestId(/^write-off-card-\d+$/);
-        expect(cards.map(c => c.getAttribute("data-testid"))).toEqual(["write-off-card-9", "write-off-card-1"]);
+        const cards = screen.getAllByTestId(/^write-off-row-\d+$/);
+        expect(cards.map(c => c.getAttribute("data-testid"))).toEqual(["write-off-row-9", "write-off-row-1"]);
     });
 
-    it("deletes a write-off after confirmation and removes its card", async () => {
+    it("deletes a spoilage entry after confirmation and removes its row", async () => {
         mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1), makeEntry(2)], 2));
         mockDelete.mockResolvedValue(undefined);
         renderScreen();
         await waitForLoaded();
 
-        fireEvent.click(within(screen.getByTestId("write-off-card-1")).getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(within(screen.getByTestId("write-off-row-1")).getByRole("button", { name: "Delete spoilage entry" }));
         const sheet = await screen.findByTestId("delete-write-off-sheet");
         fireEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
 
-        await waitFor(() => expect(screen.queryByTestId("write-off-card-1")).toBeNull());
+        await waitFor(() => expect(screen.queryByTestId("write-off-row-1")).toBeNull());
         expect(mockDelete).toHaveBeenCalledWith(1);
-        expect(screen.getByTestId("write-off-card-2")).toBeTruthy();
+        expect(screen.getByTestId("write-off-row-2")).toBeTruthy();
     });
 
-    it("keeps the card and shows the screen alert when delete is refused", async () => {
+    it("keeps the row and shows the screen alert when delete is refused", async () => {
         mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
         mockDelete.mockRejectedValue(new Error("you don't have permission to change this"));
         renderScreen();
         await waitForLoaded();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
         fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Delete" }));
 
         await waitFor(() => expect(screen.getByRole("alert").textContent)
             .toContain("you don't have permission to change this"));
-        expect(screen.getByTestId("write-off-card-1")).toBeTruthy();
+        expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
         await waitFor(() => expect(screen.queryByTestId("delete-write-off-sheet")).toBeNull());
     });
 
@@ -231,12 +231,12 @@ describe("WriteOffsScreen", () => {
             );
         });
 
-        await waitFor(() => expect(screen.getByTestId("write-off-card-2")).toBeTruthy());
+        await waitFor(() => expect(screen.getByTestId("write-off-row-2")).toBeTruthy());
         expect(mockFetchWriteOffs).toHaveBeenLastCalledWith(1, 50);
         expect(screen.queryByTestId("write-off-scroll-sentinel")).toBeNull();
     });
 
-    it("titles the bar Write-offs and closes from its back action", async () => {
+    it("titles the bar Spoilage and closes from its back action", async () => {
         mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
         const onClose = jest.fn<void, []>();
         render(<WriteOffsScreen open onClose={onClose} branch={branch} role={StaffRoles.COOK} />);
@@ -244,7 +244,7 @@ describe("WriteOffsScreen", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "back" }));
 
-        expect(screen.getByText("Write-offs")).toBeTruthy();
+        expect(screen.getByText("Spoilage")).toBeTruthy();
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
@@ -273,7 +273,7 @@ describe("WriteOffsScreen", () => {
         mockFetchWriteOffs.mockRejectedValue(new Error("HTTP 503"));
         renderScreen();
         await waitForLoaded();
-        expect(screen.getByRole("alert").textContent).toContain("Could not load write-offs: HTTP 503");
+        expect(screen.getByRole("alert").textContent).toContain("Could not load spoilage entries: HTTP 503");
 
         fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
 
@@ -300,7 +300,7 @@ describe("WriteOffsScreen", () => {
         expect(screen.getByTestId("write-off-entry-sheet")).toBeTruthy();
         const quantity = within(sheet).getByTestId("write-off-quantity");
         expect(quantity instanceof HTMLInputElement && quantity.value).toBe("311");
-        expect(screen.getAllByTestId(/^write-off-card-\d+$/)).toHaveLength(1);
+        expect(screen.getAllByTestId(/^write-off-row-\d+$/)).toHaveLength(1);
     });
 
     it("does not delete when the confirmation is cancelled", async () => {
@@ -308,21 +308,21 @@ describe("WriteOffsScreen", () => {
         renderScreen();
         await waitForLoaded();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
         fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Cancel" }));
 
         await waitFor(() => expect(screen.queryByTestId("delete-write-off-sheet")).toBeNull());
         expect(mockDelete).not.toHaveBeenCalled();
-        expect(screen.getByTestId("write-off-card-1")).toBeTruthy();
+        expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
     });
 
-    it("shows a delete icon only on deletable cards", async () => {
+    it("shows a delete icon only on deletable rows", async () => {
         mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1), makeEntry(2, { deletable: false })], 2));
         renderScreen();
         await waitForLoaded();
 
-        expect(within(screen.getByTestId("write-off-card-1")).queryByRole("button", { name: "Delete write-off" })).toBeTruthy();
-        expect(within(screen.getByTestId("write-off-card-2")).queryByRole("button", { name: "Delete write-off" })).toBeNull();
+        expect(within(screen.getByTestId("write-off-row-1")).queryByRole("button", { name: "Delete spoilage entry" })).toBeTruthy();
+        expect(within(screen.getByTestId("write-off-row-2")).queryByRole("button", { name: "Delete spoilage entry" })).toBeNull();
     });
 
     // The manager view (MANAGER and above) lives in WriteOffsScreen.managerView.test.tsx.
@@ -332,7 +332,30 @@ describe("WriteOffsScreen", () => {
         renderScreen(role);
         await waitForLoaded();
 
-        expect(screen.queryByTestId("write-off-card-owner-details")).toBeNull();
-        expect(screen.getByTestId("write-off-card-1").textContent).not.toContain("2026");
+        expect(screen.getByTestId("write-off-row-1").textContent).not.toContain("2026");
+    });
+
+    it("shows a COOK a plain table of their entries and no staff or month cards", async () => {
+        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1, { itemName: "Mozzarella" })], 1));
+
+        renderScreen(StaffRoles.COOK);
+        await waitForLoaded();
+
+        const table = screen.getByRole("table", { name: "Spoilage entries" });
+        expect(within(table).getAllByRole("columnheader").map(h => h.textContent))
+            .toEqual(["Item", "Quantity", "Reason", "Time", ""]);
+        expect(within(screen.getByTestId("write-off-row-1")).getByText("Mozzarella")).toBeTruthy();
+        expect(screen.queryByTestId(/^write-off-staff-group-/)).toBeNull();
+        expect(screen.queryByTestId(/^write-off-month-/)).toBeNull();
+        expect(screen.getByRole("button", { name: "New spoilage entry" })).toBeTruthy();
+    });
+
+    it("offers no branch selector when the user has a single branch", async () => {
+        mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
+
+        renderScreen(StaffRoles.COOK);
+        await waitForLoaded();
+
+        expect(screen.queryByLabelText("Branch")).toBeNull();
     });
 });

@@ -59,7 +59,7 @@ function cellsOfRow(label: string): (string | null)[] {
     return within(row).getAllByRole("cell").map(cell => cell.textContent);
 }
 
-describe("ProfitAndLossCard write-off rows", () => {
+describe("ProfitAndLossCard spoilage entry rows", () => {
     it("puts the COGS parts and the other 'of which' rows under the line that already holds them", () => {
         render(<ProfitAndLossCard months={[pnlMonth()]}/>);
 
@@ -71,32 +71,32 @@ describe("ProfitAndLossCard write-off rows", () => {
             "Net revenue",
             "Cost of goods sold",
             "of which recipe COGS",
-            "of which spoilage (write-offs)",
+            "of which spoilage",
             "of which unexplained variance",
             "Gross profit",
             "Operating expenses",
-            "of which staff meals (write-offs)",
-            "of which comps / marketing (write-offs)",
+            "of which staff meals",
+            "of which comps / marketing",
             "N/A",
             "Operating profit (EBITDA)",
             "Capital expenditure",
             "Financing & interest",
             "Owner withdrawals",
-            "of which in kind (write-offs)",
+            "of which in kind",
             "Adjustments",
             "Net profit",
             "Unclassified (in no total above)",
         ]);
     });
 
-    it("prints each write-off figure negative, like the line it belongs to", () => {
+    it("prints each spoilage entry figure negative, like the line it belongs to", () => {
         render(<ProfitAndLossCard months={[pnlMonth()]}/>);
 
-        expect(cellsOfRow("of which spoilage (write-offs)")).toEqual(["of which spoilage (write-offs)", "-40.000"]);
-        expect(cellsOfRow("of which staff meals (write-offs)")).toEqual(["of which staff meals (write-offs)", "-30.000"]);
-        expect(cellsOfRow("of which comps / marketing (write-offs)"))
-            .toEqual(["of which comps / marketing (write-offs)", "-20.000"]);
-        expect(cellsOfRow("of which in kind (write-offs)")).toEqual(["of which in kind (write-offs)", "-10.000"]);
+        expect(cellsOfRow("of which spoilage")).toEqual(["of which spoilage", "-40.000"]);
+        expect(cellsOfRow("of which staff meals")).toEqual(["of which staff meals", "-30.000"]);
+        expect(cellsOfRow("of which comps / marketing"))
+            .toEqual(["of which comps / marketing", "-20.000"]);
+        expect(cellsOfRow("of which in kind")).toEqual(["of which in kind", "-10.000"]);
     });
 
     it("prints a zero, never an em dash, when nothing was written off", () => {
@@ -104,47 +104,47 @@ describe("ProfitAndLossCard write-off rows", () => {
         // whatever the other negated cost rows print at zero.
         render(<ProfitAndLossCard months={[pnlMonth({ waste: 0 })]}/>);
 
-        expect(cellsOfRow("of which spoilage (write-offs)")[1]).toMatch(/^-?0\.000$/);
+        expect(cellsOfRow("of which spoilage")[1]).toMatch(/^-?0\.000$/);
     });
 
-    it("shows recorded write-offs in the memo directly before net cash movement, so the memo adds up", () => {
+    it("shows recorded spoilage entries in the memo directly before net cash movement, so the memo adds up", () => {
         render(<ProfitAndLossCard months={[pnlMonth()]}/>);
 
         const memo = screen.getAllByRole("table")[1];
         const labels = within(memo).getAllByRole("row").map(row => row.querySelector("td, th")?.textContent ?? null);
 
-        expect(labels.indexOf("Recorded write-offs (at cost)")).toBe(labels.indexOf("Net cash movement") - 1);
-        expect(labels.indexOf("Recorded write-offs (at cost)"))
+        expect(labels.indexOf("Recorded spoilage list (at cost)")).toBe(labels.indexOf("Net cash movement") - 1);
+        expect(labels.indexOf("Recorded spoilage list (at cost)"))
             .toBe(labels.indexOf("COGS from recipes (part of COGS above)") + 1);
-        expect(cellsOfRow("Recorded write-offs (at cost)")).toEqual(["Recorded write-offs (at cost)", "100.000"]);
+        expect(cellsOfRow("Recorded spoilage list (at cost)")).toEqual(["Recorded spoilage list (at cost)", "100.000"]);
     });
 
-    it("says net cash movement adds the write-offs back", async () => {
+    it("says net cash movement adds the spoilage entries back", async () => {
         render(<ProfitAndLossCard months={[pnlMonth()]}/>);
 
         await userEvent.hover(screen.getByText("Net cash movement"));
 
-        expect(await screen.findByText(/\+ recorded write-offs/)).toBeTruthy();
+        expect(await screen.findByText(/\+ recorded spoilage entries/)).toBeTruthy();
     });
 
     describe("uncosted caption", () => {
         it("appears when a month carries WRITE_OFFS_UNCOSTED and explains which rows are understated", async () => {
             render(<ProfitAndLossCard months={[pnlMonth(), pnlMonth({ period: "2026-12", flags: ["WRITE_OFFS_UNCOSTED"] })]}/>);
 
-            expect(screen.getByText("Some write-offs could not be costed")).toBeTruthy();
+            expect(screen.getByText("Some spoilage entries could not be costed")).toBeTruthy();
 
-            await userEvent.hover(screen.getByRole("img", { name: "About uncosted write-offs" }));
+            await userEvent.hover(screen.getByRole("img", { name: "About uncosted spoilage entries" }));
 
             expect(await screen.findByText(
-                "Some write-off lines in these months could not be costed. They add nothing to the spoilage, staff meals, comps / marketing and in-kind rows, so those rows are understated. See the Write-offs card."
+                "Some spoilage entry lines in these months could not be costed. They add nothing to the spoilage, staff meals, comps / marketing and in-kind rows, so those rows are understated. See the Spoilage card."
             )).toBeTruthy();
         });
 
-        it("is absent when every write-off was costed", () => {
+        it("is absent when every spoilage entry was costed", () => {
             render(<ProfitAndLossCard months={[pnlMonth({ flags: ["UNCLASSIFIED_SPEND"] })]}/>);
 
-            expect(screen.queryByText("Some write-offs could not be costed")).toBeNull();
-            expect(screen.queryByRole("img", { name: "About uncosted write-offs" })).toBeNull();
+            expect(screen.queryByText("Some spoilage entries could not be costed")).toBeNull();
+            expect(screen.queryByRole("img", { name: "About uncosted spoilage entries" })).toBeNull();
         });
 
         it("comes after the incomplete-months caption when both apply", () => {
@@ -155,24 +155,24 @@ describe("ProfitAndLossCard write-off rows", () => {
             render(<ProfitAndLossCard months={[both]}/>);
 
             const incomplete = screen.getByText("Some months are incomplete");
-            const uncosted = screen.getByText("Some write-offs could not be costed");
+            const uncosted = screen.getByText("Some spoilage entries could not be costed");
             expect(incomplete.compareDocumentPosition(uncosted) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         });
     });
 
-    it("prints the memo's recorded write-offs as a real zero when nothing was written off", () => {
+    it("prints the memo's recorded spoilage entries as a real zero when nothing was written off", () => {
         // A month with no write-offs is a known zero; an em dash would claim the figure is missing.
         render(<ProfitAndLossCard months={[pnlMonth({ reconciliation: { ...pnlMonth().reconciliation, recordedWriteOffs: 0 } })]}/>);
 
-        expect(cellsOfRow("Recorded write-offs (at cost)")).toEqual(["Recorded write-offs (at cost)", "0.000"]);
+        expect(cellsOfRow("Recorded spoilage list (at cost)")).toEqual(["Recorded spoilage list (at cost)", "0.000"]);
     });
 
     it("styles the 'of which' rows as a breakdown, deeper and greyed, and COGS as an ordinary cost row", () => {
         // A full-strength row at the same indent would read as a second deduction from the line above.
         render(<ProfitAndLossCard months={[pnlMonth()]}/>);
 
-        ["of which recipe COGS", "of which spoilage (write-offs)", "of which unexplained variance",
-            "of which staff meals (write-offs)", "of which comps / marketing (write-offs)", "of which in kind (write-offs)"]
+        ["of which recipe COGS", "of which spoilage", "of which unexplained variance",
+            "of which staff meals", "of which comps / marketing", "of which in kind"]
             .forEach(label => {
                 const [labelCell, valueCell] = within(screen.getByText(label).closest("tr") as HTMLElement).getAllByRole("cell");
                 expect(getComputedStyle(labelCell).paddingLeft).toBe("48px");
@@ -186,15 +186,15 @@ describe("ProfitAndLossCard write-off rows", () => {
 
     describe("hints", () => {
         it.each([
-            ["Cost of goods sold", "The actual cost of goods consumed: stock movement (opening + purchases − closing) less the staff meals, comps / marketing and in-kind write-offs, which have lines of their own below. Not cash. Without a stock count it is an estimate: recipe COGS + spoilage, with no variance."],
-            ["of which spoilage (write-offs)", "Spoilage, cancelled orders and testing recorded on POS, valued at cost."],
-            ["of which unexplained variance", "Stock that left beyond the recipes and every recorded write-off: unrecorded waste, over-portioning, theft or a miscount. Negative when stock was found. An em dash when the month has no stock count — it is never guessed."],
-            ["Operating expenses", "Operating-expense ledger spend plus the staff meals and comps / marketing write-offs below, so it is higher than the Monthly expenses OPEX total by exactly those two rows."],
-            ["of which staff meals (write-offs)", "Staff food recorded on POS, valued at cost. Already inside operating expenses, and also counted as labour in the Labour cost and Prime cost metrics."],
-            ["of which comps / marketing (write-offs)", "Business expenses, marketing and kitchen-manual items recorded on POS, valued at cost. Already inside operating expenses."],
-            ["of which in kind (write-offs)", "Personal, family and friends use recorded on POS, valued at cost. Already inside owner withdrawals."],
-            ["Recorded write-offs (at cost)", "Everything written off on POS this month, valued at cost. Not cash, so it is added back in net cash movement."],
-            ["Net cash movement", "Net profit + stock-movement COGS − purchases (without a stock count: + recipe COGS + recorded write-offs). What the bank balance actually moved by, since neither COGS nor write-offs here are cash."],
+            ["Cost of goods sold", "The actual cost of goods consumed: stock movement (opening + purchases − closing) less the staff meals, comps / marketing and in-kind spoilage entries, which have lines of their own below. Not cash. Without a stock count it is an estimate: recipe COGS + spoilage, with no variance."],
+            ["of which spoilage", "Spoilage, cancelled orders and testing recorded on POS, valued at cost."],
+            ["of which unexplained variance", "Stock that left beyond the recipes and every recorded spoilage entry: unrecorded waste, over-portioning, theft or a miscount. Negative when stock was found. An em dash when the month has no stock count — it is never guessed."],
+            ["Operating expenses", "Operating-expense ledger spend plus the staff meals and comps / marketing spoilage entries below, so it is higher than the Monthly expenses OPEX total by exactly those two rows."],
+            ["of which staff meals", "Staff food recorded on POS, valued at cost. Already inside operating expenses, and also counted as labour in the Labour cost and Prime cost metrics."],
+            ["of which comps / marketing", "Business expenses, marketing and kitchen-manual items recorded on POS, valued at cost. Already inside operating expenses."],
+            ["of which in kind", "Personal, family and friends use recorded on POS, valued at cost. Already inside owner withdrawals."],
+            ["Recorded spoilage list (at cost)", "Everything written off on POS this month, valued at cost. Not cash, so it is added back in net cash movement."],
+            ["Net cash movement", "Net profit + stock-movement COGS − purchases (without a stock count: + recipe COGS + recorded spoilage entries). What the bank balance actually moved by, since neither COGS nor spoilage entries here are cash."],
         ])("explains %s", async (label, hint) => {
             render(<ProfitAndLossCard months={[pnlMonth()]}/>);
 
@@ -204,16 +204,16 @@ describe("ProfitAndLossCard write-off rows", () => {
         });
     });
 
-    it("renders an em dash in the write-off and COGS rows, without throwing, against a server that predates them", () => {
+    it("renders an em dash in the spoilage entry and COGS rows, without throwing, against a server that predates them", () => {
         render(<ProfitAndLossCard months={[fromOldServer(pnlMonth())]}/>);
 
         expect(cellsOfRow("Cost of goods sold")).toEqual(["Cost of goods sold", "—"]);
-        expect(cellsOfRow("of which spoilage (write-offs)")).toEqual(["of which spoilage (write-offs)", "—"]);
-        expect(cellsOfRow("of which staff meals (write-offs)")).toEqual(["of which staff meals (write-offs)", "—"]);
-        expect(cellsOfRow("of which comps / marketing (write-offs)"))
-            .toEqual(["of which comps / marketing (write-offs)", "—"]);
-        expect(cellsOfRow("of which in kind (write-offs)")).toEqual(["of which in kind (write-offs)", "—"]);
-        expect(cellsOfRow("Recorded write-offs (at cost)")).toEqual(["Recorded write-offs (at cost)", "—"]);
+        expect(cellsOfRow("of which spoilage")).toEqual(["of which spoilage", "—"]);
+        expect(cellsOfRow("of which staff meals")).toEqual(["of which staff meals", "—"]);
+        expect(cellsOfRow("of which comps / marketing"))
+            .toEqual(["of which comps / marketing", "—"]);
+        expect(cellsOfRow("of which in kind")).toEqual(["of which in kind", "—"]);
+        expect(cellsOfRow("Recorded spoilage list (at cost)")).toEqual(["Recorded spoilage list (at cost)", "—"]);
     });
 
     describe("actual COGS", () => {
@@ -222,7 +222,7 @@ describe("ProfitAndLossCard write-off rows", () => {
 
             expect(cellsOfRow("Cost of goods sold")).toEqual(["Cost of goods sold", "-740.000"]);
             expect(cellsOfRow("of which recipe COGS")).toEqual(["of which recipe COGS", "-300.000"]);
-            expect(cellsOfRow("of which spoilage (write-offs)")).toEqual(["of which spoilage (write-offs)", "-40.000"]);
+            expect(cellsOfRow("of which spoilage")).toEqual(["of which spoilage", "-40.000"]);
             expect(cellsOfRow("of which unexplained variance")).toEqual(["of which unexplained variance", "-400.000"]);
         });
 

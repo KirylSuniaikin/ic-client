@@ -40,7 +40,7 @@ describe("DeleteWriteOffSheet", () => {
     it("shows the question, item name and quantity when an entry is set", () => {
         renderSheet(makeEntry());
 
-        expect(screen.getByText("Delete this write-off?")).toBeTruthy();
+        expect(screen.getByText("Delete this spoilage entry?")).toBeTruthy();
         expect(screen.getByText("Pepperoni Pizza Medium · 2 pcs")).toBeTruthy();
     });
 
@@ -48,7 +48,7 @@ describe("DeleteWriteOffSheet", () => {
         renderSheet(null);
 
         expect(screen.queryByTestId("delete-write-off-sheet")).toBeNull();
-        expect(screen.queryByText("Delete this write-off?")).toBeNull();
+        expect(screen.queryByText("Delete this spoilage entry?")).toBeNull();
     });
 
     it("calls onCancel when Cancel is clicked", () => {

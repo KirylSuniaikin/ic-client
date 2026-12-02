@@ -65,7 +65,7 @@ function renderModals(writeOffsOpen: boolean, selectedBranch: IBranch | null, on
     return { onWriteOffsClose };
 }
 
-describe("AdminPageModals Write-offs", () => {
+describe("AdminPageModals Spoilage", () => {
     it("renders the screen with the selected branch and role when open", () => {
         renderModals(true, branch);
 

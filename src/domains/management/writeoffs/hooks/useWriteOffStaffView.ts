@@ -13,7 +13,7 @@ export interface UseWriteOffStaffViewResult {
 }
 
 function viewError(reason: unknown): string {
-    return `Could not load write-offs: ${reason instanceof Error ? reason.message : String(reason)}`;
+    return `Could not load spoilage entries: ${reason instanceof Error ? reason.message : String(reason)}`;
 }
 
 /**

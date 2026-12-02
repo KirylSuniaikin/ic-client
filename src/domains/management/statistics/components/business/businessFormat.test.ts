@@ -3,7 +3,7 @@ import {
     parseCellInput, PNL_CLASSES, PNL_CLASS_LABELS, PNL_CLASS_HINTS, WRITE_OFF_GROUPS, WRITE_OFF_GROUP_LABELS
 } from "./businessFormat";
 
-describe("write-off groups", () => {
+describe("spoilage entry groups", () => {
     it("lists the groups in P&L order: COGS first, then operating expenses, then owner withdrawals", () => {
         // The Write-offs card walks this array to lay out its table, so the order is the statement's.
         expect(WRITE_OFF_GROUPS).toEqual(["WASTE", "STAFF_MEALS", "COMPS_MARKETING", "OWNER_WITHDRAWAL_IN_KIND"]);

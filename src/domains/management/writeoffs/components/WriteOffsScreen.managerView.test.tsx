@@ -1,4 +1,4 @@
-import { jest, describe, it, expect, beforeEach, beforeAll } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach, beforeAll } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
@@ -7,6 +7,11 @@ import type { WriteOffPickerTO, WriteOffStaffGroupTO, WriteOffStaffViewTO, Write
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
+const mockUseAuth = jest.fn<{ userId: number | null }, []>();
+jest.mock("../../../auth/context/AuthProvider", () => ({
+    useAuth: () => mockUseAuth(),
+}));
+import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 
 import {
     deleteWriteOff,
@@ -72,7 +77,7 @@ function makeGroup(overrides: Partial<WriteOffStaffGroupTO> = {}): WriteOffStaff
 }
 
 function makeView(staff: WriteOffStaffGroupTO[]): WriteOffStaffViewTO {
-    return { from: "2026-12-01", to: "2026-12-15", staff };
+    return { from: "2026-12-01", to: "2026-12-31", staff };
 }
 
 function makePicker(): WriteOffPickerTO {
@@ -86,14 +91,9 @@ function renderScreen(role: StaffRoles) {
     return render(<WriteOffsScreen open onClose={jest.fn<void, []>()} branch={branch} role={role} />);
 }
 
-async function waitForLoaded(): Promise<void> {
-    await waitFor(() => expect(screen.queryByTestId("write-off-skeletons")).toBeNull());
-}
-
-function input(testId: string): HTMLInputElement {
-    const node = screen.getByTestId(testId).querySelector("input");
-    if (!(node instanceof HTMLInputElement)) throw new Error(`No input in ${testId}`);
-    return node;
+async function openMonth(testId: string = "write-off-month-2026-12"): Promise<void> {
+    fireEvent.click(screen.getByTestId(testId));
+    await waitFor(() => expect(screen.queryByTestId("write-off-month-skeletons")).toBeNull());
 }
 
 beforeAll(() => {
@@ -103,42 +103,53 @@ beforeAll(() => {
 describe("WriteOffsScreen manager view", () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.useFakeTimers("modern");
+        jest.setSystemTime(new Date(2026, 11, 2));
         mockFetchByStaff.mockReset();
         mockFetchPicker.mockResolvedValue(makePicker());
+        mockUseAuth.mockReturnValue({ userId: 3 });
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
     });
 
     it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
-        "asks %s for the per-staff view of the current branch, never the paged own list",
+        "lists %s the months newest first, titled like reports, without fetching anything yet",
         async (role: StaffRoles) => {
-            mockFetchByStaff.mockResolvedValue(makeView([]));
-
             renderScreen(role);
-            await waitForLoaded();
 
-            expect(mockFetchByStaff).toHaveBeenCalledWith("branch-uuid", undefined);
+            const cards = await screen.findAllByTestId(/^write-off-month-\d{4}-\d{2}$/);
+            expect(cards).toHaveLength(14);
+            expect(cards[0].textContent).toContain("dec-26");
+            expect(cards[1].textContent).toContain("nov-26");
+            expect(cards[13].textContent).toContain("nov-25");
+            expect(mockFetchByStaff).not.toHaveBeenCalled();
             expect(mockFetchWriteOffs).not.toHaveBeenCalled();
         });
 
-    it("does not ask a COOK for the per-staff view", async () => {
-        mockFetchWriteOffs.mockResolvedValue({ items: [], page: 0, size: 50, totalElements: 0 });
+    it("opens a month for the whole month on the current branch, with a back action", async () => {
+        mockFetchByStaff.mockResolvedValue(makeView([]));
+        renderScreen(StaffRoles.MANAGER);
 
-        renderScreen(StaffRoles.COOK);
-        await waitForLoaded();
+        await openMonth();
 
-        expect(mockFetchByStaff).not.toHaveBeenCalled();
-        expect(screen.queryByText("All staff")).toBeNull();
+        expect(mockFetchByStaff).toHaveBeenCalledWith("branch-uuid", { from: "2026-12-01", to: "2026-12-31" });
+        expect(screen.getByText("No spoilage entries in this month")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "back" })[0]);
+        await waitFor(() => expect(screen.queryByText("No spoilage entries in this month")).toBeNull());
     });
 
     it("renders one card per staff member with name, entry count, total and staff food", async () => {
+        mockUseAuth.mockReturnValue({ userId: null });
         mockFetchByStaff.mockResolvedValue(makeView([
             makeGroup(),
             makeGroup({ staffId: 7, name: "Sara", entryCount: 1, totalCost: 0.5, staffFoodCost: 0, entries: [makeEntry(5)] }),
         ]));
-
         renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
 
-        expect(screen.getByText("All staff")).toBeTruthy();
+        await openMonth();
+
         const ali = screen.getByTestId("write-off-staff-group-3");
         expect(within(ali).getByText("Ali Hasan")).toBeTruthy();
         expect(within(ali).getByTestId("write-off-staff-group-summary").textContent)
@@ -147,10 +158,41 @@ describe("WriteOffsScreen manager view", () => {
             .toBe("1 entry · Total 0.500 BD · Staff food 0.000 BD");
     });
 
-    it("keeps a card's entries hidden until it is expanded", async () => {
+    it("puts the signed-in user's own card first and expanded, the rest collapsed in server order", async () => {
+        mockUseAuth.mockReturnValue({ userId: 7 });
+        mockFetchByStaff.mockResolvedValue(makeView([
+            makeGroup(),
+            makeGroup({ staffId: 9, name: "Zed", entries: [makeEntry(8)] }),
+            makeGroup({ staffId: 7, name: "Sara", entryCount: 1, entries: [makeEntry(5)] }),
+        ]));
+        renderScreen(StaffRoles.MANAGER);
+
+        await openMonth();
+
+        const ids = screen.getAllByTestId(/^write-off-staff-group-\d+$/).map(c => c.getAttribute("data-testid"));
+        expect(ids).toEqual(["write-off-staff-group-7", "write-off-staff-group-3", "write-off-staff-group-9"]);
+        expect(screen.getByRole("button", { name: "Collapse Sara" })).toBeTruthy();
+        expect(screen.getByTestId("write-off-card-5")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Expand Ali Hasan" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Expand Zed" })).toBeTruthy();
+    });
+
+    it("shows no own card when the user has no entries that month", async () => {
+        mockUseAuth.mockReturnValue({ userId: 99 });
         mockFetchByStaff.mockResolvedValue(makeView([makeGroup()]));
         renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
+
+        await openMonth();
+
+        expect(screen.getAllByTestId(/^write-off-staff-group-\d+$/)).toHaveLength(1);
+        expect(screen.getByRole("button", { name: "Expand Ali Hasan" })).toBeTruthy();
+    });
+
+    it("keeps another staff member's entries hidden until their card is expanded", async () => {
+        mockUseAuth.mockReturnValue({ userId: 99 });
+        mockFetchByStaff.mockResolvedValue(makeView([makeGroup()]));
+        renderScreen(StaffRoles.MANAGER);
+        await openMonth();
         expect(screen.queryByTestId("write-off-card-1")).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "Expand Ali Hasan" }));
@@ -159,42 +201,11 @@ describe("WriteOffsScreen manager view", () => {
         expect(screen.getByTestId("write-off-card-2")).toBeTruthy();
     });
 
-    it("shows the window the server used in the From/To fields", async () => {
-        mockFetchByStaff.mockResolvedValue(makeView([]));
-
-        renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
-
-        await waitFor(() => expect(input("shift-range-from").value).toBe("2026-12-01"));
-        expect(input("shift-range-to").value).toBe("2026-12-15");
-    });
-
-    it("re-asks for the view with the picked range", async () => {
-        mockFetchByStaff.mockResolvedValue(makeView([]));
-        renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
-        await waitFor(() => expect(input("shift-range-from").value).toBe("2026-12-01"));
-
-        fireEvent.change(input("shift-range-from"), { target: { value: "2026-11-01" } });
-
-        await waitFor(() => expect(mockFetchByStaff).toHaveBeenLastCalledWith(
-            "branch-uuid", { from: "2026-11-01", to: "2026-12-15" }));
-    });
-
-    it("shows the empty state when nobody wrote anything off in the period", async () => {
-        mockFetchByStaff.mockResolvedValue(makeView([]));
-
-        renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
-
-        expect(screen.getByText("No write-offs in this period")).toBeTruthy();
-    });
-
     it("flags a card whose staff member has uncosted lines", async () => {
         mockFetchByStaff.mockResolvedValue(makeView([makeGroup({ uncostedLines: 2 })]));
-
         renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
+
+        await openMonth();
 
         expect(within(screen.getByTestId("write-off-staff-group-3")).getByText("2 uncosted")).toBeTruthy();
     });
@@ -202,52 +213,75 @@ describe("WriteOffsScreen manager view", () => {
     it("shows a dismissible error when the view fails to load", async () => {
         mockFetchByStaff.mockRejectedValue(new Error("HTTP 403"));
         renderScreen(StaffRoles.MANAGER);
+        fireEvent.click(screen.getByTestId("write-off-month-2026-12"));
 
-        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load write-offs: HTTP 403"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load spoilage entries: HTTP 403"));
         fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
 
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     });
 
-    it("re-reads the view after a delete so the card totals stay server-computed", async () => {
+    it("re-reads the month after a delete so the card totals stay server-computed", async () => {
+        mockUseAuth.mockReturnValue({ userId: 3 });
         mockFetchByStaff.mockResolvedValueOnce(makeView([makeGroup({ entries: [makeEntry(1, { deletable: true })], entryCount: 1 })]));
         mockFetchByStaff.mockResolvedValueOnce(makeView([]));
         mockDelete.mockResolvedValue(undefined);
         renderScreen(StaffRoles.MANAGER);
-        await waitForLoaded();
-        fireEvent.click(screen.getByRole("button", { name: "Expand Ali Hasan" }));
+        await openMonth();
 
-        fireEvent.click(within(await screen.findByTestId("write-off-card-1")).getByRole("button", { name: "Delete write-off" }));
+        fireEvent.click(within(await screen.findByTestId("write-off-card-1")).getByRole("button", { name: "Delete spoilage entry" }));
         fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Delete" }));
 
         await waitFor(() => expect(mockFetchByStaff).toHaveBeenCalledTimes(2));
         expect(mockDelete).toHaveBeenCalledWith(1);
-        expect(await screen.findByText("No write-offs in this period")).toBeTruthy();
+        expect(await screen.findByText("No spoilage entries in this month")).toBeTruthy();
+    });
+
+    it("lets a branch-switching manager pick a branch, which drives the by-staff request", async () => {
+        const other: IBranch = { ...branch, id: "other-uuid", branchName: "Riffa" };
+        mockFetchByStaff.mockResolvedValue(makeView([]));
+        render(
+            <ManagementBranchScopeProvider branches={[branch, other]} homeBranch={branch}>
+                <WriteOffsScreen open onClose={jest.fn<void, []>()} branch={branch} role={StaffRoles.SUPER_MANAGER} />
+            </ManagementBranchScopeProvider>
+        );
+
+        fireEvent.mouseDown(screen.getByRole("combobox"));
+        fireEvent.click(await screen.findByRole("option", { name: "Riffa" }));
+        fireEvent.click(screen.getByTestId("write-off-month-2026-12"));
+
+        await waitFor(() => expect(mockFetchByStaff).toHaveBeenCalledWith("other-uuid", { from: "2026-12-01", to: "2026-12-31" }));
+    });
+
+    it("offers no branch selector for a single-branch manager", () => {
+        renderScreen(StaffRoles.MANAGER);
+
+        expect(screen.queryByRole("combobox")).toBeNull();
     });
 });
 
-describe("WriteOffsScreen sheet export", () => {
+describe("WriteOffsScreen month export", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFetchByStaff.mockReset();
         mockFetchPicker.mockResolvedValue(makePicker());
-        mockFetchByStaff.mockResolvedValue(makeView([makeGroup()]));
+        mockUseAuth.mockReturnValue({ userId: 3 });
         mockDownloadBusinessSheet.mockResolvedValue({ blob: new Blob(["PK"]), filename: "Dec-26-spoilage.xlsx" });
     });
 
-    it("lets the OWNER download the WRITE_OFFS tab for the months of the range on screen", async () => {
+    it("gives the OWNER a download icon on each month card for that month's WRITE_OFFS tab", async () => {
         renderScreen(StaffRoles.OWNER);
-        await waitForLoaded();
 
-        fireEvent.click(screen.getByRole("button", { name: "Download write-offs report" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Download nov-26" }));
 
-        await waitFor(() => expect(mockDownloadBusinessSheet).toHaveBeenCalledWith("2026-12", "2026-12", ["WRITE_OFFS"]));
+        await waitFor(() => expect(mockDownloadBusinessSheet).toHaveBeenCalledWith("2026-11", "2026-11", ["WRITE_OFFS"]));
+        expect(mockFetchByStaff).not.toHaveBeenCalled();
     });
 
-    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("hides the button from %s (endpoint is owner-only)", async (role: StaffRoles) => {
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("hides the icons from %s (endpoint is owner-only)", async (role: StaffRoles) => {
         renderScreen(role);
-        await waitForLoaded();
 
-        expect(screen.queryByRole("button", { name: "Download write-offs report" })).toBeNull();
+        await screen.findByTestId("write-off-month-2026-12");
+        expect(screen.queryByRole("button", { name: /^Download / })).toBeNull();
     });
 });

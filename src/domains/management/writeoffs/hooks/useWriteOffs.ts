@@ -37,7 +37,7 @@ function pickerError(reason: unknown): string {
 }
 
 function listError(reason: unknown): string {
-    return `Could not load write-offs: ${messageOf(reason)}`;
+    return `Could not load spoilage entries: ${messageOf(reason)}`;
 }
 
 function appendUnique(existing: WriteOffTO[], incoming: WriteOffTO[]): WriteOffTO[] {
