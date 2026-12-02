@@ -27,9 +27,9 @@ export function KeetaNoticeAlert({ notice, onClose }: KeetaNoticeAlertProps): Re
             variant="filled"
             onClose={() => onClose(id)}
             data-testid="keeta-notice"
-            // Filled and shadowed as ErrorSnackbar's alert is, the admin's other transient message. The column
-            // ignores the pointer so the page stays usable around the alerts; the alerts take it back.
-            sx={{ pointerEvents: "auto", flexShrink: 0, alignItems: "center", borderRadius: 3, boxShadow: 6, fontWeight: 500 }}
+            // Filled, and shadowed as the new-order cards are, so the two read as one family. The column ignores the
+            // pointer so the page stays usable around the alerts; the alerts take it back.
+            sx={{ pointerEvents: "auto", flexShrink: 0, alignItems: "center", borderRadius: 3, boxShadow: "0 4px 12px rgba(0,0,0,0.12)", fontWeight: 500 }}
         >
             {notice.text}
         </Alert>

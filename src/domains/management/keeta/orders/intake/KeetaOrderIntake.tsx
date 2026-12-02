@@ -1,12 +1,14 @@
 // Assumed: the panel sits at theme.zIndex.modal + 1, not at exactly 1300: the full-screen dialogs it must stay above are portaled after the page at exactly 1300.
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Alert, Box } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import { useAlertAudio } from "../../../_shared/hooks/useAlertAudio";
 import { KeetaReasonSheet } from "../components/KeetaReasonSheet";
 import { useKeetaOrderFeedContext } from "../KeetaOrderFeedContext";
+import { TOP_CENTER_ALERT_SX } from "../../shared/topCenterAlert";
 import type { KeetaOrderStateTO } from "../types";
 import { KeetaIntakeCard } from "./KeetaIntakeCard";
+import { publishIntakeBottom } from "./intakeFootprint";
 import { newestOf, oldestFirst } from "./intakeStack";
 import { keetaNumber } from "./keetaNumber";
 import { useKeetaIntake } from "./useKeetaIntake";
@@ -19,21 +21,9 @@ const PANEL_TOP_PX = { xs: 8, sm: 24 };
 const PANEL_BOTTOM_GAP_PX = 32;
 
 const PANEL_SX = {
-    position: "fixed",
+    ...TOP_CENTER_ALERT_SX,
     top: PANEL_TOP_PX,
-    left: "50%",
-    transform: "translateX(-50%)",
-    // The Jahez alert's width.
-    width: "85vw",
-    maxWidth: 600,
     maxHeight: `calc(100dvh - ${PANEL_BOTTOM_GAP_PX}px)`,
-    overflowY: "auto",
-    // One above the full-screen management dialogs, which MUI portals after the page at exactly
-    // theme.zIndex.modal (1300) and which would cover a panel at the same level, and below the sheets
-    // (SHEET_Z_INDEX, 1350), so that the reject sheet and the nav drawer open above it.
-    zIndex: (theme: Theme) => theme.zIndex.modal + 1,
-    display: "flex",
-    flexDirection: "column",
     gap: 1.5,
 } satisfies SxProps<Theme>;
 
@@ -67,12 +57,29 @@ export function KeetaOrderIntake(): JSX.Element | null {
         return () => stopSoundRef.current();
     }, [somethingWaits]);
 
+    // Tells the notices column where the panel ends, so it stacks below. A callback ref: it fires with null when the
+    // panel unmounts or the component renders null, which is when 0 must be published.
+    const observerRef = useRef<ResizeObserver | null>(null);
+    const measurePanel = useCallback((panel: HTMLElement | null): void => {
+        observerRef.current?.disconnect();
+        observerRef.current = null;
+        if (panel === null) {
+            publishIntakeBottom(0);
+            return;
+        }
+        const measure = (): void => publishIntakeBottom(panel.getBoundingClientRect().bottom);
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        observerRef.current = new ResizeObserver(measure);
+        observerRef.current.observe(panel);
+    }, []);
+
     if (enabled !== true || (stack.length === 0 && intake.notices.length === 0)) return null;
 
     const sheet = intake.sheet;
     return (
         <>
-            <Box role="region" aria-label="New Keeta orders" data-testid="keeta-intake-panel" sx={PANEL_SX}>
+            <Box role="region" aria-label="New Keeta orders" data-testid="keeta-intake-panel" sx={PANEL_SX} ref={measurePanel}>
                 {stack.map(order => (
                     <KeetaIntakeCard
                         key={order.orderViewId}

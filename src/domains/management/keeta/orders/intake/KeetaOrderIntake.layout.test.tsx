@@ -1,5 +1,6 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
-import { screen } from "@testing-library/react";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
+import { act, render, screen } from "@testing-library/react";
+import type { RenderResult } from "@testing-library/react";
 
 // Factoryless jest.mock(): automocks; the layout has nothing to do with the sound or the API.
 jest.mock("../../../_shared/hooks/useAlertAudio");
@@ -7,7 +8,10 @@ jest.mock("../../../../../shared/api/keetaOrders");
 
 import { useAlertAudio } from "../../../_shared/hooks/useAlertAudio";
 import { makeKeetaOrderFeed, makeKeetaOrderState } from "../keetaOrderFixtures.testutil";
-import type { KeetaOrderStateTO } from "../types";
+import { KeetaOrderFeedContext } from "../KeetaOrderFeedContext";
+import type { KeetaOrderFeed, KeetaOrderStateTO } from "../types";
+import { KeetaOrderIntake } from "./KeetaOrderIntake";
+import { publishIntakeBottom, useIntakeBottom } from "./intakeFootprint";
 import { renderIntake } from "./keetaIntake.testutil";
 
 const mockUseAlertAudio = jest.mocked(useAlertAudio);
@@ -53,6 +57,73 @@ describe("KeetaOrderIntake: where the panel sits", () => {
         renderIntake(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
 
         expect(window.getComputedStyle(panel()).maxHeight).toMatch(/^calc\(100dvh - \d+px\)$/);
+    });
+});
+
+describe("KeetaOrderIntake: telling the notices where it ends", () => {
+    function BottomReader(): JSX.Element {
+        return <span data-testid="intake-bottom">{useIntakeBottom()}</span>;
+    }
+
+    function stubPanelBottom(bottom: number): void {
+        jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function getRect(this: Element): DOMRect {
+            const isPanel = this.getAttribute("data-testid") === "keeta-intake-panel";
+            return { x: 0, y: 0, top: 0, left: 0, right: 0, width: 0, height: 0, bottom: isPanel ? bottom : 0, toJSON: () => ({}) };
+        });
+    }
+
+    /** What a reader mounted now would see; the unmounted panel's own reader is gone. */
+    function readBottom(): number {
+        const probe = render(<BottomReader />);
+        const value = Number(probe.container.textContent);
+        probe.unmount();
+        return value;
+    }
+
+    function renderWithReader(feed: KeetaOrderFeed): RenderResult {
+        return render(
+            <KeetaOrderFeedContext.Provider value={feed}>
+                <KeetaOrderIntake />
+                <BottomReader />
+            </KeetaOrderFeedContext.Provider>
+        );
+    }
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        act(() => publishIntakeBottom(0));
+    });
+
+    it("publishes the panel's bottom edge", () => {
+        stubPanelBottom(240);
+
+        renderWithReader(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
+
+        expect(screen.getByTestId("intake-bottom").textContent).toBe("240");
+    });
+
+    it("publishes 0 once the panel unmounts", () => {
+        stubPanelBottom(240);
+        const { unmount } = renderWithReader(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
+        expect(readBottom()).toBe(240);
+
+        unmount();
+
+        expect(readBottom()).toBe(0);
+    });
+
+    it("publishes 0 when the panel renders nothing because no order waits", () => {
+        stubPanelBottom(240);
+        const view = renderWithReader(makeKeetaOrderFeed({ newOrders: [makeKeetaOrderState()] }));
+
+        view.rerender(
+            <KeetaOrderFeedContext.Provider value={makeKeetaOrderFeed({ newOrders: [] })}>
+                <KeetaOrderIntake />
+                <BottomReader />
+            </KeetaOrderFeedContext.Provider>
+        );
+
+        expect(screen.getByTestId("intake-bottom").textContent).toBe("0");
     });
 });
 

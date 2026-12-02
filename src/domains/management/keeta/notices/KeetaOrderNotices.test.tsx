@@ -9,6 +9,7 @@ import {
     makeKeetaPushEmitter,
 } from "../orders/keetaOrderFixtures.testutil";
 import type { KeetaLatestRefundTO, KeetaOrderPushEvent, KeetaOrderPushListener, KeetaOrderPushTO } from "../orders/types";
+import { publishIntakeBottom } from "../orders/intake/intakeFootprint";
 import { KeetaOrderNotices } from "./KeetaOrderNotices";
 
 const ORDER_VIEW_ID = "756823555550101";
@@ -387,30 +388,97 @@ describe("KeetaOrderNotices", () => {
     });
 
     describe("where the column sits", () => {
-        it("is fixed to the bottom left, above the page and the full-screen dialogs and below the sheets", () => {
+        function column(): CSSStyleDeclaration {
+            return window.getComputedStyle(screen.getByTestId("keeta-notices"));
+        }
+
+        it("is fixed at the top centre, as the new-order panel is, 80 px down so the top bar stays clear", () => {
             const { emit } = renderNotices();
 
             emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
 
-            const column = window.getComputedStyle(screen.getByTestId("keeta-notices"));
-            expect(column.position).toBe("fixed");
-            expect(column.left).toBe("0px");
-            expect(column.bottom).toBe("0px");
-            expect(Number(column.zIndex)).toBeGreaterThanOrEqual(1300);
-            expect(Number(column.zIndex)).toBeLessThan(1350);
+            expect(column().position).toBe("fixed");
+            expect(column().left).toBe("50%");
+            expect(column().transform).toBe("translateX(-50%)");
+            expect(column().width).toBe("85vw");
+            expect(column().maxWidth).toBe("600px");
+            expect(column().top).toBe("80px");
+            expect(column().bottom).toBe("");
         });
 
-        // The phone rule (full width, `right: 0`) is a media query, which jsdom does not evaluate; the gutter that
-        // makes it "full width less 16 px" is not, so that is what can be seen here.
-        it("keeps a 16 px gutter around its alerts", () => {
+        it("is above the page and the full-screen dialogs and below the sheets", () => {
             const { emit } = renderNotices();
 
             emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
 
-            const column = window.getComputedStyle(screen.getByTestId("keeta-notices"));
-            expect(column.paddingLeft).toBe("16px");
-            expect(column.paddingRight).toBe("16px");
-            expect(column.paddingBottom).toBe("16px");
+            expect(Number(column().zIndex)).toBeGreaterThan(1300);
+            expect(Number(column().zIndex)).toBeLessThan(1350);
+        });
+
+        it("has no gutter of its own", () => {
+            const { emit } = renderNotices();
+
+            emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
+
+            expect(column().paddingLeft).toBe("");
+            expect(column().paddingTop).toBe("");
+        });
+
+        it("scrolls instead of leaving the screen", () => {
+            const { emit } = renderNotices();
+
+            emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
+
+            expect(column().overflowY).toBe("auto");
+            expect(column().maxHeight).toBe("calc(100dvh - 80px - 16px)");
+        });
+
+        it("keeps the pointer for the page around the alerts and gives it to the alerts", () => {
+            const { emit } = renderNotices();
+
+            emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
+
+            expect(column().pointerEvents).toBe("none");
+            expect(window.getComputedStyle(screen.getByTestId("keeta-notice")).pointerEvents).toBe("auto");
+        });
+    });
+
+    describe("stacking below the new-order panel", () => {
+        afterEach(() => {
+            act(() => publishIntakeBottom(0));
+        });
+
+        function top(): string {
+            return window.getComputedStyle(screen.getByTestId("keeta-notices")).top;
+        }
+
+        it("sits 12 px below the panel's bottom edge", () => {
+            const { emit } = renderNotices();
+            emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
+
+            act(() => publishIntakeBottom(300));
+
+            expect(top()).toBe("312px");
+            expect(window.getComputedStyle(screen.getByTestId("keeta-notices")).maxHeight).toBe("calc(100dvh - 312px - 16px)");
+        });
+
+        it("returns to 80 px when the panel goes away", () => {
+            const { emit } = renderNotices();
+            emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
+            act(() => publishIntakeBottom(300));
+
+            act(() => publishIntakeBottom(0));
+
+            expect(top()).toBe("80px");
+        });
+
+        it("stays at 80 px for a panel that ends above it", () => {
+            const { emit } = renderNotices();
+            emit(push("CANCEL_FAILED", CANCEL_FAILED_TEXT));
+
+            act(() => publishIntakeBottom(20));
+
+            expect(top()).toBe("80px");
         });
     });
 });
