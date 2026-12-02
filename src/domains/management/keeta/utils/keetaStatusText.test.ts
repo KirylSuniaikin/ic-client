@@ -53,7 +53,7 @@ describe("describeStatusChange", () => {
         };
 
         expect(words(makeStatusChange({ requiredGroup }))?.text).toBe(
-            "This is the last option on sale in a required group, so Margherita, spu-31 goes sold out on Keeta."
+            "This is the last option on sale in a required group, so these products go sold out on Keeta: Margherita, spu-31."
         );
     });
 

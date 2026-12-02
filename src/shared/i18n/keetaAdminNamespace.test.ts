@@ -284,7 +284,7 @@ const MODIFIERS_STATUS_ENGLISH = {
                 onSale: "On sale on Keeta",
                 staysSoldOut: "Saved. It stays sold out on Keeta because it is not available at {{branches}}.",
                 staysSoldOutRequiredGroup: "Saved. It stays sold out on Keeta because a required choice group has nothing on sale.",
-                requiredGroup: "This is the last option on sale in a required group, so {{products}} goes sold out on Keeta.",
+                requiredGroup: "This is the last option on sale in a required group, so these products go sold out on Keeta: {{products}}.",
                 savedNotPushed: "Saved. It reaches Keeta at the next Send to Keeta.",
                 notChangedOn: "Not changed on {{shop}}: {{why}}.",
                 shop: "shop {{id}}",

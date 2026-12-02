@@ -117,7 +117,7 @@ describe("OptionList: the Sell on Keeta switches", () => {
 
         fireEvent.click(switchOf(503));
 
-        await screen.findByText("This is the last option on sale in a required group, so Margherita Medium, spu-31 goes sold out on Keeta.");
+        await screen.findByText("This is the last option on sale in a required group, so these products go sold out on Keeta: Margherita Medium, spu-31.");
         await waitFor(() => expect(mockStatuses).toHaveBeenCalledTimes(2));
     });
 
