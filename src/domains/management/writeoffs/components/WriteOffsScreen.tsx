@@ -1,24 +1,26 @@
 import * as React from "react";
-import { useEffect, useState } from "react";
-import { Alert, Box, Button, Container, Dialog, Skeleton, Stack, Typography } from "@mui/material";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Button, Container, Dialog, Skeleton, Stack, Typography } from "@mui/material";
 import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
-import CardDownloadButton from "../../_shared/components/CardDownloadButton";
+import { BranchSelectorComponent } from "../../_shared/components/BranchSelectorComponent";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { useBranchScope } from "../../_shared/hooks/useBranchScope";
 import { InfiniteScrollSentinel } from "../../../../shared/components/InfiniteScrollSentinel";
 import { BRAND_RED } from "../../../../shared/utils/theme";
-import { downloadBusinessSheet } from "../../../../shared/api/management";
 import { logger } from "../../../../shared/utils/logger";
+import { useAuth } from "../../../auth/context/AuthProvider";
 import { isManagerRole, StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
-import ShiftDateRangeFields from "../../shift/components/ShiftDateRangeFields";
-import type { ShiftDateRange } from "../../shift/types";
 import { useWriteOffs } from "../hooks/useWriteOffs";
 import { useWriteOffStaffView } from "../hooks/useWriteOffStaffView";
+import { listWriteOffMonths, monthDateRange } from "../writeOffMonths";
+import type { WriteOffMonth } from "../writeOffMonths";
 import { WriteOffEntrySheet } from "./WriteOffEntrySheet";
 import type { WriteOffDraft } from "./WriteOffEntrySheet";
-import { WriteOffEntryCard } from "./WriteOffEntryCard";
+import { WriteOffEntriesTable } from "./WriteOffEntriesTable";
+import { WriteOffMonthCard } from "./WriteOffMonthCard";
+import { WriteOffMonthPopup } from "./WriteOffMonthPopup";
 import { DeleteWriteOffSheet } from "./DeleteWriteOffSheet";
-import { WriteOffStaffGroupCard } from "./WriteOffStaffGroupCard";
 import type { WriteOffTO } from "../types";
 
 type WriteOffsScreenProps = {
@@ -29,10 +31,10 @@ type WriteOffsScreenProps = {
 };
 
 /**
- * POS write-offs: what left stock without being sold. Two views:
- * - below MANAGER: the caller's own entries for the current business day, no BD values;
- * - MANAGER and above: every staff member's entries for a period, one collapsible card per staff
- *   member with their totals (incl. staff food) at cost.
+ * POS spoilage: what left stock without being sold. Two views:
+ * - below MANAGER: a table of the caller's own entries for the current business day, no BD values;
+ * - MANAGER and above: one card per month (like the Purchase reports); a month opens to one
+ *   collapsible card per staff member with their totals (incl. staff food) at cost.
  * Costing, the role split and every ownership / same-day rule live on the server — this screen
  * never computes the business day; the role only picks which view to ask for.
  */
@@ -40,12 +42,15 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
     const isManagerView = isManagerRole(role);
     const { picker, entries, loading, hasMore, error, clearError, loadMore, create, remove } =
         useWriteOffs(open, !isManagerView);
-    // Null = the server's default window (business month to date); the one it used comes back on the view.
-    const [range, setRange] = useState<ShiftDateRange | null>(null);
-    const staffView = useWriteOffStaffView(open && isManagerView, branch.id, range);
-    // OWNER only: the endpoint refuses everyone else. It exports whole months, business-wide, so
-    // the file can be wider than the day range and branch on screen.
-    const exportView = role === StaffRoles.OWNER ? staffView.view : null;
+    const { userId } = useAuth();
+    const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
+    const months = useMemo(() => listWriteOffMonths(new Date()), []);
+    const [selectedMonth, setSelectedMonth] = useState<WriteOffMonth | null>(null);
+    const staffView = useWriteOffStaffView(
+        open && isManagerView && selectedMonth !== null,
+        scopedBranch.id,
+        selectedMonth ? monthDateRange(selectedMonth.yearMonth) : null,
+    );
 
     const [entrySheetOpen, setEntrySheetOpen] = useState<boolean>(false);
     const [pendingDelete, setPendingDelete] = useState<WriteOffTO | null>(null);
@@ -66,7 +71,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
         return () => observer.disconnect();
     }, [open, loading, hasMore, error, sentinel, loadMore]);
 
-    const screenError = deleteError ?? error ?? staffView.error;
+    const screenError = deleteError ?? error;
 
     const handleDismissError = (): void => {
         setDeleteError(null);
@@ -81,7 +86,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
     };
 
     const handleSubmit = async (draft: WriteOffDraft): Promise<void> => {
-        await create({ ...draft, branchId: branch.id });
+        await create({ ...draft, branchId: scopedBranch.id });
         setEntrySheetOpen(false);
         refreshManagerView();
     };
@@ -112,6 +117,13 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                 <ManagementTopBar
                     title="Spoilage"
                     onBack={onClose}
+                    branchSelector={canSwitch ? (
+                        <BranchSelectorComponent
+                            branches={branches}
+                            selectedBranch={scopedBranch}
+                            onBranchChange={setScopedBranch}
+                        />
+                    ) : undefined}
                     actions={
                         <Button
                             variant="contained"
@@ -133,59 +145,16 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                     )}
 
                     {isManagerView ? (
-                        <>
-                            <Box sx={{ mb: 2, display: "flex", alignItems: "center", gap: 1 }}>
-                                <ShiftDateRangeFields
-                                    value={range ?? (staffView.view ? { from: staffView.view.from, to: staffView.view.to } : null)}
-                                    onChange={setRange}
-                                    disabled={staffView.loading}
+                        <Stack gap={1.5}>
+                            {months.map(month => (
+                                <WriteOffMonthCard
+                                    key={month.yearMonth}
+                                    month={month}
+                                    onOpen={setSelectedMonth}
+                                    canDownload={role === StaffRoles.OWNER}
                                 />
-                                {exportView && (
-                                    <CardDownloadButton
-                                        cardName="spoilage entries report"
-                                        onDownload={() => downloadBusinessSheet(
-                                            exportView.from.slice(0, 7), exportView.to.slice(0, 7), ["WRITE_OFFS"],
-                                        )}
-                                    />
-                                )}
-                            </Box>
-                            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1.5 }}>
-                                All staff
-                            </Typography>
-                            {staffView.loading && staffView.view === null ? (
-                                <Stack gap={1.5} data-testid="write-off-skeletons">
-                                    {[0, 1, 2].map(i => (
-                                        <Skeleton key={i} variant="rounded" height={56} sx={{ borderRadius: 3 }} />
-                                    ))}
-                                </Stack>
-                            ) : staffView.view !== null && staffView.view.staff.length === 0 ? (
-                                <Stack
-                                    alignItems="center"
-                                    gap={1}
-                                    sx={{
-                                        mt: 4,
-                                        p: 4,
-                                        border: "1px dashed",
-                                        borderColor: "divider",
-                                        borderRadius: 4,
-                                        textAlign: "center",
-                                    }}
-                                >
-                                    <DeleteSweepRoundedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
-                                    <Typography color="text.secondary">No spoilage entries in this period</Typography>
-                                </Stack>
-                            ) : (
-                                <Box>
-                                    {staffView.view?.staff.map(group => (
-                                        <WriteOffStaffGroupCard
-                                            key={group.staffId ?? `name-${group.name ?? ""}`}
-                                            group={group}
-                                            onDeleteClick={setPendingDelete}
-                                        />
-                                    ))}
-                                </Box>
-                            )}
-                        </>
+                            ))}
+                        </Stack>
                     ) : (
                         <>
                             <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1.5 }}>
@@ -225,16 +194,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                                 </Stack>
                             ) : (
                                 <>
-                                    <Stack gap={1.5}>
-                                        {entries.map(entry => (
-                                            <WriteOffEntryCard
-                                                key={entry.id}
-                                                entry={entry}
-                                                showOwnerDetails={false}
-                                                onDeleteClick={setPendingDelete}
-                                            />
-                                        ))}
-                                    </Stack>
+                                    <WriteOffEntriesTable entries={entries} onDeleteClick={setPendingDelete} />
                                     {hasMore && <InfiniteScrollSentinel sentinelRef={setSentinel} testId="write-off-scroll-sentinel" />}
                                 </>
                             )}
@@ -242,6 +202,19 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
                     )}
                 </Container>
             </Dialog>
+
+            {isManagerView && (
+                <WriteOffMonthPopup
+                    month={selectedMonth}
+                    onClose={() => setSelectedMonth(null)}
+                    view={staffView.view}
+                    loading={staffView.loading}
+                    error={deleteError ?? staffView.error}
+                    onDismissError={handleDismissError}
+                    currentStaffId={userId ?? null}
+                    onDeleteClick={setPendingDelete}
+                />
+            )}
 
             {picker !== null && (
                 <WriteOffEntrySheet

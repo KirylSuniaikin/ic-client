@@ -8,7 +8,6 @@ import KpiBlockCard from "./KpiBlockCard";
 import ProfitAndLossCard from "./ProfitAndLossCard";
 import CollapsibleCard from "./CollapsibleCard";
 import WriteOffsCard from "./WriteOffsCard";
-import PricingCostCardsSection from "../PricingCostCardsSection";
 import {useBusinessCategories} from "../../hooks/useBusinessCategories";
 import type {CategoryClassificationPatch} from "../../hooks/useBusinessCategories";
 import {formatBd, isLedgerIncomeBlock} from "./businessFormat";
@@ -184,11 +183,6 @@ export default function BusinessTab({
                         info="Opening + purchases − closing stock, across the whole business. Measured from stock counts. The profit statement's COGS line is this figure less the staff meals, comps / marketing and in-kind spoilage entries, which have lines of their own there. Purchases is split by what was bought; the split always adds back up to the total. Recipe COGS is what the recipe cards predict; the unexplained variance is stock-movement COGS minus it and minus the recorded spoilage entries."
                     >
                         <InventoryCogsCard months={data.inventoryCogs} profitAndLoss={data.profitAndLoss}/>
-                        <Box sx={{mt: 1}}>
-                            <PricingCostCardsSection
-                                onCostSaved={onRefresh}
-                            />
-                        </Box>
                     </CollapsibleCard>
 
                     {/* Guarded for the same reason as InventoryCogsCard's `?? []`: a server that

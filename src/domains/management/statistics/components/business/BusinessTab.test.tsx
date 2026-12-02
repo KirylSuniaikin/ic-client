@@ -12,13 +12,12 @@ import { PreResponseNetworkError } from "../../../../../shared/api/client";
 jest.mock("../../../../../shared/api/management");
 
 import {
-    getBusinessCategories, getComponentCosts, getMenuCostCards, updateCategoryClassification
+    getBusinessCategories, getMenuCostCards, updateCategoryClassification
 } from "../../../../../shared/api/management";
 
 const mockGet = jest.mocked(getBusinessCategories);
 const mockUpdate = jest.mocked(updateCategoryClassification);
 const mockCostCards = jest.mocked(getMenuCostCards);
-const mockComponents = jest.mocked(getComponentCosts);
 
 const marketing: CategoryClassification = {
     id: 1, name: "Marketing", type: "DEBIT", pnlClass: null, kpiTag: null,
@@ -297,13 +296,6 @@ describe("BusinessTab", () => {
         mockGet.mockResolvedValue([marketing, rent]);
         mockUpdate.mockResolvedValue({ ...marketing, pnlClass: "OPEX" });
         mockRefresh.mockResolvedValue(undefined);
-        // Inventory COGS embeds the menu cost cards; without these the factoryless mock returns
-        // undefined and the card crashes on data.cards.
-        mockCostCards.mockResolvedValue({
-            cards: [], menuItemsWithoutRecipe: [],
-            costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
-        });
-        mockComponents.mockResolvedValue([]);
     });
 
     describe("classification", () => {
@@ -863,11 +855,13 @@ describe("BusinessTab", () => {
             expect(await screen.findByText("Packaging Purchases")).toBeTruthy();
         });
 
-        it("embeds the menu cost cards card", async () => {
+        it("does not embed the menu cost cards card (it lives on the Pricing tab)", async () => {
             renderTab();
             await openCard("📦 Inventory COGS");
 
-            expect(await screen.findByRole("button", { name: "Expand 🍕 Menu cost cards" })).toBeTruthy();
+            await screen.findByText("Groceries Purchases");
+            expect(screen.queryByRole("button", { name: "Expand 🍕 Menu cost cards" })).toBeNull();
+            expect(mockCostCards).not.toHaveBeenCalled();
         });
 
         // Found by its text rather than by role name: the hinted labels sit in a Tooltip, which
