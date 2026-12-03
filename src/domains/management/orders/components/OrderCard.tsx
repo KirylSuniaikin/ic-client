@@ -26,6 +26,7 @@ import type {Order, OrderItem, OrderType, ComboItemTO, KitchenPartStatus} from '
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
 import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
 import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
+import {KeetaOrderFees} from "../../keeta/orders/card/KeetaOrderFees";
 import {KeetaCancelDialogs} from "../../keeta/orders/card/KeetaCancelDialogs";
 import {useKeetaCancel} from "../../keeta/orders/card/useKeetaCancel";
 
@@ -520,6 +521,7 @@ function OrderCard({
                         </Typography>
                     )}
                     {keetaState && <KeetaCardDetails state={keetaState}/>}
+                    {isHistory && order.order_type === "Keeta" && <KeetaOrderFees orderId={Number(order.id)}/>}
                 </Box>
 
                 <Divider sx={{my: 2}}/>

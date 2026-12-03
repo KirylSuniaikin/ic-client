@@ -425,5 +425,15 @@
             "usageFailed": "Could not load the products that offer this group: {{error}}",
             "saveFailed": "The group's details are saved, but its products are not: {{error}}"
         }
+    },
+    "orderFees": {
+        "title": "Keeta fees",
+        "productPrice": "Products",
+        "discounts": "Discounts",
+        "customerPaid": "Customer paid",
+        "commission": "Keeta commission",
+        "activityFee": "Activity fee",
+        "payout": "Your payout",
+        "failed": "Keeta fees could not be loaded"
     }
 }

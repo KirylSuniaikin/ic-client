@@ -61,6 +61,7 @@ export function makeKeetaOrderState(overrides: Partial<KeetaOrderStateTO> = {}):
         pendingAction: null,
         lastAction: null,
         latestRefund: null,
+        fees: null,
         total: "9.480",
         lines: [
             makeKeetaOrderLine(),

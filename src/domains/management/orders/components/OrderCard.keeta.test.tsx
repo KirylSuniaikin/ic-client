@@ -21,11 +21,12 @@ jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/keetaOrders");
 jest.mock("../../../auth/context/AuthProvider");
 
-import { cancelKeetaOrder } from "../../../../shared/api/keetaOrders";
+import { cancelKeetaOrder, fetchKeetaOrder } from "../../../../shared/api/keetaOrders";
 import { useAuth } from "../../../auth/context/AuthProvider";
 import OrderCard from "./OrderCard";
 
 const mockCancelKeetaOrder = jest.mocked(cancelKeetaOrder);
+const mockFetchKeetaOrder = jest.mocked(fetchKeetaOrder);
 const mockUseAuth = jest.mocked(useAuth);
 
 // Keeta's id for the order ends in 0101: the number the card shows, and the sheet's title.
@@ -586,5 +587,45 @@ describe("OrderCard — cancelling an Open-API card through the trash", () => {
         await waitFor(() => expect(onKeetaCancelled).toHaveBeenCalledTimes(1));
         expect(onDeleteClick).not.toHaveBeenCalled();
         expect(mockCancelKeetaOrder).toHaveBeenCalledWith(42, { cancelCode: 500003 });
+    });
+});
+
+describe("OrderCard — Keeta fees in the order history", () => {
+    beforeEach(() => {
+        mockFetchKeetaOrder.mockReset();
+    });
+
+    it("shows Keeta's fee breakdown on a Keeta history card, read by our order id", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState({
+            fees: {
+                productPrice: "9.480",
+                discounts: null,
+                customerPaid: "9.980",
+                merchantProductPrice: "9.480",
+                commission: "1.422",
+                activityFee: "0.000",
+                payout: "8.058",
+            },
+        }));
+
+        renderCard(makeOrder({ status: "Picked Up" }), undefined, true);
+
+        expect((await screen.findByTestId("keeta-fee-commission")).textContent).toContain("BD 1.422");
+        expect(screen.getByTestId("keeta-fee-payout").textContent).toContain("BD 8.058");
+        expect(screen.queryByTestId("keeta-fee-discounts")).toBeNull();
+        expect(mockFetchKeetaOrder).toHaveBeenCalledWith(42);
+    });
+
+    it("asks Keeta for nothing on a card that is not a Keeta order", () => {
+        renderCard(makeOrder({ order_type: "Talabat", status: "Picked Up" }), undefined, true);
+
+        expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("keeta-fees")).toBeNull();
+    });
+
+    it("asks Keeta for nothing on a live (not history) Keeta card", () => {
+        renderCard(makeOrder(), undefined, false);
+
+        expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
     });
 });

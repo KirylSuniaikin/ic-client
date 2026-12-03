@@ -104,6 +104,29 @@ export interface KeetaOrderStateTO {
     total: string | null;
     /** What was ordered; non-null only while the order is NEW and still has its order row. */
     lines: KeetaOrderLineTO[] | null;
+    /** Keeta's fee breakdown; null only from a backend older than the field. */
+    fees: KeetaOrderFeesTO | null;
+}
+
+/**
+ * Keeta's fee breakdown of one order. Each amount is BHD as decimal text at the order's money scale ("1.422"),
+ * null when Keeta did not send it. Customer side from Keeta's `customerFee`, ours from its `merchantFee`.
+ */
+export interface KeetaOrderFeesTO {
+    /** `customerFee.productPrice`: the products at the customer's price. */
+    productPrice: string | null;
+    /** `customerFee.discounts`. */
+    discounts: string | null;
+    /** `customerFee.payTotal`: everything the customer paid, delivery included. */
+    customerPaid: string | null;
+    /** `merchantFee.productPrice`: the products at our price. */
+    merchantProductPrice: string | null;
+    /** `merchantFee.brokerage`: Keeta's commission. */
+    commission: string | null;
+    /** `merchantFee.activityFee`: our share of promotions. */
+    activityFee: string | null;
+    /** `merchantFee.total`: what Keeta pays us for the order. */
+    payout: string | null;
 }
 
 export interface KeetaOrderPushTO {
