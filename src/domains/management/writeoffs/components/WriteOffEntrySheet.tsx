@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Autocomplete, Box, Button, InputAdornment, MenuItem, TextField, Typography } from "@mui/material";
 import ResponsiveSheet, { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
 import { roundedMenuProps } from "../../_shared/components/roundedSelect";
@@ -33,6 +33,18 @@ const GROUP_HEADINGS: Record<WriteOffItemType, string> = {
     PRODUCT: "Products",
 };
 
+/**
+ * "Dough" exists as a prepped component and as a bought product; staff meant one thing, so the list
+ * shows it once. The component wins: it is what the kitchen actually uses, and its cost already
+ * includes the ingredients.
+ */
+function withoutDuplicateNames(items: WriteOffPickerItem[]): WriteOffPickerItem[] {
+    const componentNames = new Set(
+        items.filter(i => i.itemType === "COMPONENT").map(i => i.displayName.trim().toLowerCase()),
+    );
+    return items.filter(i => i.itemType !== "PRODUCT" || !componentNames.has(i.displayName.trim().toLowerCase()));
+}
+
 function optionKey(item: WriteOffPickerItem): string {
     return `${item.itemType}-${item.itemId}`;
 }
@@ -42,8 +54,6 @@ function unitAdornment(unit: MeasureUnit | null): string {
 }
 
 function quantityHelper(unit: MeasureUnit | null): string | undefined {
-    if (unit === "GRAMS") return "Whole grams — 1 kg is 1000 g";
-    if (unit === "ML") return "Whole millilitres — 1 L is 1000 ml";
     if (unit === null) return "This product has no unit set — it will be saved without a cost";
     return undefined;
 }
@@ -58,6 +68,7 @@ export function WriteOffEntrySheet({ open, onClose, picker, onSubmit }: WriteOff
 }
 
 function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "picker" | "onSubmit">): React.JSX.Element {
+    const items = useMemo(() => withoutDuplicateNames(picker.items), [picker.items]);
     const [item, setItem] = useState<WriteOffPickerItem | null>(null);
     const [quantity, setQuantity] = useState<string>("");
     const [reason, setReason] = useState<WriteOffReason | "">("");
@@ -116,7 +127,7 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
             )}
 
             <Autocomplete<WriteOffPickerItem>
-                options={picker.items}
+                options={items}
                 value={item}
                 onChange={(_, next) => handleItemChange(next)}
                 groupBy={option => GROUP_HEADINGS[option.itemType]}

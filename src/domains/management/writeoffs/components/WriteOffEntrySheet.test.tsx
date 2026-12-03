@@ -23,7 +23,8 @@ function makePicker(): WriteOffPickerTO {
             makeItem({ itemType: "COMPONENT", itemId: 20, displayName: "Ranch Sauce", unit: "GRAMS" }),
             makeItem({ itemType: "PRODUCT", itemId: 30, displayName: "Milk", unit: "ML" }),
             makeItem({ itemType: "PRODUCT", itemId: 31, displayName: "Mozzarella", unit: "GRAMS" }),
-            makeItem({ itemType: "PRODUCT", itemId: 32, displayName: "Ranch Sauce", unit: null }),
+            makeItem({ itemType: "PRODUCT", itemId: 32, displayName: "Ranch Sauce", unit: "GRAMS" }),
+            makeItem({ itemType: "PRODUCT", itemId: 33, displayName: "Vinegar", unit: null }),
         ],
         reasons: [
             { reason: "SPOILAGE", label: "Spoilage", group: "WASTE" },
@@ -109,12 +110,13 @@ describe("WriteOffEntrySheet", () => {
             expect(text.indexOf("Components")).toBeLessThan(text.indexOf("Products"));
         });
 
-        it("lists the same name under two types as two options", () => {
+        it("lists a name once when it is both a component and a product, keeping the component", () => {
             renderSheet();
 
             openItemList();
 
-            expect(screen.getAllByRole("option", { name: "Ranch Sauce" })).toHaveLength(2);
+            expect(screen.getAllByRole("option", { name: "Ranch Sauce" })).toHaveLength(1);
+            expect(screen.getByRole("listbox").textContent).toContain("Components");
         });
 
         it("shows a menu item's category as a secondary line", () => {
@@ -149,7 +151,7 @@ describe("WriteOffEntrySheet", () => {
 
             expect(quantityInput().disabled).toBe(false);
             expect(screen.getByText("g")).toBeTruthy();
-            expect(screen.getByText("Whole grams — 1 kg is 1000 g")).toBeTruthy();
+            expect(screen.queryByText(/1 kg is 1000 g/)).toBeNull();
             expect(quantityInput().getAttribute("inputmode")).toBe("numeric");
         });
 
@@ -159,7 +161,7 @@ describe("WriteOffEntrySheet", () => {
             pickItem(/^Milk$/);
 
             expect(screen.getByText("ml")).toBeTruthy();
-            expect(screen.getByText("Whole millilitres — 1 L is 1000 ml")).toBeTruthy();
+            expect(screen.queryByText(/1 L is 1000 ml/)).toBeNull();
         });
 
         it("shows pcs and a decimal keyboard for a menu item", () => {
@@ -195,9 +197,7 @@ describe("WriteOffEntrySheet", () => {
         it("shows no unit and the no-cost hint for a unit-less product", () => {
             renderSheet();
 
-            openItemList();
-            // Options keep server order, so the PRODUCT "Ranch Sauce" is the second of the two.
-            fireEvent.click(screen.getAllByRole("option", { name: "Ranch Sauce" })[1]);
+            pickItem(/^Vinegar$/);
 
             expect(screen.getByText("no unit")).toBeTruthy();
             expect(screen.getByText("This product has no unit set — it will be saved without a cost")).toBeTruthy();
