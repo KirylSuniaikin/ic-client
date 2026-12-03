@@ -254,7 +254,7 @@ class BluetoothPrinterService {
             "--------------------------\n",
             "Order Type: " + order.order_type + "\n",
             customerInfoLine(order),
-            order.notes.length > 0
+            order.notes != null && order.notes.length > 0
                 ? `${highlightLine(`Notes: ${order.notes || "—"}`)}\n`
                 : "",
             `Payment type: ${order.payment_type || "N/A"}\n`,

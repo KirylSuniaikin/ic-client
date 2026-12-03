@@ -510,7 +510,7 @@ function OrderCard({
                             <strong>Type:</strong> Delivery
                         </Typography>
                     )}
-                    {order.notes.length > 0 && isNotKeetaDefaultNotes(order.notes) && (
+                    {order.notes != null && order.notes.length > 0 && isNotKeetaDefaultNotes(order.notes) && (
                         <Typography variant="body2" color={colorRed}>
                             <strong>Notes:</strong> {order.notes}
                         </Typography>
