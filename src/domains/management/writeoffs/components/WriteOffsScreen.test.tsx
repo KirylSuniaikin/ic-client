@@ -1,9 +1,9 @@
-import { jest, describe, it, expect, beforeEach, beforeAll } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, beforeAll, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
-import type { WriteOffPageTO, WriteOffPickerTO, WriteOffTO } from "../types";
+import type { WriteOffMonthReportTO, WriteOffPickerTO, WriteOffReportGroupTO, WriteOffTO } from "../types";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
@@ -11,15 +11,19 @@ jest.mock("../../../../shared/api/management");
 import {
     createWriteOff,
     deleteWriteOff,
+    downloadBusinessSheet,
+    fetchWriteOffMonths,
     fetchWriteOffPicker,
-    fetchWriteOffs,
+    fetchWriteOffReport,
 } from "../../../../shared/api/management";
 import { WriteOffsScreen } from "./WriteOffsScreen";
 
 const mockFetchPicker = jest.mocked(fetchWriteOffPicker);
-const mockFetchWriteOffs = jest.mocked(fetchWriteOffs);
+const mockFetchMonths = jest.mocked(fetchWriteOffMonths);
+const mockFetchReport = jest.mocked(fetchWriteOffReport);
 const mockCreate = jest.mocked(createWriteOff);
 const mockDelete = jest.mocked(deleteWriteOff);
+const mockDownload = jest.mocked(downloadBusinessSheet);
 
 const branch: IBranch = {
     id: "branch-uuid",
@@ -56,6 +60,23 @@ function makeEntry(id: number, overrides: Partial<WriteOffTO> = {}): WriteOffTO 
     };
 }
 
+function makeGroup(overrides: Partial<WriteOffReportGroupTO> = {}): WriteOffReportGroupTO {
+    const entries = overrides.entries ?? [];
+    return { staffId: 3, name: "Ali", entryCount: entries.length, totalCost: null, uncostedLines: 0, entries, ...overrides };
+}
+
+function makeReport(overrides: Partial<WriteOffMonthReportTO> = {}): WriteOffMonthReportTO {
+    return {
+        month: "2026-12",
+        from: "2026-12-01",
+        to: "2026-12-31",
+        me: makeGroup({ entries: [makeEntry(1)] }),
+        shop: makeGroup({ staffId: null, name: null, entries: [makeEntry(2, { inputerName: "Sara" })] }),
+        others: [],
+        ...overrides,
+    };
+}
+
 function makePicker(): WriteOffPickerTO {
     return {
         items: [{ itemType: "PRODUCT", itemId: 41, displayName: "Mozzarella", category: null, unit: "GRAMS" }],
@@ -63,299 +84,294 @@ function makePicker(): WriteOffPickerTO {
     };
 }
 
-function makePage(entries: WriteOffTO[], totalElements: number, page: number = 0): WriteOffPageTO {
-    return { items: entries, page, size: 50, totalElements };
-}
-
-// IntersectionObserver is not implemented in jsdom; the fake captures the callback so a test can
-// fire it to simulate the sentinel scrolling into view.
-let capturedObserverCallback: IntersectionObserverCallback | null = null;
-
-class FakeIntersectionObserver implements IntersectionObserver {
-    readonly root: Element | Document | null = null;
-    readonly rootMargin: string = "";
-    readonly thresholds: ReadonlyArray<number> = [];
-
-    constructor(callback: IntersectionObserverCallback) {
-        capturedObserverCallback = callback;
-    }
-
-    observe: (target: Element) => void = () => undefined;
-    unobserve: (target: Element) => void = () => undefined;
-    disconnect: () => void = () => undefined;
-    takeRecords: () => IntersectionObserverEntry[] = () => [];
+function stubMatchMedia(isPhone: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+            matches: isPhone,
+            media: query,
+            onchange: null,
+            addListener: (): void => {},
+            removeListener: (): void => {},
+            addEventListener: (): void => {},
+            removeEventListener: (): void => {},
+            dispatchEvent: (): boolean => false,
+        }),
+    });
 }
 
 function renderScreen(role: StaffRoles | null = StaffRoles.COOK) {
     return render(<WriteOffsScreen open onClose={jest.fn<void, []>()} branch={branch} role={role} />);
 }
 
-function newWriteOffButton(): HTMLButtonElement {
-    const button = screen.getByRole("button", { name: "New spoilage entry" });
+async function waitForMonths(): Promise<void> {
+    await waitFor(() => expect(screen.queryByTestId("write-off-skeletons")).toBeNull());
+}
+
+function addButton(): HTMLButtonElement {
+    const button = screen.getByRole("button", { name: "Add" });
     if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
     return button;
 }
 
-async function waitForLoaded(): Promise<void> {
-    await waitFor(() => expect(screen.queryByTestId("write-off-skeletons")).toBeNull());
+async function openCurrentMonth(role: StaffRoles | null = StaffRoles.COOK): Promise<void> {
+    renderScreen(role);
+    await waitForMonths();
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    fireEvent.click(addButton());
+    await screen.findByTestId("write-off-card-me");
 }
 
 beforeAll(() => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
+afterEach(() => {
+    Reflect.deleteProperty(window, "matchMedia");
+});
+
 describe("WriteOffsScreen", () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockFetchWriteOffs.mockReset();
-        capturedObserverCallback = null;
-        // Install the fake for every test (jsdom has no IntersectionObserver).
-        (global as unknown as { IntersectionObserver: typeof IntersectionObserver }).IntersectionObserver =
-            FakeIntersectionObserver as unknown as typeof IntersectionObserver;
         mockFetchPicker.mockResolvedValue(makePicker());
+        mockFetchMonths.mockResolvedValue({ months: ["2026-12", "2026-10"] });
+        mockFetchReport.mockResolvedValue(makeReport());
     });
 
-    it("shows skeletons while loading", () => {
-        mockFetchPicker.mockReturnValue(new Promise<WriteOffPickerTO>(() => {}));
-        mockFetchWriteOffs.mockReturnValue(new Promise<WriteOffPageTO>(() => {}));
+    describe("month list", () => {
+        it("shows skeletons while the months load", () => {
+            mockFetchMonths.mockReturnValue(new Promise(() => {}));
 
-        renderScreen();
+            renderScreen();
 
-        expect(screen.getByTestId("write-off-skeletons")).toBeTruthy();
-    });
-
-    it("shows the non-owner heading and empty state for a COOK", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
-
-        renderScreen(StaffRoles.COOK);
-        await waitForLoaded();
-
-        expect(screen.getByText("Today")).toBeTruthy();
-        expect(screen.getByText("No spoilage entries today")).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Record one" })).toBeTruthy();
-    });
-
-    it("disables New spoilage entry and shows the item-list error when the picker fails", async () => {
-        mockFetchPicker.mockRejectedValue(new Error("HTTP 500"));
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
-
-        renderScreen();
-        await waitForLoaded();
-
-        expect(newWriteOffButton().disabled).toBe(true);
-        expect(screen.getByRole("alert").textContent).toContain("Could not load the item list: HTTP 500");
-        expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
-    });
-
-    it("creates a spoilage entry for the selected branch and shows it first", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
-        mockCreate.mockResolvedValue(makeEntry(9, { itemName: "Mozzarella", quantity: 311 }));
-        renderScreen();
-        await waitForLoaded();
-
-        fireEvent.click(newWriteOffButton());
-        const sheet = await screen.findByTestId("write-off-entry-sheet");
-        const itemInput = within(sheet).getByTestId("write-off-item-input");
-        fireEvent.keyDown(itemInput, { key: "ArrowDown" });
-        fireEvent.click(screen.getByRole("option", { name: "Mozzarella" }));
-        fireEvent.change(within(sheet).getByTestId("write-off-quantity"), { target: { value: "311" } });
-        fireEvent.mouseDown(within(within(sheet).getByTestId("write-off-reason")).getByRole("combobox"));
-        fireEvent.click(screen.getByRole("option", { name: "Spoilage" }));
-        fireEvent.click(within(sheet).getByTestId("write-off-save"));
-
-        await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-        expect(mockCreate).toHaveBeenCalledWith({
-            itemType: "PRODUCT",
-            itemId: 41,
-            quantity: 311,
-            reason: "SPOILAGE",
-            note: null,
-            branchId: "branch-uuid",
-        });
-        await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
-        const cards = screen.getAllByTestId(/^write-off-row-\d+$/);
-        expect(cards.map(c => c.getAttribute("data-testid"))).toEqual(["write-off-row-9", "write-off-row-1"]);
-    });
-
-    it("deletes a spoilage entry after confirmation and removes its row", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1), makeEntry(2)], 2));
-        mockDelete.mockResolvedValue(undefined);
-        renderScreen();
-        await waitForLoaded();
-
-        fireEvent.click(within(screen.getByTestId("write-off-row-1")).getByRole("button", { name: "Delete spoilage entry" }));
-        const sheet = await screen.findByTestId("delete-write-off-sheet");
-        fireEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
-
-        await waitFor(() => expect(screen.queryByTestId("write-off-row-1")).toBeNull());
-        expect(mockDelete).toHaveBeenCalledWith(1);
-        expect(screen.getByTestId("write-off-row-2")).toBeTruthy();
-    });
-
-    it("keeps the row and shows the screen alert when delete is refused", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
-        mockDelete.mockRejectedValue(new Error("you don't have permission to change this"));
-        renderScreen();
-        await waitForLoaded();
-
-        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
-        fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Delete" }));
-
-        await waitFor(() => expect(screen.getByRole("alert").textContent)
-            .toContain("you don't have permission to change this"));
-        expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
-        await waitFor(() => expect(screen.queryByTestId("delete-write-off-sheet")).toBeNull());
-    });
-
-    it("renders no sentinel when every entry is loaded", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
-
-        renderScreen();
-        await waitForLoaded();
-
-        expect(screen.queryByTestId("write-off-scroll-sentinel")).toBeNull();
-    });
-
-    it("loads the next page when the sentinel scrolls into view", async () => {
-        mockFetchWriteOffs.mockResolvedValueOnce(makePage([makeEntry(1)], 2));
-        mockFetchWriteOffs.mockResolvedValueOnce(makePage([makeEntry(2)], 2, 1));
-        renderScreen();
-        await waitForLoaded();
-        expect(screen.getByTestId("write-off-scroll-sentinel")).toBeTruthy();
-        await waitFor(() => expect(capturedObserverCallback).not.toBeNull());
-
-        act(() => {
-            capturedObserverCallback!(
-                [{ isIntersecting: true } as IntersectionObserverEntry],
-                {} as IntersectionObserver
-            );
+            expect(screen.getByTestId("write-off-skeletons")).toBeTruthy();
         });
 
-        await waitFor(() => expect(screen.getByTestId("write-off-row-2")).toBeTruthy());
-        expect(mockFetchWriteOffs).toHaveBeenLastCalledWith(1, 50);
-        expect(screen.queryByTestId("write-off-scroll-sentinel")).toBeNull();
+        it("lists only the months the server returns, newest first, titled like a report", async () => {
+            renderScreen();
+            await waitForMonths();
+
+            const cards = screen.getAllByTestId(/^write-off-month-/);
+            expect(cards.map(c => c.getAttribute("data-testid"))).toEqual(["write-off-month-2026-12", "write-off-month-2026-10"]);
+            expect(screen.getByText("dec-26")).toBeTruthy();
+            expect(screen.getByText("oct-26")).toBeTruthy();
+            expect(screen.queryByText("nov-26")).toBeNull();
+            expect(mockFetchMonths).toHaveBeenCalledWith("branch-uuid");
+        });
+
+        it("shows the same list to a cook as to a manager", async () => {
+            renderScreen(StaffRoles.COOK);
+            await waitForMonths();
+
+            expect(screen.getAllByTestId(/^write-off-month-/)).toHaveLength(2);
+            expect(screen.queryByText("Today")).toBeNull();
+        });
+
+        it("shows the load error when the months fail", async () => {
+            mockFetchMonths.mockRejectedValue(new Error("HTTP 500"));
+
+            renderScreen();
+
+            expect((await screen.findByRole("alert")).textContent).toContain("Could not load spoilage reports: HTTP 500");
+        });
+
+        it("shows the item-list error when the picker fails and keeps Add entry away", async () => {
+            mockFetchPicker.mockRejectedValue(new Error("HTTP 500"));
+
+            await openCurrentMonth();
+
+            expect(screen.getByRole("alert").textContent).toContain("Could not load the item list: HTTP 500");
+            expect(screen.queryByRole("button", { name: "Add entry" })).toBeNull();
+        });
     });
 
-    it("titles the bar Spoilage and closes from its back action", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
-        const onClose = jest.fn<void, []>();
-        render(<WriteOffsScreen open onClose={onClose} branch={branch} role={StaffRoles.COOK} />);
-        await waitForLoaded();
+    describe("download icon", () => {
+        it("is on each month card for the OWNER", async () => {
+            renderScreen(StaffRoles.OWNER);
+            await waitForMonths();
 
-        fireEvent.click(screen.getByRole("button", { name: "back" }));
+            expect(screen.getAllByRole("button", { name: /^Download/ })).toHaveLength(2);
+            fireEvent.click(screen.getByRole("button", { name: "Download dec-26" }));
+            await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-12", "2026-12", ["WRITE_OFFS"]));
+        });
 
-        expect(screen.getByText("Spoilage")).toBeTruthy();
-        expect(onClose).toHaveBeenCalledTimes(1);
+        it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("is absent for %s", async role => {
+            renderScreen(role);
+            await waitForMonths();
+
+            expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
+        });
     });
 
-    it("opens the entry sheet from the empty state's Record one button", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
-        renderScreen();
-        await waitForLoaded();
+    describe("Add", () => {
+        it("is the topbar button and opens the current month's report for the selected branch", async () => {
+            await openCurrentMonth();
 
-        fireEvent.click(screen.getByRole("button", { name: "Record one" }));
+            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12");
+            expect(screen.queryByRole("button", { name: "New spoilage entry" })).toBeNull();
+        });
 
-        expect(await screen.findByTestId("write-off-entry-sheet")).toBeTruthy();
+        it("is disabled until the months have loaded", () => {
+            mockFetchMonths.mockReturnValue(new Promise(() => {}));
+
+            renderScreen();
+
+            expect(addButton().disabled).toBe(true);
+        });
     });
 
-    it("disables Record one when the picker fails", async () => {
-        mockFetchPicker.mockRejectedValue(new Error("HTTP 500"));
-        mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
+    describe("report cards", () => {
+        it("gives a cook exactly Me (open) then Shop spoilage (closed), with counts and no BD", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
 
-        renderScreen();
-        await waitForLoaded();
+            const cards = screen.getAllByTestId(/^write-off-card-/);
+            expect(cards.map(c => c.getAttribute("data-testid"))).toEqual(["write-off-card-me", "write-off-card-shop"]);
+            expect(screen.getByText("Me · 1 entry")).toBeTruthy();
+            expect(screen.getByText("Shop spoilage · 1 entry")).toBeTruthy();
+            expect(screen.queryByText(/BD/)).toBeNull();
+            expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
+            expect(screen.queryByTestId("write-off-row-2")).toBeNull();
+        });
 
-        const recordOne = screen.getByRole("button", { name: "Record one" });
-        expect(recordOne instanceof HTMLButtonElement && recordOne.disabled).toBe(true);
+        it("gives a manager Me, Shop spoilage, then every other staff card, collapsed, with amounts", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({
+                me: makeGroup({ totalCost: 12.34, entries: [makeEntry(1)] }),
+                shop: makeGroup({ staffId: null, name: null, totalCost: 5, entries: [makeEntry(2)] }),
+                others: [
+                    makeGroup({ staffId: 8, name: "Omar", totalCost: 3.5, uncostedLines: 2, entries: [makeEntry(3)] }),
+                    makeGroup({ staffId: 9, name: "Lina", totalCost: 1, entries: [makeEntry(4)] }),
+                ],
+            }));
+
+            await openCurrentMonth(StaffRoles.MANAGER);
+
+            const cards = screen.getAllByTestId(/^write-off-card-/);
+            expect(cards.map(c => c.getAttribute("data-testid"))).toEqual([
+                "write-off-card-me", "write-off-card-shop", "write-off-card-staff-8", "write-off-card-staff-9",
+            ]);
+            expect(screen.getByText("Me · 12.340 BD")).toBeTruthy();
+            expect(screen.getByText("Shop spoilage · 5.000 BD")).toBeTruthy();
+            expect(screen.getByText("Omar · 3.500 BD")).toBeTruthy();
+            expect(screen.getByText("2 uncosted")).toBeTruthy();
+            expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
+            expect(screen.queryByTestId("write-off-row-2")).toBeNull();
+            expect(screen.queryByTestId("write-off-row-3")).toBeNull();
+        });
+
+        it("expands the shop card to a table with a Who column", async () => {
+            await openCurrentMonth();
+
+            fireEvent.click(screen.getByRole("button", { name: "Expand Shop spoilage · 1 entry" }));
+
+            const row = await screen.findByTestId("write-off-row-2");
+            expect(within(row).getByText("Sara")).toBeTruthy();
+            expect(screen.getAllByRole("columnheader", { name: "Who" })).toHaveLength(1);
+        });
     });
 
-    it("shows a dismissible list error when the list fails", async () => {
-        mockFetchWriteOffs.mockRejectedValue(new Error("HTTP 503"));
-        renderScreen();
-        await waitForLoaded();
-        expect(screen.getByRole("alert").textContent).toContain("Could not load spoilage entries: HTTP 503");
+    describe("Add entry", () => {
+        it("shows in the current month and records into the selected branch, then reloads the report", async () => {
+            mockCreate.mockResolvedValue(makeEntry(9));
+            await openCurrentMonth();
+            mockFetchReport.mockClear();
 
-        fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
+            const sheet = await screen.findByTestId("write-off-entry-sheet");
+            fireEvent.keyDown(within(sheet).getByTestId("write-off-item-input"), { key: "ArrowDown" });
+            fireEvent.click(screen.getByRole("option", { name: "Mozzarella" }));
+            fireEvent.change(within(sheet).getByTestId("write-off-quantity"), { target: { value: "311" } });
+            fireEvent.mouseDown(within(within(sheet).getByTestId("write-off-reason")).getByRole("combobox"));
+            fireEvent.click(screen.getByRole("option", { name: "Spoilage" }));
+            fireEvent.click(within(sheet).getByTestId("write-off-save"));
 
-        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+            await waitFor(() => expect(mockCreate).toHaveBeenCalledWith({
+                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "SPOILAGE", note: null, branchId: "branch-uuid",
+            }));
+            await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
+            await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12"));
+        });
+
+        it("is not offered in an older month", async () => {
+            renderScreen();
+            await waitForMonths();
+
+            fireEvent.click(screen.getByTestId("write-off-month-2026-10"));
+            await screen.findByTestId("write-off-card-me");
+
+            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-10");
+            expect(screen.queryByRole("button", { name: "Add entry" })).toBeNull();
+        });
     });
 
-    it("keeps the sheet open with the error when the create is refused", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
-        mockCreate.mockRejectedValue(new Error("it no longer exists — reload the page"));
-        renderScreen();
-        await waitForLoaded();
+    describe("delete", () => {
+        it("deletes after confirmation and reloads the report", async () => {
+            mockDelete.mockResolvedValue(undefined);
+            await openCurrentMonth();
+            mockFetchReport.mockClear();
 
-        fireEvent.click(newWriteOffButton());
-        const sheet = await screen.findByTestId("write-off-entry-sheet");
-        fireEvent.keyDown(within(sheet).getByTestId("write-off-item-input"), { key: "ArrowDown" });
-        fireEvent.click(screen.getByRole("option", { name: "Mozzarella" }));
-        fireEvent.change(within(sheet).getByTestId("write-off-quantity"), { target: { value: "311" } });
-        fireEvent.mouseDown(within(within(sheet).getByTestId("write-off-reason")).getByRole("combobox"));
-        fireEvent.click(screen.getByRole("option", { name: "Spoilage" }));
-        fireEvent.click(within(sheet).getByTestId("write-off-save"));
+            fireEvent.click(within(screen.getByTestId("write-off-row-1")).getByRole("button", { name: "Delete spoilage entry" }));
+            const sheet = await screen.findByTestId("delete-write-off-sheet");
+            fireEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
 
-        expect((await screen.findByTestId("write-off-entry-error")).textContent)
-            .toContain("it no longer exists — reload the page");
-        expect(screen.getByTestId("write-off-entry-sheet")).toBeTruthy();
-        const quantity = within(sheet).getByTestId("write-off-quantity");
-        expect(quantity instanceof HTMLInputElement && quantity.value).toBe("311");
-        expect(screen.getAllByTestId(/^write-off-row-\d+$/)).toHaveLength(1);
+            await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(1));
+            await waitFor(() => expect(mockFetchReport).toHaveBeenCalledTimes(1));
+        });
+
+        it("keeps the row and shows the alert when delete is refused", async () => {
+            mockDelete.mockRejectedValue(new Error("you don't have permission to change this"));
+            await openCurrentMonth();
+
+            fireEvent.click(within(screen.getByTestId("write-off-row-1")).getByRole("button", { name: "Delete spoilage entry" }));
+            fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Delete" }));
+
+            await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("you don't have permission to change this"));
+            expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
+        });
+
+        it("offers no delete icon on a row that is not deletable", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ me: makeGroup({ entries: [makeEntry(1, { deletable: false })] }) }));
+
+            await openCurrentMonth();
+
+            expect(within(screen.getByTestId("write-off-row-1")).queryByRole("button", { name: "Delete spoilage entry" })).toBeNull();
+        });
     });
 
-    it("does not delete when the confirmation is cancelled", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
-        renderScreen();
-        await waitForLoaded();
+    describe.each([
+        ["a desktop", false, ".MuiDialog-root"],
+        ["a phone", true, ".MuiDrawer-root"],
+    ])("on %s", (_name, isPhone, sheetSelector) => {
+        it("keeps Add entry visible and opens the entry sheet in the right shell", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete spoilage entry" }));
-        fireEvent.click(within(await screen.findByTestId("delete-write-off-sheet")).getByRole("button", { name: "Cancel" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
+            const sheet = await screen.findByTestId("write-off-entry-sheet");
 
-        await waitFor(() => expect(screen.queryByTestId("delete-write-off-sheet")).toBeNull());
-        expect(mockDelete).not.toHaveBeenCalled();
-        expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
-    });
+            expect(sheet.closest(sheetSelector)).toBeTruthy();
+        });
 
-    it("shows a delete icon only on deletable rows", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1), makeEntry(2, { deletable: false })], 2));
-        renderScreen();
-        await waitForLoaded();
+        it("opens the delete confirmation in the right shell", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth();
 
-        expect(within(screen.getByTestId("write-off-row-1")).queryByRole("button", { name: "Delete spoilage entry" })).toBeTruthy();
-        expect(within(screen.getByTestId("write-off-row-2")).queryByRole("button", { name: "Delete spoilage entry" })).toBeNull();
-    });
+            fireEvent.click(within(screen.getByTestId("write-off-row-1")).getByRole("button", { name: "Delete spoilage entry" }));
+            const sheet = await screen.findByTestId("delete-write-off-sheet");
 
-    // The manager view (MANAGER and above) lives in WriteOffsScreen.managerView.test.tsx.
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR])("shows %s only the clock, with no owner details", async (role: StaffRoles) => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1)], 1));
+            expect(sheet.closest(sheetSelector)).toBeTruthy();
+        });
 
-        renderScreen(role);
-        await waitForLoaded();
+        it("renders the report as a table inside a centred container", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth();
 
-        expect(screen.getByTestId("write-off-row-1").textContent).not.toContain("2026");
-    });
+            const table = within(screen.getByTestId("write-off-card-me")).getByRole("table", { name: "Spoilage entries" });
 
-    it("shows a COOK a plain table of their entries and no staff or month cards", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([makeEntry(1, { itemName: "Mozzarella" })], 1));
-
-        renderScreen(StaffRoles.COOK);
-        await waitForLoaded();
-
-        const table = screen.getByRole("table", { name: "Spoilage entries" });
-        expect(within(table).getAllByRole("columnheader").map(h => h.textContent))
-            .toEqual(["Item", "Quantity", "Reason", "Time", ""]);
-        expect(within(screen.getByTestId("write-off-row-1")).getByText("Mozzarella")).toBeTruthy();
-        expect(screen.queryByTestId(/^write-off-staff-group-/)).toBeNull();
-        expect(screen.queryByTestId(/^write-off-month-/)).toBeNull();
-        expect(screen.getByRole("button", { name: "New spoilage entry" })).toBeTruthy();
-    });
-
-    it("offers no branch selector when the user has a single branch", async () => {
-        mockFetchWriteOffs.mockResolvedValue(makePage([], 0));
-
-        renderScreen(StaffRoles.COOK);
-        await waitForLoaded();
-
-        expect(screen.queryByLabelText("Branch")).toBeNull();
+            expect(table.closest(".MuiTableContainer-root")).toBeTruthy();
+            expect(table.closest(".MuiContainer-maxWidthMd")).toBeTruthy();
+            ["Item", "Quantity", "Reason", "Date/time"].forEach(name =>
+                expect(within(table).getByRole("columnheader", { name })).toBeTruthy());
+        });
     });
 });

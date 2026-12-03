@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useState } from "react";
-import { Box, Button, Drawer, Stack, Typography } from "@mui/material";
-import { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
-import { PRIMARY_BUTTON_SX, SHEET_PAPER_SX, SUBTLE_BUTTON_SX } from "../../../delivery/components/sheetStyles";
+import { Button, Stack } from "@mui/material";
+import ResponsiveSheet from "../../_shared/components/ResponsiveSheet";
+import { PRIMARY_BUTTON_SX, SUBTLE_BUTTON_SX } from "../../../delivery/components/sheetStyles";
 import { formatWriteOffQuantity } from "../writeOffQuantity";
 import type { WriteOffTO } from "../types";
 
@@ -30,38 +30,27 @@ export function DeleteWriteOffSheet({ entry, onCancel, onConfirm }: DeleteWriteO
     };
 
     return (
-        <Drawer
-            anchor="bottom"
+        <ResponsiveSheet
             open={entry !== null}
             onClose={onCancel}
-            sx={{ zIndex: SHEET_Z_INDEX }}
-            PaperProps={{ sx: SHEET_PAPER_SX }}
+            title="Delete this spoilage entry?"
+            subtitle={entry !== null ? `${entry.itemName} · ${formatWriteOffQuantity(entry.quantity, entry.unit)}` : undefined}
+            testId="delete-write-off-sheet"
         >
-            {entry !== null && (
-                <Box sx={{ p: 3, pb: 4 }} data-testid="delete-write-off-sheet">
-                    <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 2 }} />
-                    <Typography variant="h6" sx={{ fontWeight: 700, color: "#3b352c", textAlign: "center" }}>
-                        Delete this spoilage entry?
-                    </Typography>
-                    <Typography sx={{ color: "#8a807a", textAlign: "center", mt: 0.5, mb: 3 }}>
-                        {entry.itemName} · {formatWriteOffQuantity(entry.quantity, entry.unit)}
-                    </Typography>
-                    <Stack gap={1}>
-                        <Button
-                            variant="contained"
-                            disableElevation
-                            onClick={handleConfirm}
-                            disabled={deleting}
-                            sx={PRIMARY_BUTTON_SX}
-                        >
-                            Delete
-                        </Button>
-                        <Button onClick={onCancel} sx={SUBTLE_BUTTON_SX}>
-                            Cancel
-                        </Button>
-                    </Stack>
-                </Box>
-            )}
-        </Drawer>
+            <Stack gap={1}>
+                <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={handleConfirm}
+                    disabled={deleting}
+                    sx={PRIMARY_BUTTON_SX}
+                >
+                    Delete
+                </Button>
+                <Button onClick={onCancel} sx={SUBTLE_BUTTON_SX}>
+                    Cancel
+                </Button>
+            </Stack>
+        </ResponsiveSheet>
     );
 }

@@ -1,9 +1,9 @@
 import * as React from "react";
 import { useState } from "react";
-import { Alert, Autocomplete, Box, Button, Drawer, InputAdornment, MenuItem, TextField, Typography } from "@mui/material";
-import { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
+import { Alert, Autocomplete, Box, Button, InputAdornment, MenuItem, TextField, Typography } from "@mui/material";
+import ResponsiveSheet, { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
 import { roundedMenuProps } from "../../_shared/components/roundedSelect";
-import { FIELD_SX, PRIMARY_BUTTON_SX, SHEET_PAPER_SX } from "../../../delivery/components/sheetStyles";
+import { FIELD_SX, PRIMARY_BUTTON_SX } from "../../../delivery/components/sheetStyles";
 import { formatUnit } from "../../../../shared/utils/unitFormat";
 import type { MeasureUnit } from "../../../../shared/utils/unitFormat";
 import { logger } from "../../../../shared/utils/logger";
@@ -48,24 +48,12 @@ function quantityHelper(unit: MeasureUnit | null): string | undefined {
     return undefined;
 }
 
-/** Bottom sheet for recording one write-off. Its body unmounts on close, so each opening starts empty. */
+/** Bottom sheet on a phone, centred dialog on a PC. Its body unmounts on close, so each opening starts empty. */
 export function WriteOffEntrySheet({ open, onClose, picker, onSubmit }: WriteOffEntrySheetProps): React.JSX.Element {
     return (
-        <Drawer
-            anchor="bottom"
-            open={open}
-            onClose={onClose}
-            sx={{ zIndex: SHEET_Z_INDEX }}
-            PaperProps={{ sx: { ...SHEET_PAPER_SX, overflowY: "auto" } }}
-        >
-            <Box sx={{ p: 3, pb: 4 }} data-testid="write-off-entry-sheet">
-                <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 2 }} />
-                <Typography variant="h6" sx={{ fontWeight: 700, color: "#3b352c", mb: 2, textAlign: "center" }}>
-                    New spoilage entry
-                </Typography>
-                <WriteOffEntryForm picker={picker} onSubmit={onSubmit} />
-            </Box>
-        </Drawer>
+        <ResponsiveSheet open={open} onClose={onClose} title="New spoilage entry" testId="write-off-entry-sheet">
+            <WriteOffEntryForm picker={picker} onSubmit={onSubmit} />
+        </ResponsiveSheet>
     );
 }
 
