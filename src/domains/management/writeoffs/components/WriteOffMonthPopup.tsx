@@ -38,26 +38,26 @@ export function WriteOffMonthPopup({
             onClose={onClose}
             PaperProps={{ sx: { backgroundColor: "#fbfaf6" } }}
         >
-            <ManagementTopBar title={month?.title ?? ""} onBack={onClose} />
+            <ManagementTopBar
+                title={month?.title ?? ""}
+                onBack={onClose}
+                actions={canAddEntry ? (
+                    <Button
+                        variant="contained"
+                        disableElevation
+                        onClick={onAddEntry}
+                        sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED }}
+                    >
+                        Add entry
+                    </Button>
+                ) : undefined}
+            />
 
             <Container maxWidth="md" sx={{ pt: 2, pb: 4 }}>
                 {error && (
                     <Alert severity="error" onClose={onDismissError} sx={{ mb: 2, borderRadius: 3 }}>
                         {error}
                     </Alert>
-                )}
-
-                {canAddEntry && (
-                    <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-                        <Button
-                            variant="contained"
-                            disableElevation
-                            onClick={onAddEntry}
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED }}
-                        >
-                            Add entry
-                        </Button>
-                    </Box>
                 )}
 
                 {report === null ? (
