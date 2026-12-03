@@ -34,7 +34,7 @@ export interface CreateWriteOffRequest {
     branchId: string | null;      // honoured server-side for SUPER_MANAGER/OWNER only
 }
 
-// GET /api/write-offs?page&size → 200 WriteOffPageTO ; DELETE /api/write-offs/{id} → 204
+// DELETE /api/write-offs/{id} → 204
 export interface WriteOffTO {
     id: number;
     itemType: WriteOffItemType;
@@ -56,20 +56,24 @@ export interface WriteOffTO {
     costMissingReason: WriteOffCostMissingReason | null;
     deletable: boolean;
 }
-export interface WriteOffPageTO { items: WriteOffTO[]; page: number; size: number; totalElements: number }
+// GET /api/write-offs/months?branchId → months that have entries for the branch, plus always the
+// current one; "YYYY-MM", newest first.
+export interface WriteOffMonthsTO { months: string[] }
 
-// GET /api/write-offs/by-staff?from&to&branchId → 200 WriteOffStaffViewTO (MANAGER and above; 403 below)
-export interface WriteOffStaffGroupTO {
+// GET /api/write-offs/report?branchId&month=YYYY-MM → 200 WriteOffMonthReportTO
+export interface WriteOffReportGroupTO {
     staffId: number | null;       // null = unlinked imported inputer text, grouped by name
     name: string | null;
     entryCount: number;
-    totalCost: number;            // BD, every costed entry; never null
-    staffFoodCost: number;        // BD, STAFF_FOOD entries only; never null
+    totalCost: number | null;     // BD; null below MANAGER, which never sees amounts
     uncostedLines: number;        // in no total above
     entries: WriteOffTO[];        // newest first
 }
-export interface WriteOffStaffViewTO {
-    from: string;                 // "YYYY-MM-DD", inclusive business days, echoed by the server
+export interface WriteOffMonthReportTO {
+    month: string;                // "YYYY-MM"
+    from: string;                 // "YYYY-MM-DD"
     to: string;
-    staff: WriteOffStaffGroupTO[];
+    me: WriteOffReportGroupTO;    // the caller's own personal-use entries
+    shop: WriteOffReportGroupTO;  // everyone's shop entries
+    others: WriteOffReportGroupTO[]; // other staff's personal-use groups, MANAGER and above only
 }

@@ -92,9 +92,9 @@ import type {
 } from '../../../domains/management/accounting/types';
 import type {
     CreateWriteOffRequest,
-    WriteOffPageTO,
+    WriteOffMonthReportTO,
+    WriteOffMonthsTO,
     WriteOffPickerTO,
-    WriteOffStaffViewTO,
     WriteOffTO
 } from '../../../domains/management/writeoffs/types';
 
@@ -297,7 +297,7 @@ export const updatePayrollSettings = jest.fn<Promise<PayrollSettingsTO>, [Update
 
 // Write-offs (POS -> Write-offs screen).
 export const fetchWriteOffPicker = jest.fn<Promise<WriteOffPickerTO>, []>();
-export const fetchWriteOffs = jest.fn<Promise<WriteOffPageTO>, [number, number]>();
-export const fetchWriteOffsByStaff = jest.fn<Promise<WriteOffStaffViewTO>, [string, ShiftDateRange?]>();
+export const fetchWriteOffMonths = jest.fn<Promise<WriteOffMonthsTO>, [string]>();
+export const fetchWriteOffReport = jest.fn<Promise<WriteOffMonthReportTO>, [string, string]>();
 export const createWriteOff = jest.fn<Promise<WriteOffTO>, [CreateWriteOffRequest]>();
 export const deleteWriteOff = jest.fn<Promise<void>, [number]>();

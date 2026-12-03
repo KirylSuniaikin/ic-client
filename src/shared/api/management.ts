@@ -102,9 +102,9 @@ import type {
 import type {PayrollSettingsTO, UpdatePayrollSettingsRequest} from '../../domains/management/config/types';
 import type {
     CreateWriteOffRequest,
-    WriteOffPageTO,
+    WriteOffMonthReportTO,
+    WriteOffMonthsTO,
     WriteOffPickerTO,
-    WriteOffStaffViewTO,
     WriteOffTO
 } from '../../domains/management/writeoffs/types';
 
@@ -1605,9 +1605,9 @@ export async function fetchWriteOffPicker(): Promise<WriteOffPickerTO> {
     return res.json();
 }
 
-export async function fetchWriteOffs(page: number, size: number): Promise<WriteOffPageTO> {
-    const params = new URLSearchParams({ page: String(page), size: String(size) });
-    const res = await authFetch(BASE_URL + "/write-offs?" + params.toString(), {
+export async function fetchWriteOffMonths(branchId: string): Promise<WriteOffMonthsTO> {
+    const params = new URLSearchParams({ branchId });
+    const res = await authFetch(BASE_URL + "/write-offs/months?" + params.toString(), {
         method: "GET",
         headers: { Accept: "application/json" },
     });
@@ -1615,11 +1615,9 @@ export async function fetchWriteOffs(page: number, size: number): Promise<WriteO
     return res.json();
 }
 
-// No range = the server's default (current business month to date), echoed back on the view.
-export async function fetchWriteOffsByStaff(branchId: string, range?: ShiftDateRange): Promise<WriteOffStaffViewTO> {
-    const params = new URLSearchParams({ branchId });
-    appendShiftDateRange(params, range);
-    const res = await authFetch(BASE_URL + "/write-offs/by-staff?" + params.toString(), {
+export async function fetchWriteOffReport(branchId: string, month: string): Promise<WriteOffMonthReportTO> {
+    const params = new URLSearchParams({ branchId, month });
+    const res = await authFetch(BASE_URL + "/write-offs/report?" + params.toString(), {
         method: "GET",
         headers: { Accept: "application/json" },
     });

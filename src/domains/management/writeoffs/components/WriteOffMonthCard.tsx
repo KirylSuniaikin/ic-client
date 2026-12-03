@@ -12,7 +12,7 @@ type WriteOffMonthCardProps = {
     canDownload: boolean;
 };
 
-/** One month of spoilage, shaped like a purchase report card: tap to open, download icon on the card. */
+/** One existing month of spoilage, shaped like a purchase report card: tap to open, download icon on the card. */
 export function WriteOffMonthCard({ month, onOpen, canDownload }: WriteOffMonthCardProps): React.JSX.Element {
     return (
         <Card

@@ -1,11 +1,11 @@
 import { jest, describe, it, expect, beforeEach, beforeAll } from "@jest/globals";
-import type { CreateWriteOffRequest, WriteOffPageTO, WriteOffPickerTO, WriteOffStaffViewTO, WriteOffTO } from "../../domains/management/writeoffs/types";
+import type { CreateWriteOffRequest, WriteOffMonthReportTO, WriteOffMonthsTO, WriteOffPickerTO, WriteOffTO } from "../../domains/management/writeoffs/types";
 
 // Uses the manual mock at __mocks__/client.ts.
 jest.mock("./client");
 
 import { authFetch, PreResponseNetworkError } from "./client";
-import { createWriteOff, deleteWriteOff, fetchWriteOffPicker, fetchWriteOffs, fetchWriteOffsByStaff } from "./management";
+import { createWriteOff, deleteWriteOff, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReport } from "./management";
 
 const mockAuthFetch = jest.mocked(authFetch);
 
@@ -74,54 +74,46 @@ describe("fetchWriteOffPicker", () => {
     });
 });
 
-describe("fetchWriteOffs", () => {
-    it("GETs the list with page and size query params", async () => {
-        const page: WriteOffPageTO = { items: [makeEntry()], page: 1, size: 50, totalElements: 51 };
-        mockAuthFetch.mockResolvedValueOnce(jsonResponse(page, 200));
+const BRANCH = "2e8c35f7-d75e-4442-b496-cbb929842c10";
 
-        const result = await fetchWriteOffs(1, 50);
+describe("fetchWriteOffMonths", () => {
+    it("GETs the months of the branch", async () => {
+        const body: WriteOffMonthsTO = { months: ["2026-12", "2026-11"] };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
+
+        const result = await fetchWriteOffMonths(BRANCH);
 
         const [url, init] = mockAuthFetch.mock.calls[0];
-        expect(url).toBe("http://test-api.com/api/write-offs?page=1&size=50");
+        expect(url).toBe(`http://test-api.com/api/write-offs/months?branchId=${BRANCH}`);
         expect(init?.method).toBe("GET");
-        expect(result).toEqual(page);
+        expect(result).toEqual(body);
     });
 
     it("throws HTTP <status> on failure", async () => {
-        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
 
-        await expect(fetchWriteOffs(0, 50)).rejects.toThrow("HTTP 403");
+        await expect(fetchWriteOffMonths(BRANCH)).rejects.toThrow("HTTP 500");
     });
 });
 
-describe("fetchWriteOffsByStaff", () => {
-    const BRANCH = "2e8c35f7-d75e-4442-b496-cbb929842c10";
+describe("fetchWriteOffReport", () => {
+    it("GETs the report of one month of the branch", async () => {
+        const group = { staffId: 3, name: "Ali", entryCount: 0, totalCost: null, uncostedLines: 0, entries: [makeEntry()] };
+        const body: WriteOffMonthReportTO = { month: "2026-12", from: "2026-12-01", to: "2026-12-31", me: group, shop: group, others: [] };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
 
-    it("GETs the by-staff view with only the branch when no range is given", async () => {
-        const view: WriteOffStaffViewTO = { from: "2026-12-01", to: "2026-12-01", staff: [] };
-        mockAuthFetch.mockResolvedValueOnce(jsonResponse(view, 200));
-
-        const result = await fetchWriteOffsByStaff(BRANCH);
+        const result = await fetchWriteOffReport(BRANCH, "2026-12");
 
         const [url, init] = mockAuthFetch.mock.calls[0];
-        expect(url).toBe(`http://test-api.com/api/write-offs/by-staff?branchId=${BRANCH}`);
+        expect(url).toBe(`http://test-api.com/api/write-offs/report?branchId=${BRANCH}&month=2026-12`);
         expect(init?.method).toBe("GET");
-        expect(result).toEqual(view);
-    });
-
-    it("sends from and to when a range is given", async () => {
-        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ from: "2026-11-01", to: "2026-11-30", staff: [] }, 200));
-
-        await fetchWriteOffsByStaff(BRANCH, { from: "2026-11-01", to: "2026-11-30" });
-
-        const [url] = mockAuthFetch.mock.calls[0];
-        expect(url).toBe(`http://test-api.com/api/write-offs/by-staff?branchId=${BRANCH}&from=2026-11-01&to=2026-11-30`);
+        expect(result).toEqual(body);
     });
 
     it("throws HTTP <status> on failure", async () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
-        await expect(fetchWriteOffsByStaff(BRANCH)).rejects.toThrow("HTTP 403");
+        await expect(fetchWriteOffReport(BRANCH, "2026-12")).rejects.toThrow("HTTP 403");
     });
 });
 
