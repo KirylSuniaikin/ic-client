@@ -632,7 +632,7 @@ describe("OrderCard — Keeta fees in the order history", () => {
     });
 });
 
-describe("OrderCard — status of a Keeta history card", () => {
+describe("OrderCard — status and receipt of a Keeta history card", () => {
     it("shows the order's status, and Delivered as soon as Keeta reports it", () => {
         const { onPush, emit } = makeKeetaPushEmitter();
         renderCard(makeOrder({ status: "Picked Up" }), makeKeetaOrderFeed({ onPush }), true);
@@ -645,10 +645,21 @@ describe("OrderCard — status of a Keeta history card", () => {
         expect(screen.getByTestId("keeta-order-status").textContent).toBe("Status: Delivered");
     });
 
-    it("has no status line on the live board nor on another order's history card", () => {
+    it("opens the receipt with Keeta's order number and the total", () => {
+        renderCard(makeOrder({ status: "Delivered" }), undefined, true);
+
+        fireEvent.click(screen.getByRole("button", { name: "RECEIPT" }));
+
+        const receipt = screen.getByTestId("keeta-receipt").textContent;
+        expect(receipt).toContain("#0101");
+        expect(receipt).toContain("Grand TOTAL: 9.480 BHD");
+    });
+
+    it("has neither on the live board nor on another order's history card", () => {
         renderCard(makeOrder(), undefined);
         renderCard(makeOrder({ order_type: "Pick Up", status: "Picked Up" }), undefined, true);
 
         expect(screen.queryByTestId("keeta-order-status")).toBeNull();
+        expect(screen.queryByRole("button", { name: "RECEIPT" })).toBeNull();
     });
 });

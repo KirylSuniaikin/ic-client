@@ -28,6 +28,7 @@ import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext
 import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
 import {KeetaOrderFees} from "../../keeta/orders/card/KeetaOrderFees";
 import {KeetaOrderStatus} from "../../keeta/orders/card/KeetaOrderStatus";
+import {KeetaReceiptSheet} from "../../keeta/orders/card/KeetaReceiptSheet";
 import {KeetaCancelDialogs} from "../../keeta/orders/card/KeetaCancelDialogs";
 import {useKeetaCancel} from "../../keeta/orders/card/useKeetaCancel";
 
@@ -285,6 +286,7 @@ function OrderCard({
     const keetaState = useKeetaOrderFeedContext().stateForOrder(order.id);
     const keetaCancel = useKeetaCancel(order, onKeetaCancelled);
     const [extraSec] = useState(0);
+    const [receiptOpen, setReceiptOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
     const [handOverError, setHandOverError] = useState<string | null>(null);
@@ -777,6 +779,22 @@ function OrderCard({
                             )}
                         </>
                     )}
+                    {isHistory && order.order_type === "Keeta" && (
+                        <Button
+                            variant="outlined"
+                            size="small"
+                            sx={{
+                                borderColor: colorRed,
+                                color: colorRed,
+                                // White under the red text so it reads on the yellow Keeta card.
+                                backgroundColor: "white",
+                                borderRadius: 4,
+                                "&:hover": {backgroundColor: "#FDF1F1"}
+                            }}
+                            onClick={() => setReceiptOpen(true)}>
+                            RECEIPT
+                        </Button>
+                    )}
                     {order.order_type !== "Jahez" && order.order_type !== "Keeta" && !isTalabatOrder(order) && (
 
                         <Button
@@ -824,6 +842,7 @@ function OrderCard({
                 severity="error"
                 handleClose={() => setHandOverError(null)}
             />
+            {receiptOpen && <KeetaReceiptSheet order={order} onClose={() => setReceiptOpen(false)}/>}
             {keetaState && (
                 <KeetaCancelDialogs cancel={keetaCancel} orderNumber={formatExternalId(keetaState.orderViewId)}/>
             )}

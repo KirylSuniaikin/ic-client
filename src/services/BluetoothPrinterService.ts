@@ -218,24 +218,15 @@ class BluetoothPrinterService {
         }
     }
 
-    async printOrder(order: Order): Promise<boolean> {
-        if (!this.isConnected) {
-            logger.warn("⚠️ Printer not connected — trying to reconnect...");
-            try {
-                await this.connect();
-            } catch (e) {
-                logger.error("❌ Reconnect before print failed", e);
-                return false;
-            }
-        }
-
+    /** The whole ticket with its printer codes. The receipt preview renders this same text, so it cannot drift from the paper. */
+    formatOrderTicket(order: Order): string {
         const ESC = "\x1B";
         const LF = "\x0A";
         const alignLeft = ESC + "a" + "\x00";
 
         const totals = splitTicketTotals(order.amount_paid);
 
-        const text = [
+        return [
             ESC + "@",
             alignLeft,
             `${ESC}!\x38`,
@@ -273,6 +264,20 @@ class BluetoothPrinterService {
             "\n", "\n", "\n", "\n",
             LF + LF + LF,
         ].join("");
+    }
+
+    async printOrder(order: Order): Promise<boolean> {
+        if (!this.isConnected) {
+            logger.warn("⚠️ Printer not connected — trying to reconnect...");
+            try {
+                await this.connect();
+            } catch (e) {
+                logger.error("❌ Reconnect before print failed", e);
+                return false;
+            }
+        }
+
+        const text = this.formatOrderTicket(order);
 
         try {
             if (!this.isNativeBridgeAvailable()) {
