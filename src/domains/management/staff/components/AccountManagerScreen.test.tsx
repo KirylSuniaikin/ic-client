@@ -112,6 +112,7 @@ function staffAccountsValue(overrides: Partial<UseStaffAccountsResult> = {}): Us
         create: jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>(),
         resetPassword: jest.fn<Promise<void>, [number, string]>(),
         setEnabled: jest.fn<Promise<StaffAdminTO>, [number, boolean]>(),
+        disconnectTelegram: jest.fn<Promise<StaffAdminTO>, [number]>(),
         changeBranch: jest.fn<Promise<StaffAdminTO>, [number, string]>(),
         updatePayroll: jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffPayrollRequest]>(),
         updateDetails: jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffDetailsRequest]>(),
@@ -454,6 +455,61 @@ describe("AccountManagerScreen", () => {
             // Administrable row: the trigger exists, but with Edit and Reset only.
             openRowMenu(1);
             expect(screen.queryByTestId("staff-telegram-copy-1")).toBeNull();
+        });
+
+        it("offers Disconnect Telegram only for a linked row, and unlinks after confirmation", async () => {
+            const disconnectTelegram = jest.fn<Promise<StaffAdminTO>, [number]>().mockResolvedValue(makeStaff({ id: 1, telegramConnected: false }));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({
+                staff: [makeStaff({ id: 1, telegramConnected: true }), makeStaff({ id: 2, telegramConnected: false })],
+                disconnectTelegram,
+            }));
+
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+
+            openRowMenu(2);
+            expect(screen.queryByTestId("staff-telegram-disconnect-2")).toBeNull();
+            fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+            openRowMenu(1);
+            fireEvent.click(screen.getByTestId("staff-telegram-disconnect-1"));
+            expect(disconnectTelegram).not.toHaveBeenCalled();
+
+            fireEvent.click(await screen.findByTestId("disconnect-telegram-confirm"));
+
+            await waitFor(() => expect(disconnectTelegram).toHaveBeenCalledWith(1));
+        });
+
+        it("unlinks straight from the visible button next to the connected badge", async () => {
+            const disconnectTelegram = jest.fn<Promise<StaffAdminTO>, [number]>().mockResolvedValue(makeStaff({ id: 1, telegramConnected: false }));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({
+                staff: [makeStaff({ id: 1, telegramConnected: true })],
+                disconnectTelegram,
+            }));
+
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+
+            fireEvent.click(screen.getAllByTestId("staff-telegram-unlink-btn-1")[0]);
+            expect(disconnectTelegram).not.toHaveBeenCalled();
+            fireEvent.click(await screen.findByTestId("disconnect-telegram-confirm"));
+
+            await waitFor(() => expect(disconnectTelegram).toHaveBeenCalledWith(1));
+        });
+
+        it("keeps the dialog open and shows the error when unlinking fails", async () => {
+            const disconnectTelegram = jest.fn<Promise<StaffAdminTO>, [number]>().mockRejectedValue(new Error("Response: 403"));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({
+                staff: [makeStaff({ id: 1, telegramConnected: true })],
+                disconnectTelegram,
+            }));
+
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+
+            openRowMenu(1);
+            fireEvent.click(screen.getByTestId("staff-telegram-disconnect-1"));
+            fireEvent.click(await screen.findByTestId("disconnect-telegram-confirm"));
+
+            expect(await screen.findByText("Response: 403")).toBeTruthy();
+            expect(screen.getByTestId("disconnect-telegram-dialog")).toBeTruthy();
         });
 
         it("generates a connect token before copying, and copies a link built from the returned token, never the staff id", async () => {

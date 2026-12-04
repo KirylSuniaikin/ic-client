@@ -17,13 +17,15 @@ jest.mock("@capacitor/core", () => ({
     Capacitor: { isNativePlatform: () => mockIsNativePlatform },
 }));
 
-import { getMonthlyShiftReport, downloadReportExport, downloadSalarySlip, getSalarySlipPreview } from "../../../../shared/api/management";
+import { getMonthlyShiftReport, downloadReportExport, downloadSalarySlip, getSalarySlipPreview, resendSalarySlip, resendSalarySlips } from "../../../../shared/api/management";
 import type { SalarySlipForm } from "../types";
 
 const mockGetMonthlyShiftReport = jest.mocked(getMonthlyShiftReport);
 const mockDownloadSalarySlip = jest.mocked(downloadSalarySlip);
 const mockGetSalarySlipPreview = jest.mocked(getSalarySlipPreview);
 const mockDownloadReportExport = jest.mocked(downloadReportExport);
+const mockResendSalarySlip = jest.mocked(resendSalarySlip);
+const mockResendSalarySlips = jest.mocked(resendSalarySlips);
 
 // The slip is now confirmed in a popup before it downloads, so every download test first opens
 // the popup on these previewed defaults.
@@ -476,14 +478,14 @@ describe("StaffSummaryContent", () => {
         expect(cell?.getAttribute("colspan")).toBe("7");
     });
 
-    it("sizes the empty-state cell to span 6 columns when a MANAGER sees staff food but not the slip", async () => {
+    it("sizes the empty-state cell to span 7 columns when a MANAGER sees staff food and the resend column but not the slip", async () => {
         mockGetMonthlyShiftReport.mockResolvedValue(makeReport([]));
 
         render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.MANAGER} />);
 
         await waitFor(() => expect(screen.getByText("No data for this period")).toBeTruthy());
         const cell = screen.getByText("No data for this period").closest("td");
-        expect(cell?.getAttribute("colspan")).toBe("6");
+        expect(cell?.getAttribute("colspan")).toBe("7");
     });
 
     it("sizes the empty-state cell to span only 5 columns when neither staff food nor the slip is shown", async () => {
@@ -754,6 +756,65 @@ describe("StaffSummaryContent", () => {
 
         expect(input("slip-employee-name").value).toBe("Bob Baker");
         expect(screen.queryByTestId("salary-slip-loading")).toBeNull();
+    });
+
+    describe("manual Telegram resend", () => {
+        it("resends one employee and shows a success popup", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ staffId: 5, fullName: "Casey Cook" })]));
+            mockResendSalarySlip.mockResolvedValue({ staffId: 5, employeeName: "Casey Cook", status: "SENT", message: "Delivered to Telegram" });
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.OWNER} />);
+            await waitFor(() => expect(screen.getByLabelText("Resend salary slip to Telegram")).toBeTruthy());
+            fireEvent.click(screen.getByLabelText("Resend salary slip to Telegram"));
+
+            await waitFor(() => expect(screen.getByText("Salary slip sent to Casey Cook")).toBeTruthy());
+            expect(mockResendSalarySlip).toHaveBeenCalledWith(5, expect.stringMatching(/^\d{4}-\d{2}$/));
+        });
+
+        it("resends all for the branch and lists the employees that failed", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary()]));
+            mockResendSalarySlips.mockResolvedValue([
+                { staffId: 1, employeeName: "Casey Cook", status: "SENT", message: "ok" },
+                { staffId: 2, employeeName: "New Hire", status: "NOT_LINKED", message: "Telegram is not connected for this employee" },
+            ]);
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.OWNER} />);
+            await waitFor(() => expect(screen.getByText("Resend all to Telegram")).toBeTruthy());
+            fireEvent.click(screen.getByText("Resend all to Telegram"));
+
+            await waitFor(() => expect(screen.getByText("1 of 2 salary slips sent")).toBeTruthy());
+            expect(screen.getByText("New Hire — Telegram not connected")).toBeTruthy();
+            expect(mockResendSalarySlips).toHaveBeenCalledWith(expect.any(String), "branch-1");
+        });
+
+        it("reports a failed request as a failure popup", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary()]));
+            mockResendSalarySlips.mockRejectedValue(new Error("Response: 500"));
+
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.OWNER} />);
+            await waitFor(() => expect(screen.getByText("Resend all to Telegram")).toBeTruthy());
+            fireEvent.click(screen.getByText("Resend all to Telegram"));
+
+            await waitFor(() => expect(screen.getByText("All employees: Failed")).toBeTruthy());
+        });
+
+        it("shows resend (but not the slip download) to a MANAGER and SUPER_MANAGER", async () => {
+            for (const r of [StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER]) {
+                mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary()]));
+                const { unmount } = render(<StaffSummaryContent branchId="branch-1" role={r} />);
+                await waitFor(() => expect(screen.getByLabelText("Resend salary slip to Telegram")).toBeTruthy());
+                expect(screen.getByText("Resend all to Telegram")).toBeTruthy();
+                expect(screen.queryByLabelText("Salary slip")).toBeNull();
+                unmount();
+            }
+        });
+
+        it("hides the resend actions when there is no privileged role", async () => {
+            mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary()]));
+            render(<StaffSummaryContent branchId="branch-1" role={null} />);
+            await waitFor(() => expect(screen.getAllByText("riley.cook").length).toBeGreaterThan(0));
+            expect(screen.queryByText("Resend all to Telegram")).toBeNull();
+        });
     });
 });
 
