@@ -758,6 +758,51 @@ export async function fetchTelegramBotUsername(): Promise<TelegramBotUsernameRes
     return res.json();
 }
 
+// DELETE /api/staff/{id}/telegram -- unlinks the staff member's Telegram (and drops any unused
+// connect token) so the same account can be connected to a different Telegram. Returns the
+// refreshed row, like setStaffEnabled.
+export async function disconnectStaffTelegram(id: number): Promise<StaffAdminTO> {
+    const res = await authFetch(BASE_URL + `/staff/${id}/telegram`, {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+// POST /api/staff/{id}/salary_slip/telegram and POST /api/staff/salary_slip/telegram -- manual
+// re-delivery of salary slips. Both answer synchronously with what Telegram said, one result per
+// employee, so the UI can show a success/failure popup.
+export type SalarySlipResendStatus = "SENT" | "FAILED" | "NOT_LINKED" | "SKIPPED";
+
+export type SalarySlipResendResult = {
+    staffId: number;
+    employeeName: string;
+    status: SalarySlipResendStatus;
+    message: string;
+};
+
+export async function resendSalarySlip(staffId: number, yearMonth: string): Promise<SalarySlipResendResult> {
+    const params = new URLSearchParams({ yearMonth });
+    const res = await authFetch(BASE_URL + `/staff/${staffId}/salary_slip/telegram?${params}`, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function resendSalarySlips(yearMonth: string, branchId?: string): Promise<SalarySlipResendResult[]> {
+    const params = new URLSearchParams({ yearMonth });
+    if (branchId) params.set("branchId", branchId);
+    const res = await authFetch(BASE_URL + `/staff/salary_slip/telegram?${params}`, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
 // POST /api/staff/{id}/telegram-connect-token -- mints a single-use, expiring token for the
 // "/start {token}" deep link, replacing the old client-built "/start {staffId}" link (a raw,
 // guessable sequential id anyone could message the public bot with to hijack another staff

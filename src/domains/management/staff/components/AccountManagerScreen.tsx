@@ -18,6 +18,7 @@ import {
     TextField,
     ToggleButton,
     ToggleButtonGroup,
+    IconButton,
     Tooltip,
     Typography,
     useMediaQuery,
@@ -39,6 +40,8 @@ import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../_shared/components/roundedSelect";
 import { useBranchScope } from "../../_shared/hooks/useBranchScope";
 import { useStaffAccounts } from "../hooks/useStaffAccounts";
+import DisconnectTelegramDialog from "./DisconnectTelegramDialog";
+import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { canAdministerStaff } from "../types";
 import type { StaffAdminTO } from "../types";
 import { fetchTelegramBotUsername, generateTelegramConnectToken } from "../../../../shared/api/management";
@@ -107,13 +110,15 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     // non-city role a one-element array, so this is the role gate for free. Same shape as
     // InventoryPage / CashRegisterPopup / HistoryComponent.
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
-    const { staff, loading, error, create, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
+    const { staff, loading, error, create, resetPassword, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
     const { scores, error: scoresError, refresh: refreshScores } = useRosterScores(scopedBranch.id);
 
     const [hireOpen, setHireOpen] = useState(false);
     const [resetTarget, setResetTarget] = useState<StaffAdminTO | null>(null);
     const [editTarget, setEditTarget] = useState<StaffAdminTO | null>(null);
     const [disciplineTarget, setDisciplineTarget] = useState<StaffAdminTO | null>(null);
+    const [disconnectTarget, setDisconnectTarget] = useState<StaffAdminTO | null>(null);
+    const [disconnecting, setDisconnecting] = useState(false);
     const [showDeactivated, setShowDeactivated] = useState(false);
     const [roleFilter, setRoleFilter] = useState<string>("ALL");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -209,6 +214,20 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
         void linkPromise.then(link => copyToClipboard(link)).then(onSuccess, onFailure).finally(finish);
     };
 
+    const handleConfirmDisconnect = async (): Promise<void> => {
+        if (!disconnectTarget) return;
+        setDisconnecting(true);
+        try {
+            await disconnectTelegram(disconnectTarget.id);
+            setDisconnectTarget(null);
+        } catch (err) {
+            logger.error("Failed to disconnect Telegram:", err);
+            setErrorMessage(err instanceof Error ? err.message : "Failed to disconnect Telegram");
+        } finally {
+            setDisconnecting(false);
+        }
+    };
+
     // Filtered here rather than server-side: the roster is one branch's staff, the caller may
     // already see every row, and toggling the filter then costs no refetch that could race the
     // branch selector.
@@ -253,6 +272,15 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 onSelect: () => handleCopyConnectLink(s),
                 testId: `staff-telegram-copy-${s.id}`,
                 disabled: !botUsername || connectLinkPendingIds.has(s.id),
+            });
+        }
+        if (s.telegramConnected && administrable) {
+            actions.push({
+                key: "telegram-disconnect",
+                label: "Disconnect Telegram",
+                icon: <LinkOffIcon fontSize="small" />,
+                onSelect: () => setDisconnectTarget(s),
+                testId: `staff-telegram-disconnect-${s.id}`,
             });
         }
         return actions;
@@ -353,9 +381,10 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     const price = (s: StaffAdminTO): string => (s.pricePerHour !== null ? `BD ${s.pricePerHour}` : "—");
 
     // Status only: the copy-link action lives in the row menu.
-    const telegramCell = (s: StaffAdminTO): React.JSX.Element | null => {
+    const telegramCell = (s: StaffAdminTO, administrable: boolean): React.JSX.Element | null => {
         if (s.telegramConnected) {
             return (
+                <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
                 <Tooltip title="Telegram connected">
                     <Box
                         component="span"
@@ -374,6 +403,20 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                         <CheckCircleRoundedIcon fontSize="small" />
                     </Box>
                 </Tooltip>
+                {administrable && (
+                    <Tooltip title="Unlink Telegram">
+                        <IconButton
+                            size="small"
+                            aria-label="Unlink Telegram"
+                            data-testid={`staff-telegram-unlink-btn-${s.id}`}
+                            onClick={() => setDisconnectTarget(s)}
+                            sx={{ color: "#E44B4C" }}
+                        >
+                            <LinkOffIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+                )}
+                </Box>
             );
         }
 
@@ -575,7 +618,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                                             {!s.enabled && deactivatedPill(s)}
                                         </Stack>
                                         <Stack direction="row" spacing={0.75} alignItems="center">
-                                            {telegramCell(s)}
+                                            {telegramCell(s, administrable)}
                                             {rowMenu(s, administrable)}
                                         </Stack>
                                     </Box>
@@ -644,7 +687,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                                                 </TableCell>
                                             )}
                                             <TableCell align="center">
-                                                {telegramCell(s)}
+                                                {telegramCell(s, administrable)}
                                             </TableCell>
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                                 {rowMenu(s, administrable)}
@@ -682,6 +725,14 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 changeBranch={changeBranch}
                 updatePayroll={updatePayroll}
                 setEnabled={setEnabled}
+            />
+
+            <DisconnectTelegramDialog
+                open={disconnectTarget !== null}
+                target={disconnectTarget}
+                submitting={disconnecting}
+                onConfirm={() => { void handleConfirmDisconnect(); }}
+                onCancel={() => setDisconnectTarget(null)}
             />
 
             <DisciplineDrawer

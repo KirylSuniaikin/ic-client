@@ -213,6 +213,9 @@ export const setStaffEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>
 export const setStaffBranch = jest.fn<Promise<StaffAdminTO>, [number, string]>();
 export const getCurrentStaff = jest.fn<Promise<CurrentStaffTO>, []>();
 export const fetchTelegramBotUsername = jest.fn<Promise<TelegramBotUsernameResponse>, []>();
+export const disconnectStaffTelegram = jest.fn<Promise<StaffAdminTO>, [number]>();
+export const resendSalarySlip = jest.fn();
+export const resendSalarySlips = jest.fn();
 export const generateTelegramConnectToken = jest.fn<Promise<TelegramConnectTokenResponse>, [number]>();
 
 // Salary slip PDF (Phase F6/F7/F8).

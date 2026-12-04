@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
+import { disconnectStaffTelegram, getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
 import { StaffRoles } from "../../../auth/types";
 import type { HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
 import { useStaffAccounts } from "./useStaffAccounts";
@@ -12,6 +12,7 @@ const mockGetStaffAdminList = jest.mocked(getStaffAdminList);
 const mockHireStaff = jest.mocked(hireStaff);
 const mockResetStaffPassword = jest.mocked(resetStaffPassword);
 const mockSetStaffEnabled = jest.mocked(setStaffEnabled);
+const mockDisconnectStaffTelegram = jest.mocked(disconnectStaffTelegram);
 const mockSetStaffBranch = jest.mocked(setStaffBranch);
 const mockUpdateStaffPayroll = jest.mocked(updateStaffPayroll);
 const mockUpdateStaffDetails = jest.mocked(updateStaffDetails);
@@ -188,6 +189,34 @@ describe("useStaffAccounts", () => {
             makeStaff({ enabled: false }),
             makeStaff({ id: 2, username: "sam" }),
         ]);
+    });
+
+    it("disconnectTelegram() replaces the row with the unlinked one the server returned", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff({ telegramConnected: true })]);
+        mockDisconnectStaffTelegram.mockResolvedValue(makeStaff({ telegramConnected: false }));
+
+        const { result } = renderHook(() => useStaffAccounts());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.disconnectTelegram(1);
+        });
+
+        expect(mockDisconnectStaffTelegram).toHaveBeenCalledWith(1);
+        expect(result.current.staff).toEqual([makeStaff({ telegramConnected: false })]);
+    });
+
+    it("disconnectTelegram() leaves the row linked when the request is rejected", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff({ telegramConnected: true })]);
+        mockDisconnectStaffTelegram.mockRejectedValue(new Error("Response: 403"));
+
+        const { result } = renderHook(() => useStaffAccounts());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await expect(act(async () => {
+            await result.current.disconnectTelegram(1);
+        })).rejects.toThrow("Response: 403");
+        expect(result.current.staff).toEqual([makeStaff({ telegramConnected: true })]);
     });
 
     // A roster is one branch's staff, so somebody moved away must leave it -- a lingering row
