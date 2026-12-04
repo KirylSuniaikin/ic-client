@@ -27,6 +27,7 @@ import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderL
 import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
 import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
 import {KeetaOrderFees} from "../../keeta/orders/card/KeetaOrderFees";
+import {KeetaOrderStatus} from "../../keeta/orders/card/KeetaOrderStatus";
 import {KeetaCancelDialogs} from "../../keeta/orders/card/KeetaCancelDialogs";
 import {useKeetaCancel} from "../../keeta/orders/card/useKeetaCancel";
 
@@ -520,6 +521,7 @@ function OrderCard({
                             <strong>Payment type:</strong> {order.payment_type}
                         </Typography>
                     )}
+                    {isHistory && order.order_type === "Keeta" && <KeetaOrderStatus order={order}/>}
                     {keetaState && <KeetaCardDetails state={keetaState}/>}
                     {isHistory && order.order_type === "Keeta" && <KeetaOrderFees orderId={Number(order.id)}/>}
                 </Box>

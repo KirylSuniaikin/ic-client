@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { Order } from "../../../order/types";
 import { StaffRoles } from "../../../auth/types";
@@ -10,7 +10,9 @@ import { KeetaOrderFeedContext } from "../../keeta/orders/KeetaOrderFeedContext"
 import {
     makeKeetaActionResult,
     makeKeetaOrderFeed,
+    makeKeetaOrderPush,
     makeKeetaOrderState,
+    makeKeetaPushEmitter,
 } from "../../keeta/orders/keetaOrderFixtures.testutil";
 import type { KeetaOrderFeed, KeetaOrderStateTO } from "../../keeta/orders/types";
 import { logger } from "../../../../shared/utils/logger";
@@ -627,5 +629,26 @@ describe("OrderCard — Keeta fees in the order history", () => {
         renderCard(makeOrder(), undefined, false);
 
         expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
+    });
+});
+
+describe("OrderCard — status of a Keeta history card", () => {
+    it("shows the order's status, and Delivered as soon as Keeta reports it", () => {
+        const { onPush, emit } = makeKeetaPushEmitter();
+        renderCard(makeOrder({ status: "Picked Up" }), makeKeetaOrderFeed({ onPush }), true);
+        expect(screen.getByTestId("keeta-order-status").textContent).toBe("Status: Picked Up");
+
+        act(() => emit(makeKeetaOrderPush({ event: "DELIVERED", state: makeKeetaOrderState({ orderId: 7, state: "DELIVERED" }) })));
+        expect(screen.getByTestId("keeta-order-status").textContent).toBe("Status: Picked Up");
+
+        act(() => emit(makeKeetaOrderPush({ event: "DELIVERED", state: makeKeetaOrderState({ orderId: 42, state: "DELIVERED" }) })));
+        expect(screen.getByTestId("keeta-order-status").textContent).toBe("Status: Delivered");
+    });
+
+    it("has no status line on the live board nor on another order's history card", () => {
+        renderCard(makeOrder(), undefined);
+        renderCard(makeOrder({ order_type: "Pick Up", status: "Picked Up" }), undefined, true);
+
+        expect(screen.queryByTestId("keeta-order-status")).toBeNull();
     });
 });
