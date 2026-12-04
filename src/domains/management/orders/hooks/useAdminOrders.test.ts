@@ -291,6 +291,18 @@ describe("useAdminOrders — forward-only status guard", () => {
         expect(view.result.current.orders[0].status).toBe("Out for delivery");
     });
 
+    it("takes a Keeta order off the board when Keeta reports it delivered without a pick-up", async () => {
+        mockGetAllActiveOrders.mockResolvedValue([{ ...orderWith(7, "Ready"), order_type: "Keeta" }, orderWith(8, "Ready")]);
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        act(() => sendStatus(7, "Delivered"));
+
+        expect(view.result.current.orders.map(order => String(order.id))).toEqual(["8"]);
+    });
+
     it("applies 'Delivered' over 'Out for delivery'", async () => {
         const view = await boardWith("Out for delivery");
 

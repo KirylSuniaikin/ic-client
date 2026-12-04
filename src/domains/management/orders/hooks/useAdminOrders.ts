@@ -321,6 +321,9 @@ export function useAdminOrders(
 
                     if (status === 'Picked Up') {
                         setOrders(prev => prev.filter(o => getStringId(o) !== orderId));
+                    } else if (status === 'Delivered' && ordersRef.current.some(o => getStringId(o) === orderId && o.order_type === 'Keeta')) {
+                        // Keeta can report an order delivered without a pick-up before it.
+                        setOrders(prev => prev.filter(o => getStringId(o) !== orderId));
                     } else {
                         setOrders(prev =>
                             prev.map(o => {
