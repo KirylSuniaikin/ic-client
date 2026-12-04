@@ -25,6 +25,7 @@ import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
 import type {Order, OrderItem, OrderType, ComboItemTO, KitchenPartStatus} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
 import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
+import {isKeetaReviewOn} from "../../keeta/keetaReview";
 import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
 import {KeetaOrderFees} from "../../keeta/orders/card/KeetaOrderFees";
 import {KeetaOrderStatus} from "../../keeta/orders/card/KeetaOrderStatus";
@@ -396,6 +397,7 @@ function OrderCard({
 
     const isCritical = timeLeft < 60;
     const isDelivery = order.order_type === "Delivery";
+    const showKeetaExtras = order.order_type === "Keeta" && (isHistory || isKeetaReviewOn());
 
 
     const cardBorderColor = !isHistory
@@ -525,7 +527,7 @@ function OrderCard({
                     )}
                     {isHistory && order.order_type === "Keeta" && <KeetaOrderStatus order={order}/>}
                     {keetaState && <KeetaCardDetails state={keetaState}/>}
-                    {isHistory && order.order_type === "Keeta" && <KeetaOrderFees orderId={Number(order.id)}/>}
+                    {showKeetaExtras && <KeetaOrderFees orderId={Number(order.id)}/>}
                 </Box>
 
                 <Divider sx={{my: 2}}/>
@@ -779,7 +781,7 @@ function OrderCard({
                             )}
                         </>
                     )}
-                    {isHistory && order.order_type === "Keeta" && (
+                    {showKeetaExtras && (
                         <Button
                             variant="outlined"
                             size="small"

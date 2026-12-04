@@ -645,6 +645,12 @@ describe("OrderCard — status and receipt of a Keeta history card", () => {
         expect(screen.getByTestId("keeta-order-status").textContent).toBe("Status: Delivered");
     });
 
+    it("says Out for delivery while the feed still holds a picked-up order", () => {
+        renderCard(makeOrder({ status: "Picked Up" }), feedWith({ state: "PICKED_UP" }), true);
+
+        expect(screen.getByTestId("keeta-order-status").textContent).toBe("Status: Out for delivery");
+    });
+
     it("opens the receipt with Keeta's order number and the total", () => {
         renderCard(makeOrder({ status: "Delivered" }), undefined, true);
 
@@ -660,6 +666,38 @@ describe("OrderCard — status and receipt of a Keeta history card", () => {
         renderCard(makeOrder({ order_type: "Pick Up", status: "Picked Up" }), undefined, true);
 
         expect(screen.queryByTestId("keeta-order-status")).toBeNull();
+        expect(screen.queryByRole("button", { name: "RECEIPT" })).toBeNull();
+    });
+});
+
+describe("OrderCard — a live Keeta card with the review flag on", () => {
+    beforeEach(() => {
+        process.env.REACT_APP_KEETA_REVIEW = "true";
+    });
+
+    afterEach(() => {
+        delete process.env.REACT_APP_KEETA_REVIEW;
+    });
+
+    it("shows the fee breakdown and the receipt button", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState({
+            fees: {
+                productPrice: "9.480", discounts: null, customerPaid: "9.980", merchantProductPrice: null,
+                commission: "1.422", activityFee: null, payout: "8.058",
+            },
+        }));
+
+        renderCard(makeOrder(), feedWith());
+
+        expect((await screen.findByTestId("keeta-fee-payout")).textContent).toContain("8.058");
+        fireEvent.click(screen.getByRole("button", { name: "RECEIPT" }));
+        expect(screen.getByTestId("keeta-receipt").textContent).toContain("#0101");
+    });
+
+    it("adds neither to another channel's card", () => {
+        renderCard(makeOrder({ order_type: "Pick Up", external_id: null }), undefined);
+
+        expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
         expect(screen.queryByRole("button", { name: "RECEIPT" })).toBeNull();
     });
 });

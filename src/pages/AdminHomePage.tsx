@@ -33,6 +33,8 @@ import TaskBoardScreen from "../domains/management/tasks/components/TaskBoardScr
 import { ExternalOrderAlert } from "../domains/management/orders/components/ExternalOrderAlert";
 import { EditedOrderAlert } from "../domains/management/orders/components/EditedOrderAlert";
 import { KeetaOrderIntake } from "../domains/management/keeta/orders/intake/KeetaOrderIntake";
+import { KeetaOutForDelivery } from "../domains/management/keeta/orders/board/KeetaOutForDelivery";
+import { isKeetaReviewOn } from "../domains/management/keeta/keetaReview";
 import { KeetaOrderNotices } from "../domains/management/keeta/notices/KeetaOrderNotices";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
 
@@ -180,6 +182,9 @@ function AdminHomePage(): JSX.Element {
                         onPickedUpClick={o => setOrders(prev => prev.filter(x => x.id !== o.id))}
                         onOvenClick={o => setOrders(prev => prev.map(x => x.id === o.id ? { ...x, status: "Oven" } : x))}
                         onPartHandOverConflict={id => { void refreshOrderParts(id); }} />)}
+                    {isKeetaReviewOn() && selectedBranchIdStr && (
+                        <KeetaOutForDelivery branchId={selectedBranchIdStr} onDeleteClick={handleDeleteClick} />
+                    )}
                 </Box>
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && !isReviewer && showBoardPanel && (

@@ -13,16 +13,20 @@ interface KeetaOrderStatusProps {
  * from the live feed: it usually arrives while the card is already on screen.
  */
 export function KeetaOrderStatus({ order }: KeetaOrderStatusProps): React.JSX.Element {
-    const { onPush } = useKeetaOrderFeedContext();
+    const { onPush, isOpenApiOrder } = useKeetaOrderFeedContext();
     const [delivered, setDelivered] = useState(false);
 
     useEffect(() => onPush(({ state }) => {
         if (String(state.orderId) === String(order.id) && state.state === "DELIVERED") setDelivered(true);
     }), [onPush, order.id]);
 
+    // The feed holds an order until Keeta reports it delivered or cancelled.
+    const outForDelivery = order.status === "Picked Up" && isOpenApiOrder(order.id);
+    const status = outForDelivery ? "Out for delivery" : order.status;
+
     return (
         <Typography variant="body2" data-testid="keeta-order-status">
-            <strong>Status:</strong> {delivered ? "Delivered" : order.status}
+            <strong>Status:</strong> {delivered ? "Delivered" : status}
         </Typography>
     );
 }
