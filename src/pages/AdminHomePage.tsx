@@ -207,7 +207,7 @@ function AdminHomePage(): JSX.Element {
                 onCourierDispatcherClose={() => ui.setCourierDispatcherOpen(false)} />
             <ExternalOrderAlert alertOrder={alertOrder} onDismiss={() => { stopSound(); setAlertOrder(null); }} onStopSound={stopSound} {...orderActions} />
             <KeetaOrderIntake />
-            <KeetaOrderNotices />
+            <KeetaOrderNotices branchId={isReviewer ? null : selectedBranchIdStr} />
             <EditedOrderAlert editedOrder={editedOrder} onClose={() => { stopSound(); setEditedOrder(null); }} />
             <DeleteOrderDialog open={deleteDialogOpen} order={orderToDelete} onConfirm={confirmDelete} onCancel={cancelDelete} />
             {/* Suppressed rather than cleared while the board is open: a dough shortage is still

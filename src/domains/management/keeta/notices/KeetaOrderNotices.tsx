@@ -15,6 +15,11 @@ export const KEETA_NOTICES_TOP_PX = 80;
 export const KEETA_NOTICES_GAP_PX = 12;
 const COLUMN_BOTTOM_GAP_PX = 16;
 
+interface KeetaOrderNoticesProps {
+    /** The branch whose working-hours changes are announced too; null announces none. */
+    branchId?: string | null;
+}
+
 /**
  * What staff must read about a Keeta order that is not theirs to decide on the spot: Keeta cancelled it, a
  * cancel or a ready did not reach Keeta, the rider's delivery was cancelled, a refund waits for the portal.
@@ -24,8 +29,8 @@ const COLUMN_BOTTOM_GAP_PX = 16;
  * bar, and below that panel when it is showing. Above the page and the full-screen dialogs, below the sheets, so a
  * reason sheet opened from a card is never covered by it.
  */
-export function KeetaOrderNotices(): React.JSX.Element | null {
-    const { notices, dismiss } = useKeetaOrderNotices();
+export function KeetaOrderNotices({ branchId = null }: KeetaOrderNoticesProps): React.JSX.Element | null {
+    const { notices, dismiss } = useKeetaOrderNotices(branchId);
     const intakeBottom = useIntakeBottom();
     if (notices.length === 0) return null;
 

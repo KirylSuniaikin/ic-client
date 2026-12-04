@@ -2,7 +2,7 @@
 import { formatExternalId } from "../../orders/components/OrderCard";
 import type { KeetaOrderPushEvent, KeetaOrderPushTO } from "../orders/types";
 
-export type KeetaNoticeSeverity = "warning" | "error";
+export type KeetaNoticeSeverity = "success" | "warning" | "error";
 
 export interface KeetaNotice {
     /** What makes two pushes the same news: a notice still shown swallows its repeat. */
