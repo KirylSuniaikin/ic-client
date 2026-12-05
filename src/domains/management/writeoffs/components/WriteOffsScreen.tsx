@@ -38,7 +38,7 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
     const { picker, error: pickerLoadError, clearError: clearPickerError, create, remove } = useWriteOffs(open);
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
     const monthsState = useWriteOffMonths(open, scopedBranch.id);
-    const months = useMemo(() => toWriteOffMonths(monthsState.months), [monthsState.months]);
+    const months = useMemo(() => toWriteOffMonths(monthsState.months, monthsState.totals), [monthsState.months, monthsState.totals]);
     const [selectedYearMonth, setSelectedYearMonth] = useState<string | null>(null);
     const selectedMonth = months.find(m => m.yearMonth === selectedYearMonth) ?? null;
     const reportState = useWriteOffReport(open ? selectedYearMonth : null, scopedBranch.id);
@@ -61,12 +61,14 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
         await create({ ...draft, branchId: scopedBranch.id });
         setEntrySheetOpen(false);
         reportState.reload();
+        monthsState.reload();
     };
 
     const handleConfirmDelete = async (entry: WriteOffTO): Promise<void> => {
         try {
             await remove(entry.id);
             reportState.reload();
+            monthsState.reload();
         } catch (err) {
             logger.error("Failed to delete write-off:", err);
             setDeleteError(err instanceof Error ? err.message : String(err));

@@ -4,9 +4,13 @@ import { fetchWriteOffMonths } from "../../../../shared/api/management";
 
 export interface UseWriteOffMonthsResult {
     months: string[];
+    /** Per-month spoilage at cost, MANAGER and above only; null otherwise. */
+    totals: Record<string, number> | null;
     loading: boolean;
     error: string | null;
     clearError: () => void;
+    /** Fetches again in the background, e.g. after an entry was added or deleted and a month total moved. */
+    reload: () => void;
 }
 
 function monthsError(reason: unknown): string {
@@ -16,26 +20,23 @@ function monthsError(reason: unknown): string {
 /** The months that have spoilage for a branch (server-decided, newest first, current month always in). */
 export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffMonthsResult {
     const [months, setMonths] = useState<string[]>([]);
+    const [totals, setTotals] = useState<Record<string, number> | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
     // Only the latest request may land: a slow response for the previous branch must not overwrite it.
     const requestTokenRef = useRef<number>(0);
 
-    useEffect(() => {
+    const load = useCallback((background: boolean): void => {
         const token = ++requestTokenRef.current;
-        setMonths([]);
         setError(null);
-        if (!open) {
-            setLoading(false);
-            return;
-        }
-
-        setLoading(true);
+        if (!background) setLoading(true);
         void (async (): Promise<void> => {
             try {
                 const response = await fetchWriteOffMonths(branchId);
-                if (token === requestTokenRef.current) setMonths(response.months);
+                if (token !== requestTokenRef.current) return;
+                setMonths(response.months);
+                setTotals(response.totals ?? null);
             } catch (err) {
                 if (token !== requestTokenRef.current) return;
                 logger.error("Failed to load write-off months", err);
@@ -44,9 +45,24 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
                 if (token === requestTokenRef.current) setLoading(false);
             }
         })();
-    }, [open, branchId]);
+    }, [branchId]);
+
+    useEffect(() => {
+        setMonths([]);
+        setTotals(null);
+        if (!open) {
+            ++requestTokenRef.current;
+            setError(null);
+            setLoading(false);
+            return;
+        }
+        load(false);
+    }, [open, load]);
 
     const clearError = useCallback((): void => setError(null), []);
+    const reload = useCallback((): void => {
+        if (open) load(true);
+    }, [open, load]);
 
-    return { months, loading, error, clearError };
+    return { months, totals, loading, error, clearError, reload };
 }
