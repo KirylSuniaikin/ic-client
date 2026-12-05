@@ -1,8 +1,9 @@
 import * as React from "react";
-import { Card, CardHeader } from "@mui/material";
+import { Card, CardHeader, Typography } from "@mui/material";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import CardDownloadButton from "../../_shared/components/CardDownloadButton";
 import { downloadBusinessSheet } from "../../../../shared/api/management";
+import { formatBd } from "../../statistics/components/business/businessFormat";
 import type { WriteOffMonth } from "../writeOffMonths";
 
 type WriteOffMonthCardProps = {
@@ -12,7 +13,10 @@ type WriteOffMonthCardProps = {
     canDownload: boolean;
 };
 
-/** One existing month of spoilage, shaped like a purchase report card: tap to open, download icon on the card. */
+/**
+ * One existing month of spoilage, shaped like a purchase report card: tap to open, download icon on
+ * the card. The month's total at cost sits beside it when the caller may see money.
+ */
 export function WriteOffMonthCard({ month, onOpen, canDownload }: WriteOffMonthCardProps): React.JSX.Element {
     return (
         <Card
@@ -26,6 +30,15 @@ export function WriteOffMonthCard({ month, onOpen, canDownload }: WriteOffMonthC
                 titleTypographyProps={{ variant: "h6", sx: { fontWeight: 700 } }}
                 action={
                     <>
+                        {month.total !== null && (
+                            <Typography
+                                component="span"
+                                data-testid={`write-off-card-total-${month.yearMonth}`}
+                                sx={{ fontWeight: 700, mr: 1.5, verticalAlign: "middle", whiteSpace: "nowrap" }}
+                            >
+                                {formatBd(month.total)} BD
+                            </Typography>
+                        )}
                         {canDownload && (
                             <CardDownloadButton
                                 cardName={month.title}

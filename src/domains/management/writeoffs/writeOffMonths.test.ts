@@ -10,6 +10,14 @@ describe("toWriteOffMonths", () => {
         expect(toWriteOffMonths(["2026-12", "2026-11", "2026-10"]).map(m => m.isCurrent)).toEqual([true, false, false]);
     });
 
+    it("gives each month its total when the server sent totals, a missing month counting as 0", () => {
+        expect(toWriteOffMonths(["2026-12", "2026-11"], { "2026-11": 12.5 }).map(m => m.total)).toEqual([0, 12.5]);
+    });
+
+    it("gives no totals when the server sent none", () => {
+        expect(toWriteOffMonths(["2026-12"]).map(m => m.total)).toEqual([null]);
+    });
+
     it("returns nothing for no months", () => {
         expect(toWriteOffMonths([])).toEqual([]);
     });

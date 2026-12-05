@@ -158,6 +158,24 @@ describe("WriteOffsScreen", () => {
             expect(mockFetchMonths).toHaveBeenCalledWith("branch-uuid");
         });
 
+        it("shows each month's total to a manager when the server sends totals", async () => {
+            mockFetchMonths.mockResolvedValue({ months: ["2026-12", "2026-10"], totals: { "2026-12": 0, "2026-10": 1063.636 } });
+
+            renderScreen(StaffRoles.MANAGER);
+            await waitForMonths();
+
+            expect(screen.getByTestId("write-off-card-total-2026-10").textContent).toBe("1,063.636 BD");
+            expect(screen.getByTestId("write-off-card-total-2026-12").textContent).toBe("0.000 BD");
+        });
+
+        it("shows no month totals when the server sends none", async () => {
+            renderScreen(StaffRoles.COOK);
+            await waitForMonths();
+
+            expect(screen.queryByTestId(/^write-off-card-total-/)).toBeNull();
+            expect(screen.queryByText(/BD/)).toBeNull();
+        });
+
         it("shows the same list to a cook as to a manager", async () => {
             renderScreen(StaffRoles.COOK);
             await waitForMonths();
@@ -246,21 +264,27 @@ describe("WriteOffsScreen", () => {
         const pick = (testId: string, value: string): void => {
             fireEvent.change(screen.getByTestId(testId), { target: { value } });
         };
-        const summaryText = (): string | null => screen.getByTestId("write-off-summary").textContent;
+        const showFilters = (): void => {
+            fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+        };
+        const totalText = (): string | null => screen.getByTestId("write-off-total-row").textContent;
 
-        it("gives a cook one table of the entries served, with a count and no BD", async () => {
+        it("gives a cook one table of the entries served, with no BD", async () => {
             await openCurrentMonth(StaffRoles.COOK);
 
             expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-1"]);
-            expect(summaryText()).toBe("2 entries");
+            expect(screen.queryByTestId("write-off-summary")).toBeNull();
             expect(screen.queryByText(/BD/)).toBeNull();
             expect(screen.queryByRole("columnheader", { name: "Cost (BD)" })).toBeNull();
             expect(screen.queryByTestId("write-off-total-row")).toBeNull();
             expect(within(screen.getByTestId("write-off-row-2")).getByText("Sara")).toBeTruthy();
         });
 
-        it("has no chips, only the sheet's column filters", async () => {
+        it("keeps the sheet's column filters behind the search button", async () => {
             await openCurrentMonth(StaffRoles.COOK);
+            expect(screen.queryByTestId("write-off-filters")).toBeNull();
+
+            showFilters();
 
             expect(document.querySelectorAll('[role="group"] .MuiChip-root')).toHaveLength(0);
             expect(optionLabels("write-off-filter-inputer")).toEqual(["Everyone", "Ali", "Sara"]);
@@ -276,9 +300,7 @@ describe("WriteOffsScreen", () => {
             expect(rowIds()).toEqual([
                 "write-off-row-1", "write-off-row-2", "write-off-row-3", "write-off-row-5", "write-off-row-4", "write-off-row-6",
             ]);
-            expect(optionLabels("write-off-filter-inputer")).toEqual(["Everyone", "Ali", "Lina", "Omar"]);
-            expect(summaryText()).toContain("6 entries · 21.840 BD");
-            expect(screen.getByText("1 uncosted")).toBeTruthy();
+            expect(screen.queryByTestId("write-off-summary")).toBeNull();
             expect(within(screen.getByTestId("write-off-row-1")).getByText("12.340")).toBeTruthy();
             expect(within(screen.getByTestId("write-off-row-6")).getByText("uncosted")).toBeTruthy();
             expect(within(screen.getByTestId("write-off-total-row")).getByText("21.840")).toBeTruthy();
@@ -287,22 +309,24 @@ describe("WriteOffsScreen", () => {
         it("shows what one person's entries cost when a manager filters by that person", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
+            showFilters();
+            expect(optionLabels("write-off-filter-inputer")).toEqual(["Everyone", "Ali", "Lina", "Omar"]);
 
             pick("write-off-filter-inputer", "staff-8");
 
             expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-6"]);
-            expect(summaryText()).toContain("3 entries · 6.500 BD");
             expect(within(screen.getByTestId("write-off-total-row")).getByText("6.500")).toBeTruthy();
         });
 
         it("stacks the reason and item filters on top of the person and clears them all at once", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
+            showFilters();
 
             pick("write-off-filter-inputer", "staff-8");
             pick("write-off-filter-reason", "STAFF_FOOD");
             expect(rowIds()).toEqual(["write-off-row-3", "write-off-row-6"]);
-            expect(summaryText()).toContain("2 entries · 3.500 BD");
+            expect(totalText()).toContain("3.500");
 
             pick("write-off-filter-inputer", "");
             pick("write-off-filter-reason", "");
@@ -318,13 +342,26 @@ describe("WriteOffsScreen", () => {
             expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
         });
 
+        it("clears the filters when they are hidden again", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+            showFilters();
+            pick("write-off-filter-inputer", "staff-8");
+            expect(rowIds()).toHaveLength(3);
+
+            fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+
+            expect(screen.queryByTestId("write-off-filters")).toBeNull();
+            expect(rowIds()).toHaveLength(6);
+            expect(totalText()).toContain("21.840");
+        });
+
         it("says No entries when the month has none", async () => {
             mockFetchReport.mockResolvedValue(makeReport({ reportId: null, entries: [] }));
 
             await openCurrentMonth(StaffRoles.COOK);
 
             expect(screen.getByTestId("write-off-empty").textContent).toBe("No entries");
-            expect(summaryText()).toBe("0 entries");
         });
     });
 
@@ -348,6 +385,7 @@ describe("WriteOffsScreen", () => {
             }));
             await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
             await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12"));
+            await waitFor(() => expect(mockFetchMonths).toHaveBeenCalledTimes(2));
         });
 
         it("is not offered in an older month", async () => {
