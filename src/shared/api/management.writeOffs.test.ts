@@ -98,8 +98,10 @@ describe("fetchWriteOffMonths", () => {
 
 describe("fetchWriteOffReport", () => {
     it("GETs the report of one month of the branch", async () => {
-        const group = { staffId: 3, name: "Ali", entryCount: 0, totalCost: null, uncostedLines: 0, entries: [makeEntry()] };
-        const body: WriteOffMonthReportTO = { month: "2026-12", from: "2026-12-01", to: "2026-12-31", me: group, shop: group, others: [] };
+        const body: WriteOffMonthReportTO = {
+            reportId: 7, month: "2026-12", from: "2026-12-01", to: "2026-12-31",
+            showMoney: false, totalCost: null, uncostedLines: 0, entries: [makeEntry()], entryCosts: {},
+        };
         mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
 
         const result = await fetchWriteOffReport(BRANCH, "2026-12");

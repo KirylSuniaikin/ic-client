@@ -28,8 +28,9 @@ type WriteOffsScreenProps = {
 
 /**
  * POS spoilage: what left stock without being sold. Every role sees the same shape — one card per
- * month that has entries for the selected branch — and a month opens to a report whose cards the
- * server fills by role (Me and Shop spoilage for everyone; other staff and BD amounts from MANAGER).
+ * month that has entries for the selected branch — and a month opens to one table of entries with
+ * a person filter, filled by the server by role (the caller's own entries and the kitchen's for
+ * everyone; other staff and BD amounts from MANAGER).
  * Costing, the role split and every ownership / same-day rule live on the server; the only thing
  * decided here is that new entries go into the current month, the newest in the months list.
  */

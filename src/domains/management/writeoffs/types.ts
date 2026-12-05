@@ -1,6 +1,7 @@
 // Mirrors backend com.icpizza.backend.domain.writeoff.dto (Phase 1 §5.3). WriteOffTO deliberately
 // carries no BD values: write-offs are recorded by every role from COOK up. Amounts reach MANAGER and
-// above only as per-staff totals (WriteOffStaffGroupTO), and the owner in the Business Stats report.
+// above as per-staff totals (WriteOffStaffGroupTO) and the month report's entryCosts, and the owner in
+// the Business Stats report.
 import type { MeasureUnit } from "../../../shared/utils/unitFormat";
 
 export type WriteOffItemType = "MENU_ITEM" | "PRODUCT" | "COMPONENT";
@@ -61,19 +62,17 @@ export interface WriteOffTO {
 export interface WriteOffMonthsTO { months: string[] }
 
 // GET /api/write-offs/report?branchId&month=YYYY-MM → 200 WriteOffMonthReportTO
-export interface WriteOffReportGroupTO {
-    staffId: number | null;       // null = unlinked imported inputer text, grouped by name
-    name: string | null;
-    entryCount: number;
-    totalCost: number | null;     // BD; null below MANAGER, which never sees amounts
-    uncostedLines: number;        // in no total above
-    entries: WriteOffTO[];        // newest first
-}
+// One branch's stored spoilage report for a business month, as a flat list. The server decides what
+// the caller sees: below MANAGER their own entries plus the kitchen's and no BD; MANAGER and above
+// every entry with costs.
 export interface WriteOffMonthReportTO {
+    reportId: number | null;      // null when the month has no report yet (nothing recorded in it)
     month: string;                // "YYYY-MM"
     from: string;                 // "YYYY-MM-DD"
     to: string;
-    me: WriteOffReportGroupTO;    // the caller's own personal-use entries
-    shop: WriteOffReportGroupTO;  // everyone's shop entries
-    others: WriteOffReportGroupTO[]; // other staff's personal-use groups, MANAGER and above only
+    showMoney: boolean;           // MANAGER and above
+    totalCost: number | null;     // BD, costed entries; null when showMoney is false
+    uncostedLines: number;        // in no total
+    entries: WriteOffTO[];        // newest first
+    entryCosts: Record<string, number>; // BD line cost by entry id, costed entries only; empty when showMoney is false
 }
