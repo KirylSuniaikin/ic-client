@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, beforeAll } from "@jest/globals";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import type { WriteOffMonthReportTO, WriteOffReportGroupTO } from "../types";
+import type { WriteOffMonthReportTO } from "../types";
 
 jest.mock("../../../../shared/api/management");
 
@@ -9,10 +9,11 @@ import { useWriteOffReport } from "./useWriteOffReport";
 
 const mockFetchReport = jest.mocked(fetchWriteOffReport);
 
-const GROUP: WriteOffReportGroupTO = { staffId: 1, name: "Ali", entryCount: 0, totalCost: null, uncostedLines: 0, entries: [] };
-
 function makeReport(month: string): WriteOffMonthReportTO {
-    return { month, from: `${month}-01`, to: `${month}-28`, me: GROUP, shop: GROUP, others: [] };
+    return {
+        reportId: 1, month, from: `${month}-01`, to: `${month}-28`,
+        showMoney: false, totalCost: null, uncostedLines: 0, entries: [], entryCosts: {},
+    };
 }
 
 beforeAll(() => {

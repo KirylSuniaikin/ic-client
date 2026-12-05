@@ -3,7 +3,7 @@ import React from "react";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
-import type { WriteOffMonthReportTO, WriteOffPickerTO, WriteOffReportGroupTO, WriteOffTO } from "../types";
+import type { WriteOffMonthReportTO, WriteOffPickerTO, WriteOffTO } from "../types";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
@@ -60,19 +60,17 @@ function makeEntry(id: number, overrides: Partial<WriteOffTO> = {}): WriteOffTO 
     };
 }
 
-function makeGroup(overrides: Partial<WriteOffReportGroupTO> = {}): WriteOffReportGroupTO {
-    const entries = overrides.entries ?? [];
-    return { staffId: 3, name: "Ali", entryCount: entries.length, totalCost: null, uncostedLines: 0, entries, ...overrides };
-}
-
 function makeReport(overrides: Partial<WriteOffMonthReportTO> = {}): WriteOffMonthReportTO {
     return {
+        reportId: 11,
         month: "2026-12",
         from: "2026-12-01",
         to: "2026-12-31",
-        me: makeGroup({ entries: [makeEntry(1)] }),
-        shop: makeGroup({ staffId: null, name: null, entries: [makeEntry(2, { inputerName: "Sara" })] }),
-        others: [],
+        showMoney: false,
+        totalCost: null,
+        uncostedLines: 0,
+        entries: [makeEntry(1), makeEntry(2, { staffId: 4, inputerName: "Sara" })],
+        entryCosts: {},
         ...overrides,
     };
 }
@@ -120,7 +118,7 @@ async function openCurrentMonth(role: StaffRoles | null = StaffRoles.COOK): Prom
     await waitForMonths();
     await waitFor(() => expect(addButton().disabled).toBe(false));
     fireEvent.click(addButton());
-    await screen.findByTestId("write-off-card-me");
+    await screen.findByTestId("write-off-report");
 }
 
 beforeAll(() => {
@@ -221,52 +219,112 @@ describe("WriteOffsScreen", () => {
         });
     });
 
-    describe("report cards", () => {
-        it("gives a cook exactly Me (open) then Shop spoilage (closed), with counts and no BD", async () => {
-            await openCurrentMonth(StaffRoles.COOK);
-
-            const cards = screen.getAllByTestId(/^write-off-card-/);
-            expect(cards.map(c => c.getAttribute("data-testid"))).toEqual(["write-off-card-me", "write-off-card-shop"]);
-            expect(screen.getByText("Me · 1 entry")).toBeTruthy();
-            expect(screen.getByText("Shop spoilage · 1 entry")).toBeTruthy();
-            expect(screen.queryByText(/BD/)).toBeNull();
-            expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
-            expect(screen.queryByTestId("write-off-row-2")).toBeNull();
+    describe("report table", () => {
+        const staffFood = { reason: "STAFF_FOOD", reasonLabel: "Staff Food", reasonGroup: "STAFF_MEALS" } as const;
+        const managerReport = (): WriteOffMonthReportTO => makeReport({
+            showMoney: true,
+            totalCost: 21.84,
+            uncostedLines: 1,
+            entries: [
+                makeEntry(1, { ...staffFood, itemName: "Margherita", recordedAt: "2026-12-04T10:00:00" }),
+                makeEntry(2, { staffId: 8, inputerName: "Omar", recordedAt: "2026-12-03T10:00:00" }),
+                makeEntry(3, { ...staffFood, staffId: 8, inputerName: "Omar", recordedAt: "2026-12-02T10:00:00" }),
+                makeEntry(5, { recordedAt: "2026-12-02T09:00:00" }),
+                makeEntry(4, { ...staffFood, staffId: 9, inputerName: "Lina", recordedAt: "2026-12-01T10:00:00" }),
+                makeEntry(6, {
+                    ...staffFood, staffId: 8, inputerName: "Omar",
+                    costMissingReason: "PRODUCT_PRICE_MISSING", recordedAt: "2026-12-01T08:00:00",
+                }),
+            ],
+            entryCosts: { "1": 12.34, "2": 3, "3": 3.5, "5": 2, "4": 1 },
         });
 
-        it("gives a manager Me, Shop spoilage, then every other staff card, collapsed, with amounts", async () => {
-            mockFetchReport.mockResolvedValue(makeReport({
-                me: makeGroup({ totalCost: 12.34, entries: [makeEntry(1)] }),
-                shop: makeGroup({ staffId: null, name: null, totalCost: 5, entries: [makeEntry(2)] }),
-                others: [
-                    makeGroup({ staffId: 8, name: "Omar", totalCost: 3.5, uncostedLines: 2, entries: [makeEntry(3)] }),
-                    makeGroup({ staffId: 9, name: "Lina", totalCost: 1, entries: [makeEntry(4)] }),
-                ],
-            }));
+        const rowIds = (): (string | null)[] =>
+            screen.queryAllByTestId(/^write-off-row-/).map(row => row.getAttribute("data-testid"));
+        const optionLabels = (testId: string): (string | null)[] =>
+            Array.from(screen.getByTestId(testId).querySelectorAll("option")).map(option => option.textContent);
+        const pick = (testId: string, value: string): void => {
+            fireEvent.change(screen.getByTestId(testId), { target: { value } });
+        };
+        const summaryText = (): string | null => screen.getByTestId("write-off-summary").textContent;
+
+        it("gives a cook one table of the entries served, with a count and no BD", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-1"]);
+            expect(summaryText()).toBe("2 entries");
+            expect(screen.queryByText(/BD/)).toBeNull();
+            expect(screen.queryByRole("columnheader", { name: "Cost (BD)" })).toBeNull();
+            expect(screen.queryByTestId("write-off-total-row")).toBeNull();
+            expect(within(screen.getByTestId("write-off-row-2")).getByText("Sara")).toBeTruthy();
+        });
+
+        it("has no chips, only the sheet's column filters", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(document.querySelectorAll('[role="group"] .MuiChip-root')).toHaveLength(0);
+            expect(optionLabels("write-off-filter-inputer")).toEqual(["Everyone", "Ali", "Sara"]);
+            expect(optionLabels("write-off-filter-reason")).toEqual(["All reasons", "Spoilage"]);
+            expect(screen.getByTestId("write-off-filter-item")).toBeTruthy();
+        });
+
+        it("gives a manager every entry newest first, costs and the month total", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
 
             await openCurrentMonth(StaffRoles.MANAGER);
 
-            const cards = screen.getAllByTestId(/^write-off-card-/);
-            expect(cards.map(c => c.getAttribute("data-testid"))).toEqual([
-                "write-off-card-me", "write-off-card-shop", "write-off-card-staff-8", "write-off-card-staff-9",
+            expect(rowIds()).toEqual([
+                "write-off-row-1", "write-off-row-2", "write-off-row-3", "write-off-row-5", "write-off-row-4", "write-off-row-6",
             ]);
-            expect(screen.getByText("Me · 12.340 BD")).toBeTruthy();
-            expect(screen.getByText("Shop spoilage · 5.000 BD")).toBeTruthy();
-            expect(screen.getByText("Omar · 3.500 BD")).toBeTruthy();
-            expect(screen.getByText("2 uncosted")).toBeTruthy();
-            expect(screen.getByTestId("write-off-row-1")).toBeTruthy();
-            expect(screen.queryByTestId("write-off-row-2")).toBeNull();
-            expect(screen.queryByTestId("write-off-row-3")).toBeNull();
+            expect(optionLabels("write-off-filter-inputer")).toEqual(["Everyone", "Ali", "Lina", "Omar"]);
+            expect(summaryText()).toContain("6 entries · 21.840 BD");
+            expect(screen.getByText("1 uncosted")).toBeTruthy();
+            expect(within(screen.getByTestId("write-off-row-1")).getByText("12.340")).toBeTruthy();
+            expect(within(screen.getByTestId("write-off-row-6")).getByText("uncosted")).toBeTruthy();
+            expect(within(screen.getByTestId("write-off-total-row")).getByText("21.840")).toBeTruthy();
         });
 
-        it("expands the shop card to a table with a Who column", async () => {
-            await openCurrentMonth();
+        it("shows what one person's entries cost when a manager filters by that person", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
 
-            fireEvent.click(screen.getByRole("button", { name: "Expand Shop spoilage · 1 entry" }));
+            pick("write-off-filter-inputer", "staff-8");
 
-            const row = await screen.findByTestId("write-off-row-2");
-            expect(within(row).getByText("Sara")).toBeTruthy();
-            expect(screen.getAllByRole("columnheader", { name: "Who" })).toHaveLength(1);
+            expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-6"]);
+            expect(summaryText()).toContain("3 entries · 6.500 BD");
+            expect(within(screen.getByTestId("write-off-total-row")).getByText("6.500")).toBeTruthy();
+        });
+
+        it("stacks the reason and item filters on top of the person and clears them all at once", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+
+            pick("write-off-filter-inputer", "staff-8");
+            pick("write-off-filter-reason", "STAFF_FOOD");
+            expect(rowIds()).toEqual(["write-off-row-3", "write-off-row-6"]);
+            expect(summaryText()).toContain("2 entries · 3.500 BD");
+
+            pick("write-off-filter-inputer", "");
+            pick("write-off-filter-reason", "");
+            pick("write-off-filter-item", "margh");
+            expect(rowIds()).toEqual(["write-off-row-1"]);
+
+            pick("write-off-filter-item", "no such item");
+            expect(rowIds()).toEqual([]);
+            expect(screen.getByTestId("write-off-empty").textContent).toBe("No entries match the filters");
+
+            fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+            expect(rowIds()).toHaveLength(6);
+            expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+        });
+
+        it("says No entries when the month has none", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ reportId: null, entries: [] }));
+
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(screen.getByTestId("write-off-empty").textContent).toBe("No entries");
+            expect(summaryText()).toBe("0 entries");
         });
     });
 
@@ -297,7 +355,7 @@ describe("WriteOffsScreen", () => {
             await waitForMonths();
 
             fireEvent.click(screen.getByTestId("write-off-month-2026-10"));
-            await screen.findByTestId("write-off-card-me");
+            await screen.findByTestId("write-off-report");
 
             expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-10");
             expect(screen.queryByRole("button", { name: "Add entry" })).toBeNull();
@@ -330,7 +388,7 @@ describe("WriteOffsScreen", () => {
         });
 
         it("offers no delete icon on a row that is not deletable", async () => {
-            mockFetchReport.mockResolvedValue(makeReport({ me: makeGroup({ entries: [makeEntry(1, { deletable: false })] }) }));
+            mockFetchReport.mockResolvedValue(makeReport({ entries: [makeEntry(1, { deletable: false })] }));
 
             await openCurrentMonth();
 
@@ -366,11 +424,11 @@ describe("WriteOffsScreen", () => {
             stubMatchMedia(isPhone);
             await openCurrentMonth();
 
-            const table = within(screen.getByTestId("write-off-card-me")).getByRole("table", { name: "Spoilage entries" });
+            const table = within(screen.getByTestId("write-off-report")).getByRole("table", { name: "Spoilage entries" });
 
             expect(table.closest(".MuiTableContainer-root")).toBeTruthy();
-            expect(table.closest(".MuiContainer-maxWidthMd")).toBeTruthy();
-            ["Item", "Quantity", "Reason", "Date/time"].forEach(name =>
+            expect(table.closest(".MuiContainer-maxWidthLg")).toBeTruthy();
+            ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
                 expect(within(table).getByRole("columnheader", { name })).toBeTruthy());
         });
     });

@@ -1,10 +1,16 @@
 import * as React from "react";
+import { useMemo, useState } from "react";
 import { Alert, Box, Button, Container, Dialog, Skeleton, Stack } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { BRAND_RED } from "../../../../shared/utils/theme";
-import { WriteOffReportGroupCard } from "./WriteOffReportGroupCard";
+import { WriteOffReportFilters } from "./WriteOffReportFilters";
+import { WriteOffReportTable } from "./WriteOffReportTable";
+import {
+    filterRows, hasActiveFilter, inputerOptions, NO_FILTERS, reasonOptions, summariseRows, toReportRows,
+} from "../writeOffReportRows";
+import type { WriteOffFilters } from "../writeOffReportRows";
 import type { WriteOffMonth } from "../writeOffMonths";
-import type { WriteOffMonthReportTO, WriteOffReportGroupTO, WriteOffTO } from "../types";
+import type { WriteOffMonthReportTO, WriteOffTO } from "../types";
 
 type WriteOffMonthPopupProps = {
     month: WriteOffMonth | null;
@@ -19,18 +25,31 @@ type WriteOffMonthPopupProps = {
     onDeleteClick: (entry: WriteOffTO) => void;
 };
 
-function groupKey(group: WriteOffReportGroupTO): string {
-    return group.staffId !== null ? String(group.staffId) : `name-${group.name ?? ""}`;
-}
-
 /**
- * One month's spoilage report: Me (open), Shop spoilage, then — MANAGER and above, as the server
- * decides by filling `others` — one card per other staff member. Full-screen with a centred
- * container, so on a PC the tables get room and on a phone they scroll inside their own box.
+ * One month's spoilage report as one flat table, like the sheet it replaced, with column filters
+ * (inputer, reason, item) above it. The server decides what the caller may see: their own entries
+ * and the kitchen's for everyone, other people's entries and every BD amount from MANAGER up.
+ * Filtering by a person shows what that person's entries cost. Full-screen with a centred
+ * container, so on a PC the table gets room and on a phone it scrolls inside its own box.
  */
 export function WriteOffMonthPopup({
     month, onClose, report, loading, error, onDismissError, canAddEntry, onAddEntry, onDeleteClick,
 }: WriteOffMonthPopupProps): React.JSX.Element {
+    const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);
+    const rows = useMemo(() => (report === null ? [] : toReportRows(report)), [report]);
+    const inputers = useMemo(() => inputerOptions(rows), [rows]);
+    const reasons = useMemo(() => reasonOptions(rows), [rows]);
+    const showMoney = report !== null && report.showMoney;
+    // A person or reason with no entry left (deleted, or another month) falls back to "everything"
+    // rather than an empty table nobody can explain.
+    const activeFilters = useMemo<WriteOffFilters>(() => ({
+        inputer: inputers.some(option => option.key === filters.inputer) ? filters.inputer : NO_FILTERS.inputer,
+        reason: reasons.some(option => option.key === filters.reason) ? filters.reason : NO_FILTERS.reason,
+        item: filters.item,
+    }), [filters, inputers, reasons]);
+    const visibleRows = useMemo(() => filterRows(rows, activeFilters), [rows, activeFilters]);
+    const summary = useMemo(() => summariseRows(visibleRows, showMoney), [visibleRows, showMoney]);
+
     return (
         <Dialog
             fullScreen
@@ -53,7 +72,7 @@ export function WriteOffMonthPopup({
                 ) : undefined}
             />
 
-            <Container maxWidth="md" sx={{ pt: 2, pb: 4 }}>
+            <Container maxWidth="lg" sx={{ pt: 2, pb: 4 }}>
                 {error && (
                     <Alert severity="error" onClose={onDismissError} sx={{ mb: 2, borderRadius: 3 }}>
                         {error}
@@ -69,30 +88,21 @@ export function WriteOffMonthPopup({
                         </Stack>
                     )
                 ) : (
-                    <Box>
-                        <WriteOffReportGroupCard
-                            name="Me"
-                            group={report.me}
-                            testId="write-off-card-me"
-                            defaultExpanded
+                    <Box data-testid="write-off-report">
+                        <WriteOffReportFilters
+                            filters={activeFilters}
+                            onChange={setFilters}
+                            inputers={inputers}
+                            reasons={reasons}
+                            summary={summary}
+                        />
+                        <WriteOffReportTable
+                            rows={visibleRows}
+                            summary={summary}
+                            showMoney={showMoney}
+                            filtered={hasActiveFilter(activeFilters)}
                             onDeleteClick={onDeleteClick}
                         />
-                        <WriteOffReportGroupCard
-                            name="Shop spoilage"
-                            group={report.shop}
-                            testId="write-off-card-shop"
-                            showWho
-                            onDeleteClick={onDeleteClick}
-                        />
-                        {report.others.map(group => (
-                            <WriteOffReportGroupCard
-                                key={groupKey(group)}
-                                name={group.name ?? "Unknown"}
-                                group={group}
-                                testId={`write-off-card-staff-${groupKey(group)}`}
-                                onDeleteClick={onDeleteClick}
-                            />
-                        ))}
                     </Box>
                 )}
             </Container>
