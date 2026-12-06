@@ -37,6 +37,12 @@ function customerInfoLine(order: Order): string {
     return `Customer Info: ${order.customer_name || "—"}\n                 (${order.phone_number})\n`;
 }
 
+// The big number at the top is only the last 4 digits; Keeta's reviewers asked for the whole order id on the receipt.
+function keetaOrderIdLine(order: Order): string {
+    if (order.order_type !== "Keeta" || !order.external_id) return "";
+    return `Order ID: ${order.external_id}\n`;
+}
+
 // BHD has three decimals. Plain float math prints amounts like 12.150000000000002, so the ticket
 // totals go through Decimal and are rounded once (see splitGrossVat for the VAT maths).
 export function splitTicketTotals(amountPaid: number): { net: string; vat: string; grand: string } {
@@ -244,6 +250,7 @@ class BluetoothPrinterService {
             alignLeft,
             "--------------------------\n",
             "Order Type: " + order.order_type + "\n",
+            keetaOrderIdLine(order),
             customerInfoLine(order),
             order.notes != null && order.notes.length > 0
                 ? `${highlightLine(`Notes: ${order.notes || "—"}`)}\n`

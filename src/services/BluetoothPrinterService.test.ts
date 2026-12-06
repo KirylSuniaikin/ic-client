@@ -350,7 +350,7 @@ describe("BluetoothPrinterService -- the customer line of a Keeta order", () => 
         await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
 
         const payload = mockWriteCalls[0];
-        expect(payload).toContain("Order Type: Keeta\nCustomer Info: Test Customer\nPayment type:");
+        expect(payload).toContain("Order Type: Keeta\nOrder ID: 756823555550101\nCustomer Info: Test Customer\nPayment type:");
         expect(payload).not.toContain("12345678");
         expect(payload).not.toContain("(null)");
     });
@@ -374,6 +374,21 @@ describe("BluetoothPrinterService -- the customer line of a Keeta order", () => 
         await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM]));
 
         expect(mockWriteCalls[0]).toContain("Customer Info: Test Customer\n                 (12345678)\n");
+    });
+});
+
+describe("BluetoothPrinterService -- the order id of a Keeta order", () => {
+    it("prints the whole Keeta order id under the order type", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { order_type: "Keeta", external_id: "6060480373188573" }));
+
+        expect(mockWriteCalls[0]).toContain("#8573\n");
+        expect(mockWriteCalls[0]).toContain("Order Type: Keeta\nOrder ID: 6060480373188573\n");
+    });
+
+    it("prints no order id line on a non-Keeta order", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { order_type: "Talabat", external_id: "6060480373188573" }));
+
+        expect(mockWriteCalls[0]).not.toContain("Order ID:");
     });
 });
 
