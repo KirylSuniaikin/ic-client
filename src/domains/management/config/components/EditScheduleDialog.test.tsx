@@ -1,6 +1,6 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { UseScheduleResult } from "../hooks/useSchedule";
 import type { WorkingHoursSchedule, DaySchedule } from "../../../../shared/api/management";
 import EditScheduleDialog from "./EditScheduleDialog";
@@ -93,5 +93,53 @@ describe("EditScheduleDialog", () => {
             )
         );
         expect(anyShiftHas2400).toBe(false);
+    });
+
+    describe("layout", () => {
+        const week = (): WorkingHoursSchedule => fullSchedule({
+            Sunday: { isOpen: true, shifts: [["09:00", "21:00"]] },
+            Tuesday: { isOpen: true, shifts: [["10:00", "14:00"], ["17:00", "23:00"]] },
+        });
+
+        function setPhoneWidth(isPhone: boolean): void {
+            Object.defineProperty(window, "matchMedia", {
+                configurable: true,
+                writable: true,
+                value: (query: string) => ({
+                    matches: isPhone && query.includes("max-width"),
+                    media: query,
+                    onchange: null,
+                    addListener: () => {},
+                    removeListener: () => {},
+                    addEventListener: () => {},
+                    removeEventListener: () => {},
+                    dispatchEvent: () => false,
+                }),
+            });
+        }
+
+        afterEach(() => {
+            delete window.matchMedia;
+        });
+
+        it("on a PC shows every day as one row with all its shifts and no expanding", () => {
+            setPhoneWidth(false);
+
+            render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(week(), jest.fn())} />);
+
+            expect(screen.queryByRole("button", { name: /expand|collapse/i })).toBeNull();
+            expect(screen.getAllByLabelText("Start time")).toHaveLength(3);
+            expect(within(screen.getByTestId("schedule-day-Monday")).getByText("Closed")).toBeTruthy();
+            expect(within(screen.getByTestId("schedule-day-Tuesday")).getAllByLabelText("End time")).toHaveLength(2);
+        });
+
+        it("on a phone keeps the collapsible day sections", () => {
+            setPhoneWidth(true);
+
+            render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(week(), jest.fn())} />);
+
+            expect(screen.queryByTestId("schedule-day-Monday")).toBeNull();
+            expect(screen.getAllByRole("button", { name: "Collapse" })).toHaveLength(2);
+        });
     });
 });
