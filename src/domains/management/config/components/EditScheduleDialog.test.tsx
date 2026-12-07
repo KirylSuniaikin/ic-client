@@ -95,6 +95,52 @@ describe("EditScheduleDialog", () => {
         expect(anyShiftHas2400).toBe(false);
     });
 
+    it("closes the day when its last shift is deleted", () => {
+        const localSchedule = fullSchedule({
+            Monday: { isOpen: true, shifts: [["09:00", "17:00"]] },
+        });
+        const setLocalSchedule = jest.fn<void, [WorkingHoursSchedule]>();
+        render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(localSchedule, setLocalSchedule)} />);
+
+        fireEvent.click(screen.getByRole("button", { name: /delete shift/i }));
+
+        expect(setLocalSchedule).toHaveBeenCalledWith({
+            ...localSchedule,
+            Monday: { isOpen: false, shifts: [] },
+        });
+    });
+
+    it("keeps the day open when other shifts remain", () => {
+        const localSchedule = fullSchedule({
+            Monday: { isOpen: true, shifts: [["09:00", "13:00"], ["17:00", "23:00"]] },
+        });
+        const setLocalSchedule = jest.fn<void, [WorkingHoursSchedule]>();
+        render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(localSchedule, setLocalSchedule)} />);
+
+        fireEvent.click(screen.getAllByRole("button", { name: /delete shift/i })[0]);
+
+        expect(setLocalSchedule).toHaveBeenCalledWith({
+            ...localSchedule,
+            Monday: { isOpen: true, shifts: [["17:00", "23:00"]] },
+        });
+    });
+
+    it("shows a day saved as open with no shifts as closed, and opening it adds the default shift", () => {
+        const localSchedule = fullSchedule({ Monday: { isOpen: true, shifts: [] } });
+        const setLocalSchedule = jest.fn<void, [WorkingHoursSchedule]>();
+        render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(localSchedule, setLocalSchedule)} />);
+
+        // Day rows render Sunday..Saturday in order; Monday is index 1.
+        const monday = screen.getAllByRole("switch")[1];
+        expect((monday as HTMLInputElement).checked).toBe(false);
+        fireEvent.click(monday);
+
+        expect(setLocalSchedule).toHaveBeenCalledWith({
+            ...localSchedule,
+            Monday: { isOpen: true, shifts: [["12:00", "23:59"]] },
+        });
+    });
+
     describe("layout", () => {
         const week = (): WorkingHoursSchedule => fullSchedule({
             Sunday: { isOpen: true, shifts: [["09:00", "21:00"]] },
