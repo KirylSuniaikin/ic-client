@@ -171,9 +171,17 @@ export default function EditScheduleDialog({
         const daySchedule = current[day];
         const dayShifts: TimeRange[] = daySchedule?.shifts ?? [];
         const remaining = dayShifts.filter((_, i) => i !== shiftIndex);
-        // Keep isOpen as-is; empty shifts means effectively closed but toggle is the source of truth.
-        const updatedDay: DaySchedule = { isOpen: daySchedule?.isOpen ?? true, shifts: remaining };
+        // A day with no shifts is closed, so the switch must say so; opening it again adds the default shift.
+        const isOpen = remaining.length > 0 && (daySchedule?.isOpen ?? true);
+        const updatedDay: DaySchedule = { isOpen, shifts: remaining };
         setLocalSchedule({ ...current, [day]: updatedDay });
+        if (!isOpen) {
+            setExpandedDays(prev => {
+                const next = new Set(prev);
+                next.delete(day);
+                return next;
+            });
+        }
     };
 
     const handleSave = async (): Promise<void> => {
@@ -258,7 +266,8 @@ export default function EditScheduleDialog({
     // Mobile: collapsible day sections, as before.
     const mobileDays = DAYS.map(day => {
         const daySchedule = localSchedule?.[day];
-        const isOpen = daySchedule != null && daySchedule.isOpen;
+        // Open only with at least one shift: a day saved open with no shifts is closed in practice.
+        const isOpen = daySchedule != null && daySchedule.isOpen && daySchedule.shifts.length > 0;
         const isExpanded = expandedDays.has(day);
         const dayShifts: TimeRange[] = daySchedule?.shifts ?? [];
 
@@ -295,7 +304,8 @@ export default function EditScheduleDialog({
     // PC: one row per day — name, toggle, then every shift side by side.
     const desktopDays = DAYS.map(day => {
         const daySchedule = localSchedule?.[day];
-        const isOpen = daySchedule != null && daySchedule.isOpen;
+        // Open only with at least one shift: a day saved open with no shifts is closed in practice.
+        const isOpen = daySchedule != null && daySchedule.isOpen && daySchedule.shifts.length > 0;
         const dayShifts: TimeRange[] = daySchedule?.shifts ?? [];
 
         return (
