@@ -1,9 +1,10 @@
 import * as React from "react";
 import { useMemo, useState } from "react";
-import { Alert, Box, Button, Container, Dialog, IconButton, Skeleton, Stack } from "@mui/material";
+import { Alert, Box, Button, Dialog, IconButton, Skeleton, Stack, useMediaQuery } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { BRAND_RED } from "../../../../shared/utils/theme";
+import theme, { BRAND_RED } from "../../../../shared/utils/theme";
 import { WriteOffReportFilters } from "./WriteOffReportFilters";
 import { WriteOffReportTable } from "./WriteOffReportTable";
 import {
@@ -28,17 +29,22 @@ type WriteOffMonthPopupProps = {
 
 /**
  * One month's spoilage report as one flat table, like the sheet it replaced, with column filters
- * (inputer, reason, item) behind the search button in the top bar. Closing the filters clears them,
- * so the table is never filtered by something out of sight. The server decides what the caller may see: their own entries
+ * (inputer, reason, item): open from the start on a PC, behind the search button in the top bar on a
+ * phone where they would push the table off the screen. Hiding the filters clears them, so the table is
+ * never filtered by something out of sight. The server decides what the caller may see: their own entries
  * and the kitchen's for everyone, other people's entries and every BD amount from MANAGER up.
- * Filtering by a person shows what that person's entries cost. Full-screen with a centred
- * container, so on a PC the table gets room and on a phone it scrolls inside its own box.
+ * Filtering by a person shows what that person's entries cost. Full-screen and full-width like the
+ * purchases table; on a phone the table scrolls inside its own box.
  */
 export function WriteOffMonthPopup({
     month, onClose, report, loading, error, onDismissError, canAddEntry, onAddEntry, onDeleteClick,
 }: WriteOffMonthPopupProps): React.JSX.Element {
     const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);
-    const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
+    const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+    // null until the search button is used: then the screen size decides, so a phone that first
+    // renders as wide (useMediaQuery settles after mount) still starts with the filters hidden.
+    const [filtersToggled, setFiltersToggled] = useState<boolean | null>(null);
+    const filtersOpen = filtersToggled ?? !isMobile;
     const rows = useMemo(() => (report === null ? [] : toReportRows(report)), [report]);
     const inputers = useMemo(() => inputerOptions(rows), [rows]);
     const reasons = useMemo(() => reasonOptions(rows), [rows]);
@@ -55,11 +61,11 @@ export function WriteOffMonthPopup({
 
     const toggleFilters = (): void => {
         if (filtersOpen) setFilters(NO_FILTERS);
-        setFiltersOpen(!filtersOpen);
+        setFiltersToggled(!filtersOpen);
     };
     const handleClose = (): void => {
         setFilters(NO_FILTERS);
-        setFiltersOpen(false);
+        setFiltersToggled(null);
         onClose();
     };
 
@@ -68,7 +74,7 @@ export function WriteOffMonthPopup({
             fullScreen
             open={month !== null}
             onClose={handleClose}
-            PaperProps={{ sx: { backgroundColor: "#fbfaf6" } }}
+            PaperProps={{ sx: { bgcolor: "background.default" } }}
         >
             <ManagementTopBar
                 title={month?.title ?? ""}
@@ -87,10 +93,17 @@ export function WriteOffMonthPopup({
                         )}
                         {canAddEntry && (
                             <Button
-                                variant="contained"
-                                disableElevation
+                                variant="outlined"
+                                startIcon={<AddIcon />}
                                 onClick={onAddEntry}
-                                sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED }}
+                                sx={{
+                                    borderRadius: 4,
+                                    textTransform: "none",
+                                    fontWeight: 700,
+                                    color: BRAND_RED,
+                                    borderColor: BRAND_RED,
+                                    "&:hover": { borderColor: BRAND_RED, bgcolor: `${BRAND_RED}14` },
+                                }}
                             >
                                 Add entry
                             </Button>
@@ -99,7 +112,7 @@ export function WriteOffMonthPopup({
                 }
             />
 
-            <Container maxWidth="lg" sx={{ pt: 2, pb: 4 }}>
+            <Box sx={{ p: 2, pb: 4 }}>
                 {error && (
                     <Alert severity="error" onClose={onDismissError} sx={{ mb: 2, borderRadius: 3 }}>
                         {error}
@@ -133,7 +146,7 @@ export function WriteOffMonthPopup({
                         />
                     </Box>
                 )}
-            </Container>
+            </Box>
         </Dialog>
     );
 }

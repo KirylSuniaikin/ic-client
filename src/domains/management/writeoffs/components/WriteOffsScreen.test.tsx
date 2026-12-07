@@ -264,8 +264,12 @@ describe("WriteOffsScreen", () => {
         const pick = (testId: string, value: string): void => {
             fireEvent.change(screen.getByTestId(testId), { target: { value } });
         };
+        // A PC opens with the filters showing (jsdom has no matchMedia, so it renders as a PC);
+        // a test that stubbed a phone has to open them with the search button first.
         const showFilters = (): void => {
-            fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+            const button = screen.queryByRole("button", { name: "Show filters" });
+            if (button !== null) fireEvent.click(button);
+            expect(screen.getByTestId("write-off-filters")).toBeTruthy();
         };
         const totalText = (): string | null => screen.getByTestId("write-off-total-row").textContent;
 
@@ -280,7 +284,15 @@ describe("WriteOffsScreen", () => {
             expect(within(screen.getByTestId("write-off-row-2")).getByText("Sara")).toBeTruthy();
         });
 
-        it("keeps the sheet's column filters behind the search button", async () => {
+        it("shows the sheet's column filters from the start on a PC", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(screen.getByTestId("write-off-filters")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Hide filters" })).toBeTruthy();
+        });
+
+        it("keeps the column filters behind the search button on a phone", async () => {
+            stubMatchMedia(true);
             await openCurrentMonth(StaffRoles.COOK);
             expect(screen.queryByTestId("write-off-filters")).toBeNull();
 
@@ -458,14 +470,15 @@ describe("WriteOffsScreen", () => {
             expect(sheet.closest(sheetSelector)).toBeTruthy();
         });
 
-        it("renders the report as a table inside a centred container", async () => {
+        it("renders the report as one full-width table, filters open on a PC and closed on a phone", async () => {
             stubMatchMedia(isPhone);
             await openCurrentMonth();
 
             const table = within(screen.getByTestId("write-off-report")).getByRole("table", { name: "Spoilage entries" });
 
             expect(table.closest(".MuiTableContainer-root")).toBeTruthy();
-            expect(table.closest(".MuiContainer-maxWidthLg")).toBeTruthy();
+            expect(table.closest(".MuiContainer-root")).toBeNull();
+            expect(screen.queryByTestId("write-off-filters") === null).toBe(isPhone);
             ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
                 expect(within(table).getByRole("columnheader", { name })).toBeTruthy());
         });
