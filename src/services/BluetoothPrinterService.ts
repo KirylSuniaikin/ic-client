@@ -3,6 +3,8 @@ import BluetoothSerial from "cordova-plugin-bluetooth-serial";
 import type { Order } from '../domains/order/types';
 import { buildTicketLines, resolveKitchenNote } from '../domains/menu/utils/orderLines';
 import { splitGrossVat } from '../shared/utils/decimalUtils';
+import { fetchKeetaOrder } from '../shared/api/keetaOrders';
+import type { KeetaOrderFeesTO } from '../domains/management/keeta/orders/types';
 
 function formatExternalId(id: string | number | null | undefined): string {
     if (!id) return "—";
@@ -41,6 +43,34 @@ function customerInfoLine(order: Order): string {
 function keetaOrderIdLine(order: Order): string {
     if (order.order_type !== "Keeta" || !order.external_id) return "";
     return `Order ID: ${order.external_id}\n`;
+}
+
+// Our totals cover the food only. A Keeta customer also pays Keeta's delivery and service fees, so the receipt
+// adds them and what the customer paid in all. Amounts are thousandths of a BHD, so the subtraction stays exact.
+function keetaCustomerLines(fees: KeetaOrderFeesTO | null): string {
+    if (!fees?.customerPaid || !fees.productPrice) return "";
+    const fils = (amount: string | null): number => Math.round(Number(amount ?? 0) * 1000);
+    const deliveryAndService = fils(fees.customerPaid) - fils(fees.productPrice) + fils(fees.discounts);
+    return [
+        fils(fees.discounts) > 0 ? `Keeta discount: -${(fils(fees.discounts) / 1000).toFixed(3)} BHD\n` : "",
+        `Delivery + service: ${(deliveryAndService / 1000).toFixed(3)} BHD\n`,
+        `Customer paid: ${(fils(fees.customerPaid) / 1000).toFixed(3)} BHD\n`,
+    ].join("");
+}
+
+/**
+ * Keeta's fee breakdown for a Keeta order's receipt, or null when there is none: a scraper Keeta order has no
+ * Keeta row (404), and a failed load must never stop the ticket from printing.
+ */
+export async function loadKeetaReceiptFees(order: Order): Promise<KeetaOrderFeesTO | null> {
+    if (order.order_type !== "Keeta") return null;
+    try {
+        const state = await fetchKeetaOrder(Number(order.id));
+        return state?.fees ?? null;
+    } catch (error: unknown) {
+        logger.warn("Keeta fees could not be loaded for the receipt of order", order.id, error);
+        return null;
+    }
 }
 
 // BHD has three decimals. Plain float math prints amounts like 12.150000000000002, so the ticket
@@ -225,7 +255,7 @@ class BluetoothPrinterService {
     }
 
     /** The whole ticket with its printer codes. The receipt preview renders this same text, so it cannot drift from the paper. */
-    formatOrderTicket(order: Order): string {
+    formatOrderTicket(order: Order, keetaFees: KeetaOrderFeesTO | null = null): string {
         const ESC = "\x1B";
         const LF = "\x0A";
         const alignLeft = ESC + "a" + "\x00";
@@ -262,6 +292,7 @@ class BluetoothPrinterService {
             `Total: ${totals.net} BHD\n`,
             `VAT: ${totals.vat} BHD\n`,
             `Grand TOTAL: ${totals.grand} BHD\n`,
+            keetaCustomerLines(keetaFees),
             "--------------------------\n",
             "220026867000002\n",
             "Flat/Shop No. 0,\n",
@@ -284,7 +315,7 @@ class BluetoothPrinterService {
             }
         }
 
-        const text = this.formatOrderTicket(order);
+        const text = this.formatOrderTicket(order, await loadKeetaReceiptFees(order));
 
         try {
             if (!this.isNativeBridgeAvailable()) {

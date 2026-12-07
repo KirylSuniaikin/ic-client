@@ -1,6 +1,8 @@
 import * as React from "react";
+import { useEffect, useState } from "react";
 import { Box } from "@mui/material";
-import BluetoothPrinterService from "../../../../../services/BluetoothPrinterService";
+import BluetoothPrinterService, { loadKeetaReceiptFees } from "../../../../../services/BluetoothPrinterService";
+import type { KeetaOrderFeesTO } from "../types";
 import type { Order } from "../../../../order/types";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import { parseReceipt } from "./receiptLines";
@@ -12,7 +14,19 @@ interface KeetaReceiptSheetProps {
 
 /** The receipt that goes out with a Keeta order, shown as the printer prints it. */
 export function KeetaReceiptSheet({ order, onClose }: KeetaReceiptSheetProps): React.JSX.Element {
-    const lines = parseReceipt(BluetoothPrinterService.formatOrderTicket(order));
+    const [fees, setFees] = useState<KeetaOrderFeesTO | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        loadKeetaReceiptFees(order).then(loaded => {
+            if (active) setFees(loaded);
+        });
+        return () => {
+            active = false;
+        };
+    }, [order]);
+
+    const lines = parseReceipt(BluetoothPrinterService.formatOrderTicket(order, fees));
 
     return (
         <ResponsiveSheet open onClose={onClose} title="Receipt" maxWidth={400} testId="keeta-receipt-sheet">

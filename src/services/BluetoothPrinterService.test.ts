@@ -9,6 +9,11 @@ function highlighted(line: string): string {
     return `${REVERSE_VIDEO_ON}${line}${REVERSE_VIDEO_OFF}`;
 }
 import type { Order, OrderItem } from "../domains/order/types";
+import { fetchKeetaOrder } from "../shared/api/keetaOrders";
+import type { KeetaOrderStateTO } from "../domains/management/keeta/orders/types";
+
+jest.mock("../shared/api/keetaOrders");
+const mockFetchKeetaOrder = jest.mocked(fetchKeetaOrder);
 
 // The real cordova plugin talks to a native SPP bridge that does not exist under Jest/jsdom, so
 // the underlying cordova-plugin-bluetooth-serial module (not the service) is mocked here -- the
@@ -389,6 +394,54 @@ describe("BluetoothPrinterService -- the order id of a Keeta order", () => {
         await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { order_type: "Talabat", external_id: "6060480373188573" }));
 
         expect(mockWriteCalls[0]).not.toContain("Order ID:");
+    });
+});
+
+describe("BluetoothPrinterService -- what a Keeta customer paid", () => {
+    const KEETA = { order_type: "Keeta", external_id: "6060483750042616", amount_paid: 3.78 } satisfies Partial<Order>;
+
+    function keetaState(fees: KeetaOrderStateTO["fees"]): KeetaOrderStateTO {
+        return { fees } as KeetaOrderStateTO;
+    }
+
+    it("prints Keeta's delivery and service fees and the customer's total under ours", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(keetaState({
+            productPrice: "3.780", discounts: "0.000", customerPaid: "4.283", merchantProductPrice: "3.780",
+            commission: "0.945", activityFee: null, payout: "2.731",
+        }));
+
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        expect(mockWriteCalls[0]).toContain(
+            "Grand TOTAL: 3.780 BHD\nDelivery + service: 0.503 BHD\nCustomer paid: 4.283 BHD\n");
+    });
+
+    it("prints Keeta's discount and keeps it out of the fees", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(keetaState({
+            productPrice: "3.780", discounts: "0.500", customerPaid: "3.783", merchantProductPrice: null,
+            commission: null, activityFee: null, payout: null,
+        }));
+
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        expect(mockWriteCalls[0]).toContain(
+            "Keeta discount: -0.500 BHD\nDelivery + service: 0.503 BHD\nCustomer paid: 3.783 BHD\n");
+    });
+
+    it("still prints the ticket, without the customer lines, when the fees cannot be loaded", async () => {
+        mockFetchKeetaOrder.mockRejectedValue(new Error("offline"));
+
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        expect(mockWriteCalls[0]).toContain("Grand TOTAL: 3.780 BHD\n");
+        expect(mockWriteCalls[0]).not.toContain("Customer paid");
+    });
+
+    it("never asks Keeta about another channel's order", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM]));
+
+        expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
+        expect(mockWriteCalls[0]).not.toContain("Customer paid");
     });
 });
 

@@ -661,6 +661,23 @@ describe("OrderCard — status and receipt of a Keeta history card", () => {
         expect(receipt).toContain("Grand TOTAL: 9.480 BHD");
     });
 
+    it("adds Keeta's fees and what the customer paid to the receipt", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState({
+            fees: {
+                productPrice: "9.480", discounts: null, customerPaid: "9.980", merchantProductPrice: null,
+                commission: "1.422", activityFee: null, payout: "8.058",
+            },
+        }));
+        renderCard(makeOrder({ status: "Delivered" }), undefined, true);
+
+        fireEvent.click(screen.getByRole("button", { name: "RECEIPT" }));
+
+        await waitFor(() => expect(screen.getByTestId("keeta-receipt").textContent).toContain("Customer paid: 9.980 BHD"));
+        const receipt = screen.getByTestId("keeta-receipt").textContent;
+        expect(receipt).toContain("Grand TOTAL: 9.480 BHD");
+        expect(receipt).toContain("Delivery + service: 0.500 BHD");
+    });
+
     it("has neither on the live board nor on another order's history card", () => {
         renderCard(makeOrder(), undefined);
         renderCard(makeOrder({ order_type: "Pick Up", status: "Picked Up" }), undefined, true);
