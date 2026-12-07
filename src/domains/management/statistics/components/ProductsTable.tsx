@@ -26,6 +26,7 @@ import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {formatStockUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
 import {BRAND_RED} from "../../../../shared/utils/theme";
 import CollapsibleCard from "./business/CollapsibleCard";
+import {DATA_GRID_SX, TABLE_FILTER_FIELD_SX} from "../../_shared/components/tableChrome";
 
 type Props = {
     /** Create and the inline settings are MANAGER / SUPER_MANAGER / OWNER only, like the server. */
@@ -291,27 +292,13 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
             )}
             <Box sx={{display: "flex", flexDirection: "column", gap: 1, mt: 1}}>
                 <CollapsibleCard title="Products">
-                    <Box>
-                        <Box sx={{display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 1}}>
-                            {canEdit && (
-                                <Button
-                                    variant="outlined"
-                                    size="small"
-                                    startIcon={<AddRoundedIcon/>}
-                                    onClick={() => setCreateOpen(true)}
-                                    data-testid="add-product"
-                                    sx={addButtonSx}
-                                >
-                                    Add product
-                                </Button>
-                            )}
-                        </Box>
+                    {/* Search and Add on one toolbar row above the grid, as above the purchases table. */}
+                    <Box sx={{display: "flex", alignItems: "center", gap: 1}}>
                         <TextField
                             variant="outlined"
                             size="small"
                             placeholder="Type to filter"
                             onChange={handleFilterParamChange}
-                            fullWidth
                             InputProps={{
                                 startAdornment: (
                                     <InputAdornment position="start">
@@ -319,25 +306,20 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
                                     </InputAdornment>
                                 ),
                             }}
-                            sx={{
-                                '& .MuiOutlinedInput-root': {
-                                    borderRadius: 3,
-                                    borderColor: '#a5a5a5',
-
-                                    '& fieldset': {borderColor: '#a5a5a5'},
-                                    '&:hover fieldset': {borderColor: '#a5a5a5'},
-                                    '&.Mui-focused fieldset': {
-                                        borderColor: '#a5a5a5'
-                                    },
-                                    '&.Mui-disabled fieldset': {borderColor: '#a5a5a5'}
-                                },
-                                '& .MuiInputLabel-root': {
-                                    color: '#6b7280',
-                                },
-
-                                '& .MuiInputBase-input': {py: 1, px: 1.5},
-                            }}
+                            sx={{...TABLE_FILTER_FIELD_SX, flex: 1, '& .MuiInputBase-input': {py: 1, px: 1.5}}}
                         />
+                        {canEdit && (
+                            <Button
+                                variant="outlined"
+                                size="small"
+                                startIcon={<AddRoundedIcon/>}
+                                onClick={() => setCreateOpen(true)}
+                                data-testid="add-product"
+                                sx={addButtonSx}
+                            >
+                                Add product
+                            </Button>
+                        )}
                     </Box>
                     <Box sx={{flex: 1, minHeight: 0, mt: 2}}>
                         <DataGrid rows={gridRows}
@@ -346,6 +328,7 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
                                   filterModel={filterModel}
                                   onFilterModelChange={setFilterModel}
                                   initialState={{pagination: {paginationModel: {pageSize: 25}}}}
+                                  sx={DATA_GRID_SX}
                         />
                     </Box>
                 </CollapsibleCard>

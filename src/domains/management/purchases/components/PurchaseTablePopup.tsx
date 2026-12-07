@@ -57,6 +57,7 @@ import { normalizeDecimal } from "../../../../shared/utils/decimalUtils";
 import { NumericField } from "./PurchaseTableRow";
 import { PurchaseInvoiceGroup } from "./PurchaseInvoiceGroup";
 import { PRODUCT_COLUMN_COUNT } from "./cellChrome";
+import { TABLE_CONTAINER_SX } from "../../_shared/components/tableChrome";
 import Decimal from "decimal.js-light";
 import { InfiniteScrollSentinel } from "../../../../shared/components/InfiniteScrollSentinel";
 import { useIncrementalList } from "../../../../shared/hooks/useIncrementalList";
@@ -617,12 +618,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                         <TableContainer
                             component={Paper}
                             elevation={0}
-                            sx={{
-                                borderRadius: 4,
-                                overflowX: "auto",
-                                WebkitOverflowScrolling: "touch",
-                                border: "1px solid rgba(0,0,0,0.08)",
-                            }}
+                            sx={TABLE_CONTAINER_SX}
                         >
                             <Table size="small" aria-label="purchases" sx={{ minWidth: 860 }}>
                                 <TableBody>
