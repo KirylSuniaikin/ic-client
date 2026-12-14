@@ -74,18 +74,33 @@ export interface WriteOffTO {
 // MANAGER and above only (null or absent for everyone else, and from a server that predates it).
 export interface WriteOffMonthsTO { months: string[]; totals?: Record<string, number> | null }
 
-// GET /api/write-offs/report?branchId&month=YYYY-MM → 200 WriteOffMonthReportTO
-// One branch's stored spoilage report for a business month, as a flat list. The server decides what
-// the caller sees: below MANAGER their own entries plus the kitchen's and no BD; MANAGER and above
-// every entry with costs.
-export interface WriteOffMonthReportTO {
+// GET /api/write-offs/report/entries → one page of a branch's spoilage report for a business month,
+// filtered and sorted on the server. The server decides what the caller sees: below MANAGER their own
+// entries plus the kitchen's and no BD; MANAGER and above every entry with costs.
+export type WriteOffEntriesSortColumn = "item" | "quantity" | "reason" | "inputer" | "date" | "cost";
+export interface WriteOffEntriesQuery {
+    page: number;                 // 0-based
+    size: number;
+    sort: { column: WriteOffEntriesSortColumn; dir: "asc" | "desc" } | null;   // null = newest first
+    inputers: string[];           // "staff-<id>" | "name-<typed name>"; empty = everyone
+    reasons: string[];            // WriteOffReason names; empty = every reason
+    item: string;                 // case-insensitive substring of the item name; blank = any
+}
+export interface WriteOffFilterOptionTO { key: string; label: string }
+export interface WriteOffReportEntriesTO {
     reportId: number | null;      // null when the month has no report yet (nothing recorded in it)
     month: string;                // "YYYY-MM"
     from: string;                 // "YYYY-MM-DD"
     to: string;
     showMoney: boolean;           // MANAGER and above
-    totalCost: number | null;     // BD, costed entries; null when showMoney is false
-    uncostedLines: number;        // in no total
-    entries: WriteOffTO[];        // newest first
-    entryCosts: Record<string, number>; // BD line cost by entry id, costed entries only; empty when showMoney is false
+    entries: WriteOffTO[];        // this page, in the requested order
+    entryCosts: Record<string, number>; // BD line cost by entry id, this page's costed entries; empty when showMoney is false
+    page: number;
+    size: number;
+    totalElements: number;        // entries matching the filters, every page
+    hasMore: boolean;
+    totalCost: number | null;     // BD over every entry matching the filters; null when showMoney is false
+    uncostedLines: number;        // entries matching the filters that are in no total
+    inputerOptions: WriteOffFilterOptionTO[];  // the whole month, whatever the filters
+    reasonOptions: WriteOffFilterOptionTO[];
 }

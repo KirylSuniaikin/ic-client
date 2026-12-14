@@ -1,11 +1,13 @@
 import { jest, describe, it, expect, beforeEach, beforeAll } from "@jest/globals";
-import type { CreateWriteOffRequest, WriteOffMonthReportTO, WriteOffMonthsTO, WriteOffPickerTO, WriteOffTO } from "../../domains/management/writeoffs/types";
+import type {
+    CreateWriteOffRequest, WriteOffMonthsTO, WriteOffPickerTO, WriteOffReportEntriesTO, WriteOffTO,
+} from "../../domains/management/writeoffs/types";
 
 // Uses the manual mock at __mocks__/client.ts.
 jest.mock("./client");
 
 import { authFetch, PreResponseNetworkError } from "./client";
-import { createWriteOff, deleteWriteOff, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReport } from "./management";
+import { createWriteOff, deleteWriteOff, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
 
 const mockAuthFetch = jest.mocked(authFetch);
 
@@ -96,26 +98,46 @@ describe("fetchWriteOffMonths", () => {
     });
 });
 
-describe("fetchWriteOffReport", () => {
-    it("GETs the report of one month of the branch", async () => {
-        const body: WriteOffMonthReportTO = {
-            reportId: 7, month: "2026-12", from: "2026-12-01", to: "2026-12-31",
-            showMoney: false, totalCost: null, uncostedLines: 0, entries: [makeEntry()], entryCosts: {},
+describe("fetchWriteOffReportEntries", () => {
+    const NO_QUERY = { page: 0, size: 30, sort: null, inputers: [], reasons: [], item: "" };
+
+    it("GETs one page of the month with no filter or sort params when none is set", async () => {
+        const body: WriteOffReportEntriesTO = {
+            reportId: 7, month: "2026-12", from: "2026-12-01", to: "2026-12-31", showMoney: false,
+            entries: [makeEntry()], entryCosts: {}, page: 0, size: 30, totalElements: 1, hasMore: false,
+            totalCost: null, uncostedLines: 0, inputerOptions: [], reasonOptions: [],
         };
         mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
 
-        const result = await fetchWriteOffReport(BRANCH, "2026-12");
+        const result = await fetchWriteOffReportEntries(BRANCH, "2026-12", NO_QUERY);
 
         const [url, init] = mockAuthFetch.mock.calls[0];
-        expect(url).toBe(`http://test-api.com/api/write-offs/report?branchId=${BRANCH}&month=2026-12`);
+        expect(url).toBe(`http://test-api.com/api/write-offs/report/entries?branchId=${BRANCH}&month=2026-12&page=0&size=30`);
         expect(init?.method).toBe("GET");
         expect(result).toEqual(body);
+    });
+
+    it("repeats inputers and reasons, never comma-joining a name, and sends sort and trimmed item", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 200));
+
+        await fetchWriteOffReportEntries(BRANCH, "2026-12", {
+            page: 2, size: 30, sort: { column: "cost", dir: "desc" },
+            inputers: ["staff-3", "name-Smith, John"], reasons: ["SPOILAGE", "TESTING"], item: " dough ",
+        });
+
+        const params = new URL(String(mockAuthFetch.mock.calls[0][0])).searchParams;
+        expect(params.get("page")).toBe("2");
+        expect(params.get("sort")).toBe("cost");
+        expect(params.get("dir")).toBe("desc");
+        expect(params.getAll("inputers")).toEqual(["staff-3", "name-Smith, John"]);
+        expect(params.getAll("reasons")).toEqual(["SPOILAGE", "TESTING"]);
+        expect(params.get("item")).toBe("dough");
     });
 
     it("throws HTTP <status> on failure", async () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
-        await expect(fetchWriteOffReport(BRANCH, "2026-12")).rejects.toThrow("HTTP 403");
+        await expect(fetchWriteOffReportEntries(BRANCH, "2026-12", NO_QUERY)).rejects.toThrow("HTTP 403");
     });
 });
 

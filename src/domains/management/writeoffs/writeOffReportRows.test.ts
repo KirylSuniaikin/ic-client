@@ -1,9 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
-import {
-    NO_FILTERS, filterRows, hasActiveFilter, inputerOptions, nextSort, reasonOptions, selectSortDir, sortRows,
-    summariseRows, toReportRows,
-} from "./writeOffReportRows";
-import type { WriteOffMonthReportTO, WriteOffTO } from "./types";
+import { NO_FILTERS, hasActiveFilter, nextSort, pruneFilters, selectSortDir, toReportRows } from "./writeOffReportRows";
+import type { WriteOffTO } from "./types";
 
 function entry(id: number, overrides: Partial<WriteOffTO> = {}): WriteOffTO {
     return {
@@ -15,109 +12,42 @@ function entry(id: number, overrides: Partial<WriteOffTO> = {}): WriteOffTO {
     };
 }
 
-function report(overrides: Partial<WriteOffMonthReportTO> = {}): WriteOffMonthReportTO {
-    return {
-        reportId: 1, month: "2026-12", from: "2026-12-01", to: "2026-12-31",
-        showMoney: true, totalCost: 0, uncostedLines: 0, entries: [], entryCosts: {},
-        ...overrides,
-    };
-}
-
-const staffFood = { reason: "STAFF_FOOD", reasonLabel: "Staff Food", reasonGroup: "STAFF_MEALS" } as const;
-
 describe("writeOffReportRows", () => {
     describe("toReportRows", () => {
-        it("should order rows newest first, then by id highest first, when times tie", () => {
-            const rows = toReportRows(report({
-                entries: [
-                    entry(1, { recordedAt: "2026-12-02T10:00:00" }),
-                    entry(4, { recordedAt: "2026-12-03T10:00:00" }),
-                    entry(7, { recordedAt: "2026-12-02T10:00:00" }),
-                ],
-            }));
+        it("should keep the server's order", () => {
+            const rows = toReportRows({ entries: [entry(1), entry(4), entry(7)], entryCosts: {} });
 
-            expect(rows.map(r => r.entry.id)).toEqual([4, 7, 1]);
+            expect(rows.map(r => r.entry.id)).toEqual([1, 4, 7]);
         });
 
         it("should take the cost from entryCosts and leave it null when the entry has none", () => {
-            const rows = toReportRows(report({ entries: [entry(1), entry(2)], entryCosts: { "1": 2.5 } }));
+            const rows = toReportRows({ entries: [entry(1), entry(2)], entryCosts: { "1": 2.5 } });
 
             expect(rows.find(r => r.entry.id === 1)?.cost).toBe(2.5);
             expect(rows.find(r => r.entry.id === 2)?.cost).toBeNull();
         });
 
-        it("should key a staff member by id and an unlinked row by the typed name", () => {
-            const rows = toReportRows(report({
-                entries: [
-                    entry(3, { staffId: 8, inputerName: "Omar" }),
-                    entry(2, { staffId: null, inputerName: "Zed" }),
-                    entry(1, { staffId: null, inputerName: null }),
-                ],
-            }));
+        it("should name a row with no inputer Unknown", () => {
+            const rows = toReportRows({ entries: [entry(1, { staffId: null, inputerName: null })], entryCosts: {} });
 
-            expect(rows.map(r => [r.inputerKey, r.inputerName])).toEqual([
-                ["staff-8", "Omar"], ["name-Zed", "Zed"], ["name-", "Unknown"],
-            ]);
+            expect(rows[0].inputerName).toBe("Unknown");
         });
     });
 
-    describe("filter options", () => {
-        const rows = toReportRows(report({
-            entries: [
-                entry(1, { staffId: 8, inputerName: "omar" }),
-                entry(2, { staffId: 3, inputerName: "Ali" }),
-                entry(3, { staffId: 8, inputerName: "omar", ...staffFood }),
-                entry(4, { staffId: null, inputerName: "Zed" }),
-            ],
-        }));
+    describe("pruneFilters", () => {
+        const inputers = [{ key: "staff-3", label: "Ali" }];
+        const reasons = [{ key: "SPOILAGE", label: "Spoilage" }];
 
-        it("should list each inputer once, by name, when several rows share a person", () => {
-            expect(inputerOptions(rows)).toEqual([
-                { key: "staff-3", label: "Ali" }, { key: "staff-8", label: "omar" }, { key: "name-Zed", label: "Zed" },
-            ]);
+        it("should drop a person or reason the month no longer has and keep the item text", () => {
+            const filters = { inputers: ["staff-3", "staff-8"], reasons: ["STAFF_FOOD"], item: "dough" };
+
+            expect(pruneFilters(filters, inputers, reasons)).toEqual({ inputers: ["staff-3"], reasons: [], item: "dough" });
         });
 
-        it("should list each reason that occurs once, by label", () => {
-            expect(reasonOptions(rows)).toEqual([
-                { key: "SPOILAGE", label: "Spoilage" }, { key: "STAFF_FOOD", label: "Staff Food" },
-            ]);
-        });
-    });
+        it("should return the same object when nothing is dropped", () => {
+            const filters = { inputers: ["staff-3"], reasons: ["SPOILAGE"], item: "" };
 
-    describe("filterRows", () => {
-        const rows = toReportRows(report({
-            entries: [
-                entry(1, { staffId: 8, inputerName: "Omar", itemName: "Mozzarella" }),
-                entry(2, { staffId: 3, inputerName: "Ali", itemName: "Pepperoni" }),
-                entry(3, { staffId: 8, inputerName: "Omar", itemName: "Pepperoni Pizza", ...staffFood }),
-            ],
-        }));
-        const ids = (filters: Partial<typeof NO_FILTERS>): number[] =>
-            filterRows(rows, { ...NO_FILTERS, ...filters }).map(r => r.entry.id).sort();
-
-        it("should keep every row when no filter is set", () => {
-            expect(ids({})).toEqual([1, 2, 3]);
-        });
-
-        it("should keep one person's rows when filtered by inputer", () => {
-            expect(ids({ inputers: ["staff-8"] })).toEqual([1, 3]);
-        });
-
-        it("should keep the rows of any of the picked people", () => {
-            expect(ids({ inputers: ["staff-8", "staff-3"] })).toEqual([1, 2, 3]);
-        });
-
-        it("should keep one reason's rows when filtered by reason", () => {
-            expect(ids({ reasons: ["STAFF_FOOD"] })).toEqual([3]);
-        });
-
-        it("should match the item text anywhere in the name, ignoring case and outer spaces", () => {
-            expect(ids({ item: "  PEPP " })).toEqual([2, 3]);
-        });
-
-        it("should require every set filter to match when several are combined", () => {
-            expect(ids({ inputers: ["staff-8"], item: "pepp" })).toEqual([3]);
-            expect(ids({ inputers: ["staff-3"], reasons: ["STAFF_FOOD"] })).toEqual([]);
+            expect(pruneFilters(filters, inputers, reasons)).toBe(filters);
         });
     });
 
@@ -131,41 +61,6 @@ describe("writeOffReportRows", () => {
             expect(hasActiveFilter({ ...NO_FILTERS, inputers: ["staff-3"] })).toBe(true);
             expect(hasActiveFilter({ ...NO_FILTERS, reasons: ["SPOILAGE"] })).toBe(true);
             expect(hasActiveFilter({ ...NO_FILTERS, item: "x" })).toBe(true);
-        });
-    });
-
-    describe("sortRows", () => {
-        const rows = toReportRows(report({
-            entries: [
-                entry(1, { itemName: "Mozzarella", quantity: 500, recordedAt: "2026-12-01T10:00:00" }),
-                entry(2, { itemName: "basil", quantity: 20, recordedAt: "2026-12-03T10:00:00" }),
-                entry(3, { itemName: "Dough", quantity: null, recordedAt: "2026-12-02T10:00:00" }),
-            ],
-            entryCosts: { "1": 1.25, "2": 0.05 },
-        }));
-        const order = (column: "item" | "quantity" | "cost" | "date", dir: "asc" | "desc"): number[] =>
-            sortRows(rows, { column, dir }).map(r => r.entry.id);
-
-        it("should keep the report's newest-first order when nothing is sorted", () => {
-            expect(sortRows(rows, null).map(r => r.entry.id)).toEqual([2, 3, 1]);
-        });
-
-        it("should sort item names A to Z ignoring case", () => {
-            expect(order("item", "asc")).toEqual([2, 3, 1]);
-            expect(order("item", "desc")).toEqual([1, 3, 2]);
-        });
-
-        it("should sort by cost with an uncosted line last in both directions", () => {
-            expect(order("cost", "desc")).toEqual([1, 2, 3]);
-            expect(order("cost", "asc")).toEqual([2, 1, 3]);
-        });
-
-        it("should sort by quantity with a missing quantity last", () => {
-            expect(order("quantity", "desc")).toEqual([1, 2, 3]);
-        });
-
-        it("should sort by date oldest first when ascending", () => {
-            expect(order("date", "asc")).toEqual([1, 3, 2]);
         });
     });
 
@@ -185,25 +80,6 @@ describe("writeOffReportRows", () => {
         it("should turn a popover sort off when the active direction is picked again", () => {
             expect(selectSortDir({ column: "item", dir: "asc" }, "item", "asc")).toBeNull();
             expect(selectSortDir({ column: "item", dir: "asc" }, "item", "desc")).toEqual({ column: "item", dir: "desc" });
-        });
-    });
-
-    describe("summariseRows", () => {
-        const rows = toReportRows(report({
-            entries: [entry(1), entry(2), entry(3)],
-            entryCosts: { "1": 0.1, "2": 0.2 },
-        }));
-
-        it("should total the costed rows to 3 decimals and count the uncosted one when money is shown", () => {
-            expect(summariseRows(rows, true)).toEqual({ entryCount: 3, totalCost: 0.3, uncostedLines: 1 });
-        });
-
-        it("should give a zero total for no rows when money is shown", () => {
-            expect(summariseRows([], true)).toEqual({ entryCount: 0, totalCost: 0, uncostedLines: 0 });
-        });
-
-        it("should give only the entry count when money is not shown", () => {
-            expect(summariseRows(rows, false)).toEqual({ entryCount: 3, totalCost: null, uncostedLines: 0 });
         });
     });
 });

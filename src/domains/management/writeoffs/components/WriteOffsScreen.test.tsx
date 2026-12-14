@@ -1,9 +1,9 @@
 import { jest, describe, it, expect, beforeEach, beforeAll, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
-import type { WriteOffMonthReportTO, WriteOffPickerTO, WriteOffTO } from "../types";
+import type { WriteOffEntriesQuery, WriteOffPickerTO, WriteOffReportEntriesTO, WriteOffTO } from "../types";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
@@ -14,13 +14,13 @@ import {
     downloadBusinessSheet,
     fetchWriteOffMonths,
     fetchWriteOffPicker,
-    fetchWriteOffReport,
+    fetchWriteOffReportEntries,
 } from "../../../../shared/api/management";
 import { WriteOffsScreen } from "./WriteOffsScreen";
 
 const mockFetchPicker = jest.mocked(fetchWriteOffPicker);
 const mockFetchMonths = jest.mocked(fetchWriteOffMonths);
-const mockFetchReport = jest.mocked(fetchWriteOffReport);
+const mockFetchReport = jest.mocked(fetchWriteOffReportEntries);
 const mockCreate = jest.mocked(createWriteOff);
 const mockDelete = jest.mocked(deleteWriteOff);
 const mockDownload = jest.mocked(downloadBusinessSheet);
@@ -60,20 +60,34 @@ function makeEntry(id: number, overrides: Partial<WriteOffTO> = {}): WriteOffTO 
     };
 }
 
-function makeReport(overrides: Partial<WriteOffMonthReportTO> = {}): WriteOffMonthReportTO {
+function makeReport(overrides: Partial<WriteOffReportEntriesTO> = {}): WriteOffReportEntriesTO {
     return {
         reportId: 11,
         month: "2026-12",
         from: "2026-12-01",
         to: "2026-12-31",
         showMoney: false,
+        entries: [makeEntry(2, { staffId: 4, inputerName: "Sara" }), makeEntry(1)],
+        entryCosts: {},
+        page: 0,
+        size: 30,
+        totalElements: 2,
+        hasMore: false,
         totalCost: null,
         uncostedLines: 0,
-        entries: [makeEntry(1), makeEntry(2, { staffId: 4, inputerName: "Sara" })],
-        entryCosts: {},
+        inputerOptions: [{ key: "staff-3", label: "Ali" }, { key: "staff-4", label: "Sara" }],
+        reasonOptions: [{ key: "SPOILAGE", label: "Spoilage" }],
         ...overrides,
     };
 }
+
+/** What the table last asked the server for. */
+function lastQuery(): WriteOffEntriesQuery {
+    const calls = mockFetchReport.mock.calls;
+    return calls[calls.length - 1][2];
+}
+
+const FIRST_PAGE = { page: 0, size: 30 };
 
 function makePicker(): WriteOffPickerTO {
     return {
@@ -224,7 +238,7 @@ describe("WriteOffsScreen", () => {
         it("is the topbar button and opens the current month's report for the selected branch", async () => {
             await openCurrentMonth();
 
-            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12");
+            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining(FIRST_PAGE));
             expect(screen.queryByRole("button", { name: "New spoilage entry" })).toBeNull();
         });
 
@@ -239,10 +253,17 @@ describe("WriteOffsScreen", () => {
 
     describe("report table", () => {
         const staffFood = { reason: "STAFF_FOOD", reasonLabel: "Staff Food", reasonGroup: "STAFF_MEALS" } as const;
-        const managerReport = (): WriteOffMonthReportTO => makeReport({
+        const OPTIONS = {
+            inputerOptions: [
+                { key: "staff-3", label: "Ali" }, { key: "staff-9", label: "Lina" }, { key: "staff-8", label: "Omar" },
+            ],
+            reasonOptions: [{ key: "SPOILAGE", label: "Spoilage" }, { key: "STAFF_FOOD", label: "Staff Food" }],
+        };
+        const managerReport = (): WriteOffReportEntriesTO => makeReport({
             showMoney: true,
             totalCost: 21.84,
             uncostedLines: 1,
+            totalElements: 6,
             entries: [
                 makeEntry(1, { ...staffFood, itemName: "Margherita", recordedAt: "2026-12-04T10:00:00" }),
                 makeEntry(2, { staffId: 8, inputerName: "Omar", recordedAt: "2026-12-03T10:00:00" }),
@@ -255,6 +276,17 @@ describe("WriteOffsScreen", () => {
                 }),
             ],
             entryCosts: { "1": 12.34, "2": 3, "3": 3.5, "5": 2, "4": 1 },
+            ...OPTIONS,
+        });
+        /** The server's answer for Omar's entries: what the table shows once that filter is sent. */
+        const omarReport = (): WriteOffReportEntriesTO => makeReport({
+            showMoney: true,
+            totalCost: 6.5,
+            uncostedLines: 1,
+            totalElements: 3,
+            entries: managerReport().entries.filter(e => e.staffId === 8),
+            entryCosts: { "2": 3, "3": 3.5 },
+            ...OPTIONS,
         });
 
         const rowIds = (): (string | null)[] =>
@@ -282,13 +314,11 @@ describe("WriteOffsScreen", () => {
             fireEvent.change(screen.getByRole("textbox", { name: "Search item" }), { target: { value: text } });
             closePopover();
         };
-        const totalText = (): string | null => screen.getByTestId("write-off-total-row").textContent;
-
-        it("gives a cook one table of the entries served, with no BD", async () => {
+        it("gives a cook one table of the entries served, in the server's order, with no BD", async () => {
             await openCurrentMonth(StaffRoles.COOK);
 
             expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-1"]);
-            expect(screen.queryByTestId("write-off-summary")).toBeNull();
+            expect(lastQuery()).toEqual({ ...FIRST_PAGE, sort: null, inputers: [], reasons: [], item: "" });
             expect(screen.queryByText(/BD/)).toBeNull();
             expect(screen.queryByRole("columnheader", { name: "Cost (BD)" })).toBeNull();
             expect(screen.queryByTestId("write-off-total-row")).toBeNull();
@@ -301,21 +331,21 @@ describe("WriteOffsScreen", () => {
             expect(screen.getByRole("button", { name: "Filter by item" })).toBeTruthy();
             expect(screen.getByRole("button", { name: "Filter by reason" })).toBeTruthy();
             expect(screen.getByRole("button", { name: "Filter by inputer" })).toBeTruthy();
-            expect(screen.queryByRole("button", { name: "Show filters" })).toBeNull();
         });
 
-        it("offers in the header checklists only the people and reasons the month has", async () => {
+        it("offers in the header checklists the whole month's people and reasons, not only the loaded rows", async () => {
             stubMatchMedia(true);
+            mockFetchReport.mockResolvedValue(makeReport({ inputerOptions: [...makeReport().inputerOptions, { key: "name-Zed", label: "Zed" }] }));
             await openCurrentMonth(StaffRoles.COOK);
 
             openHeader("Filter by inputer");
-            expectCheckboxes(["Ali", "Sara"]);
+            expectCheckboxes(["Ali", "Sara", "Zed"]);
             closePopover();
             openHeader("Filter by reason");
             expectCheckboxes(["Spoilage"]);
         });
 
-        it("gives a manager every entry newest first, costs and the month total", async () => {
+        it("gives a manager the entries, costs and the server's month total", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
 
             await openCurrentMonth(StaffRoles.MANAGER);
@@ -323,82 +353,92 @@ describe("WriteOffsScreen", () => {
             expect(rowIds()).toEqual([
                 "write-off-row-1", "write-off-row-2", "write-off-row-3", "write-off-row-5", "write-off-row-4", "write-off-row-6",
             ]);
-            expect(screen.queryByTestId("write-off-summary")).toBeNull();
             expect(within(screen.getByTestId("write-off-row-1")).getByText("12.340")).toBeTruthy();
             expect(within(screen.getByTestId("write-off-row-6")).getByText("uncosted")).toBeTruthy();
             expect(within(screen.getByTestId("write-off-total-row")).getByText("21.840")).toBeTruthy();
         });
 
-        it("shows what one person's entries cost when a manager filters by that person", async () => {
+        it("asks the server for one person's entries from the first page and shows their total", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
-            openHeader("Filter by inputer");
-            expectCheckboxes(["Ali", "Lina", "Omar"]);
-            closePopover();
+            mockFetchReport.mockResolvedValue(omarReport());
 
             tick("Filter by inputer", "Omar");
 
-            expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-6"]);
+            await waitFor(() => expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-6"]));
+            expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, inputers: ["staff-8"] }));
             expect(within(screen.getByTestId("write-off-total-row")).getByText("6.500")).toBeTruthy();
             expect(screen.getByRole("button", { name: "Filter by inputer" }).getAttribute("data-active")).toBe("true");
         });
 
-        it("adds up several people picked in the inputer filter", async () => {
+        it("stacks the filters in one request and clears them all at once", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
             tick("Filter by inputer", "Omar");
             tick("Filter by inputer", "Lina");
-
-            expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-4", "write-off-row-6"]);
-            expect(totalText()).toContain("7.500");
-        });
-
-        it("stacks the reason and item filters on top of the person and clears them all at once", async () => {
-            mockFetchReport.mockResolvedValue(managerReport());
-            await openCurrentMonth(StaffRoles.MANAGER);
-
-            tick("Filter by inputer", "Omar");
             tick("Filter by reason", "Staff Food");
-            expect(rowIds()).toEqual(["write-off-row-3", "write-off-row-6"]);
-            expect(totalText()).toContain("3.500");
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({
+                ...FIRST_PAGE, inputers: ["staff-8", "staff-9"], reasons: ["STAFF_FOOD"],
+            })));
 
             fireEvent.click(screen.getByTestId("write-off-clear-filters"));
-            expect(rowIds()).toHaveLength(6);
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));
+        });
+
+        it("sends the item search after a pause in typing", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+            const callsBefore = mockFetchReport.mock.calls.length;
 
             searchItem("margh");
-            expect(rowIds()).toEqual(["write-off-row-1"]);
 
-            searchItem("no such item");
-            expect(rowIds()).toEqual([]);
+            expect(mockFetchReport.mock.calls.length).toBe(callsBefore);
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, item: "margh" })));
+        });
+
+        it("keeps the headers and offers Clear filters when nothing matches", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+            mockFetchReport.mockResolvedValue(makeReport({ ...OPTIONS, showMoney: true, totalCost: 0, entries: [], totalElements: 0 }));
+
+            tick("Filter by reason", "Spoilage");
+
+            await waitFor(() => expect(rowIds()).toEqual([]));
             expect(screen.getByTestId("write-off-empty").textContent).toContain("No entries match the filters");
-            // The headers stay, so the filter that emptied the table can still be changed.
             expect(screen.getByRole("button", { name: "Filter by item" })).toBeTruthy();
 
+            mockFetchReport.mockResolvedValue(managerReport());
             fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-            expect(rowIds()).toHaveLength(6);
+            await waitFor(() => expect(rowIds()).toHaveLength(6));
             expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
         });
 
-        it("sorts by cost biggest first, then smallest first, then back to newest first, uncosted last", async () => {
+        it("drops a picked person the month no longer has", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+            mockFetchReport.mockResolvedValue(makeReport({
+                ...omarReport(), inputerOptions: OPTIONS.inputerOptions.filter(o => o.key !== "staff-8"),
+            }));
+
+            tick("Filter by inputer", "Omar");
+
+            await waitFor(() => expect(lastQuery().inputers).toEqual([]));
+        });
+
+        it("asks the server to sort by cost biggest first, then smallest first, then newest first again", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
             openHeader("Cost (BD)");
-            expect(rowIds()).toEqual([
-                "write-off-row-1", "write-off-row-3", "write-off-row-2", "write-off-row-5", "write-off-row-4", "write-off-row-6",
-            ]);
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, sort: { column: "cost", dir: "desc" } })));
             openHeader("Cost (BD)");
-            expect(rowIds()).toEqual([
-                "write-off-row-4", "write-off-row-5", "write-off-row-2", "write-off-row-3", "write-off-row-1", "write-off-row-6",
-            ]);
-            expect(totalText()).toContain("21.840");
+            await waitFor(() => expect(lastQuery().sort).toEqual({ column: "cost", dir: "asc" }));
             openHeader("Cost (BD)");
-            expect(rowIds()[0]).toBe("write-off-row-1");
-            expect(rowIds()[5]).toBe("write-off-row-6");
+            await waitFor(() => expect(lastQuery().sort).toBeNull());
         });
 
-        it("sorts item names A to Z from the item header's popover", async () => {
+        it("asks for item names A to Z from the item header's popover", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
@@ -406,15 +446,92 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(screen.getByTestId("sort-asc"));
             closePopover();
 
-            expect(rowIds()[rowIds().length - 1]).toBe("write-off-row-1"); // "Margherita" after every "Item n"
+            await waitFor(() => expect(lastQuery().sort).toEqual({ column: "item", dir: "asc" }));
         });
 
         it("says No entries when the month has none", async () => {
-            mockFetchReport.mockResolvedValue(makeReport({ reportId: null, entries: [] }));
+            mockFetchReport.mockResolvedValue(makeReport({ reportId: null, entries: [], totalElements: 0 }));
 
             await openCurrentMonth(StaffRoles.COOK);
 
             expect(screen.getByTestId("write-off-empty").textContent).toBe("No entries");
+        });
+
+        it("opens the next month unfiltered after a filtered one is closed", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+            tick("Filter by inputer", "Omar");
+            await waitFor(() => expect(lastQuery().inputers).toEqual(["staff-8"]));
+
+            fireEvent.click(screen.getByRole("button", { name: "back" }));
+            fireEvent.click(await screen.findByTestId("write-off-month-2026-10"));
+
+            await waitFor(() => expect(mockFetchReport).toHaveBeenLastCalledWith(
+                "branch-uuid", "2026-10", expect.objectContaining({ inputers: [], sort: null })));
+        });
+    });
+
+    describe("infinite scroll", () => {
+        let observerCallback: IntersectionObserverCallback | null = null;
+        let observed: Element[] = [];
+
+        class FakeIntersectionObserver implements IntersectionObserver {
+            readonly root: Element | Document | null = null;
+            readonly rootMargin: string = "";
+            readonly thresholds: ReadonlyArray<number> = [];
+
+            constructor(callback: IntersectionObserverCallback) {
+                observerCallback = callback;
+            }
+
+            observe = (target: Element): void => { observed.push(target); };
+            unobserve = (): void => undefined;
+            disconnect = (): void => { observed = []; };
+            takeRecords = (): IntersectionObserverEntry[] => [];
+        }
+
+        const scrollToBottom = (): void => {
+            act(() => {
+                observerCallback?.(
+                    observed.map(target => ({ isIntersecting: true, target }) as IntersectionObserverEntry),
+                    {} as IntersectionObserver,
+                );
+            });
+        };
+
+        beforeEach(() => {
+            observerCallback = null;
+            observed = [];
+            (global as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeIntersectionObserver;
+        });
+
+        afterEach(() => {
+            Reflect.deleteProperty(global, "IntersectionObserver");
+        });
+
+        it("loads the next page when the row near the bottom scrolls into view, then stops", async () => {
+            mockFetchReport.mockResolvedValueOnce(makeReport({ hasMore: true, totalElements: 3 }));
+            let finishPage: (page: WriteOffReportEntriesTO) => void = () => undefined;
+            mockFetchReport.mockReturnValueOnce(new Promise(resolve => { finishPage = resolve; }));
+            await openCurrentMonth();
+            expect(observed).toEqual([screen.getByTestId("write-off-load-more")]);
+
+            scrollToBottom();
+
+            expect(lastQuery()).toEqual(expect.objectContaining({ page: 1, size: 30 }));
+            expect(screen.getByLabelText("Loading more entries")).toBeTruthy();
+            await act(async () => finishPage(makeReport({ page: 1, entries: [makeEntry(7)], totalElements: 3 })));
+            expect(screen.queryAllByTestId(/^write-off-row-/).map(r => r.getAttribute("data-testid")))
+                .toEqual(["write-off-row-2", "write-off-row-1", "write-off-row-7"]);
+            expect(screen.queryByTestId("write-off-load-more")).toBeNull();
+            expect(mockFetchReport).toHaveBeenCalledTimes(2);
+        });
+
+        it("offers no load-more row when the first page is the whole month", async () => {
+            await openCurrentMonth();
+
+            expect(screen.queryByTestId("write-off-load-more")).toBeNull();
+            expect(observed).toEqual([]);
         });
     });
 
@@ -437,7 +554,7 @@ describe("WriteOffsScreen", () => {
                 itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "SPOILAGE", note: null, branchId: "branch-uuid",
             }));
             await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
-            await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12"));
+            await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining({ page: 0 })));
             await waitFor(() => expect(mockFetchMonths).toHaveBeenCalledTimes(2));
         });
 
@@ -448,7 +565,7 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(screen.getByTestId("write-off-month-2026-10"));
             await screen.findByTestId("write-off-report");
 
-            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-10");
+            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-10", expect.objectContaining(FIRST_PAGE));
             expect(screen.queryByRole("button", { name: "Add entry" })).toBeNull();
         });
     });
@@ -465,6 +582,7 @@ describe("WriteOffsScreen", () => {
 
             await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(1));
             await waitFor(() => expect(mockFetchReport).toHaveBeenCalledTimes(1));
+            expect(lastQuery()).toEqual(expect.objectContaining(FIRST_PAGE));
         });
 
         it("keeps the row and shows the alert when delete is refused", async () => {
