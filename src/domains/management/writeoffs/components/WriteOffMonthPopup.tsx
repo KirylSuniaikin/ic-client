@@ -1,16 +1,14 @@
 import * as React from "react";
 import { useMemo, useState } from "react";
-import { Alert, Box, Button, Dialog, IconButton, Skeleton, Stack, useMediaQuery } from "@mui/material";
+import { Alert, Box, Button, Dialog, Skeleton, Stack } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import theme, { BRAND_RED } from "../../../../shared/utils/theme";
-import { WriteOffReportFilters } from "./WriteOffReportFilters";
+import { BRAND_RED } from "../../../../shared/utils/theme";
 import { WriteOffReportTable } from "./WriteOffReportTable";
 import {
-    filterRows, hasActiveFilter, inputerOptions, NO_FILTERS, reasonOptions, summariseRows, toReportRows,
+    filterRows, hasActiveFilter, inputerOptions, NO_FILTERS, reasonOptions, sortRows, summariseRows, toReportRows,
 } from "../writeOffReportRows";
-import type { WriteOffFilters } from "../writeOffReportRows";
+import type { WriteOffFilters, WriteOffSort } from "../writeOffReportRows";
 import type { WriteOffMonth } from "../writeOffMonths";
 import type { WriteOffMonthReportTO, WriteOffTO } from "../types";
 
@@ -28,10 +26,10 @@ type WriteOffMonthPopupProps = {
 };
 
 /**
- * One month's spoilage report as one flat table, like the sheet it replaced, with column filters
- * (inputer, reason, item): open from the start on a PC, behind the search button in the top bar on a
- * phone where they would push the table off the screen. Hiding the filters clears them, so the table is
- * never filtered by something out of sight. The server decides what the caller may see: their own entries
+ * One month's spoilage report as one flat table, like the sheet it replaced. Filters and sorting sit
+ * in the column headers (see {@link WriteOffReportTable}); a filtered header turns red and a
+ * "Clear filters" button appears, so the table is never filtered by something out of sight. Closing
+ * the month resets both. The server decides what the caller may see: their own entries
  * and the kitchen's for everyone, other people's entries and every BD amount from MANAGER up.
  * Filtering by a person shows what that person's entries cost. Full-screen and full-width like the
  * purchases table; on a phone the table scrolls inside its own box.
@@ -40,32 +38,26 @@ export function WriteOffMonthPopup({
     month, onClose, report, loading, error, onDismissError, canAddEntry, onAddEntry, onDeleteClick,
 }: WriteOffMonthPopupProps): React.JSX.Element {
     const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);
-    const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-    // null until the search button is used: then the screen size decides, so a phone that first
-    // renders as wide (useMediaQuery settles after mount) still starts with the filters hidden.
-    const [filtersToggled, setFiltersToggled] = useState<boolean | null>(null);
-    const filtersOpen = filtersToggled ?? !isMobile;
+    const [sort, setSort] = useState<WriteOffSort | null>(null);
     const rows = useMemo(() => (report === null ? [] : toReportRows(report)), [report]);
     const inputers = useMemo(() => inputerOptions(rows), [rows]);
     const reasons = useMemo(() => reasonOptions(rows), [rows]);
     const showMoney = report !== null && report.showMoney;
-    // A person or reason with no entry left (deleted, or another month) falls back to "everything"
-    // rather than an empty table nobody can explain.
+    // A person or reason with no entry left (deleted, or another month) drops out of the filter
+    // rather than leaving an empty table nobody can explain.
     const activeFilters = useMemo<WriteOffFilters>(() => ({
-        inputer: inputers.some(option => option.key === filters.inputer) ? filters.inputer : NO_FILTERS.inputer,
-        reason: reasons.some(option => option.key === filters.reason) ? filters.reason : NO_FILTERS.reason,
+        inputers: filters.inputers.filter(key => inputers.some(option => option.key === key)),
+        reasons: filters.reasons.filter(key => reasons.some(option => option.key === key)),
         item: filters.item,
     }), [filters, inputers, reasons]);
-    const visibleRows = useMemo(() => filterRows(rows, activeFilters), [rows, activeFilters]);
-    const summary = useMemo(() => summariseRows(visibleRows, showMoney), [visibleRows, showMoney]);
+    const filteredRows = useMemo(() => filterRows(rows, activeFilters), [rows, activeFilters]);
+    const visibleRows = useMemo(() => sortRows(filteredRows, sort), [filteredRows, sort]);
+    const summary = useMemo(() => summariseRows(filteredRows, showMoney), [filteredRows, showMoney]);
+    const filtered = hasActiveFilter(activeFilters);
 
-    const toggleFilters = (): void => {
-        if (filtersOpen) setFilters(NO_FILTERS);
-        setFiltersToggled(!filtersOpen);
-    };
     const handleClose = (): void => {
         setFilters(NO_FILTERS);
-        setFiltersToggled(null);
+        setSort(null);
         onClose();
     };
 
@@ -81,16 +73,6 @@ export function WriteOffMonthPopup({
                 onBack={handleClose}
                 actions={
                     <Stack direction="row" alignItems="center" gap={1}>
-                        {report !== null && (
-                            <IconButton
-                                aria-label={filtersOpen ? "Hide filters" : "Show filters"}
-                                aria-pressed={filtersOpen}
-                                onClick={toggleFilters}
-                                sx={filtersOpen ? { bgcolor: "action.selected" } : undefined}
-                            >
-                                <SearchRoundedIcon />
-                            </IconButton>
-                        )}
                         {canAddEntry && (
                             <Button
                                 variant="outlined"
@@ -129,20 +111,28 @@ export function WriteOffMonthPopup({
                     )
                 ) : (
                     <Box data-testid="write-off-report">
-                        {filtersOpen && (
-                            <WriteOffReportFilters
-                                filters={activeFilters}
-                                onChange={setFilters}
-                                inputers={inputers}
-                                reasons={reasons}
-                            />
+                        {filtered && visibleRows.length > 0 && (
+                            <Button
+                                size="small"
+                                onClick={() => setFilters(NO_FILTERS)}
+                                sx={{ mb: 1, textTransform: "none", fontWeight: 700, color: BRAND_RED }}
+                                data-testid="write-off-clear-filters"
+                            >
+                                Clear filters
+                            </Button>
                         )}
                         <WriteOffReportTable
                             rows={visibleRows}
                             summary={summary}
                             showMoney={showMoney}
-                            filtered={hasActiveFilter(activeFilters)}
+                            filtered={filtered}
                             onDeleteClick={onDeleteClick}
+                            filters={activeFilters}
+                            onFiltersChange={setFilters}
+                            sort={sort}
+                            onSortChange={setSort}
+                            inputerOptions={inputers}
+                            reasonOptions={reasons}
                         />
                     </Box>
                 )}

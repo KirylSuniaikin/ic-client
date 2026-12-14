@@ -1,6 +1,7 @@
 import { describe, it, expect } from "@jest/globals";
 import {
-    FILTER_ANY, NO_FILTERS, filterRows, hasActiveFilter, inputerOptions, reasonOptions, summariseRows, toReportRows,
+    NO_FILTERS, filterRows, hasActiveFilter, inputerOptions, nextSort, reasonOptions, selectSortDir, sortRows,
+    summariseRows, toReportRows,
 } from "./writeOffReportRows";
 import type { WriteOffMonthReportTO, WriteOffTO } from "./types";
 
@@ -99,11 +100,15 @@ describe("writeOffReportRows", () => {
         });
 
         it("should keep one person's rows when filtered by inputer", () => {
-            expect(ids({ inputer: "staff-8" })).toEqual([1, 3]);
+            expect(ids({ inputers: ["staff-8"] })).toEqual([1, 3]);
+        });
+
+        it("should keep the rows of any of the picked people", () => {
+            expect(ids({ inputers: ["staff-8", "staff-3"] })).toEqual([1, 2, 3]);
         });
 
         it("should keep one reason's rows when filtered by reason", () => {
-            expect(ids({ reason: "STAFF_FOOD" })).toEqual([3]);
+            expect(ids({ reasons: ["STAFF_FOOD"] })).toEqual([3]);
         });
 
         it("should match the item text anywhere in the name, ignoring case and outer spaces", () => {
@@ -111,8 +116,8 @@ describe("writeOffReportRows", () => {
         });
 
         it("should require every set filter to match when several are combined", () => {
-            expect(ids({ inputer: "staff-8", item: "pepp" })).toEqual([3]);
-            expect(ids({ inputer: "staff-3", reason: "STAFF_FOOD" })).toEqual([]);
+            expect(ids({ inputers: ["staff-8"], item: "pepp" })).toEqual([3]);
+            expect(ids({ inputers: ["staff-3"], reasons: ["STAFF_FOOD"] })).toEqual([]);
         });
     });
 
@@ -123,9 +128,63 @@ describe("writeOffReportRows", () => {
         });
 
         it("should be true when any filter is set", () => {
-            expect(hasActiveFilter({ ...NO_FILTERS, inputer: "staff-3" })).toBe(true);
-            expect(hasActiveFilter({ ...NO_FILTERS, reason: "SPOILAGE" })).toBe(true);
-            expect(hasActiveFilter({ inputer: FILTER_ANY, reason: FILTER_ANY, item: "x" })).toBe(true);
+            expect(hasActiveFilter({ ...NO_FILTERS, inputers: ["staff-3"] })).toBe(true);
+            expect(hasActiveFilter({ ...NO_FILTERS, reasons: ["SPOILAGE"] })).toBe(true);
+            expect(hasActiveFilter({ ...NO_FILTERS, item: "x" })).toBe(true);
+        });
+    });
+
+    describe("sortRows", () => {
+        const rows = toReportRows(report({
+            entries: [
+                entry(1, { itemName: "Mozzarella", quantity: 500, recordedAt: "2026-12-01T10:00:00" }),
+                entry(2, { itemName: "basil", quantity: 20, recordedAt: "2026-12-03T10:00:00" }),
+                entry(3, { itemName: "Dough", quantity: null, recordedAt: "2026-12-02T10:00:00" }),
+            ],
+            entryCosts: { "1": 1.25, "2": 0.05 },
+        }));
+        const order = (column: "item" | "quantity" | "cost" | "date", dir: "asc" | "desc"): number[] =>
+            sortRows(rows, { column, dir }).map(r => r.entry.id);
+
+        it("should keep the report's newest-first order when nothing is sorted", () => {
+            expect(sortRows(rows, null).map(r => r.entry.id)).toEqual([2, 3, 1]);
+        });
+
+        it("should sort item names A to Z ignoring case", () => {
+            expect(order("item", "asc")).toEqual([2, 3, 1]);
+            expect(order("item", "desc")).toEqual([1, 3, 2]);
+        });
+
+        it("should sort by cost with an uncosted line last in both directions", () => {
+            expect(order("cost", "desc")).toEqual([1, 2, 3]);
+            expect(order("cost", "asc")).toEqual([2, 1, 3]);
+        });
+
+        it("should sort by quantity with a missing quantity last", () => {
+            expect(order("quantity", "desc")).toEqual([1, 2, 3]);
+        });
+
+        it("should sort by date oldest first when ascending", () => {
+            expect(order("date", "asc")).toEqual([1, 3, 2]);
+        });
+    });
+
+    describe("nextSort / selectSortDir", () => {
+        it("should cycle a number column biggest first, then smallest first, then off", () => {
+            const first = nextSort(null, "cost");
+            expect(first).toEqual({ column: "cost", dir: "desc" });
+            const second = nextSort(first, "cost");
+            expect(second).toEqual({ column: "cost", dir: "asc" });
+            expect(nextSort(second, "cost")).toBeNull();
+        });
+
+        it("should start a text column A to Z and replace another column's sort", () => {
+            expect(nextSort({ column: "cost", dir: "desc" }, "item")).toEqual({ column: "item", dir: "asc" });
+        });
+
+        it("should turn a popover sort off when the active direction is picked again", () => {
+            expect(selectSortDir({ column: "item", dir: "asc" }, "item", "asc")).toBeNull();
+            expect(selectSortDir({ column: "item", dir: "asc" }, "item", "desc")).toEqual({ column: "item", dir: "desc" });
         });
     });
 
