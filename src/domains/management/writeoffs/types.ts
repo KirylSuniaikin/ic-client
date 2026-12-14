@@ -88,4 +88,6 @@ export interface WriteOffMonthReportTO {
     uncostedLines: number;        // in no total
     entries: WriteOffTO[];        // newest first
     entryCosts: Record<string, number>; // BD line cost by entry id, costed entries only; empty when showMoney is false
+    /** Server-built name, e.g. "dec-26-BH-HID-andrew" (no name segment before the first entry). Absent from an older backend. */
+    title?: string | null;
 }

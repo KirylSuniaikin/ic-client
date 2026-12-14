@@ -293,6 +293,19 @@ describe("ShiftTablePopup", () => {
             expect(mockGetReport).not.toHaveBeenCalled();
         });
 
+        it("does not compose a title for a new report: the server names it on create", async () => {
+            mockCreateReport.mockImplementation(() => new Promise(() => {}));
+            renderPopup({ mode: "new", shiftReportId: undefined });
+            await findRows(1);
+            expect(screen.getByText("New shift report")).toBeTruthy();
+            pickStaff(bodyRows()[0], "riley.cook");
+
+            fireEvent.click(saveButton());
+
+            expect(mockCreateReport).toHaveBeenCalledTimes(1);
+            expect(mockCreateReport.mock.calls[0][0]).not.toHaveProperty("title");
+        });
+
         // A failed load leaves the table empty, and an edit replaces the report's shifts wholesale:
         // saving it would erase every shift in the report.
         it("keeps Save disabled when the report fails to load", async () => {

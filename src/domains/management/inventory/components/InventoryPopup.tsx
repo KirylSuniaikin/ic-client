@@ -25,7 +25,6 @@ import {
     TextField,
     Typography
 } from "@mui/material";
-import {dateFormatter} from "../../../../shared/utils/dateFormatter";
 import {InventoryTableRow, QuantityField} from "./InventoryTableRow";
 
 type InventoryPopupProps = {
@@ -89,7 +88,8 @@ export default function InventoryPopup({
                     const data = products.filter(p => p.isInventory).map(mapProductToRow);
                     if (alive) {
                         isDataLoadedRef.current = true;
-                        setTitle((dateFormatter() + "-" + branch.branchName + "-" + author.userName).toLowerCase());
+                        // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
+                        setTitle("");
                         setRows(data);
                     }
                 } else {
@@ -162,7 +162,6 @@ export default function InventoryPopup({
             setSaving(true);
             if (mode === "new") {
                 const report: IManagementResponse = await createReport({
-                    title,
                     type: "INVENTORY",
                     branchNo: branch.branchNo!,
                     userId: author.id,
@@ -212,7 +211,7 @@ export default function InventoryPopup({
                         textOverflow: "ellipsis",
                     }}
                 >
-                    {title}
+                    {title || "New inventory report"}
                 </Typography>
                 <Box flex={1} />
                 <Typography>Total: <b>{total}</b></Typography>

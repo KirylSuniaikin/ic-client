@@ -160,13 +160,13 @@ describe("AccountingReportPopup", () => {
         it("renders under the LTR emotion cache", async () => {
             renderPopup();
             await findTable();
-            expect(screen.getByDisplayValue("july-adl")).toBeTruthy();
+            expect(screen.getByText("july-adl")).toBeTruthy();
         });
 
         it("renders under the RTL emotion cache", async () => {
             renderPopup({}, "rtl");
             await findTable();
-            expect(screen.getByDisplayValue("july-adl")).toBeTruthy();
+            expect(screen.getByText("july-adl")).toBeTruthy();
         });
     });
 
@@ -189,24 +189,13 @@ describe("AccountingReportPopup", () => {
             expect(screen.getAllByRole("row").length).toBe(2);
         });
 
-        it("names a new report after the CURRENT month even when today is day 1-3 (no rollback, unlike Inventory)", async () => {
-            // try/finally (rather than a bare useRealTimers() as the last statement) so a failed
-            // assertion still restores real timers — otherwise every later test in this file
-            // would inherit fake timers and the 10s waitFor in findTable would cascade timeouts.
-            jest.useFakeTimers();
-            try {
-                jest.setSystemTime(new Date("2026-07-02T09:00:00"));
+        it("does not compose a title for a new report: the server names it on create", async () => {
+            renderPopup({ mode: "new", reportId: undefined });
+            await findTable();
 
-                renderPopup({ mode: "new", reportId: undefined });
-                await findTable();
-
-                // dateFormatter("-", "en", false) -> "jul-26", then + "-" + branch.locale.toUpperCase().
-                // Inventory's own call site (unaffected by this fix) would have rolled this back to
-                // "jun-26-...".
-                expect(screen.getByDisplayValue(/^jul-26-ADL$/)).toBeTruthy();
-            } finally {
-                jest.useRealTimers();
-            }
+            expect(screen.getByText("New accounting report")).toBeTruthy();
+            // Read-only: the title is not an input any more.
+            expect(screen.queryByPlaceholderText("Report title")).toBeNull();
         });
 
         it("survives a report payload with no entries", async () => {
@@ -224,7 +213,7 @@ describe("AccountingReportPopup", () => {
             renderPopup();
             await findTable();
 
-            expect(screen.getByDisplayValue("july-adl")).toBeTruthy();
+            expect(screen.getByText("july-adl")).toBeTruthy();
         });
     });
 
@@ -757,19 +746,23 @@ describe("AccountingReportPopup", () => {
         });
     });
 
-    describe("validation", () => {
-        it("blocks save when the title is empty", async () => {
-            const onSaved = jest.fn();
-            renderPopup({ onSaved });
+    describe("naming", () => {
+        it("sends no title on create and shows the name the server returns", async () => {
+            mockCreateReport.mockResolvedValue(report({ title: "jul-26-BH-ADL-amal" }));
+            renderPopup({ mode: "new", reportId: undefined });
             await findTable();
 
-            fireEvent.change(screen.getByDisplayValue("july-adl"), { target: { value: "  " } });
+            const row = screen.getAllByRole("row")[1];
+            fireEvent.change(within(row).getByPlaceholderText("0"), { target: { value: "12" } });
+            const combos = within(row).getAllByRole("combobox");
+            fireEvent.mouseDown(combos[combos.length - 1]);
+            await waitFor(() => expect(screen.getByRole("option", { name: "Supplies" })).toBeTruthy());
+            fireEvent.click(screen.getByRole("option", { name: "Supplies" }));
             fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-            await waitFor(() =>
-                expect(screen.getByText("Report title is required.")).toBeTruthy()
-            );
-            expect(onSaved).not.toHaveBeenCalled();
+            await waitFor(() => expect(mockCreateReport).toHaveBeenCalledTimes(1));
+            expect(mockCreateReport.mock.calls[0][0]).not.toHaveProperty("title");
+            expect(await screen.findByText("jul-26-BH-ADL-amal")).toBeTruthy();
         });
     });
 });
