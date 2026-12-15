@@ -309,7 +309,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
             {/* Toggle between Menu and Schedule tabs — only visible to MANAGER/city-level roles */}
             {showScheduleToggle && (
                 <Box sx={{
-                    px: 1, pt: 2, pb: 1,
+                    px: 2, pt: 1, pb: 1,
                     flexShrink: 0,
                     backgroundColor: "#fbfaf6",
                     overflowX: 'auto',

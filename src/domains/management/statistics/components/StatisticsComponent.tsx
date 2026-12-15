@@ -181,7 +181,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                 backgroundColor: "#fbfaf6"
             }}>
                 <Box sx={{
-                    px: 1, pt: 2, pb: 1,
+                    px: 1, pb: 1,
                     flexShrink: 0,
                     backgroundColor: "#fbfaf6",
                     overflowX: 'auto',
@@ -207,7 +207,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
 
                 {showFilterRow && (
                     <Box sx={{
-                        px: 1, pb: 1,
+                        // Room for the outlined Branch label, which sits above the field's box.
+                        px: 1, pt: 1.5, pb: 1,
                         flexShrink: 0,
                         backgroundColor: "#fbfaf6",
                         display: "flex",
