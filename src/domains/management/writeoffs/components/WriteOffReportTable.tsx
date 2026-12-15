@@ -54,7 +54,19 @@ export function WriteOffReportTable({ rows, summary, showMoney, filtered, onDele
                             <TableCell sx={{ fontWeight: 600 }}>{entry.itemName}</TableCell>
                             <TableCell sx={{ ...NOWRAP, fontVariantNumeric: "tabular-nums" }}>{formatWriteOffQuantity(entry.quantity, entry.unit)}</TableCell>
                             <TableCell>{entry.reasonLabel}</TableCell>
-                            <TableCell>{inputerName}</TableCell>
+                            <TableCell>
+                                {inputerName}
+                                {entry.recordedByName && entry.recordedByName !== inputerName && (
+                                    <Typography
+                                        variant="caption"
+                                        component="div"
+                                        color="text.secondary"
+                                        data-testid={`write-off-recorded-by-${entry.id}`}
+                                    >
+                                        by {entry.recordedByName}
+                                    </Typography>
+                                )}
+                            </TableCell>
                             <TableCell sx={{ ...NOWRAP, color: "text.secondary" }}>{formatBahrainDateTime(entry.recordedAt) ?? "—"}</TableCell>
                             {showMoney && (
                                 <TableCell align="right" sx={TABLE_MONEY_SX}>

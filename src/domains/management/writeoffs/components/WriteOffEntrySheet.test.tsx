@@ -1,9 +1,9 @@
 import { jest, describe, it, expect, beforeAll } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { WriteOffEntrySheet } from "./WriteOffEntrySheet";
+import { WriteOffEntrySheet, resolveForWhom } from "./WriteOffEntrySheet";
 import type { WriteOffDraft } from "./WriteOffEntrySheet";
-import type { WriteOffPickerItem, WriteOffPickerTO } from "../types";
+import type { WriteOffPersonOption, WriteOffPickerItem, WriteOffPickerTO } from "../types";
 
 function makeItem(overrides: Partial<WriteOffPickerItem>): WriteOffPickerItem {
     return {
@@ -317,5 +317,88 @@ describe("WriteOffEntrySheet", () => {
             resolveSave();
             await waitFor(() => expect(saveButton().textContent).toBe("Save spoilage entry"));
         });
+    });
+});
+
+const PEOPLE: WriteOffPersonOption[] = [
+    { staffId: 7, name: "Ahmed Ali", branchName: "Riffa" },
+    { staffId: 8, name: "Sara Khan", branchName: "Riffa" },
+];
+
+function renderManagerSheet(onSubmit = jest.fn<Promise<void>, [WriteOffDraft]>().mockResolvedValue(undefined)) {
+    render(
+        <WriteOffEntrySheet
+            open
+            onClose={jest.fn<void, []>()}
+            picker={{ ...makePicker(), people: PEOPLE }}
+            onSubmit={onSubmit}
+        />,
+    );
+    return { onSubmit };
+}
+
+function forWhomInput(): HTMLInputElement {
+    const input = screen.getByTestId("write-off-for-whom");
+    if (!(input instanceof HTMLInputElement)) throw new Error("for-whom is not an input");
+    return input;
+}
+
+describe("WriteOffEntrySheet — for whom (MANAGER and above)", () => {
+    it("is not shown when the server sends no people list", () => {
+        renderSheet();
+        expect(screen.queryByTestId("write-off-for-whom")).toBeNull();
+    });
+
+    it("books to the manager themselves when left empty", async () => {
+        const { onSubmit } = renderManagerSheet();
+        fillValidGramsForm();
+
+        fireEvent.click(saveButton());
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ forStaffId: null, forName: null });
+    });
+
+    it("sends the picked staff member's id", async () => {
+        const { onSubmit } = renderManagerSheet();
+        fillValidGramsForm();
+        fireEvent.keyDown(forWhomInput(), { key: "ArrowDown" });
+        fireEvent.click(screen.getByRole("option", { name: /Sara Khan/ }));
+
+        fireEvent.click(saveButton());
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ forStaffId: 8, forName: null });
+    });
+
+    it("sends a typed name for someone with no account", async () => {
+        const { onSubmit } = renderManagerSheet();
+        fillValidGramsForm();
+        fireEvent.change(forWhomInput(), { target: { value: "  Investor Yousif " } });
+
+        fireEvent.click(saveButton());
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ forStaffId: null, forName: "Investor Yousif" });
+    });
+
+    it("caps a typed name at 100 characters", () => {
+        renderManagerSheet();
+        expect(forWhomInput().maxLength).toBe(100);
+    });
+});
+
+describe("resolveForWhom", () => {
+    it("matches a typed name to the one staff member with that name, any case", () => {
+        expect(resolveForWhom(" ahmed ali ", PEOPLE)).toEqual({ forStaffId: 7, forName: null });
+    });
+
+    it("keeps a typed name as a name when two staff members share it", () => {
+        const twins = [...PEOPLE, { staffId: 9, name: "Ahmed Ali", branchName: "Muharraq" }];
+        expect(resolveForWhom("Ahmed Ali", twins)).toEqual({ forStaffId: null, forName: "Ahmed Ali" });
+    });
+
+    it("treats a blank name as nobody", () => {
+        expect(resolveForWhom("   ", PEOPLE)).toEqual({ forStaffId: null, forName: null });
     });
 });

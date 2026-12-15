@@ -23,7 +23,14 @@ export interface WriteOffPickerItem {
     unit: MeasureUnit | null;     // MENU_ITEM always "PIECES"; PRODUCT may be null
 }
 export interface WriteOffReasonOption { reason: WriteOffReason; label: string; group: WriteOffReasonGroup }
-export interface WriteOffPickerTO { items: WriteOffPickerItem[]; reasons: WriteOffReasonOption[] }
+// Someone a MANAGER or above may record an entry for. `people` is null (or absent, from an older
+// server) for everyone else: they always record for themselves.
+export interface WriteOffPersonOption { staffId: number; name: string; branchName: string | null }
+export interface WriteOffPickerTO {
+    items: WriteOffPickerItem[];
+    reasons: WriteOffReasonOption[];
+    people?: WriteOffPersonOption[] | null;
+}
 
 // POST /api/write-offs  → 200 WriteOffTO
 export interface CreateWriteOffRequest {
@@ -33,6 +40,10 @@ export interface CreateWriteOffRequest {
     reason: WriteOffReason;
     note: string | null;          // trimmed, ≤ 500, blank → null
     branchId: string | null;      // honoured server-side for SUPER_MANAGER/OWNER only
+    // Who it is for — MANAGER and above only; both null/absent = the caller. At most one is set:
+    // forStaffId for a staff member, forName for a person with no account (e.g. an investor).
+    forStaffId?: number | null;
+    forName?: string | null;     // trimmed, ≤ 100
 }
 
 // DELETE /api/write-offs/{id} → 204
@@ -50,7 +61,8 @@ export interface WriteOffTO {
     branchId: string;
     branchName: string | null;
     staffId: number | null;
-    inputerName: string | null;
+    inputerName: string | null;     // who the entry is for
+    recordedByName?: string | null; // who typed it in; null for imported rows
     source: WriteOffSource;
     recordedAt: string;           // Bahrain wall-clock ISO local, e.g. "2026-12-01T13:05:00"
     createdAt: string;

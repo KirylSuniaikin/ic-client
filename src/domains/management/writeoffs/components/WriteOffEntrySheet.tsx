@@ -11,6 +11,7 @@ import { parseQuantity, quantityPatternFor } from "../writeOffQuantity";
 import type {
     CreateWriteOffRequest,
     WriteOffItemType,
+    WriteOffPersonOption,
     WriteOffPickerItem,
     WriteOffPickerTO,
     WriteOffReason,
@@ -26,6 +27,27 @@ type WriteOffEntrySheetProps = {
 };
 
 const NOTE_MAX_LENGTH = 500;
+const FOR_NAME_MAX_LENGTH = 100;
+
+/** A picked staff member, a typed name, or null for "myself". */
+type ForWhom = WriteOffPersonOption | string | null;
+
+/**
+ * Who the entry is for, as the request carries it. A typed name that is exactly one staff member's
+ * name (any case) is that staff member, so typing "Ahmed" instead of picking him still books to him.
+ */
+export function resolveForWhom(
+    forWhom: ForWhom,
+    people: WriteOffPersonOption[],
+): Pick<WriteOffDraft, "forStaffId" | "forName"> {
+    if (forWhom === null) return { forStaffId: null, forName: null };
+    if (typeof forWhom !== "string") return { forStaffId: forWhom.staffId, forName: null };
+    const name = forWhom.trim();
+    if (name === "") return { forStaffId: null, forName: null };
+    const matches = people.filter(p => p.name.trim().toLowerCase() === name.toLowerCase());
+    if (matches.length === 1) return { forStaffId: matches[0].staffId, forName: null };
+    return { forStaffId: null, forName: name };
+}
 
 const GROUP_HEADINGS: Record<WriteOffItemType, string> = {
     MENU_ITEM: "Menu items",
@@ -73,6 +95,9 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
     const [quantity, setQuantity] = useState<string>("");
     const [reason, setReason] = useState<WriteOffReason | "">("");
     const [note, setNote] = useState<string>("");
+    // Only MANAGER and above get a people list from the server; everyone else records for themselves.
+    const people = picker.people ?? null;
+    const [forWhom, setForWhom] = useState<ForWhom>(null);
     const [submitting, setSubmitting] = useState<boolean>(false);
     const [formError, setFormError] = useState<string | null>(null);
 
@@ -106,6 +131,7 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
             quantity: parsedQuantity,
             reason,
             note: trimmedNote === "" ? null : trimmedNote,
+            ...(people === null ? {} : resolveForWhom(forWhom, people)),
         };
 
         try {
@@ -195,6 +221,53 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
                     <MenuItem key={option.reason} value={option.reason}>{option.label}</MenuItem>
                 ))}
             </TextField>
+
+            {people !== null && (
+                <Autocomplete<WriteOffPersonOption, false, false, true>
+                    freeSolo
+                    options={people}
+                    value={forWhom}
+                    onChange={(_, next) => setForWhom(next)}
+                    // Free text is kept as typed, so a name not in the list (an investor) can be saved.
+                    onInputChange={(_, text, reason) => {
+                        if (reason === "input") setForWhom(text === "" ? null : text);
+                    }}
+                    getOptionLabel={option => (typeof option === "string" ? option : option.name)}
+                    getOptionKey={option => (typeof option === "string" ? option : `staff-${option.staffId}`)}
+                    isOptionEqualToValue={(option, value) =>
+                        typeof value !== "string" && option.staffId === value.staffId}
+                    renderOption={(props, option) => {
+                        const { key, ...rest } = props;
+                        return (
+                            <Box component="li" key={key} {...rest}>
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography sx={{ fontSize: "0.95rem" }}>{option.name}</Typography>
+                                    {option.branchName && (
+                                        <Typography variant="caption" sx={{ color: "#8a807a" }}>
+                                            {option.branchName}
+                                        </Typography>
+                                    )}
+                                </Box>
+                            </Box>
+                        );
+                    }}
+                    slotProps={{ popper: { sx: { zIndex: SHEET_Z_INDEX + 10 } } }}
+                    renderInput={params => (
+                        <TextField
+                            {...params}
+                            label="For whom (optional)"
+                            placeholder="Me"
+                            helperText="Leave empty for yourself. Pick a staff member or type any name, e.g. an investor"
+                            inputProps={{
+                                ...params.inputProps,
+                                maxLength: FOR_NAME_MAX_LENGTH,
+                                "data-testid": "write-off-for-whom",
+                            }}
+                        />
+                    )}
+                    sx={{ mb: 2, ...FIELD_SX }}
+                />
+            )}
 
             <TextField
                 label="Note (optional)"
