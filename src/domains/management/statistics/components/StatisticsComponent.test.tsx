@@ -64,7 +64,7 @@ const emptyStats = {
 } as unknown as StatsResponse;
 
 async function switchTab(name: string): Promise<void> {
-    await userEvent.click(screen.getByRole("button", { name }));
+    await userEvent.click(screen.getByRole("tab", { name }));
 }
 
 function renderWithTwoBranches(): ReturnType<typeof render> {
@@ -94,7 +94,7 @@ describe("StatisticsComponent", () => {
         it("offers the Business tab to an OWNER", () => {
             renderAs(StaffRoles.OWNER);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeTruthy();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeTruthy();
         });
 
         it("hides the Business tab from a SUPER_MANAGER, who sees every other tab", () => {
@@ -102,20 +102,20 @@ describe("StatisticsComponent", () => {
             // what proves the gate is OWNER-only rather than just "not a cook".
             renderAs(StaffRoles.SUPER_MANAGER);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
-            expect(screen.queryByRole("button", { name: "Performance" })).toBeTruthy();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Performance" })).toBeTruthy();
         });
 
         it("hides the Business tab from a MANAGER", () => {
             renderAs(StaffRoles.MANAGER);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
         });
 
         it("hides the Business tab from a COOK", () => {
             renderAs(StaffRoles.COOK);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
         });
 
         it("shows no branch control and no date-range button on Business", async () => {
@@ -245,7 +245,7 @@ describe("StatisticsComponent", () => {
                 </ManagementBranchScopeProvider>
             );
 
-            expect(screen.getByRole("button", { name: "Delivery" })).toBeTruthy();
+            expect(screen.getByRole("tab", { name: "Delivery" })).toBeTruthy();
         });
 
         it("hides it from a role that cannot read the delivery endpoints", () => {
@@ -255,8 +255,8 @@ describe("StatisticsComponent", () => {
                 </ManagementBranchScopeProvider>
             );
 
-            expect(screen.queryByRole("button", { name: "Delivery" })).toBeNull();
-            expect(screen.queryByRole("button", { name: "Performance" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Delivery" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Performance" })).toBeNull();
         });
     });
 

@@ -32,3 +32,18 @@ export function summarizeRows(rows: Row[]): RowSummary {
 export function distinctVendors(rows: Row[]): string[] {
     return Array.from(new Set(rows.map((r) => r.vendor).filter((v) => v !== ""))).sort((a, b) => a.localeCompare(b));
 }
+
+/** What the phone's "Sort by" offers; a PC sorts from the column headers to the same effect. */
+export type ConsumptionSort = "spent" | "usage" | "name";
+
+export const CONSUMPTION_SORTS: ReadonlyArray<{value: ConsumptionSort; label: string}> = [
+    {value: "spent", label: "Spent, high → low"},
+    {value: "usage", label: "Usage, high → low"},
+    {value: "name", label: "Name, A → Z"},
+];
+
+export function sortRows(rows: Row[], sort: ConsumptionSort): Row[] {
+    const sorted = [...rows];
+    if (sort === "name") return sorted.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted.sort((a, b) => b[sort] - a[sort]);
+}

@@ -1,6 +1,7 @@
 import React, {useCallback, useState} from 'react';
-import {Box, Button, CircularProgress, ToggleButton, ToggleButtonGroup} from '@mui/material';
+import {Box, Button, CircularProgress} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
+import {SectionTabs} from "../../_shared/components/SectionTabs";
 import {ConsumptionStatistics} from "../../consumption/components/ConsumptionStatistics";
 import {VendorSpendCard} from "../../consumption/components/VendorSpendCard";
 import {DoughUsageTable} from "./DoughUsageTable";
@@ -178,53 +179,22 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                     overflowX: 'auto',
                     whiteSpace: 'nowrap'
                 }}>
-                    <ToggleButtonGroup
-                        exclusive
+                    <SectionTabs<StatsMode>
                         value={mode}
-                        onChange={(_, v) => v && setMode(v)}
-                        size="small"
-                        sx={{
-                            columnGap: 1,
-                            '& .MuiToggleButtonGroup-grouped': {
-                                border: '1px solid #e0e0e0',
-                                borderRadius: 999,
-                                margin: 0,
-                                '&:not(:first-of-type)': {
-                                    marginLeft: 0,
-                                    borderLeft: '1px solid #e0e0e0',
-                                },
-                            },
-                            '& .MuiToggleButton-root': {
-                                textTransform: 'none',
-                                px: 2,
-                            },
-                            '& .MuiToggleButton-root.Mui-selected': {
-                                backgroundColor: '#E44B4C',
-                                color: '#fff',
-                                borderColor: '#E44B4C',
-                                '&:hover': {backgroundColor: '#d23c3d', borderColor: '#d23c3d'},
-                            },
-                        }}
-                    >
-                        {canSeePerformance && (
-                            <ToggleButton value="Performance">Performance</ToggleButton>
-                        )}
-                        {canSeeBusiness && (
-                            <ToggleButton value="Business">Business</ToggleButton>
-                        )}
-                        {/* Same gate as Performance, and not a cosmetic one: every endpoint
-                            behind this tab is /api/management/delivery/**, which is
-                            MANAGER-and-up. */}
-                        {canSeePerformance && (
-                            <ToggleButton value="Delivery">Delivery</ToggleButton>
-                        )}
-                        <ToggleButton value="Consumption">Consumption</ToggleButton>
-                        <ToggleButton value="Pricing">Pricing</ToggleButton>
-                        <ToggleButton value="Reports">Reports</ToggleButton>
-                        {(role === StaffRoles.MANAGER || hasCityAccess(role)) && (
-                            <ToggleButton value="Shifts">Shifts</ToggleButton>
-                        )}
-                    </ToggleButtonGroup>
+                        onChange={setMode}
+                        ariaLabel="Statistics sections"
+                        options={[
+                            { value: "Performance", label: "Performance", visible: canSeePerformance },
+                            { value: "Business", label: "Business", visible: canSeeBusiness },
+                            // Same gate as Performance, and not a cosmetic one: every endpoint behind
+                            // this tab is /api/management/delivery/**, which is MANAGER-and-up.
+                            { value: "Delivery", label: "Delivery", visible: canSeePerformance },
+                            { value: "Consumption", label: "Consumption" },
+                            { value: "Pricing", label: "Pricing" },
+                            { value: "Reports", label: "Reports" },
+                            { value: "Shifts", label: "Shifts", visible: role === StaffRoles.MANAGER || hasCityAccess(role) },
+                        ]}
+                    />
                 </Box>
 
                 {showFilterRow && (
