@@ -43,10 +43,11 @@ jest.mock("../../../../shared/api/public");
 
 import { fetchStatistics } from "../../../../shared/api/public";
 import {
-    getBusinessStats, getComponentCosts, getMenuCostCards, updateComponentCost
+    fetchDoughUsage, getBusinessStats, getComponentCosts, getMenuCostCards, updateComponentCost
 } from "../../../../shared/api/management";
 
 const mockFetchStatistics = jest.mocked(fetchStatistics);
+const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
 const mockCostCards = jest.mocked(getMenuCostCards);
 const mockComponents = jest.mocked(getComponentCosts);
 const mockBusinessStats = jest.mocked(getBusinessStats);
@@ -117,6 +118,7 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFetchStatistics.mockResolvedValue(emptyStats);
+        mockFetchDoughUsage.mockResolvedValue([]);
         mockCostCards.mockResolvedValue({
             cards: [], menuItemsWithoutRecipe: [],
             costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
@@ -149,7 +151,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.COOK);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
@@ -158,7 +162,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.SUPERVISOR);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
@@ -167,7 +173,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.REVIEWER);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });

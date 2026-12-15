@@ -40,7 +40,7 @@ import type {
     SalarySlipForm,
     StaffOption
 } from '../../domains/management/shift/types';
-import type { CourierProductivity, DashboardQuery, DashboardResponse, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
+import type { CourierProductivity, DashboardQuery, DashboardResponse, DeliveryAvailabilityStats, DoughUsageTO, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../domains/management/config/types';
 import type { BlackListCstmr } from '../../domains/management/blacklist/types';
 import type {
@@ -936,6 +936,26 @@ export async function fetchDeliveryAvailabilityStats(
 ): Promise<DeliveryAvailabilityStats> {
     const res = await authFetch(
         BASE_URL + `/management/delivery/availability-stats?start_date=${startDate}` +
+        `&finish_date=${finishDate}&branchId=${joinedBranchIds}`,
+        { method: "GET", headers: { Accept: "application/json" } }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+/**
+ * Dough used per type per business day (Statistics -> Consumption). Its own endpoint so every
+ * role that opens Statistics can read it: /api/get_statistics, which used to carry it as
+ * `doughUsageTOS`, is MANAGER-and-up. The window is the trailing ten closed business days whatever
+ * the dates sent; the dates are required by the endpoint for parity with get_statistics.
+ */
+export async function fetchDoughUsage(
+    startDate: string,
+    finishDate: string,
+    joinedBranchIds: string
+): Promise<DoughUsageTO[]> {
+    const res = await authFetch(
+        BASE_URL + `/stats/dough-usage?start_date=${startDate}` +
         `&finish_date=${finishDate}&branchId=${joinedBranchIds}`,
         { method: "GET", headers: { Accept: "application/json" } }
     );

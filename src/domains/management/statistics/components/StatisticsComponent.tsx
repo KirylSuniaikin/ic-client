@@ -52,8 +52,9 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     const multiScope = useMultiBranchScope(fallbackBranch);
     const singleScope = useBranchScope(fallbackBranch);
 
-    // Computed BEFORE useStatistics: it also decides whether the delivery fetches are worth
-    // making, and /api/management/delivery/** is MANAGER-and-up.
+    // Computed BEFORE useStatistics: it also decides whether get_statistics and the delivery
+    // fetches are made at all -- /api/get_statistics and /api/management/delivery/** are both
+    // MANAGER-and-up. Dough usage (Consumption) comes from its own endpoint for every role.
     // Performance, Delivery and Shifts share the same audience: a branch manager sees their own
     // branch's figures, a city-level role sees whichever branches they select.
     const canSeePerformance = role === StaffRoles.MANAGER || hasCityAccess(role);

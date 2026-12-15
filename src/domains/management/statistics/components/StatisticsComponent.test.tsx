@@ -32,10 +32,15 @@ jest.mock("./PricingCostCardsSection", () => ({
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/public.ts. useStatistics
 // runs for real here (not mocked), so the branch-switch -> refetch wiring is genuine.
 jest.mock("../../../../shared/api/public");
+// Dough usage has its own endpoint (management.ts) and is awaited first on every refresh, so it
+// must resolve here or the get_statistics call the branch-switch test watches is never reached.
+jest.mock("../../../../shared/api/management");
 
 import { fetchStatistics } from "../../../../shared/api/public";
+import { fetchDoughUsage } from "../../../../shared/api/management";
 
 const mockFetchStatistics = jest.mocked(fetchStatistics);
+const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
 
 const branchA: IBranch = { id: "a", externalId: "ext-a", branchNo: 1, branchName: "Branch A", locale: "en", latitude: null, longitude: null };
 const branchB: IBranch = { id: "b", externalId: "ext-b", branchNo: 2, branchName: "Branch B", locale: "en", latitude: null, longitude: null };
@@ -162,6 +167,7 @@ describe("StatisticsComponent", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFetchStatistics.mockResolvedValue(emptyStats);
+        mockFetchDoughUsage.mockResolvedValue([]);
     });
 
     describe("per-tab branch control mode (>= 2 branches in scope)", () => {
