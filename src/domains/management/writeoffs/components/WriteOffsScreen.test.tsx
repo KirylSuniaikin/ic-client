@@ -299,10 +299,18 @@ describe("WriteOffsScreen", () => {
         const openPill = (label: string): void => {
             fireEvent.click(screen.getByRole("button", { name: new RegExp(`^(Filter by ${label}|${label}: )`) }));
         };
-        const menuOptions = (): string[] => screen.getAllByRole("menuitem").map(item => item.textContent ?? "");
-        const pick = (label: string, option: string): void => {
+        /** "All", then the ticks the open pill menu offers. */
+        const menuOptions = (): string[] => [...screen.getAllByRole("menuitem"), ...screen.getAllByRole("menuitemcheckbox")]
+            .map(item => item.textContent ?? "");
+        const closeMenu = async (): Promise<void> => {
+            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        };
+        /** Ticks one option in a pill's menu (which stays open for more), then closes it. */
+        const pick = async (label: string, option: string): Promise<void> => {
             openPill(label);
-            fireEvent.click(screen.getByRole("menuitem", { name: option }));
+            fireEvent.click(screen.getByRole("menuitemcheckbox", { name: option }));
+            await closeMenu();
         };
         const searchItem = (text: string): void => {
             fireEvent.change(screen.getByRole("textbox", { name: "Search item" }), { target: { value: text } });
@@ -338,8 +346,7 @@ describe("WriteOffsScreen", () => {
 
             openPill("Person");
             expect(menuOptions()).toEqual(["All", "Ali", "Sara", "Zed"]);
-            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+            await closeMenu();
             openPill("Reason");
             expect(menuOptions()).toEqual(["All", "Spoilage"]);
         });
@@ -372,7 +379,7 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.MANAGER);
             mockFetchReport.mockResolvedValue(omarReport());
 
-            pick("Person", "Omar");
+            await pick("Person", "Omar");
 
             await waitFor(() => expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-6"]));
             expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, inputers: ["staff-8"] }));
@@ -385,12 +392,13 @@ describe("WriteOffsScreen", () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
-            pick("Person", "Omar");
-            pick("Person", "Lina");
-            pick("Reason", "Staff Food");
+            await pick("Person", "Omar");
+            await pick("Person", "Lina");
+            await pick("Reason", "Staff Food");
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({
-                ...FIRST_PAGE, inputers: ["staff-9"], reasons: ["STAFF_FOOD"],
+                ...FIRST_PAGE, inputers: ["staff-8", "staff-9"], reasons: ["STAFF_FOOD"],
             })));
+            expect(screen.getByRole("button", { name: "Person: Omar, Lina" }).textContent).toBe("Person · 2");
 
             fireEvent.click(screen.getByRole("button", { name: "Clear" }));
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));
@@ -413,7 +421,7 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.MANAGER);
             mockFetchReport.mockResolvedValue(makeReport({ ...OPTIONS, showMoney: true, totalCost: 0, entries: [], totalElements: 0 }));
 
-            pick("Reason", "Spoilage");
+            await pick("Reason", "Spoilage");
 
             await waitFor(() => expect(rowIds()).toEqual([]));
             expect(screen.getByTestId("write-off-empty").textContent).toContain("No entries match the filters");
@@ -433,7 +441,7 @@ describe("WriteOffsScreen", () => {
                 ...omarReport(), inputerOptions: OPTIONS.inputerOptions.filter(o => o.key !== "staff-8"),
             }));
 
-            pick("Person", "Omar");
+            await pick("Person", "Omar");
 
             await waitFor(() => expect(lastQuery().inputers).toEqual([]));
         });
@@ -476,7 +484,7 @@ describe("WriteOffsScreen", () => {
         it("opens the next month unfiltered after a filtered one is closed", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
-            pick("Person", "Omar");
+            await pick("Person", "Omar");
             await waitFor(() => expect(lastQuery().inputers).toEqual(["staff-8"]));
 
             fireEvent.click(screen.getByRole("button", { name: "back" }));
@@ -636,6 +644,9 @@ describe("WriteOffsScreen", () => {
             entryCosts: { "1": 2, "2": 2.5 },
             reasonOptions: [{ key: "SPOILAGE", label: "Spoilage" }, { key: "TESTING", label: "Testing" }],
         });
+        const closeList = (): void => {
+            fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+        };
         /** Opens a select in the open Filter & sort sheet and returns what it offers. */
         const openSelect = (label: string): string[] => {
             fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
@@ -684,19 +695,26 @@ describe("WriteOffsScreen", () => {
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
             expect(openSelect("Person")).toEqual(["All", "Ali", "Sara"]);
+            // Several people at once: the list stays open for more ticks.
             fireEvent.click(screen.getByRole("option", { name: "Sara" }));
-            await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+            fireEvent.click(screen.getByRole("option", { name: "Ali" }));
+            closeList();
             openSelect("Reason");
             fireEvent.click(screen.getByRole("option", { name: "Testing" }));
+            closeList();
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({
-                ...FIRST_PAGE, inputers: ["staff-4"], reasons: ["TESTING"],
+                ...FIRST_PAGE, inputers: ["staff-4", "staff-3"], reasons: ["TESTING"],
             })));
             fireEvent.click(screen.getByRole("button", { name: /^Show \d+ rows?$/ }));
             await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
 
             expect(screen.getByRole("button", { name: "Filter & sort · 2" })).toBeTruthy();
-            expect(screen.getByRole("button", { name: "Sara" })).toBeTruthy();
-            expect(screen.getByRole("button", { name: "Testing" })).toBeTruthy();
+            ["Sara", "Ali", "Testing"].forEach(name => expect(screen.getByRole("button", { name })).toBeTruthy());
+
+            // A chip drops just its own pick.
+            const saraChip = screen.getByRole("button", { name: "Sara" });
+            fireEvent.click(within(saraChip).getByTestId("CancelIcon"));
+            await waitFor(() => expect(lastQuery().inputers).toEqual(["staff-3"]));
 
             fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));

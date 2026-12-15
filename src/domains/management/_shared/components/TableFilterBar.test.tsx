@@ -1,6 +1,6 @@
 import * as React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { TableFilterBar, TableTotal } from "./TableFilterBar";
 import type { TableFilter } from "./TableFilterBar";
 
@@ -71,5 +71,89 @@ describe("TableTotal", () => {
         expect(screen.getByTestId("table-total").textContent).toBe("1284.600 BD");
         fireEvent.click(screen.getByRole("button", { name: "Open history" }));
         expect(onClick).toHaveBeenCalled();
+    });
+});
+
+describe("TableFilterBar with a multi-pick filter", () => {
+    const PERSON: TableFilter = {
+        key: "person",
+        label: "Person",
+        multiple: true,
+        values: [],
+        options: [{ value: "ali", label: "Ali" }, { value: "sara", label: "Sara" }, { value: "omar", label: "Omar" }],
+    };
+
+    it("ticks options in a menu that stays open, and All clears them", async () => {
+        const onMultiFilterChange = jest.fn<void, [string, string[]]>();
+        mountBar({ filters: [{ ...PERSON, values: ["ali"] }], onMultiFilterChange });
+
+        fireEvent.click(screen.getByRole("button", { name: "Person: Ali" }));
+        fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Sara" }));
+        expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", ["ali", "sara"]);
+        expect(screen.getByRole("menu")).toBeTruthy();
+        expect(screen.getByRole("menuitemcheckbox", { name: "Ali" }).getAttribute("aria-checked")).toBe("true");
+
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Ali" }));
+        expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", []);
+
+        fireEvent.click(screen.getByRole("menuitem", { name: "All" }));
+        expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", []);
+    });
+
+    it("reads \"Person · 2\" on its pill for several picks", () => {
+        mountBar({ filters: [{ ...PERSON, values: ["ali", "omar"] }] });
+
+        expect(screen.getByRole("button", { name: "Person: Ali, Omar" }).textContent).toBe("Person · 2");
+        expect(screen.getByRole("button", { name: "Clear" })).toBeTruthy();
+    });
+});
+
+describe("TableFilterBar on a phone", () => {
+    beforeEach(() => {
+        Object.defineProperty(window, "matchMedia", {
+            writable: true,
+            configurable: true,
+            value: (query: string) => ({
+                matches: true, media: query, onchange: null,
+                addListener: (): void => {}, removeListener: (): void => {},
+                addEventListener: (): void => {}, removeEventListener: (): void => {},
+                dispatchEvent: (): boolean => false,
+            }),
+        });
+    });
+    afterEach(() => {
+        Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    it("shows one chip per pick of a multi filter, each dropping only itself", () => {
+        const onMultiFilterChange = jest.fn<void, [string, string[]]>();
+        mountBar({
+            filters: [{ key: "person", label: "Person", multiple: true, values: ["ali", "sara"], options: [
+                { value: "ali", label: "Ali" }, { value: "sara", label: "Sara" },
+            ] }],
+            onMultiFilterChange,
+        });
+
+        expect(screen.getByRole("button", { name: "Filter & sort · 1" })).toBeTruthy();
+        fireEvent.click(within(screen.getByRole("button", { name: "Sara" })).getByTestId("CancelIcon"));
+        expect(onMultiFilterChange).toHaveBeenCalledWith("person", ["ali"]);
+        expect(screen.getByRole("button", { name: "Clear all" })).toBeTruthy();
+    });
+
+    it("ticks several options in the sheet", async () => {
+        const onMultiFilterChange = jest.fn<void, [string, string[]]>();
+        mountBar({
+            filters: [{ key: "person", label: "Person", multiple: true, values: ["ali"], options: [
+                { value: "ali", label: "Ali" }, { value: "sara", label: "Sara" },
+            ] }],
+            onMultiFilterChange,
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Filter & sort · 1" }));
+        fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Person" }));
+        fireEvent.click(screen.getByRole("option", { name: "Sara" }));
+        expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", ["ali", "sara"]);
+        fireEvent.click(screen.getByRole("option", { name: "All" }));
+        expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", []);
     });
 });

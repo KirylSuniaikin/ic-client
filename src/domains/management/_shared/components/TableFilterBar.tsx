@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
     Box,
     Button,
+    Checkbox,
     Chip,
     InputAdornment,
     Menu,
@@ -22,14 +23,27 @@ export interface TableFilterOption {
     label: string;
 }
 
-export interface TableFilter {
+interface TableFilterBase {
     key: string;
     /** The column it narrows, e.g. "Vendor". */
     label: string;
-    /** The chosen option's value; null while the filter is off. */
-    value: string | null;
     options: ReadonlyArray<TableFilterOption>;
 }
+
+/** Picks one option; reported through `onFilterChange`. */
+export interface TableSingleFilter extends TableFilterBase {
+    multiple?: false;
+    /** The chosen option's value; null while the filter is off. */
+    value: string | null;
+}
+
+/** Ticks any number of options; reported through `onMultiFilterChange`. An empty list is off. */
+export interface TableMultiFilter extends TableFilterBase {
+    multiple: true;
+    values: ReadonlyArray<string>;
+}
+
+export type TableFilter = TableSingleFilter | TableMultiFilter;
 
 export interface TableSortChoice {
     value: string;
@@ -41,7 +55,10 @@ export interface TableFilterBarProps {
     onSearchChange: (search: string) => void;
     searchPlaceholder: string;
     filters: ReadonlyArray<TableFilter>;
+    /** A single-pick filter changed; null is "All". */
     onFilterChange: (key: string, value: string | null) => void;
+    /** A multi-pick filter changed; [] is "All". Needed only when a filter is `multiple`. */
+    onMultiFilterChange?: (key: string, values: string[]) => void;
     /** Rows shown and rows in the table, for "6 of 87". */
     shown: number;
     total: number;
@@ -65,36 +82,85 @@ const PILL_SX = {
     flex: "none",
 } as const;
 
-function optionLabel(filter: TableFilter): string | null {
-    return filter.options.find(o => o.value === filter.value)?.label ?? null;
+function labelOf(filter: TableFilter, value: string): string {
+    return filter.options.find(o => o.value === value)?.label ?? value;
 }
 
-/** One header filter on a PC: dashed "+ Vendor" while off, red "Vendor: Gulf Dairy" while on. */
-function FilterPill({ filter, onChange }: { filter: TableFilter; onChange: (value: string | null) => void }): React.JSX.Element {
+/** The values a filter has picked, in either shape; [] while it is off. */
+function pickedValues(filter: TableFilter): ReadonlyArray<string> {
+    if (filter.multiple === true) return filter.values;
+    return filter.value === null ? [] : [filter.value];
+}
+
+function isActive(filter: TableFilter): boolean {
+    return pickedValues(filter).length > 0;
+}
+
+/** What a filter's pill says it picked: the option's name, or "· 3" for several. Null while off. */
+function chosenText(filter: TableFilter): { full: string; short: string } | null {
+    const picked = pickedValues(filter);
+    if (picked.length === 0) return null;
+    if (picked.length === 1) {
+        const text = `${filter.label}: ${labelOf(filter, picked[0])}`;
+        return { full: text, short: text };
+    }
+    return {
+        full: `${filter.label}: ${picked.map(v => labelOf(filter, v)).join(", ")}`,
+        short: `${filter.label} · ${picked.length}`,
+    };
+}
+
+function toggled(list: ReadonlyArray<string>, value: string): string[] {
+    return list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+}
+
+/**
+ * One header filter on a PC: dashed "+ Vendor" while off, red "Vendor: Gulf Dairy" while on. A
+ * multi-pick filter ticks options in a menu that stays open, and reads "Person · 2" for several.
+ */
+function FilterPill({ filter, onChange, onMultiChange }: {
+    filter: TableFilter;
+    onChange: (value: string | null) => void;
+    onMultiChange: (values: string[]) => void;
+}): React.JSX.Element {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const chosen = optionLabel(filter);
+    const chosen = chosenText(filter);
     const pick = (value: string | null): void => {
+        if (filter.multiple === true) {
+            onMultiChange(value === null ? [] : toggled(filter.values, value));
+            if (value === null) setAnchor(null);
+            return;
+        }
         setAnchor(null);
         onChange(value);
     };
+    const picked = pickedValues(filter);
 
     return (
         <>
             <Button
                 onClick={e => setAnchor(e.currentTarget)}
                 aria-haspopup="menu"
-                aria-label={chosen ? `${filter.label}: ${chosen}` : `Filter by ${filter.label}`}
+                aria-label={chosen ? chosen.full : `Filter by ${filter.label}`}
                 endIcon={chosen ? <ArrowDropDownRoundedIcon /> : undefined}
                 sx={chosen
                     ? { ...PILL_SX, border: `2px solid ${BRAND_RED}`, bgcolor: "#fdecec", color: "#9b1c1c", "&:hover": { bgcolor: "#fbdcdc" } }
                     : { ...PILL_SX, border: "1px dashed #a8a29e", bgcolor: "#fff", color: "#44403c" }}
             >
-                {chosen ? `${filter.label}: ${chosen}` : `+ ${filter.label}`}
+                {chosen ? chosen.short : `+ ${filter.label}`}
             </Button>
             <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}
                   slotProps={{ paper: { sx: { borderRadius: 3, maxHeight: 360 } } }}>
-                <MenuItem selected={filter.value === null} onClick={() => pick(null)}>All</MenuItem>
-                {filter.options.map(o => (
+                <MenuItem selected={picked.length === 0} onClick={() => pick(null)}>All</MenuItem>
+                {filter.options.map(o => filter.multiple === true ? (
+                    <MenuItem key={o.value} role="menuitemcheckbox" aria-checked={picked.includes(o.value)}
+                              onClick={() => pick(o.value)} sx={{ pl: 0.5 }}>
+                        <Checkbox size="small" checked={picked.includes(o.value)} tabIndex={-1} disableRipple
+                                  inputProps={{ "aria-hidden": true }}
+                                  sx={{ py: 0, "&.Mui-checked": { color: BRAND_RED } }} />
+                        {o.label}
+                    </MenuItem>
+                ) : (
                     <MenuItem key={o.value} selected={o.value === filter.value} onClick={() => pick(o.value)}>{o.label}</MenuItem>
                 ))}
             </Menu>
@@ -109,11 +175,12 @@ function FilterPill({ filter, onChange }: { filter: TableFilter; onChange: (valu
  * card or top bar header, where it is seen without scrolling.
  */
 export function TableFilterBar({
-    search, onSearchChange, searchPlaceholder, filters, onFilterChange, shown, total, sort, onClear,
+    search, onSearchChange, searchPlaceholder, filters, onFilterChange, onMultiFilterChange, shown, total, sort, onClear,
 }: TableFilterBarProps): React.JSX.Element {
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [sheetOpen, setSheetOpen] = useState<boolean>(false);
-    const active = filters.filter(f => f.value !== null);
+    const active = filters.filter(isActive);
+    const changeMulti = (key: string, values: string[]): void => onMultiFilterChange?.(key, values);
     const anything = active.length > 0 || search.trim() !== "";
 
     const searchField = (
@@ -152,7 +219,9 @@ export function TableFilterBar({
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                 {searchField}
                 {filters.map(f => (
-                    <FilterPill key={f.key} filter={f} onChange={value => onFilterChange(f.key, value)} />
+                    <FilterPill key={f.key} filter={f}
+                                onChange={value => onFilterChange(f.key, value)}
+                                onMultiChange={values => changeMulti(f.key, values)} />
                 ))}
                 <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 1.5 }}>
                     {count}
@@ -173,10 +242,13 @@ export function TableFilterBar({
                 >
                     {active.length > 0 ? `Filter & sort · ${active.length}` : "Filter & sort"}
                 </Button>
-                {active.map(f => (
-                    <Chip key={f.key} label={optionLabel(f)} onDelete={() => onFilterChange(f.key, null)}
+                {active.flatMap(f => pickedValues(f).map(value => (
+                    <Chip key={`${f.key}:${value}`} label={labelOf(f, value)}
+                          onDelete={() => f.multiple === true
+                              ? changeMulti(f.key, f.values.filter(v => v !== value))
+                              : onFilterChange(f.key, null)}
                           sx={{ height: 34, borderRadius: 999, bgcolor: "#fdecec", color: "#9b1c1c", fontWeight: 500, flex: "none" }} />
-                ))}
+                )))}
             </Box>
             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 30 }}>
                 {count}
@@ -191,7 +263,34 @@ export function TableFilterBar({
                             {sort.choices.map(c => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
                         </TextField>
                     )}
-                    {filters.map(f => (
+                    {filters.map(f => f.multiple === true ? (
+                        <TextField key={f.key} select size="small" label={f.label} value={[...f.values]}
+                                   onChange={e => {
+                                       const picked = e.target.value as unknown;
+                                       const list = Array.isArray(picked) ? picked.map(String) : String(picked).split(",");
+                                       // "All" is the empty option: ticking it clears the rest.
+                                       changeMulti(f.key, list.includes("") ? [] : list);
+                                   }}
+                                   SelectProps={{
+                                       multiple: true,
+                                       displayEmpty: true,
+                                       MenuProps: SHEET_MENU_PROPS,
+                                       renderValue: picked => {
+                                           const list = picked as string[];
+                                           return list.length === 0 ? "All" : list.map(v => labelOf(f, v)).join(", ");
+                                       },
+                                   }}
+                                   InputLabelProps={{ shrink: true }}>
+                            <MenuItem value="">All</MenuItem>
+                            {f.options.map(o => (
+                                <MenuItem key={o.value} value={o.value} sx={{ pl: 0.5 }}>
+                                    <Checkbox size="small" checked={f.values.includes(o.value)} tabIndex={-1} disableRipple
+                                              sx={{ py: 0, "&.Mui-checked": { color: BRAND_RED } }} />
+                                    {o.label}
+                                </MenuItem>
+                            ))}
+                        </TextField>
+                    ) : (
                         <TextField key={f.key} select size="small" label={f.label} value={f.value ?? ""}
                                    onChange={e => onFilterChange(f.key, e.target.value === "" ? null : e.target.value)}
                                    SelectProps={{ MenuProps: SHEET_MENU_PROPS, displayEmpty: true }}

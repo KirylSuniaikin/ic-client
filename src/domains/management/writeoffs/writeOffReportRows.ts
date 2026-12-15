@@ -11,7 +11,7 @@ export interface WriteOffReportRow {
 
 /**
  * The filters, set from the filter bar above the table and applied by the server. An empty list
- * matches everything. The bar picks one person and one reason at a time; the server takes lists.
+ * matches everything. The Person and Reason pills tick any number of each.
  */
 export interface WriteOffFilters {
     /** Inputer keys ("staff-<id>" / "name-<typed name>", as the server's options carry them); a row matches any. */
