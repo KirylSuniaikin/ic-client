@@ -1,9 +1,9 @@
 import * as React from "react";
 import { useMemo } from "react";
-import { Alert, Box, Button, Dialog, Skeleton, Stack } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
+import { Alert, Box, Dialog, Skeleton, Stack, useMediaQuery } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { BRAND_RED } from "../../../../shared/utils/theme";
+import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import theme from "../../../../shared/utils/theme";
 import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
 import type { TableFilterOption } from "../../_shared/components/TableFilterBar";
 import { WriteOffReportTable } from "./WriteOffReportTable";
@@ -38,7 +38,8 @@ function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
  * One month's spoilage report as one flat table, like the sheet it replaced, under the same filter
  * bar as the Statistics tables (see {@link TableFilterBar}): an item search, Person and Reason, the
  * "N of M" count and Clear; on a phone a "Filter & sort" sheet with chips. The column headers sort.
- * The month's total, from MANAGER up, sits in the top bar as "Total X BD". The server filters,
+ * The month's total, from MANAGER up, sits in the top bar as "Total X BD" (the bare figure on a
+ * phone); adding is the floating "+" bottom-right, while the month takes entries. The server filters,
  * sorts and totals; rows arrive a page at a time as the table is scrolled. The
  * server decides what the caller may see: their own entries and the kitchen's for everyone, other
  * people's entries and every BD amount from MANAGER up. Filtering by a person shows what that
@@ -50,6 +51,7 @@ export function WriteOffMonthPopup({
     error, onDismissError, canAddEntry, onAddEntry, onDeleteClick,
 }: WriteOffMonthPopupProps): React.JSX.Element {
     const { report, loading } = entries;
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const rows = useMemo(
         () => toReportRows({ entries: entries.entries, entryCosts: entries.entryCosts }),
         [entries.entries, entries.entryCosts],
@@ -70,31 +72,10 @@ export function WriteOffMonthPopup({
                 // The server names the report (dec-26-BH-HID); the bare month until it loads.
                 title={report?.title || month?.title || ""}
                 onBack={onClose}
-                actions={
-                    <Stack direction="row" alignItems="center" gap={1}>
-                        {showMoney && <TableTotal amount={report.totalCost ?? 0} />}
-                        {canAddEntry && (
-                            <Button
-                                variant="outlined"
-                                startIcon={<AddIcon />}
-                                onClick={onAddEntry}
-                                sx={{
-                                    borderRadius: 4,
-                                    textTransform: "none",
-                                    fontWeight: 700,
-                                    color: BRAND_RED,
-                                    borderColor: BRAND_RED,
-                                    "&:hover": { borderColor: BRAND_RED, bgcolor: `${BRAND_RED}14` },
-                                }}
-                            >
-                                Add entry
-                            </Button>
-                        )}
-                    </Stack>
-                }
+                actions={showMoney ? <TableTotal amount={report.totalCost ?? 0} hideLabel={isPhone} /> : undefined}
             />
 
-            <Box sx={{ p: 2, pb: 4 }}>
+            <Box sx={{ p: 2, pb: ADD_FAB_CLEARANCE }}>
                 {error && (
                     <Alert severity="error" onClose={onDismissError} sx={{ mb: 2, borderRadius: 3 }}>
                         {error}
@@ -153,6 +134,8 @@ export function WriteOffMonthPopup({
                     </>
                 )}
             </Box>
+
+            {canAddEntry && <AddFab ariaLabel="Add entry" onClick={onAddEntry} />}
         </Dialog>
     );
 }

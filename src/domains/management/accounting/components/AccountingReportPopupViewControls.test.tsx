@@ -385,7 +385,7 @@ describe("filter bar and column-header sort", () => {
             await pickSingle("Type", "Debit"); // hides entry 101
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
 
             await waitFor(() => expect(rowDates().length).toBe(2));
             expect(rowDates()).toContain(todayIso());

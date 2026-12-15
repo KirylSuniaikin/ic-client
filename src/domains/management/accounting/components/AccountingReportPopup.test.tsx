@@ -198,6 +198,17 @@ describe("AccountingReportPopup", () => {
             expect(screen.queryByPlaceholderText("Report title")).toBeNull();
         });
 
+        it("titles the top bar on one line and adds entries from a floating + button, not the bar", async () => {
+            renderPopup({ mode: "new", reportId: undefined });
+            await findTable();
+
+            const bar = screen.getByRole("banner");
+            expect(within(bar).getByRole("heading", { name: "New accounting report" }).classList.contains("MuiTypography-noWrap")).toBe(true);
+            expect(within(bar).queryByRole("button", { name: /add/i })).toBeNull();
+            expect(within(bar).getByRole("button", { name: "Save" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Add entry" }).classList.contains("MuiFab-root")).toBe(true);
+        });
+
         it("survives a report payload with no entries", async () => {
             mockGetReport.mockResolvedValue(
                 report({ entries: undefined as unknown as AccountingReportTO["entries"] })
@@ -347,7 +358,7 @@ describe("AccountingReportPopup", () => {
             await findTable();
             const before = screen.getAllByRole("row").length;
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
             await waitFor(() =>
                 expect(screen.getAllByRole("row").length).toBe(before + 1)
             );
@@ -372,7 +383,7 @@ describe("AccountingReportPopup", () => {
             await findTable();
             const before = screen.getAllByRole("row").length;
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
 
             await waitFor(() =>
                 expect(screen.getAllByRole("row").length).toBe(before + 1)
@@ -398,7 +409,7 @@ describe("AccountingReportPopup", () => {
             await findTable();
             const before = screen.getAllByRole("row").length;
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
 
             await waitFor(() =>
                 expect(screen.getAllByRole("row").length).toBe(before + 1)
@@ -440,7 +451,7 @@ describe("AccountingReportPopup", () => {
 
             // Row 2 (added second, same default today's-date -- displays FIRST under the
             // newest-first default sort, so it's row index 1 and row1 shifts to index 2).
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
             await waitFor(() => expect(screen.getAllByRole("row").length).toBe(3));
             await fillRow(1, "99");
 
@@ -610,7 +621,7 @@ describe("AccountingReportPopup", () => {
             renderPopup();
             await findTable();
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
             await settle(() => expect(screen.getAllByRole("row").length).toBe(4));
 
             // The new row's date defaults to today, which sorts first under the newest-first

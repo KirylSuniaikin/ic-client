@@ -26,13 +26,18 @@ export function ManagementTopBar({ title, onBack, actions, branchSelector, title
                     </IconButton>
                 )}
 
-                {titleSlot ?? (
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                {titleSlot ? (
+                    <>
+                        {titleSlot}
+                        <Box flex={1} />
+                    </>
+                ) : (
+                    // One line, cut with an ellipsis: a long report name (dec-26-bh-al-hidd-salman)
+                    // must not wrap over several lines on a phone and push the actions down.
+                    <Typography variant="h6" noWrap title={title} sx={{ fontWeight: 700, flex: 1, minWidth: 0 }}>
                         {title}
                     </Typography>
                 )}
-
-                <Box flex={1} />
 
                 {branchSelector}
                 {actions}

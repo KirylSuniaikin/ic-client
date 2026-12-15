@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import InventoryPopup from "./InventoryPopup";
 import { fetchProducts } from "../../../../shared/api/management";
 import type { IBranch, IUser, ProductTO } from "../types";
@@ -243,6 +243,19 @@ describe("InventoryPopup filter bar, sorting and total", () => {
         expect(screen.getAllByTestId("table-total").map(t => t.textContent)).toEqual(["0.000 BD"]);
         expect(screen.queryByText(/^Total:/)).toBeNull();
         expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    });
+
+    it("reads 'Total X BD' in the top bar on a PC, the bare figure on a phone, and keeps the title on one line", async () => {
+        await renderPopup();
+        expect(screen.getByText("Total")).toBeTruthy();
+        expect(screen.getByText("New inventory report").classList.contains("MuiTypography-noWrap")).toBe(true);
+        cleanup();
+
+        stubMatchMedia(true);
+        await renderPopup();
+        expect(screen.getByTestId("table-total").textContent).toBe("0.000 BD");
+        expect(screen.queryByText("Total")).toBeNull();
+        expect(screen.getByText("New inventory report").classList.contains("MuiTypography-noWrap")).toBe(true);
     });
 
     it("updates the top-bar total as a quantity is entered", async () => {

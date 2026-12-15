@@ -72,6 +72,15 @@ describe("TableTotal", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open history" }));
         expect(onClick).toHaveBeenCalled();
     });
+
+    it("reads 'Total X BD' by default and just 'X BD' with hideLabel", () => {
+        const { container, rerender } = render(<TableTotal amount={2762.49} />);
+        expect(container.textContent).toBe("Total2762.490 BD");
+
+        rerender(<TableTotal amount={2762.49} hideLabel />);
+        expect(container.textContent).toBe("2762.490 BD");
+        expect(screen.queryByText("Total")).toBeNull();
+    });
 });
 
 describe("TableFilterBar with a multi-pick filter", () => {

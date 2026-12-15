@@ -6,6 +6,16 @@ describe("toWriteOffMonths", () => {
         expect(toWriteOffMonths(["2026-12", "2026-11"]).map(m => m.title)).toEqual(["dec-26", "nov-26"]);
     });
 
+    it("titles each month with the report name the server sent", () => {
+        expect(toWriteOffMonths(["2026-12", "2026-11"], null, { "2026-12": "dec-26-bh-al-hidd", "2026-11": "nov-26-bh-al-hidd" })
+            .map(m => m.title)).toEqual(["dec-26-bh-al-hidd", "nov-26-bh-al-hidd"]);
+    });
+
+    it("falls back to the bare month for a month the server sent no name for", () => {
+        expect(toWriteOffMonths(["2026-12", "2026-11"], null, { "2026-12": "dec-26-bh-al-hidd" }).map(m => m.title))
+            .toEqual(["dec-26-bh-al-hidd", "nov-26"]);
+    });
+
     it("marks only the first (newest) month as the current one", () => {
         expect(toWriteOffMonths(["2026-12", "2026-11", "2026-10"]).map(m => m.isCurrent)).toEqual([true, false, false]);
     });

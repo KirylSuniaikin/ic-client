@@ -133,6 +133,15 @@ describe("ConsumptionStatistics on a phone", () => {
         expect(names()).toEqual(["Flour", "Mozzarella", "Mozzarella Light", "Napkins"]);
     });
 
+    it("shows the total once on the shut card: the pressable header total, no summary repeating it", async () => {
+        jest.mocked(fetchLatestConsumptionReport).mockResolvedValue(report);
+        render(<ConsumptionStatistics branchId="b1"/>);
+
+        await waitFor(() => expect(total()).toContain("165.500"));
+        expect(screen.getAllByText(/165\.500/)).toHaveLength(1);
+        expect(screen.getByRole("button", {name: "Show 6 month purchase history"})).toBeTruthy();
+    });
+
     it("shows a chosen vendor as a chip that clears it", async () => {
         await renderLoaded();
         await userEvent.click(screen.getByRole("button", {name: "Filter & sort"}));
