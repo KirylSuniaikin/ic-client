@@ -21,7 +21,7 @@ import {
     Typography,
 } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
+import { TableFilterBar } from "../../_shared/components/TableFilterBar";
 import type { TableFilterOption, TableSortChoice } from "../../_shared/components/TableFilterBar";
 import type { IBranch } from "../../inventory/types";
 import type {
@@ -251,14 +251,6 @@ function sortChoicesFor(sorts: readonly EntrySort[]): TableSortChoice[] {
         ? "As entered"
         : sorts.map((s) => `${SORT_COLUMN_LABELS[s.column]} ${s.dir === "asc" ? "↑" : "↓"}`).join(", ");
     return [...SORT_CHOICES, { value: current, label }];
-}
-
-/** Credits in, debits out: what the shown entries add up to. */
-function netAmount(rows: readonly { type: AccountingType; amount: string }[]): number {
-    return rows.reduce((sum, r) => {
-        const amount = parseFloat(r.amount) || 0;
-        return r.type === "CREDIT" ? sum + amount : sum - amount;
-    }, 0);
 }
 
 /**
@@ -821,9 +813,6 @@ export function AccountingReportPopup({
         [categories]
     );
 
-    // What the entries on show add up to, unsaved edits included; the running balance is the owner's.
-    const shownTotal = useMemo(() => netAmount(sortedRows), [sortedRows]);
-
     const BRAND = "#E44B4C";
 
     const emptyColSpan = isOwner ? 10 : 9;
@@ -870,8 +859,6 @@ export function AccountingReportPopup({
                                 {baseBalance != null ? baseBalance.toFixed(3) : "—"}
                             </Typography>
                         )}
-
-                        {!loading && <Box sx={{ mr: 1 }}><TableTotal amount={shownTotal} /></Box>}
 
                         <Button
                             onClick={addRow}

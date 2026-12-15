@@ -436,17 +436,13 @@ describe("filter bar and column-header sort", () => {
         });
     });
 
-    describe("total in the top bar", () => {
-        it("is one Total of the entries shown, credits in and debits out, and follows the filters", async () => {
+    describe("top bar", () => {
+        it("shows no total: the accounting report has none", async () => {
             renderPopup();
             await findTable();
 
-            expect(screen.getAllByTestId("table-total").map((t) => t.textContent)).toEqual(["30.000 BD"]);
-            expect(within(screen.getByRole("banner")).getByTestId("table-total")).toBeTruthy();
-
-            await pickSingle("Type", "Debit");
-
-            await waitFor(() => expect(screen.getByTestId("table-total").textContent).toBe("-20.000 BD"));
+            expect(screen.queryByTestId("table-total")).toBeNull();
+            expect(within(screen.getByRole("banner")).queryByText(/BD$/)).toBeNull();
         });
     });
 
