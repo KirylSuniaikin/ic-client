@@ -26,7 +26,7 @@ import { useTaskBoard } from "../hooks/useTaskBoard";
 import { useCardDrag } from "../hooks/useCardDrag";
 import type { UseCardDragOptions } from "../hooks/useCardDrag";
 import { fetchTaskCardAttachments } from "../../../../shared/api/management";
-import TaskBoardPanel from "./TaskBoardPanel";
+import TaskBoardPanel, { boardTitle } from "./TaskBoardPanel";
 import { composeTaskDescription } from "../descriptionBlocks";
 
 const mockUseTaskBoard = jest.mocked(useTaskBoard);
@@ -463,16 +463,16 @@ describe("TaskBoardPanel", () => {
         });
     });
 
-    it("renders no 'Board of …' header when ownerLabel is not provided", () => {
+    it("renders no owner header when ownerLabel is not provided", () => {
         render(<TaskBoardPanel />);
 
         expect(screen.queryByTestId("task-board-owner-header")).toBeNull();
     });
 
-    it("renders a 'Board of …' header when ownerLabel is provided", () => {
+    it("renders a owner header when ownerLabel is provided", () => {
         render(<TaskBoardPanel ownerLabel="Riley Super" />);
 
-        expect(screen.getByTestId("task-board-owner-header").textContent).toContain("Riley Super");
+        expect(screen.getByTestId("task-board-owner-header").textContent).toBe("Riley's Board");
     });
 
     describe("descriptions expand/collapse toggle", () => {
@@ -662,5 +662,13 @@ describe("TaskBoardPanel", () => {
 
             expect(screen.queryByRole("dialog")).toBeNull();
         });
+    });
+});
+
+describe("boardTitle", () => {
+    it("uses the first name only", () => {
+        expect(boardTitle("Andrew Suniaikin")).toBe("Andrew's Board");
+        expect(boardTitle("  Joy  ")).toBe("Joy's Board");
+        expect(boardTitle("   ")).toBe("Board");
     });
 });
