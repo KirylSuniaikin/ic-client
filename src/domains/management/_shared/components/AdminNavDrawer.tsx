@@ -6,7 +6,7 @@ import { StaffRoles } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import { ShiftButton } from "../../shift/components/ShiftButton";
 import { buildAdminNavSections } from "./adminNavItems";
-import type { AdminNavHandlers } from "./adminNavItems";
+import type { AdminNavHandlersInput } from "./adminNavItems";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
 import {shortStaffName} from "../../../../shared/utils/staffName";
 
@@ -17,13 +17,15 @@ export type AdminNavDrawerProps = {
     onClose: () => void;
     role: StaffRolesType | null;
     userName: string;
-    cashStage: string;
-    shiftStage: string;
-    onCashClick: (stage?: string) => void;
-    onShiftStageClick: (stage?: string) => void;
-    getCashStage: (stage: string) => string;
-    getShiftStage: (stage: string) => string;
-    handlers: AdminNavHandlers;
+    // The six site-action props go together: the pinned Cash/Shift buttons render only when all
+    // are supplied (the COOK shell supplies them; a shell without them gets no buttons).
+    cashStage?: string;
+    shiftStage?: string;
+    onCashClick?: (stage?: string) => void;
+    onShiftStageClick?: (stage?: string) => void;
+    getCashStage?: (stage: string) => string;
+    getShiftStage?: (stage: string) => string;
+    handlers: AdminNavHandlersInput;
     activeTab: AdminTabKey;
 };
 
@@ -41,7 +43,8 @@ export default function AdminNavDrawer({
                                             handlers,
                                             activeTab,
                                         }: AdminNavDrawerProps): JSX.Element {
-    const isReviewer = role === StaffRoles.REVIEWER;
+    // Neither role may submit shift events: the backend 403s both on send_shift_event.
+    const mayUseShiftButtons = role !== StaffRoles.REVIEWER && role !== StaffRoles.WORKSTATION;
     const sections = buildAdminNavSections(role, handlers, activeTab);
 
     // Assumed: every row in the drawer — including the promoted Cash/Shift buttons — closes the
@@ -104,7 +107,9 @@ export default function AdminNavDrawer({
                 </IconButton>
             </Box>
 
-            {!isReviewer && (
+            {mayUseShiftButtons
+                && cashStage !== undefined && shiftStage !== undefined
+                && onCashClick && onShiftStageClick && getCashStage && getShiftStage && (
                 <Box sx={{display: "flex", flexDirection: "column", gap: 1, p: 2}}>
                     <ShiftButton
                         onClick={closeThenRun(() => onCashClick(cashStage))}

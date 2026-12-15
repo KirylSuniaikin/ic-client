@@ -59,23 +59,43 @@ describe("buildAdminNavSections", () => {
         expect(labelsOf(sections).sort()).toEqual(managerLabels.filter(l => l !== "Task Board").sort());
     });
 
-    it("gives a COOK only the cook base items", () => {
+    it("gives a COOK only Shifts", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics"].sort()
-        );
+        expect(labelsOf(sections)).toEqual(["Shifts"]);
     });
 
-    it("gives a SUPERVISOR the cook base items plus Cash Register only", () => {
-        const sections = buildAdminNavSections(StaffRoles.SUPERVISOR, makeHandlers());
+    it("gives a WORKSTATION exactly New Order and Order History, and no Shifts", () => {
+        const sections = buildAdminNavSections(StaffRoles.WORKSTATION, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register"].sort()
-        );
+        expect(labelsOf(sections).sort()).toEqual(["New Order", "Order History"]);
+        expect(labelsOf(sections)).not.toContain("Shifts");
     });
 
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+    describe("partial handlers", () => {
+        it("omits a row whose handler is not supplied", () => {
+            const {onShiftManagementPageOpen: _omitted, ...rest} = makeHandlers();
+
+            expect(labelsOf(buildAdminNavSections(StaffRoles.COOK, rest))).toEqual([]);
+        });
+
+        it("builds only the rows whose handlers are supplied", () => {
+            const onOpenHistory = jest.fn();
+            const sections = buildAdminNavSections(StaffRoles.WORKSTATION, {logout: jest.fn(), onOpenHistory});
+
+            expect(labelsOf(sections)).toEqual(["Order History"]);
+            sections.flatMap(s => s.items)[0].onClick();
+            expect(onOpenHistory).toHaveBeenCalledTimes(1);
+        });
+
+        it("omits the surface toggle when onSwitchSurface is not supplied", () => {
+            const sections = buildAdminNavSections(StaffRoles.OWNER, {logout: jest.fn()});
+
+            expect(labelsOf(sections)).toEqual([]);
+        });
+    });
+
+    it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
         "shows Shifts to role %s and wires onShiftManagementPageOpen",
         role => {
             const handlers = makeHandlers();
@@ -127,7 +147,7 @@ describe("buildAdminNavSections", () => {
         expect(handlers.onAccountManagerOpen).toHaveBeenCalledTimes(1);
     });
 
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
+    it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
         "hides Account Manager from role %s",
         role => {
             const sections = buildAdminNavSections(role, makeHandlers());
@@ -171,7 +191,7 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onSwitchSurface).toHaveBeenCalledTimes(2);
         });
 
-        it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
+        it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
             "offers no board toggle to role %s, in either direction",
             role => {
                 for (const tab of ["orders", "board"] as const) {

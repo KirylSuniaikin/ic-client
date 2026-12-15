@@ -48,6 +48,11 @@ export type AdminNavHandlers = {
     logout: () => void;
 };
 
+type AdminNavCandidate = Omit<AdminNavItem, "onClick"> & { onClick: (() => void) | undefined };
+
+// A shell that offers only some rows (e.g. the COOK page) supplies only those handlers.
+export type AdminNavHandlersInput = Partial<AdminNavHandlers> & Pick<AdminNavHandlers, "logout">;
+
 /**
  * Pure derivation of the admin nav sections for a given role. Replaces the flat
  * cookBaseItems/managerItems/cookItems/supervisorItems/reviewerItems/items ternary chain that
@@ -57,26 +62,28 @@ export type AdminNavHandlers = {
  */
 export function buildAdminNavSections(
     role: StaffRolesType | null,
-    handlers: AdminNavHandlers,
+    handlers: AdminNavHandlersInput,
     activeTab: AdminTabKey = "orders"
 ): AdminNavSection[] {
     const isReviewer = role === StaffRoles.REVIEWER;
     const isCook = role === StaffRoles.COOK;
-    const isSupervisor = role === StaffRoles.SUPERVISOR;
+    const isWorkstation = role === StaffRoles.WORKSTATION;
 
-    // Mirrors the former reviewerItems / cookItems / supervisorItems / managerItems membership
+    // Mirrors the former reviewerItems / cookItems / managerItems membership
     // (minus Logout, which is no longer part of the flat/sectioned item list).
+    // A kitchen tablet (WORKSTATION) only runs the order desk; a COOK's personal account only
+    // reaches its own shifts. Both sets match what the backend allowlists for the role.
     const visibleLabels: Set<string> = isReviewer
         ? new Set(["Order History"])
-        : isCook
-            ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics"])
-            : isSupervisor
-                ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register"])
+        : isWorkstation
+            ? new Set(["New Order", "Order History"])
+            : isCook
+                ? new Set(["Shifts"])
                 : new Set([
                     "New Order", "Shifts", "Order History", "Statistics", "Config",
                     "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
-                    // Manager-and-up only, matching the backend gate on /api/staff/**. A COOK or
-                    // SUPERVISOR reaching it would only be 403'd.
+                    // Manager-and-up only, matching the backend gate on /api/staff/**. A COOK
+                    // reaching it would only be 403'd.
                     "Account Manager",
                     // Manager-and-up, matching the backend gate on /api/management/delivery/**.
                     "Delivery",
@@ -85,13 +92,14 @@ export function buildAdminNavSections(
     // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. The
     // board is manager-and-up only, which is the same gate AdminHomePage puts on rendering it --
     // below that the row would switch to a surface that never appears.
-    const surfaceToggle: AdminNavItem[] = isManagerRole(role)
+    const onSwitchSurface = handlers.onSwitchSurface;
+    const surfaceToggle: AdminNavItem[] = isManagerRole(role) && onSwitchSurface
         ? [activeTab === "board"
-            ? {label: "Order Board", icon: <DashboardOutlinedIcon fontSize="small"/>, onClick: handlers.onSwitchSurface}
-            : {label: "Task Board", icon: <ViewKanbanOutlinedIcon fontSize="small"/>, onClick: handlers.onSwitchSurface}]
+            ? {label: "Order Board", icon: <DashboardOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface}
+            : {label: "Task Board", icon: <ViewKanbanOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface}]
         : [];
 
-    const operations: AdminNavItem[] = [
+    const operations: AdminNavCandidate[] = [
         {label: "New Order", icon: <AddIcon fontSize="small"/>, onClick: handlers.onGoToMenu},
         {label: "Order History", icon: <HistoryIcon fontSize="small"/>, onClick: handlers.onOpenHistory},
         {label: "Shifts", icon: <ScheduleIcon fontSize="small"/>, onClick: handlers.onShiftManagementPageOpen},
@@ -100,13 +108,13 @@ export function buildAdminNavSections(
         {label: "Delivery", icon: <TwoWheelerOutlinedIcon fontSize="small"/>, onClick: handlers.onCourierDispatcherOpen},
     ];
 
-    const money: AdminNavItem[] = [
+    const money: AdminNavCandidate[] = [
         {label: "Cash Register", icon: <ReceiptLongIcon fontSize="small"/>, onClick: handlers.onCashRegisterOpen},
         {label: "Purchase", icon: <ShoppingCartOutlinedIcon fontSize="small"/>, onClick: handlers.onPurchaseOpen},
         {label: "Accounting", icon: <AccountBalanceWalletOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountingOpen},
     ];
 
-    const management: AdminNavItem[] = [
+    const management: AdminNavCandidate[] = [
         {label: "Inventory", icon: <Inventory2OutlinedIcon fontSize="small"/>, onClick: handlers.onManagementPageOpen},
         {label: "Statistics", icon: <StackedLineChartIcon fontSize="small"/>, onClick: handlers.onOpenStatistics},
         {label: "Config", icon: <SettingsIcon fontSize="small"/>, onClick: handlers.onOpenConfig},
@@ -114,8 +122,11 @@ export function buildAdminNavSections(
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},
     ];
 
-    const filterByRole = (items: AdminNavItem[]): AdminNavItem[] =>
-        items.filter(item => visibleLabels.has(item.label));
+    // A row is built only if its label is allowed for the role AND its handler was supplied.
+    const filterByRole = (items: AdminNavCandidate[]): AdminNavItem[] =>
+        items.flatMap(({onClick, ...item}) =>
+            visibleLabels.has(item.label) && onClick ? [{...item, onClick}] : []
+        );
 
     return [
         // The surface toggle bypasses filterByRole: its own gate is isManagerRole, and it carries

@@ -33,6 +33,9 @@ import type {
     CreateShiftReportTO,
     EditShiftReportTO,
     MonthlyShiftReport,
+    MyShiftReportSummaryTO,
+    MyShiftReportTO,
+    SaveMyShiftsRequest,
     ShiftDateRange,
     ShiftReportTO,
     SalarySlipForm,
@@ -68,9 +71,11 @@ import type {
     TaskCardImageMetaTO
 } from '../../domains/management/tasks/types';
 import type {
+    CreateWorkstationRequest,
     CurrentStaffTO,
     HireStaffRequest,
     HiredStaffTO,
+    CreatedWorkstationTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -86,7 +91,7 @@ import type {
     ExplanationRequest,
     IssuePreviewTO,
     IssueViolationRequest,
-    MyWorkSummaryTO,
+    MyMonthHoursTO,
     RefusalActRequest,
     RejectDisputeRequest,
     RosterScoreTO,
@@ -532,6 +537,16 @@ export async function getStaffByBranch(branchId: string): Promise<StaffOption[]>
 // Staff hiring (Task 2c). See domains/management/staff/types.ts for the request/response shapes.
 export async function hireStaff(request: HireStaffRequest): Promise<HiredStaffTO> {
     const res = await authFetch(BASE_URL + `/staff`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function createWorkstation(request: CreateWorkstationRequest): Promise<CreatedWorkstationTO> {
+    const res = await authFetch(BASE_URL + `/staff/workstations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
@@ -1440,8 +1455,46 @@ export async function fetchMyDiscipline(): Promise<StaffDisciplineTO> {
     return disciplineGet("/me");
 }
 
-export async function fetchMyWorkSummary(): Promise<MyWorkSummaryTO> {
-    return disciplineGet("/me/work-summary");
+export async function fetchMyMonthHours(): Promise<MyMonthHoursTO> {
+    return disciplineGet("/me/hours-this-month");
+}
+
+// COOK-only own-rows shift endpoints.
+export async function getMyShiftReports(): Promise<MyShiftReportSummaryTO[]> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function ensureMyCurrentShiftReport(): Promise<MyShiftReportTO> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports/current`, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function getMyShiftReport(id: number): Promise<MyShiftReportTO> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports/${id}`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function saveMyShiftReport(id: number, payload: SaveMyShiftsRequest): Promise<MyShiftReportTO> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
 }
 
 export async function previewViolation(staffId: number, request: IssueViolationRequest): Promise<IssuePreviewTO> {

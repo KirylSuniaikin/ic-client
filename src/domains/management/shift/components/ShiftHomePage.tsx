@@ -2,11 +2,12 @@ import { logger } from "../../../../shared/utils/logger";
 import React, {useEffect, useState} from "react";
 import {IBranch} from "../../inventory/types";
 import {BaseShiftResponse} from "../types";
-import {getReports} from "../../../../shared/api/management";
+import {ensureMyCurrentShiftReport, getMyShiftReports, getReports} from "../../../../shared/api/management";
 import {Alert, Box, Button, Container, Dialog, Stack, Typography} from "@mui/material";
 import {LoadingIndicator} from "../../../../shared/components/LoadingIndicator";
 import {ShiftCard} from "./ShiftCard";
 import {ShiftTablePopup} from "./ShiftTablePopup";
+import type {OwnShiftScope} from "./ShiftTablePopup";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
@@ -15,11 +16,16 @@ type Props = {
     open: boolean;
     onClose: () => void;
     branch: IBranch;
+    // Set only for a COOK's personal account: own rows, no branch switching, no manager actions.
+    ownScope?: OwnShiftScope;
 }
 
-export function ShiftHomePage({ open, onClose, branch }: Props) {
+export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(branch);
     const [shiftReports, setShiftReports] = useState<BaseShiftResponse[]>([]);
+    const [hasCurrentReport, setHasCurrentReport] = useState(false);
+    const [starting, setStarting] = useState(false);
+    const [startError, setStartError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [shiftTableOpen, setShiftTableOpen] = useState<{
@@ -45,11 +51,19 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
             setLoading(true);
             setError(null);
             try{
-                const [baseShiftResponse] = await Promise.all([
-                    getReports({ branchId: scopedBranch.id.toString(), reportType: 'SHIFT_REPORT' }),
-                ]);
-                if (alive) {
-                    setShiftReports(baseShiftResponse);
+                if (ownScope) {
+                    const mine = await getMyShiftReports();
+                    if (alive) {
+                        setShiftReports(mine.map(r => ({id: r.id, title: r.title, branchNo: r.branchNo, totalHours: r.myTotalHours})));
+                        setHasCurrentReport(mine.some(r => r.current));
+                    }
+                } else {
+                    const [baseShiftResponse] = await Promise.all([
+                        getReports({ branchId: scopedBranch.id.toString(), reportType: 'SHIFT_REPORT' }),
+                    ]);
+                    if (alive) {
+                        setShiftReports(baseShiftResponse);
+                    }
                 }
             }
             catch (e: unknown) {
@@ -62,11 +76,28 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
             }
         })();
         return () => {alive = false;};
-    }, [scopedBranch]);
+    }, [scopedBranch, ownScope]);
 
     function handleCreateShiftReportClick() {
         setShiftTableOpen({open: true, mode: "new"});
     }
+
+    async function handleStartThisMonth(): Promise<void> {
+        setStarting(true);
+        setStartError(null);
+        try {
+            const report = await ensureMyCurrentShiftReport();
+            setShiftReports(prev => upsertReport(prev, {id: report.id, title: report.title, branchNo: report.branchNo, totalHours: report.myTotalHours}));
+            setHasCurrentReport(true);
+            setShiftTableOpen({open: true, mode: "edit", shiftReportId: report.id});
+        } catch (e: unknown) {
+            setStartError(e instanceof Error ? e.message : "Failed to start this month's shifts");
+        } finally {
+            setStarting(false);
+        }
+    }
+
+    const showStartAction = ownScope !== undefined && !loading && !error && !hasCurrentReport;
 
     function handleEditClick(id: number)  {
         setShiftTableOpen({open: true, mode: "edit", shiftReportId: id});
@@ -86,14 +117,14 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
                 <ManagementTopBar
                     title="Shifts"
                     onBack={onClose}
-                    branchSelector={canSwitch ? (
+                    branchSelector={canSwitch && !ownScope ? (
                         <BranchSelectorComponent
                             branches={branches}
                             selectedBranch={scopedBranch}
                             onBranchChange={setScopedBranch}
                         />
                     ) : undefined}
-                    actions={
+                    actions={ownScope ? undefined : (
                         <Button
                             variant="contained"
                             onClick={handleCreateShiftReportClick}
@@ -101,11 +132,27 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
                         >
                             New Report
                         </Button>
-                    }
+                    )}
                 />
 
                 <Container maxWidth="sm" sx={{ mt: 2, pb: 3 }}>
                     {loading && <LoadingIndicator />}
+
+                    {startError && (
+                        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setStartError(null)}>{startError}</Alert>
+                    )}
+
+                    {showStartAction && (
+                        <Button
+                            variant="contained"
+                            fullWidth
+                            disabled={starting}
+                            onClick={() => { void handleStartThisMonth(); }}
+                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C", mb: 2 }}
+                        >
+                            {starting ? "Starting..." : "Start this month's shifts"}
+                        </Button>
+                    )}
 
                     {error && !loading && (
                         <Box sx={{ p: 2 }}>
@@ -146,6 +193,7 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
                     mode={shiftTableOpen.mode}
                     shiftReportId={shiftTableOpen?.shiftReportId}
                     branch={scopedBranch}
+                    ownScope={ownScope}
                     onClose={() => setShiftTableOpen({mode: "new", open: false})}
                     onSaved={(report) => {
                         setShiftReports(prev => upsertReport(prev, report))}

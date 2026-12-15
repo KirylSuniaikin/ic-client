@@ -21,7 +21,7 @@ export function AuthProvider ({ children }:{children:React.ReactNode}) {
             try {
                 const decoded = jwtDecode<MyTokenPayload>(token);
 
-                if (decoded.exp * 1000 < Date.now()) {
+                if (typeof decoded.exp === "number" && decoded.exp * 1000 < Date.now()) {
                     logger.error("Token expired");
                     throw new Error("Token expired");
                 }

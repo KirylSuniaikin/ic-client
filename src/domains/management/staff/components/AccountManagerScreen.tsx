@@ -27,6 +27,8 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import DesktopWindowsOutlinedIcon from "@mui/icons-material/DesktopWindowsOutlined";
+import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
 import TelegramIcon from "@mui/icons-material/Telegram";
 import ViewWeekRoundedIcon from "@mui/icons-material/ViewWeekRounded";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
@@ -44,6 +46,8 @@ import type { StaffAdminTO } from "../types";
 import { fetchTelegramBotUsername, generateTelegramConnectToken } from "../../../../shared/api/management";
 import { copyToClipboard } from "../utils/copyToClipboard";
 import HireStaffDrawer from "./HireStaffDrawer";
+import CreateWorkstationDrawer from "./CreateWorkstationDrawer";
+import DeactivateStaffDialog from "./DeactivateStaffDialog";
 import ResetPasswordDrawer from "./ResetPasswordDrawer";
 import EditStaffDrawer from "./EditStaffDrawer";
 import { useRosterScores } from "../../discipline/hooks/useRosterScores";
@@ -67,7 +71,7 @@ const ROLE_TINTS: Record<string, { bg: string; fg: string }> = {
     OWNER: { bg: "#fdeaea", fg: "#b3282a" },
     SUPER_MANAGER: { bg: "#fff2e0", fg: "#9c5600" },
     MANAGER: { bg: "#e9f0fd", fg: "#1a56b8" },
-    SUPERVISOR: { bg: "#f1eafc", fg: "#5b34b5" },
+    WORKSTATION: { bg: "#f1eafc", fg: "#5b34b5" },
     REVIEWER: { bg: "#e5f5f1", fg: "#0f7060" },
     COOK: { bg: "#f2f0ea", fg: "#5a5f66" },
 };
@@ -107,10 +111,13 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     // non-city role a one-element array, so this is the role gate for free. Same shape as
     // InventoryPage / CashRegisterPopup / HistoryComponent.
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
-    const { staff, loading, error, create, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
+    const { staff, loading, error, create, createWorkstation, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
     const { scores, error: scoresError, refresh: refreshScores } = useRosterScores(scopedBranch.id);
 
     const [hireOpen, setHireOpen] = useState(false);
+    const [workstationOpen, setWorkstationOpen] = useState(false);
+    const [deactivateTarget, setDeactivateTarget] = useState<StaffAdminTO | null>(null);
+    const [togglingEnabled, setTogglingEnabled] = useState(false);
     const [resetTarget, setResetTarget] = useState<StaffAdminTO | null>(null);
     const [editTarget, setEditTarget] = useState<StaffAdminTO | null>(null);
     const [disciplineTarget, setDisciplineTarget] = useState<StaffAdminTO | null>(null);
@@ -219,8 +226,50 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     // Only roles actually on this branch, so the filter can never select an empty roster.
     const rolesPresent = Array.from(new Set(staff.map(s => s.role).filter((r): r is StaffRoles => r !== null))).sort();
 
+    // Same failure path as the other row actions: surface the message, never swallow it.
+    const applyEnabled = async (target: StaffAdminTO, enabled: boolean): Promise<void> => {
+        setTogglingEnabled(true);
+        try {
+            await setEnabled(target.id, enabled);
+            setDeactivateTarget(null);
+        } catch (err) {
+            logger.error("Failed to change the workstation's enabled state:", err);
+            setErrorMessage(err instanceof Error ? err.message : "Failed to update the account");
+        } finally {
+            setTogglingEnabled(false);
+        }
+    };
+
+    // A workstation is a login for a device, not a person: no details, payroll, branch, discipline
+    // or Telegram -- only a password reset and switching it off or on.
+    const buildWorkstationActions = (s: StaffAdminTO): StaffRowAction[] => [
+        {
+            key: "reset-password",
+            label: "Reset password",
+            icon: <LockResetIcon fontSize="small" />,
+            onSelect: () => setResetTarget(s),
+            testId: `staff-reset-${s.id}`,
+        },
+        s.enabled
+            ? {
+                key: "deactivate",
+                label: "Deactivate",
+                icon: <BlockOutlinedIcon fontSize="small" />,
+                onSelect: () => setDeactivateTarget(s),
+                testId: `staff-deactivate-${s.id}`,
+            }
+            : {
+                key: "reactivate",
+                label: "Reactivate",
+                icon: <CheckCircleRoundedIcon fontSize="small" />,
+                onSelect: () => { void applyEnabled(s, true); },
+                testId: `staff-reactivate-${s.id}`,
+            },
+    ];
+
     // One helper for both layouts so they cannot diverge. Order is fixed: Edit, Reset, Discipline, Telegram.
     const buildRowActions = (s: StaffAdminTO, administrable: boolean): StaffRowAction[] => {
+        if (s.role === StaffRoles.WORKSTATION) return administrable ? buildWorkstationActions(s) : [];
         const actions: StaffRowAction[] = [];
         if (administrable) {
             actions.push({
@@ -392,6 +441,23 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 title="Account Manager"
                 onBack={onClose}
                 actions={
+                    <Stack direction="row" spacing={1}>
+                    <Button
+                        variant="outlined"
+                        startIcon={<DesktopWindowsOutlinedIcon />}
+                        onClick={() => setWorkstationOpen(true)}
+                        sx={{
+                            borderRadius: "999px",
+                            textTransform: "none",
+                            fontWeight: 700,
+                            px: 2,
+                            borderColor: colorRed,
+                            color: colorRed,
+                        }}
+                        data-testid="staff-add-workstation-button"
+                    >
+                        Add workstation
+                    </Button>
                     <Button
                         variant="contained"
                         disableElevation
@@ -409,6 +475,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                     >
                         Add
                     </Button>
+                    </Stack>
                 }
             />
 
@@ -664,6 +731,21 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 create={create}
                 defaultBranchId={scopedBranch.id}
                 botUsername={botUsername}
+            />
+
+            <CreateWorkstationDrawer
+                open={workstationOpen}
+                onClose={() => setWorkstationOpen(false)}
+                create={createWorkstation}
+                defaultBranchId={scopedBranch.id}
+            />
+
+            <DeactivateStaffDialog
+                open={deactivateTarget !== null}
+                target={deactivateTarget}
+                submitting={togglingEnabled}
+                onConfirm={() => { if (deactivateTarget) void applyEnabled(deactivateTarget, false); }}
+                onCancel={() => setDeactivateTarget(null)}
             />
 
             <ResetPasswordDrawer

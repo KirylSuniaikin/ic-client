@@ -75,6 +75,51 @@ describe("AdminNavDrawer", () => {
         expect(screen.queryByText("Open Shift")).toBeNull();
     });
 
+    it("hides the promoted Cash/Shift buttons for a WORKSTATION even when the props are supplied", () => {
+        renderDrawer(StaffRoles.WORKSTATION, makeHandlers());
+
+        expect(screen.queryByText("Open Cash")).toBeNull();
+        expect(screen.queryByText("Open Shift")).toBeNull();
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK])(
+        "shows the promoted Cash/Shift buttons for role %s when the props are supplied",
+        role => {
+            renderDrawer(role, makeHandlers());
+
+            expect(screen.getByText("Open Cash")).toBeTruthy();
+            expect(screen.getByText("Open Shift")).toBeTruthy();
+        }
+    );
+
+    it("renders no Cash/Shift buttons for a COOK when the site-action props are absent", () => {
+        render(
+            <AdminNavDrawer
+                open
+                onClose={jest.fn()}
+                role={StaffRoles.COOK}
+                userName="Test User"
+                handlers={{logout: jest.fn()}}
+                activeTab="orders"
+            />
+        );
+
+        expect(screen.queryByText("Open Cash")).toBeNull();
+        expect(screen.queryByText("Open Shift")).toBeNull();
+        expect(screen.getByText("Logout")).toBeTruthy();
+    });
+
+    it("renders exactly New Order, Order History and Logout for a WORKSTATION", () => {
+        renderDrawer(StaffRoles.WORKSTATION, makeHandlers());
+
+        expect(screen.getByText("New Order")).toBeTruthy();
+        expect(screen.getByText("Order History")).toBeTruthy();
+        expect(screen.getByText("Logout")).toBeTruthy();
+        expect(screen.queryByText("Shifts")).toBeNull();
+        expect(screen.queryByText("Money")).toBeNull();
+        expect(screen.queryByText("Management")).toBeNull();
+    });
+
     it("renders Logout below a divider, after every section", () => {
         renderDrawer(StaffRoles.MANAGER, makeHandlers());
 

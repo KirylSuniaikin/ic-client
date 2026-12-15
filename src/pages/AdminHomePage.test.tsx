@@ -317,6 +317,21 @@ describe("AdminHomePage REVIEWER role", () => {
     });
 });
 
+describe("AdminHomePage WORKSTATION role", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    // A kitchen tablet has no board to switch to: it lands on, and stays on, the order desk.
+    it("keeps useAdminOrders enabled and renders no task board", () => {
+        renderAdminHomePage(StaffRoles.WORKSTATION);
+
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(screen.queryByTestId("task-board-panel")).toBeNull();
+        expect(screen.getByTestId("admin-topbar").getAttribute("data-active-tab")).toBe("orders");
+    });
+});
+
 describe("AdminHomePage board tab gating", () => {
     beforeEach(() => {
         jest.clearAllMocks();
@@ -325,7 +340,7 @@ describe("AdminHomePage board tab gating", () => {
     // The tab strip is gone; the surface toggle lives in the nav drawer, gated there on
     // isManagerRole. What AdminHomePage still owns is the other half of that gate: a role below
     // manager must never render the board, whatever tab state it somehow ends up in.
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, null])(
+    it.each([StaffRoles.COOK, null])(
         "never renders the board for role %s, even after a surface switch",
         role => {
             renderAdminHomePage(role);

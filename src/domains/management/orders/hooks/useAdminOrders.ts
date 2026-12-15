@@ -7,6 +7,7 @@ import type { Order, WorkloadLevel, ShiftEventType } from '../../../order/types'
 import type { DoughStatus } from '../../dough/types';
 import { isDoughAlert } from '../../dough/types';
 import BluetoothPrinterService from '../../../../services/BluetoothPrinterService';
+import { CASH_STAGE_FLOW, EVENT_STAGE_FLOW } from '../../shift/utils/shiftStage';
 
 export interface UseAdminOrdersResult {
     orders: Order[];
@@ -30,16 +31,6 @@ export interface UseAdminOrdersResult {
 
 const SUPPRESS_KEY = 'suppressSoundIds';
 const EDITED_ORDER_ID_KEY = 'editedOrderId';
-
-const CASH_STAGE_FLOW: Record<string, ShiftEventType> = {
-    OPEN_SHIFT_CASH_CHECK: 'CLOSE_SHIFT_CASH_CHECK',
-    CLOSE_SHIFT_CASH_CHECK: 'OPEN_SHIFT_CASH_CHECK',
-};
-
-const EVENT_STAGE_FLOW: Record<string, ShiftEventType> = {
-    OPEN_SHIFT_EVENT: 'CLOSE_SHIFT_EVENT',
-    CLOSE_SHIFT_EVENT: 'OPEN_SHIFT_EVENT',
-};
 
 // Forward-only ranking of the kitchen status flow. Used to ignore stale/out-of-order
 // status frames (e.g. a backend-retried "Oven" landing after "Ready") that would move

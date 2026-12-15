@@ -242,7 +242,7 @@ describe("useStatistics", () => {
         expect(result.current.deliveryHourly).toEqual([]);
     });
 
-    // COOK and SUPERVISOR can open Statistics but not the Performance tab, and
+    // COOK can open Statistics but not the Performance tab, and
     // /api/management/delivery/** is MANAGER-and-up -- fetching it for them would be a
     // guaranteed 403 on every open, for a card they cannot see.
     it("skips the delivery availability fetch entirely for a role that cannot see it", async () => {

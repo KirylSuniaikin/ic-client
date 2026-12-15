@@ -90,7 +90,7 @@ describe("HireStaffDrawer", () => {
         fireEvent.mouseDown(within(screen.getByTestId("hire-staff-role-select")).getByRole("combobox"));
 
         expect(screen.getByRole("option", { name: "COOK" })).toBeTruthy();
-        expect(screen.getByRole("option", { name: "SUPERVISOR" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: "WORKSTATION" })).toBeNull();
         expect(screen.getByRole("option", { name: "REVIEWER" })).toBeTruthy();
         expect(screen.queryByRole("option", { name: "MANAGER" })).toBeNull();
         expect(screen.queryByRole("option", { name: "SUPER_MANAGER" })).toBeNull();

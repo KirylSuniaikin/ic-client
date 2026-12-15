@@ -115,6 +115,8 @@ export default function AdminTopbar({
     }
 
     const isReviewer = role === StaffRoles.REVIEWER;
+    // A workstation is a shared kitchen tablet, not a person: no profile, no work summary.
+    const isWorkstation = role === StaffRoles.WORKSTATION;
     // The board is a different surface with different controls: a branch switcher and a
     // workload dial belong to the order desk and do nothing for a task board.
     const onBoard = activeTab === 'board';
@@ -170,6 +172,8 @@ export default function AdminTopbar({
         >
             {/* Who is signed in. This lived in the old overflow dropdown's trigger and was lost
                 when that became a nav drawer; the drawer still shows it, but only once opened. */}
+            {!isWorkstation && (
+            <>
             <ButtonBase
                 aria-label="My profile"
                 data-testid="admin-topbar-profile-button"
@@ -201,6 +205,8 @@ export default function AdminTopbar({
                 userName={userName}
                 role={role}
             />
+            </>
+            )}
 
             <Box sx={{flexGrow: 1}}/>
 

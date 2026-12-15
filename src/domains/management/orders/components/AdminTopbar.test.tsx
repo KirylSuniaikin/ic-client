@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import AdminTopbar from "./AdminTopbar";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
-import { fetchMyDiscipline, fetchMyWorkSummary } from "../../../../shared/api/management";
+import { fetchMyDiscipline, fetchMyMonthHours } from "../../../../shared/api/management";
 
 // AdminTopbar calls updateWorkload (public.ts) from its own Workload <Select>; mocked so no
 // unhandled network call happens if a test interacts with it (none of the tests below do).
@@ -77,7 +77,7 @@ describe("AdminTopbar — role-based branch controls", () => {
         expect(screen.queryByRole("combobox")).toBeNull();
     });
 
-    it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.SUPERVISOR])(
+    it.each([StaffRoles.MANAGER, StaffRoles.COOK])(
         "still renders the Workload selector for role %s (regression)",
         role => {
             renderTopbar(role);
@@ -90,7 +90,7 @@ describe("AdminTopbar — role-based branch controls", () => {
     // screen size. Duplicating them on the bar cost the width that the signed-in identity needs,
     // and only ever appeared from `sm` up, so a phone already had to use the drawer.
     describe("Cash and Shift are no longer duplicated on the bar", () => {
-        it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.OWNER])(
+        it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.OWNER])(
             "renders no Cash/Shift button on the bar for role %s",
             role => {
                 renderTopbar(role);
@@ -208,41 +208,30 @@ describe("AdminTopbar — role-based menu items", () => {
         });
     });
 
-    it("renders the existing cook item list for role COOK (regression)", () => {
+    it("renders only Shifts and Logout for role COOK", () => {
         renderTopbar(StaffRoles.COOK);
         openMenu();
 
-        // Cook items: New Order, Shifts, Order History, Config, Statistics, Logout —
-        // notably Inventory/Purchase/Cash Register/Accounting/Blacklist are cook-excluded too.
-        ["New Order", "Shifts", "Order History", "Config", "Statistics", "Logout"].forEach(label => {
+        ["Shifts", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        ["Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist"].forEach(label => {
+        ["New Order", "Order History", "Config", "Statistics", "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
     });
 
-    it("renders the cook item list plus Cash Register for role SUPERVISOR, with Logout last", () => {
-        renderTopbar(StaffRoles.SUPERVISOR);
+    it("renders exactly New Order, Order History and Logout, with no Cash/Shift buttons, for role WORKSTATION", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
         openMenu();
 
-        // SUPERVISOR = COOK base items + Cash Register + Logout.
-        ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Logout"].forEach(label => {
+        ["New Order", "Order History", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        // No manager-only entries besides the one it's explicitly granted (Cash Register).
-        ["Inventory", "Purchase", "Accounting", "Blacklist"].forEach(label => {
+        [...MANAGER_ONLY_LABELS.filter(l => l !== "New Order"), "Open Cash", "Open Shift"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
-
-        // Logout is always the last entry in every role's menu.
-        const cashRegister = screen.getByText("Cash Register");
-        const logout = screen.getByText("Logout");
-        expect(
-            cashRegister.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
     });
 
     it("does not render Cash Register for role COOK (regression: COOK menu is unchanged)", () => {
@@ -299,20 +288,38 @@ describe("AdminTopbar — My profile button", () => {
         "opens the profile drawer for role %s and calls no discipline API beforehand",
         role => {
             jest.mocked(fetchMyDiscipline).mockReset().mockReturnValue(new Promise(() => undefined));
-            jest.mocked(fetchMyWorkSummary).mockReset().mockReturnValue(new Promise(() => undefined));
+            jest.mocked(fetchMyMonthHours).mockReset().mockReturnValue(new Promise(() => undefined));
             renderTopbar(role);
 
             expect(fetchMyDiscipline).not.toHaveBeenCalled();
-            expect(fetchMyWorkSummary).not.toHaveBeenCalled();
+            expect(fetchMyMonthHours).not.toHaveBeenCalled();
             expect(screen.queryByTestId("my-profile-drawer")).toBeNull();
 
             fireEvent.click(screen.getByTestId("admin-topbar-profile-button"));
 
             expect(screen.getByTestId("my-profile-drawer")).toBeTruthy();
             expect(fetchMyDiscipline).toHaveBeenCalledTimes(1);
-            expect(fetchMyWorkSummary).toHaveBeenCalledTimes(1);
+            expect(fetchMyMonthHours).toHaveBeenCalledTimes(1);
         }
     );
+
+    it("renders no profile button, no profile drawer and no discipline call for role WORKSTATION", () => {
+        jest.mocked(fetchMyDiscipline).mockReset();
+        jest.mocked(fetchMyMonthHours).mockReset();
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        expect(screen.queryByTestId("admin-topbar-profile-button")).toBeNull();
+        expect(screen.queryByTestId("admin-topbar-user")).toBeNull();
+        expect(screen.queryByTestId("my-profile-drawer")).toBeNull();
+        expect(fetchMyDiscipline).not.toHaveBeenCalled();
+        expect(fetchMyMonthHours).not.toHaveBeenCalled();
+    });
+
+    it("keeps the workload selector for role WORKSTATION", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        expect(screen.getByRole("combobox")).toBeTruthy();
+    });
 
     it("exposes the button with the My profile aria-label and keeps the user text unchanged", () => {
         renderTopbar(StaffRoles.MANAGER);

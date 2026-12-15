@@ -209,6 +209,82 @@ describe("TransactionDetailsTable", () => {
         });
     });
 
+    describe("submitter attribution", () => {
+        const ALL_TYPES = [
+            CashUpdateType.CASH_IN,
+            CashUpdateType.CASH_OUT,
+            CashUpdateType.OPEN_SHIFT_CASH_CHECK,
+            CashUpdateType.CLOSE_SHIFT_CASH_CHECK,
+        ];
+
+        function withSubmitter(
+            id: string,
+            type: CashUpdateType,
+            submittedBy: CashRegisterEventTO["submittedBy"]
+        ): CashRegisterEventTO {
+            return { ...makeEvent(id, type), notes: "note", submittedBy };
+        }
+
+        it.each(ALL_TYPES)("should_show_the_submitter_name_when_the_row_is_%s", (type) => {
+            mockUseCashRegisterHistory.mockReturnValue(
+                hookResult({ events: [withSubmitter("1", type, { id: 1, username: "sara", fullName: "Sara Khan" })] })
+            );
+
+            renderTable();
+
+            expect(screen.getByText("By Sara Khan")).toBeTruthy();
+        });
+
+        it.each(ALL_TYPES)("should_show_an_em_dash_when_the_submitter_is_null_on_%s", (type) => {
+            mockUseCashRegisterHistory.mockReturnValue(
+                hookResult({ events: [withSubmitter("1", type, null)] })
+            );
+
+            renderTable();
+
+            expect(screen.getByText("—")).toBeTruthy();
+            expect(screen.queryByText(/^By /)).toBeNull();
+        });
+
+        it("should_show_an_em_dash_when_the_submitter_is_absent", () => {
+            mockUseCashRegisterHistory.mockReturnValue(
+                hookResult({ events: [{ ...makeEvent("1", CashUpdateType.CASH_IN), notes: "note" }] })
+            );
+
+            renderTable();
+
+            expect(screen.getByText("—")).toBeTruthy();
+        });
+
+        it("should_fall_back_to_the_username_when_full_name_is_null", () => {
+            mockUseCashRegisterHistory.mockReturnValue(
+                hookResult({ events: [withSubmitter("1", CashUpdateType.CASH_OUT, { id: 2, username: "ws-main-1", fullName: null })] })
+            );
+
+            renderTable();
+
+            expect(screen.getByText("By ws-main-1")).toBeTruthy();
+        });
+
+        it("should_render_each_rows_own_submitter_on_a_mixed_page", () => {
+            mockUseCashRegisterHistory.mockReturnValue(
+                hookResult({
+                    events: [
+                        withSubmitter("1", CashUpdateType.CASH_IN, { id: 1, username: "a", fullName: "Alice Brown" }),
+                        withSubmitter("2", CashUpdateType.CASH_OUT, { id: 2, username: "b", fullName: "Bob Green" }),
+                        withSubmitter("3", CashUpdateType.CLOSE_SHIFT_CASH_CHECK, null),
+                    ],
+                })
+            );
+
+            renderTable();
+
+            expect(screen.getByText("By Alice Brown")).toBeTruthy();
+            expect(screen.getByText("By Bob Green")).toBeTruthy();
+            expect(screen.getAllByText("—")).toHaveLength(1);
+        });
+    });
+
     describe("pagination wiring", () => {
         it("should_render_every_accumulated_event_across_pages", () => {
             mockUseCashRegisterHistory.mockReturnValue(

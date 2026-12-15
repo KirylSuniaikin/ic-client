@@ -58,7 +58,7 @@ type UseStatistics = {
 /**
  * @param includeDeliveryStats whether to also load the delivery figures — availability, and the
  *        delivered-by-hour heatmap behind the Delivery tab. False for roles that can open this
- *        screen but not the Performance or Delivery tabs (COOK, SUPERVISOR):
+ *        screen but not the Performance or Delivery tabs (COOK):
  *        {@code /api/management/delivery/**} is MANAGER-and-up, so fetching it for them would be
  *        a guaranteed 403 on every open for cards they cannot see.
  */

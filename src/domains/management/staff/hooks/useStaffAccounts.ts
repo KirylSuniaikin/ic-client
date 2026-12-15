@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { logger } from "../../../../shared/utils/logger";
-import { getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
-import type { HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
+import { createWorkstation, getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
+import type { CreateWorkstationRequest, CreatedWorkstationTO, HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
 
 export interface UseStaffAccountsResult {
     staff: StaffAdminTO[];
     loading: boolean;
     error: string | null;
     create: (request: HireStaffRequest) => Promise<HiredStaffTO>;
+    createWorkstation: (request: CreateWorkstationRequest) => Promise<CreatedWorkstationTO>;
     resetPassword: (id: number, password: string) => Promise<void>;
     setEnabled: (id: number, enabled: boolean) => Promise<StaffAdminTO>;
     changeBranch: (id: number, branchId: string) => Promise<StaffAdminTO>;
@@ -75,6 +76,29 @@ export function useStaffAccounts(branchId?: string): UseStaffAccountsResult {
         return hired;
     }, []);
 
+    // The username is the server's, appended verbatim -- the client never derives it. A workstation
+    // created for another branch (city roles) does not belong in this branch's roster.
+    const createWorkstationAccount = useCallback(async (request: CreateWorkstationRequest): Promise<CreatedWorkstationTO> => {
+        const created = await createWorkstation(request);
+        if (branchId === undefined || created.branchId === branchId) {
+            setStaff(prev => [...prev, {
+                id: created.id,
+                username: created.username,
+                fullName: created.fullName,
+                role: created.role,
+                branchId: created.branchId,
+                pricePerHour: created.pricePerHour,
+                enabled: true,
+                cprNumber: created.cprNumber,
+                basicSalary: null,
+                housingAllowance: null,
+                transportAllowance: null,
+                telegramConnected: false,
+            }]);
+        }
+        return created;
+    }, [branchId]);
+
     // Touches no state: a reset changes nothing the roster displays. Like create, it lets the
     // rejection through -- the drawer needs it to show a form-level error.
     const resetPassword = useCallback(async (id: number, password: string): Promise<void> => {
@@ -123,5 +147,5 @@ export function useStaffAccounts(branchId?: string): UseStaffAccountsResult {
 
     const refresh = useCallback((): void => setRefreshToken(prev => prev + 1), []);
 
-    return { staff, loading, error, create, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails, refresh };
+    return { staff, loading, error, create, createWorkstation: createWorkstationAccount, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails, refresh };
 }

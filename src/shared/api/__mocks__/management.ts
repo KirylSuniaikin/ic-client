@@ -36,7 +36,7 @@ import type {
     ExplanationRequest,
     IssuePreviewTO,
     IssueViolationRequest,
-    MyWorkSummaryTO,
+    MyMonthHoursTO,
     RefusalActRequest,
     RejectDisputeRequest,
     RosterScoreTO,
@@ -55,6 +55,9 @@ import type {
     CreateShiftReportTO,
     EditShiftReportTO,
     MonthlyShiftReport,
+    MyShiftReportSummaryTO,
+    MyShiftReportTO,
+    SaveMyShiftsRequest,
     ShiftDateRange,
     ShiftReportTO,
     StaffOption
@@ -72,9 +75,11 @@ import type {
     TaskCardImageMetaTO
 } from '../../../domains/management/tasks/types';
 import type {
+    CreateWorkstationRequest,
     CurrentStaffTO,
     HireStaffRequest,
     HiredStaffTO,
+    CreatedWorkstationTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -193,6 +198,7 @@ export const putDoughInventory = jest.fn<Promise<DoughStatus>, [string, DoughSta
 export const putDoughAvailability = jest.fn<Promise<DoughStatus>, [string, DoughAvailabilityFlags]>();
 
 // Staff hiring (Task 2c).
+export const createWorkstation = jest.fn<Promise<CreatedWorkstationTO>, [CreateWorkstationRequest]>();
 export const hireStaff = jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>();
 export const getStaffAdminList = jest.fn<Promise<StaffAdminTO[]>, [string?]>();
 export const resetStaffPassword = jest.fn<Promise<void>, [number, string]>();
@@ -258,7 +264,11 @@ export const fetchDisciplineCatalog = jest.fn<Promise<CatalogCategoryTO[]>, []>(
 export const fetchRosterScores = jest.fn<Promise<RosterScoreTO[]>, [string]>();
 export const fetchStaffDiscipline = jest.fn<Promise<StaffDisciplineTO>, [number]>();
 export const fetchMyDiscipline = jest.fn<Promise<StaffDisciplineTO>, []>();
-export const fetchMyWorkSummary = jest.fn<Promise<MyWorkSummaryTO>, []>();
+export const fetchMyMonthHours = jest.fn<Promise<MyMonthHoursTO>, []>();
+export const getMyShiftReports = jest.fn<Promise<MyShiftReportSummaryTO[]>, []>();
+export const ensureMyCurrentShiftReport = jest.fn<Promise<MyShiftReportTO>, []>();
+export const getMyShiftReport = jest.fn<Promise<MyShiftReportTO>, [number]>();
+export const saveMyShiftReport = jest.fn<Promise<MyShiftReportTO>, [number, SaveMyShiftsRequest]>();
 export const previewViolation = jest.fn<Promise<IssuePreviewTO>, [number, IssueViolationRequest]>();
 export const issueViolation = jest.fn<Promise<ViolationTO>, [number, IssueViolationRequest]>();
 export const uploadViolationPhoto = jest.fn<Promise<ViolationPhotoMetaTO>, [number, Blob]>();

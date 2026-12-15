@@ -1,19 +1,17 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { fetchMyDiscipline, fetchMyWorkSummary } from "../../../../shared/api/management";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fetchMyDiscipline, fetchMyMonthHours } from "../../../../shared/api/management";
 import MyProfileDrawer from "./MyProfileDrawer";
 import { makeRecord, makeViolation } from "../testFixtures";
 import { StaffRoles } from "../../../auth/types";
-import type { DisputeTO, MyWorkSummaryTO, StaffDisciplineTO } from "../types";
+import type { DisputeTO, MyMonthHoursTO, StaffDisciplineTO } from "../types";
 
 jest.mock("../../../../shared/api/management");
 
 const mockMine = jest.mocked(fetchMyDiscipline);
-const mockWork = jest.mocked(fetchMyWorkSummary);
+const mockHours = jest.mocked(fetchMyMonthHours);
 
-const SUMMARY: MyWorkSummaryTO = {
-    periodStart: "2026-09-25", periodEnd: "2026-10-24", totalHours: 80, totalCost: null, totalSalary: null,
-};
+const HOURS: MyMonthHoursTO = { periodStart: "2026-11-01", periodEnd: "2026-11-12", totalHours: 80 };
 const OPEN_DISPUTE: DisputeTO = {
     reason: "x", disputedAt: "2026-10-07T12:00:00", outcome: null,
     resolvedByName: null, resolvedAt: null, resolutionNote: null,
@@ -21,8 +19,27 @@ const OPEN_DISPUTE: DisputeTO = {
 // 2026-10-08 12:00 Bahrain; explanationDueAt strings are Bahrain-local.
 const NOW = Date.parse("2026-10-08T12:00:00+03:00");
 
-function renderDrawer(open = true): void {
-    render(<MyProfileDrawer open={open} onClose={jest.fn()} userName="Casey" role={StaffRoles.COOK} />);
+// jsdom implements no `matchMedia`, so useMediaQuery reads false (= desktop) unless a test installs
+// one. Same helper as ResponsiveSheet.test.tsx.
+function stubMatchMedia(matches: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+            matches,
+            media: query,
+            onchange: null,
+            addListener: (): void => {},
+            removeListener: (): void => {},
+            addEventListener: (): void => {},
+            removeEventListener: (): void => {},
+            dispatchEvent: (): boolean => false,
+        }),
+    });
+}
+
+function renderDrawer(open = true, onClose: () => void = jest.fn()): ReturnType<typeof render> {
+    return render(<MyProfileDrawer open={open} onClose={onClose} userName="Casey" role={StaffRoles.COOK} />);
 }
 
 function pending(overrides: Partial<StaffDisciplineTO["violations"][number]>): StaffDisciplineTO {
@@ -33,12 +50,13 @@ function pending(overrides: Partial<StaffDisciplineTO["violations"][number]>): S
 
 beforeEach(() => {
     mockMine.mockReset();
-    mockWork.mockReset();
+    mockHours.mockReset();
     jest.spyOn(Date, "now").mockReturnValue(NOW);
 });
 
 afterEach(() => {
     jest.restoreAllMocks();
+    Reflect.deleteProperty(window, "matchMedia");
 });
 
 describe("MyProfileDrawer", () => {
@@ -46,30 +64,28 @@ describe("MyProfileDrawer", () => {
         renderDrawer(false);
 
         expect(mockMine).not.toHaveBeenCalled();
-        expect(mockWork).not.toHaveBeenCalled();
+        expect(mockHours).not.toHaveBeenCalled();
     });
 
     it("shows the user name and a loading indicator while fetching", () => {
         mockMine.mockReturnValue(new Promise(() => undefined));
-        mockWork.mockReturnValue(new Promise(() => undefined));
+        mockHours.mockReturnValue(new Promise(() => undefined));
         renderDrawer();
 
         expect(screen.getByText("Casey")).toBeTruthy();
         expect(screen.getByRole("progressbar")).toBeTruthy();
     });
 
-    it("renders score, work card and the sections, hiding History when it is empty", async () => {
+    it("renders score, month hours and the sections, hiding History when it is empty", async () => {
         mockMine.mockResolvedValue(makeRecord({ score: 82, zone: "GREEN", violations: [] }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         await waitFor(() => expect(screen.getByTestId("my-profile-score").textContent).toBe("82"));
         expect(screen.getByTestId("profile-zone-pill").textContent).toBe("Green zone");
-        expect(screen.getByTestId("profile-hours").textContent).toBe("80.00");
         expect(screen.getByTestId("profile-active-count").textContent).toBe("0");
         expect(screen.getByText("Casey")).toBeTruthy();
         expect(screen.getByText("cook at IC Pizza")).toBeTruthy();
-        expect(await screen.findByTestId("last-month-work-card")).toBeTruthy();
         expect(screen.getByText("Active violations")).toBeTruthy();
         expect(screen.getByText("No active violations")).toBeTruthy();
         expect(screen.queryByText("History")).toBeNull();
@@ -79,7 +95,7 @@ describe("MyProfileDrawer", () => {
 
     it("shows no penalty-hour totals", async () => {
         mockMine.mockResolvedValue(makeRecord({ penaltyHoursInCycle: 3 }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         await screen.findByText("Active violations");
@@ -96,7 +112,7 @@ describe("MyProfileDrawer", () => {
                 makeViolation({ id: 5, status: "CANCELLED" }),
             ],
         }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         await screen.findByTestId("my-active-violation-1");
@@ -110,7 +126,7 @@ describe("MyProfileDrawer", () => {
 
     it("shows the explanation form for an unexplained pending violation inside its window", async () => {
         mockMine.mockResolvedValue(pending({ explanationDueAt: "2026-10-09T12:00:00" }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         expect(await screen.findByText("Awaiting your explanation")).toBeTruthy();
@@ -120,7 +136,7 @@ describe("MyProfileDrawer", () => {
 
     it("hides the form once the window has closed and shows the closed text", async () => {
         mockMine.mockResolvedValue(pending({ explanationDueAt: "2026-10-08T11:00:00" }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         await screen.findByText("Awaiting your explanation");
@@ -134,7 +150,7 @@ describe("MyProfileDrawer", () => {
             explainedAt: "2026-10-08T09:00:00",
             employeeExplanation: "done",
         }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         await screen.findByText("Awaiting your explanation");
@@ -145,31 +161,99 @@ describe("MyProfileDrawer", () => {
         mockMine.mockResolvedValue(makeRecord({
             violations: [makeViolation({ id: 1 }), makeViolation({ id: 2, status: "CANCELLED" })],
         }));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         await screen.findByTestId("my-history-violation-1");
         expect(screen.getByTestId("my-history-violation-2")).toBeTruthy();
     });
 
-    it("shows a discipline error but still renders the work summary", async () => {
+    it("shows a discipline error but still renders the month hours", async () => {
         mockMine.mockRejectedValue(new Error("Discipline down"));
-        mockWork.mockResolvedValue(SUMMARY);
+        mockHours.mockResolvedValue(HOURS);
         renderDrawer();
 
         expect((await screen.findByRole("alert")).textContent).toBe("Discipline down");
-        expect(await screen.findByTestId("last-month-work-card")).toBeTruthy();
+        expect(await screen.findByText("80 h")).toBeTruthy();
         expect(screen.queryByText("Active violations")).toBeNull();
     });
 
-    it("shows a work-summary error but still renders the discipline data", async () => {
+    it("shows an hours error with a dash, but still renders the discipline data", async () => {
         mockMine.mockResolvedValue(makeRecord({ score: 70 }));
-        mockWork.mockRejectedValue(new Error("Work down"));
+        mockHours.mockRejectedValue(new Error("Hours down"));
         renderDrawer();
 
         await waitFor(() => expect(screen.getByTestId("my-profile-score").textContent).toBe("70"));
-        await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Work down"));
-        expect(screen.queryByTestId("last-month-work-card")).toBeNull();
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Hours down"));
+        expect(screen.getByTestId("profile-hours").textContent).toBe("–");
+        expect(screen.queryByTestId("profile-hours-range")).toBeNull();
         expect(screen.getByText("Active violations")).toBeTruthy();
+    });
+});
+
+describe("MyProfileDrawer — month-to-date hours", () => {
+    it("shows the hours, the date range and the 'Hours this month' label", async () => {
+        mockMine.mockResolvedValue(makeRecord());
+        mockHours.mockResolvedValue(HOURS);
+        renderDrawer();
+
+        await waitFor(() => expect(screen.getByTestId("profile-hours").textContent).toBe("80 h"));
+        expect(screen.getByTestId("profile-hours-range").textContent).toBe("1 Nov – 12 Nov 2026");
+        expect(screen.getByText("Hours this month")).toBeTruthy();
+        expect(screen.queryByText("Hours last cycle")).toBeNull();
+        expect(screen.queryByText(/Total salary|Total cost/)).toBeNull();
+    });
+
+    it("shows a true zero as '0 h'", async () => {
+        mockMine.mockResolvedValue(makeRecord());
+        mockHours.mockResolvedValue({ ...HOURS, totalHours: 0 });
+        renderDrawer();
+
+        await waitFor(() => expect(screen.getByTestId("profile-hours").textContent).toBe("0 h"));
+    });
+
+    it("fetches the hours again when the popup is reopened", async () => {
+        mockMine.mockResolvedValue(makeRecord());
+        mockHours.mockResolvedValue(HOURS);
+        const { rerender } = renderDrawer();
+        await waitFor(() => expect(mockHours).toHaveBeenCalledTimes(1));
+
+        rerender(<MyProfileDrawer open={false} onClose={jest.fn()} userName="Casey" role={StaffRoles.COOK} />);
+        rerender(<MyProfileDrawer open onClose={jest.fn()} userName="Casey" role={StaffRoles.COOK} />);
+
+        await waitFor(() => expect(mockHours).toHaveBeenCalledTimes(2));
+    });
+});
+
+describe("MyProfileDrawer — layout", () => {
+    beforeEach(() => {
+        mockMine.mockResolvedValue(makeRecord({ score: 82 }));
+        mockHours.mockResolvedValue(HOURS);
+    });
+
+    it("renders a centred dialog with a Close button from 600 px", async () => {
+        stubMatchMedia(false);
+        const onClose = jest.fn();
+        renderDrawer(true, onClose);
+
+        expect(document.querySelector(".MuiDialog-root")).toBeTruthy();
+        expect(document.querySelector(".MuiDrawer-root")).toBeNull();
+        expect(screen.getByTestId("my-profile-drawer")).toBeTruthy();
+        await waitFor(() => expect(screen.getByTestId("my-profile-score").textContent).toBe("82"));
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("renders a bottom sheet without a Close button below 600 px", async () => {
+        stubMatchMedia(true);
+        renderDrawer();
+
+        expect(document.querySelector(".MuiDrawer-root")).toBeTruthy();
+        expect(document.querySelector(".MuiDrawer-paperAnchorBottom")).toBeTruthy();
+        expect(document.querySelector(".MuiDialog-root")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+        expect(screen.getByTestId("my-profile-drawer")).toBeTruthy();
+        await waitFor(() => expect(screen.getByTestId("my-profile-score").textContent).toBe("82"));
     });
 });

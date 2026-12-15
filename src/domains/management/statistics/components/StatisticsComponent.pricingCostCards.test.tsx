@@ -152,15 +152,6 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             expect(mockComponents).not.toHaveBeenCalled();
         });
 
-        it("never fetches cost cards for a SUPERVISOR, even after switching to the Pricing tab", async () => {
-            renderAs(StaffRoles.SUPERVISOR);
-            await switchTab("Pricing");
-
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
-            expect(mockCostCards).not.toHaveBeenCalled();
-            expect(mockComponents).not.toHaveBeenCalled();
-        });
-
         it("never fetches cost cards for a REVIEWER, even after switching to the Pricing tab", async () => {
             renderAs(StaffRoles.REVIEWER);
             await switchTab("Pricing");
