@@ -41,7 +41,6 @@ type UseStatistics = {
     loading: boolean;
     globalStats: StatsResponse | null;
     rangeStats: StatsResponse | null;
-    retentionStats: StatsResponse | null;
     sellStats: SellsByHourStat[];
     doughUsage: DoughUsageTO[];
     deliveryAvailability: DeliveryAvailabilityStats | null;
@@ -54,8 +53,6 @@ type UseStatistics = {
     setDateRange: (range: DateRangeState[]) => void;
     compareSelection: CompareSelection;
     setCompareSelection: (selection: CompareSelection) => void;
-    selectedDate: Date;
-    setSelectedDate: (date: Date) => void;
     refresh: () => Promise<void>;
 };
 
@@ -72,10 +69,8 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
     ]);
     // Held beside the range it qualifies, and like the range only applied on the next refresh.
     const [compareSelection, setCompareSelection] = useState<CompareSelection>(DEFAULT_COMPARE_SELECTION);
-    const [selectedDate, setSelectedDate] = useState<Date>(startOfDay(new Date()));
     const [globalStats, setGlobalStats] = useState<StatsResponse | null>(null);
     const [rangeStats, setRangeStats] = useState<StatsResponse | null>(null);
-    const [retentionStats, setRetentionStats] = useState<StatsResponse | null>(null);
     const [doughUsage, setDoughUsage] = useState<DoughUsageTO[]>([]);
     const [sellStats, setSellStats] = useState<SellsByHourStat[]>([]);
     const [deliveryAvailability, setDeliveryAvailability] = useState<DeliveryAvailabilityStats | null>(null);
@@ -103,14 +98,15 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         const comparison = resolveComparisonRange(dateRange[0], compareSelection);
 
         try {
-            const retentionDate = formatInTimeZone(selectedDate, BAHRAIN_TZ, "yyyy-MM-dd");
+            // The endpoint still takes a retention date, but nothing on screen reads the retention
+            // figures any more (the retention card left the Performance tab), so today is sent.
+            const retentionDate = formatInTimeZone(new Date(), BAHRAIN_TZ, "yyyy-MM-dd");
             const response = await fetchStatistics(start, end, retentionDate, joinedBranchIds, {
                 startDate: format(comparison.startDate, "yyyy-MM-dd"),
                 finishDate: format(comparison.endDate, "yyyy-MM-dd"),
             });
             setGlobalStats(response);
             setRangeStats(response);
-            setRetentionStats(response);
             setDoughUsage(response.doughUsageTOS);
             setSellStats(response.sellsByHour);
         } catch (err) {
@@ -174,7 +170,7 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         }
 
         setLoading(false);
-    }, [dateRange, compareSelection, selectedDate, joinedBranchIds, includeDeliveryStats]);
+    }, [dateRange, compareSelection, joinedBranchIds, includeDeliveryStats]);
 
     // Fetch once on mount and whenever the branch selection changes; subsequent reloads
     // are user-driven via the Refresh/Upload buttons (POS staff expect explicit reloads).
@@ -189,7 +185,6 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         loading,
         globalStats,
         rangeStats,
-        retentionStats,
         sellStats,
         doughUsage,
         deliveryAvailability,
@@ -202,8 +197,6 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         setDateRange,
         compareSelection,
         setCompareSelection,
-        selectedDate,
-        setSelectedDate,
         refresh,
     };
 }

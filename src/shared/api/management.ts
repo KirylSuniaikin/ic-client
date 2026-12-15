@@ -40,7 +40,7 @@ import type {
     SalarySlipForm,
     StaffOption
 } from '../../domains/management/shift/types';
-import type { CourierProductivity, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
+import type { CourierProductivity, DashboardQuery, DashboardResponse, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../domains/management/config/types';
 import type { BlackListCstmr } from '../../domains/management/blacklist/types';
 import type {
@@ -939,6 +939,25 @@ export async function fetchDeliveryAvailabilityStats(
         { method: "GET", headers: { Accept: "application/json" } }
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+/**
+ * The Performance dashboard (Statistics -> Performance): headline metrics for the period and the
+ * compare period, chain total and per branch. The compare dates are the ones the "Compare to"
+ * control resolves to, the same pair get_statistics is sent.
+ */
+export async function fetchDashboardStats(
+    query: DashboardQuery,
+    joinedBranchIds: string
+): Promise<DashboardResponse> {
+    const res = await authFetch(
+        BASE_URL + `/stats/dashboard?start_date=${query.startDate}&finish_date=${query.finishDate}` +
+        `&branchId=${joinedBranchIds}` +
+        `&compare_start_date=${query.compareStartDate}&compare_finish_date=${query.compareFinishDate}`,
+        { method: "GET", headers: { Accept: "application/json" } }
+    );
+    if (!res.ok) throw new Error(`Failed to load the dashboard: HTTP ${res.status}`);
     return res.json();
 }
 
