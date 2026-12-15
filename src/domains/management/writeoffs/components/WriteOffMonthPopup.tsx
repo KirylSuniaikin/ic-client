@@ -4,9 +4,11 @@ import { Alert, Box, Button, Dialog, Skeleton, Stack } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { BRAND_RED } from "../../../../shared/utils/theme";
+import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
+import type { TableFilterOption } from "../../_shared/components/TableFilterBar";
 import { WriteOffReportTable } from "./WriteOffReportTable";
-import { hasActiveFilter, NO_FILTERS, toReportRows } from "../writeOffReportRows";
-import type { WriteOffFilters, WriteOffRowsSummary, WriteOffSort } from "../writeOffReportRows";
+import { hasActiveFilter, NO_FILTERS, parseSortKey, sortChoices, sortKey, toReportRows } from "../writeOffReportRows";
+import type { WriteOffFilterOption, WriteOffFilters, WriteOffSort } from "../writeOffReportRows";
 import type { WriteOffMonth } from "../writeOffMonths";
 import type { UseWriteOffReportEntriesResult } from "../hooks/useWriteOffReportEntries";
 import type { WriteOffTO } from "../types";
@@ -28,11 +30,21 @@ type WriteOffMonthPopupProps = {
     onDeleteClick: (entry: WriteOffTO) => void;
 };
 
+function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
+    return options.map(o => ({ value: o.key, label: o.label }));
+}
+
+/** The bar picks one at a time: [] for "All", the one key otherwise. */
+function single(value: string | null): string[] {
+    return value === null ? [] : [value];
+}
+
 /**
- * One month's spoilage report as one flat table, like the sheet it replaced. Filters and sorting sit
- * in the column headers (see {@link WriteOffReportTable}); a filtered header turns red and a
- * "Clear filters" button appears, so the table is never filtered by something out of sight. The
- * server filters, sorts and totals; rows arrive a page at a time as the table is scrolled. The
+ * One month's spoilage report as one flat table, like the sheet it replaced, under the same filter
+ * bar as the Statistics tables (see {@link TableFilterBar}): an item search, Person and Reason, the
+ * "N of M" count and Clear; on a phone a "Filter & sort" sheet with chips. The column headers sort.
+ * The month's total, from MANAGER up, sits in the top bar as "Total X BD". The server filters,
+ * sorts and totals; rows arrive a page at a time as the table is scrolled. The
  * server decides what the caller may see: their own entries and the kitchen's for everyone, other
  * people's entries and every BD amount from MANAGER up. Filtering by a person shows what that
  * person's entries cost. Full-screen and full-width like the purchases table; on a phone the table
@@ -48,12 +60,9 @@ export function WriteOffMonthPopup({
         [entries.entries, entries.entryCosts],
     );
     const showMoney = report !== null && report.showMoney;
-    const summary = useMemo<WriteOffRowsSummary>(() => ({
-        entryCount: report?.totalElements ?? 0,
-        totalCost: showMoney ? report?.totalCost ?? 0 : null,
-        uncostedLines: report?.uncostedLines ?? 0,
-    }), [report, showMoney]);
     const filtered = hasActiveFilter(filters);
+    const inputerOptions = useMemo(() => toOptions(report?.inputerOptions ?? []), [report?.inputerOptions]);
+    const reasonOptions = useMemo(() => toOptions(report?.reasonOptions ?? []), [report?.reasonOptions]);
 
     return (
         <Dialog
@@ -68,6 +77,7 @@ export function WriteOffMonthPopup({
                 onBack={onClose}
                 actions={
                     <Stack direction="row" alignItems="center" gap={1}>
+                        {showMoney && <TableTotal amount={report.totalCost ?? 0} />}
                         {canAddEntry && (
                             <Button
                                 variant="outlined"
@@ -105,34 +115,46 @@ export function WriteOffMonthPopup({
                         </Stack>
                     )
                 ) : (
-                    <Box data-testid="write-off-report" aria-busy={loading} sx={{ opacity: loading ? 0.6 : 1 }}>
-                        {filtered && rows.length > 0 && (
-                            <Button
-                                size="small"
-                                onClick={() => onFiltersChange(NO_FILTERS)}
-                                sx={{ mb: 1, textTransform: "none", fontWeight: 700, color: BRAND_RED }}
-                                data-testid="write-off-clear-filters"
-                            >
-                                Clear filters
-                            </Button>
+                    <>
+                        {(rows.length > 0 || filtered) && (
+                            <Box sx={{ mb: 1.5 }}>
+                                <TableFilterBar
+                                    search={filters.item}
+                                    onSearchChange={item => onFiltersChange({ ...filters, item })}
+                                    searchPlaceholder="Search item"
+                                    filters={[
+                                        { key: "inputer", label: "Person", value: filters.inputers[0] ?? null, options: inputerOptions },
+                                        { key: "reason", label: "Reason", value: filters.reasons[0] ?? null, options: reasonOptions },
+                                    ]}
+                                    onFilterChange={(key, value) => onFiltersChange(key === "inputer"
+                                        ? { ...filters, inputers: single(value) }
+                                        : { ...filters, reasons: single(value) })}
+                                    shown={rows.length}
+                                    total={report.totalElements}
+                                    sort={{
+                                        value: sortKey(sort),
+                                        choices: sortChoices(showMoney, sort),
+                                        onChange: value => onSortChange(parseSortKey(value)),
+                                    }}
+                                    onClear={() => onFiltersChange(NO_FILTERS)}
+                                />
+                            </Box>
                         )}
-                        <WriteOffReportTable
-                            rows={rows}
-                            summary={summary}
-                            showMoney={showMoney}
-                            filtered={filtered}
-                            onDeleteClick={onDeleteClick}
-                            filters={filters}
-                            onFiltersChange={onFiltersChange}
-                            sort={sort}
-                            onSortChange={onSortChange}
-                            inputerOptions={report.inputerOptions}
-                            reasonOptions={report.reasonOptions}
-                            hasMore={entries.hasMore}
-                            loadingMore={entries.loadingMore}
-                            onLoadMore={entries.loadMore}
-                        />
-                    </Box>
+                        <Box data-testid="write-off-report" aria-busy={loading} sx={{ opacity: loading ? 0.6 : 1 }}>
+                            <WriteOffReportTable
+                                rows={rows}
+                                showMoney={showMoney}
+                                filtered={filtered}
+                                onDeleteClick={onDeleteClick}
+                                onFiltersChange={onFiltersChange}
+                                sort={sort}
+                                onSortChange={onSortChange}
+                                hasMore={entries.hasMore}
+                                loadingMore={entries.loadingMore}
+                                onLoadMore={entries.loadMore}
+                            />
+                        </Box>
+                    </>
                 )}
             </Box>
         </Dialog>

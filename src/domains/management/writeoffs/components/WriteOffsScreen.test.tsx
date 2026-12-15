@@ -291,28 +291,21 @@ describe("WriteOffsScreen", () => {
 
         const rowIds = (): (string | null)[] =>
             screen.queryAllByTestId(/^write-off-row-/).map(row => row.getAttribute("data-testid"));
-        // The filters live in the column headers: a click opens the column's popover.
-        const openHeader = (name: string): void => {
+        // Column headers sort on click.
+        const clickHeader = (name: string): void => {
             fireEvent.click(screen.getByRole("button", { name }));
         };
-        const closePopover = (): void => {
-            const layers = screen.getAllByRole("presentation");
-            fireEvent.keyDown(layers[layers.length - 1], { key: "Escape" });
+        /** The filters are pills in the bar above the table: "+ Person" opens a menu of the month's people. */
+        const openPill = (label: string): void => {
+            fireEvent.click(screen.getByRole("button", { name: new RegExp(`^(Filter by ${label}|${label}: )`) }));
         };
-        /** The open checklist offers exactly these options. */
-        const expectCheckboxes = (labels: string[]): void => {
-            expect(screen.getAllByRole("checkbox")).toHaveLength(labels.length);
-            labels.forEach(name => expect(screen.getByRole("checkbox", { name })).toBeTruthy());
-        };
-        const tick = (header: string, label: string): void => {
-            openHeader(header);
-            fireEvent.click(screen.getByRole("checkbox", { name: label }));
-            closePopover();
+        const menuOptions = (): string[] => screen.getAllByRole("menuitem").map(item => item.textContent ?? "");
+        const pick = (label: string, option: string): void => {
+            openPill(label);
+            fireEvent.click(screen.getByRole("menuitem", { name: option }));
         };
         const searchItem = (text: string): void => {
-            openHeader("Filter by item");
             fireEvent.change(screen.getByRole("textbox", { name: "Search item" }), { target: { value: text } });
-            closePopover();
         };
         it("gives a cook one table of the entries served, in the server's order, with no BD", async () => {
             await openCurrentMonth(StaffRoles.COOK);
@@ -325,24 +318,30 @@ describe("WriteOffsScreen", () => {
             expect(within(screen.getByTestId("write-off-row-2")).getByText("Sara")).toBeTruthy();
         });
 
-        it("puts the item, reason and inputer filters in the column headers", async () => {
+        it("puts an item search and Person and Reason pills above the table, with the count, and no filters in the headers", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ hasMore: true, totalElements: 9 }));
             await openCurrentMonth(StaffRoles.COOK);
 
-            expect(screen.getByRole("button", { name: "Filter by item" })).toBeTruthy();
-            expect(screen.getByRole("button", { name: "Filter by reason" })).toBeTruthy();
-            expect(screen.getByRole("button", { name: "Filter by inputer" })).toBeTruthy();
+            expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Filter by Person" }).textContent).toBe("+ Person");
+            expect(screen.getByRole("button", { name: "Filter by Reason" }).textContent).toBe("+ Reason");
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("2 of 9");
+            expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Filter & sort" })).toBeNull();
+            ["Filter by item", "Filter by reason", "Filter by inputer"].forEach(name =>
+                expect(screen.queryByRole("button", { name })).toBeNull());
         });
 
-        it("offers in the header checklists the whole month's people and reasons, not only the loaded rows", async () => {
-            stubMatchMedia(true);
+        it("offers in the pills the whole month's people and reasons, not only the loaded rows", async () => {
             mockFetchReport.mockResolvedValue(makeReport({ inputerOptions: [...makeReport().inputerOptions, { key: "name-Zed", label: "Zed" }] }));
             await openCurrentMonth(StaffRoles.COOK);
 
-            openHeader("Filter by inputer");
-            expectCheckboxes(["Ali", "Sara", "Zed"]);
-            closePopover();
-            openHeader("Filter by reason");
-            expectCheckboxes(["Spoilage"]);
+            openPill("Person");
+            expect(menuOptions()).toEqual(["All", "Ali", "Sara", "Zed"]);
+            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+            openPill("Reason");
+            expect(menuOptions()).toEqual(["All", "Spoilage"]);
         });
 
         it("gives a manager the entries, costs and the server's month total", async () => {
@@ -355,7 +354,17 @@ describe("WriteOffsScreen", () => {
             ]);
             expect(within(screen.getByTestId("write-off-row-1")).getByText("12.340")).toBeTruthy();
             expect(within(screen.getByTestId("write-off-row-6")).getByText("uncosted")).toBeTruthy();
-            expect(within(screen.getByTestId("write-off-total-row")).getByText("21.840")).toBeTruthy();
+            // One total, in the top bar, and no total row under the table.
+            expect(screen.getAllByTestId("table-total").map(t => t.textContent)).toEqual(["21.840 BD"]);
+            expect(within(screen.getByRole("banner")).getByTestId("table-total")).toBeTruthy();
+            expect(screen.queryByTestId("write-off-total-row")).toBeNull();
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("6 of 6");
+        });
+
+        it("shows a cook no total in the top bar", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(screen.queryByTestId("table-total")).toBeNull();
         });
 
         it("asks the server for one person's entries from the first page and shows their total", async () => {
@@ -363,27 +372,29 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.MANAGER);
             mockFetchReport.mockResolvedValue(omarReport());
 
-            tick("Filter by inputer", "Omar");
+            pick("Person", "Omar");
 
             await waitFor(() => expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-3", "write-off-row-6"]));
             expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, inputers: ["staff-8"] }));
-            expect(within(screen.getByTestId("write-off-total-row")).getByText("6.500")).toBeTruthy();
-            expect(screen.getByRole("button", { name: "Filter by inputer" }).getAttribute("data-active")).toBe("true");
+            expect(screen.getByTestId("table-total").textContent).toBe("6.500 BD");
+            expect(screen.getByRole("button", { name: "Person: Omar" })).toBeTruthy();
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("3 of 3");
         });
 
         it("stacks the filters in one request and clears them all at once", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
-            tick("Filter by inputer", "Omar");
-            tick("Filter by inputer", "Lina");
-            tick("Filter by reason", "Staff Food");
+            pick("Person", "Omar");
+            pick("Person", "Lina");
+            pick("Reason", "Staff Food");
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({
-                ...FIRST_PAGE, inputers: ["staff-8", "staff-9"], reasons: ["STAFF_FOOD"],
+                ...FIRST_PAGE, inputers: ["staff-9"], reasons: ["STAFF_FOOD"],
             })));
 
-            fireEvent.click(screen.getByTestId("write-off-clear-filters"));
+            fireEvent.click(screen.getByRole("button", { name: "Clear" }));
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));
+            expect(screen.getByRole("button", { name: "Filter by Person" })).toBeTruthy();
         });
 
         it("sends the item search after a pause in typing", async () => {
@@ -402,11 +413,12 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.MANAGER);
             mockFetchReport.mockResolvedValue(makeReport({ ...OPTIONS, showMoney: true, totalCost: 0, entries: [], totalElements: 0 }));
 
-            tick("Filter by reason", "Spoilage");
+            pick("Reason", "Spoilage");
 
             await waitFor(() => expect(rowIds()).toEqual([]));
             expect(screen.getByTestId("write-off-empty").textContent).toContain("No entries match the filters");
-            expect(screen.getByRole("button", { name: "Filter by item" })).toBeTruthy();
+            expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Item" })).toBeTruthy();
 
             mockFetchReport.mockResolvedValue(managerReport());
             fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
@@ -421,7 +433,7 @@ describe("WriteOffsScreen", () => {
                 ...omarReport(), inputerOptions: OPTIONS.inputerOptions.filter(o => o.key !== "staff-8"),
             }));
 
-            tick("Filter by inputer", "Omar");
+            pick("Person", "Omar");
 
             await waitFor(() => expect(lastQuery().inputers).toEqual([]));
         });
@@ -430,23 +442,26 @@ describe("WriteOffsScreen", () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
-            openHeader("Cost (BD)");
+            clickHeader("Cost (BD)");
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, sort: { column: "cost", dir: "desc" } })));
-            openHeader("Cost (BD)");
+            clickHeader("Cost (BD)");
             await waitFor(() => expect(lastQuery().sort).toEqual({ column: "cost", dir: "asc" }));
-            openHeader("Cost (BD)");
+            clickHeader("Cost (BD)");
             await waitFor(() => expect(lastQuery().sort).toBeNull());
         });
 
-        it("asks for item names A to Z from the item header's popover", async () => {
+        it.each([
+            ["Item", "item", "asc"],
+            ["Reason", "reason", "asc"],
+            ["Inputer name", "inputer", "asc"],
+            ["Weight/Unit", "quantity", "desc"],
+        ] as const)("sorts by %s from its column header", async (header, column, dir) => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
 
-            openHeader("Filter by item");
-            fireEvent.click(screen.getByTestId("sort-asc"));
-            closePopover();
+            clickHeader(header);
 
-            await waitFor(() => expect(lastQuery().sort).toEqual({ column: "item", dir: "asc" }));
+            await waitFor(() => expect(lastQuery().sort).toEqual({ column, dir }));
         });
 
         it("says No entries when the month has none", async () => {
@@ -455,12 +470,13 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.COOK);
 
             expect(screen.getByTestId("write-off-empty").textContent).toBe("No entries");
+            expect(screen.queryByRole("textbox", { name: "Search item" })).toBeNull();
         });
 
         it("opens the next month unfiltered after a filtered one is closed", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
-            tick("Filter by inputer", "Omar");
+            pick("Person", "Omar");
             await waitFor(() => expect(lastQuery().inputers).toEqual(["staff-8"]));
 
             fireEvent.click(screen.getByRole("button", { name: "back" }));
@@ -613,6 +629,81 @@ describe("WriteOffsScreen", () => {
         });
     });
 
+    describe("filter bar on a phone", () => {
+        const managerReport = (): WriteOffReportEntriesTO => makeReport({
+            showMoney: true,
+            totalCost: 4.5,
+            entryCosts: { "1": 2, "2": 2.5 },
+            reasonOptions: [{ key: "SPOILAGE", label: "Spoilage" }, { key: "TESTING", label: "Testing" }],
+        });
+        /** Opens a select in the open Filter & sort sheet and returns what it offers. */
+        const openSelect = (label: string): string[] => {
+            fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
+            return within(screen.getByRole("listbox")).getAllByRole("option").map(o => o.textContent ?? "");
+        };
+
+        beforeEach(() => {
+            stubMatchMedia(true);
+        });
+
+        it("shows the search, a Filter & sort button and the count, no pills, and the total in the top bar", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+
+            expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Filter & sort" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Filter by Person" })).toBeNull();
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("2 of 2");
+            expect(screen.getAllByTestId("table-total").map(t => t.textContent)).toEqual(["4.500 BD"]);
+        });
+
+        it("offers the server's sorts in Sort by, with Cost for a manager", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+
+            fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+            expect(openSelect("Sort by")).toEqual([
+                "Newest first", "Item, A → Z", "Weight, high → low", "Reason, A → Z", "Person, A → Z", "Cost, high → low", "Oldest first",
+            ]);
+            fireEvent.click(screen.getByRole("option", { name: "Cost, high → low" }));
+
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, sort: { column: "cost", dir: "desc" } })));
+        });
+
+        it("offers a cook no Cost sort", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+
+            expect(openSelect("Sort by")).not.toContain("Cost, high → low");
+        });
+
+        it("filters by person and reason from the sheet, shows them as chips and clears them all", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+
+            fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+            expect(openSelect("Person")).toEqual(["All", "Ali", "Sara"]);
+            fireEvent.click(screen.getByRole("option", { name: "Sara" }));
+            await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+            openSelect("Reason");
+            fireEvent.click(screen.getByRole("option", { name: "Testing" }));
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({
+                ...FIRST_PAGE, inputers: ["staff-4"], reasons: ["TESTING"],
+            })));
+            fireEvent.click(screen.getByRole("button", { name: /^Show \d+ rows?$/ }));
+            await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
+
+            expect(screen.getByRole("button", { name: "Filter & sort · 2" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Sara" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Testing" })).toBeTruthy();
+
+            fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));
+            expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+        });
+    });
+
     describe.each([
         ["a desktop", false, ".MuiDialog-root"],
         ["a phone", true, ".MuiDrawer-root"],
@@ -637,7 +728,7 @@ describe("WriteOffsScreen", () => {
             expect(sheet.closest(sheetSelector)).toBeTruthy();
         });
 
-        it("renders the report as one full-width table with the filters in its headers", async () => {
+        it("renders the report as one full-width table whose headers sort", async () => {
             stubMatchMedia(isPhone);
             await openCurrentMonth();
 
@@ -645,10 +736,9 @@ describe("WriteOffsScreen", () => {
 
             expect(table.closest(".MuiTableContainer-root")).toBeTruthy();
             expect(table.closest(".MuiContainer-root")).toBeNull();
-            ["Weight/Unit", "Date"].forEach(name =>
-                expect(within(table).getByRole("columnheader", { name })).toBeTruthy());
-            ["Filter by item", "Filter by reason", "Filter by inputer"].forEach(name =>
+            ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
                 expect(within(table).getByRole("button", { name })).toBeTruthy());
+            expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
         });
     });
 });
