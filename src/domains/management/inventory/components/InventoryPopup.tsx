@@ -22,10 +22,76 @@ import {
     TableContainer,
     TableHead,
     TableRow,
-    TextField,
+    TableSortLabel,
     Typography
 } from "@mui/material";
 import {InventoryTableRow, QuantityField} from "./InventoryTableRow";
+import {TableFilterBar, TableTotal} from "../../_shared/components/TableFilterBar";
+import {formatStockUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
+
+type SortColumn = "name" | "unit" | "storageQuantity" | "kitchenQuantity" | "price" | "finalPrice";
+type SortDir = "asc" | "desc";
+type InventorySort = { column: SortColumn; dir: SortDir };
+
+const COLUMNS: ReadonlyArray<{ column: SortColumn; label: string }> = [
+    {column: "name", label: "Name"},
+    {column: "unit", label: "Unit"},
+    {column: "storageQuantity", label: "Storage Qty"},
+    {column: "kitchenQuantity", label: "Kitchen Qty"},
+    {column: "price", label: "Price / unit"},
+    {column: "finalPrice", label: "Final Price"},
+];
+
+/** Names A→Z first, numbers biggest first. */
+const FIRST_DIR: Record<SortColumn, SortDir> = {
+    name: "asc", unit: "asc", storageQuantity: "desc", kitchenQuantity: "desc", price: "desc", finalPrice: "desc",
+};
+
+const INVENTORY_SORTS = [
+    {value: "", label: "As listed"},
+    {value: "name:asc", label: "Name, A → Z"},
+    {value: "unit:asc", label: "Unit, A → Z"},
+    {value: "storageQuantity:desc", label: "Storage qty, high → low"},
+    {value: "kitchenQuantity:desc", label: "Kitchen qty, high → low"},
+    {value: "price:desc", label: "Price / unit, high → low"},
+    {value: "finalPrice:desc", label: "Final price, high → low"},
+];
+
+// Option values for "no unit"; no real unit is spelled like this.
+const NO_UNIT = "__none__";
+const UNIT_OPTIONS = [...MEASURE_UNITS.map(u => ({value: u, label: formatStockUnit(u)})), {value: NO_UNIT, label: "No unit"}];
+const COUNTED = "counted";
+const NOT_COUNTED = "not-counted";
+const COUNT_OPTIONS = [{value: COUNTED, label: "Counted"}, {value: NOT_COUNTED, label: "Not counted"}];
+
+function isCounted(row: InventoryRow): boolean {
+    return row.kitchenQuantity !== null || row.storageQuantity !== null;
+}
+
+function sortValue(row: InventoryRow, column: SortColumn): string | number {
+    switch (column) {
+        case "name": return row.name.toLowerCase();
+        case "unit": return row.unit ? formatStockUnit(row.unit) : "";
+        case "storageQuantity": return toDecimal(row.storageQuantity).toNumber();
+        case "kitchenQuantity": return toDecimal(row.kitchenQuantity).toNumber();
+        case "price": return toDecimal(row.price).toNumber();
+        case "finalPrice": return toDecimal(row.finalPrice).toNumber();
+    }
+}
+
+/** A header click: off → the column's first direction → the other → off. */
+function nextSort(current: InventorySort | null, column: SortColumn): InventorySort | null {
+    const first = FIRST_DIR[column];
+    if (current === null || current.column !== column) return {column, dir: first};
+    if (current.dir === first) return {column, dir: first === "asc" ? "desc" : "asc"};
+    return null;
+}
+
+function parseSort(value: string): InventorySort | null {
+    const [column, dir] = value.split(":");
+    const known = COLUMNS.find(c => c.column === column);
+    return known && (dir === "asc" || dir === "desc") ? {column: known.column, dir} : null;
+}
 
 type InventoryPopupProps = {
     open: boolean;
@@ -53,6 +119,9 @@ export default function InventoryPopup({
     const [error, setError] = useState<string | null>(null);
     const [title, setTitle] = useState<string>("");
     const [filterText, setFilterText] = useState("");
+    const [unitFilter, setUnitFilter] = useState<string | null>(null);
+    const [countFilter, setCountFilter] = useState<string | null>(null);
+    const [sort, setSort] = useState<InventorySort | null>(null);
     const isDataLoadedRef = useRef<boolean>(false);
 
     useEffect(() => {
@@ -143,12 +212,20 @@ export default function InventoryPopup({
         });
     }, []);
 
-    const filteredRows = useMemo(
-        () => filterText
-            ? rows.filter(r => r.name.toLowerCase().includes(filterText.toLowerCase()))
-            : rows,
-        [rows, filterText]
-    );
+    const filteredRows = useMemo(() => {
+        const query = filterText.trim().toLowerCase();
+        const matched = rows
+            .filter(r => !query || r.name.toLowerCase().includes(query))
+            .filter(r => unitFilter === null || (r.unit ?? "") === (unitFilter === NO_UNIT ? "" : unitFilter))
+            .filter(r => countFilter === null || isCounted(r) === (countFilter === COUNTED));
+        if (sort === null) return matched;
+        const sign = sort.dir === "asc" ? 1 : -1;
+        return [...matched].sort((a, b) => {
+            const x = sortValue(a, sort.column);
+            const y = sortValue(b, sort.column);
+            return x < y ? -sign : x > y ? sign : 0;
+        });
+    }, [rows, filterText, unitFilter, countFilter, sort]);
 
     const total = useMemo(
         () => rows.reduce((acc, r) => acc.add(toDecimal(r.finalPrice)), new Decimal(0)).toFixed(3),
@@ -214,7 +291,7 @@ export default function InventoryPopup({
                     {title || "New inventory report"}
                 </Typography>
                 <Box flex={1} />
-                <Typography>Total: <b>{total}</b></Typography>
+                <TableTotal amount={Number(total)} />
                 <Button
                     variant="contained"
                     disabled={dirty.size === 0 || saving}
@@ -237,17 +314,29 @@ export default function InventoryPopup({
                     </Box>
                 ) : (
                     <>
-                        {/* Filter */}
                         <Box sx={{ mb: 2 }}>
-                            <TextField
-                                size="small"
-                                label="Filter by product name"
-                                placeholder="Type to filter"
-                                value={filterText}
-                                onChange={(e) => setFilterText(e.target.value)}
-                                autoFocus
-                                fullWidth
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
+                            <TableFilterBar
+                                search={filterText}
+                                onSearchChange={setFilterText}
+                                searchPlaceholder="Search product"
+                                filters={[
+                                    {key: "unit", label: "Unit", value: unitFilter, options: UNIT_OPTIONS},
+                                    {key: "count", label: "Status", value: countFilter, options: COUNT_OPTIONS},
+                                ]}
+                                onFilterChange={(key, value) => (key === "unit" ? setUnitFilter : setCountFilter)(value)}
+                                shown={filteredRows.length}
+                                total={rows.length}
+                                sort={{
+                                    value: sort ? `${sort.column}:${sort.dir}` : "",
+                                    choices: sort === null || INVENTORY_SORTS.some(c => c.value === `${sort.column}:${sort.dir}`)
+                                        ? INVENTORY_SORTS
+                                        : [...INVENTORY_SORTS, {
+                                            value: `${sort.column}:${sort.dir}`,
+                                            label: `${COLUMNS.find(c => c.column === sort.column)?.label ?? sort.column}, ${sort.dir === "asc" ? "low → high" : "high → low"}`,
+                                        }],
+                                    onChange: value => setSort(parseSort(value)),
+                                }}
+                                onClear={() => { setFilterText(""); setUnitFilter(null); setCountFilter(null); }}
                             />
                         </Box>
 
@@ -265,12 +354,21 @@ export default function InventoryPopup({
                             <Table size="small" aria-label="inventory" sx={{ minWidth: 660 }}>
                                 <TableHead sx={{ bgcolor: "#fafafa" }}>
                                     <TableRow>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Name</TableCell>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Unit</TableCell>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Storage Qty</TableCell>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Kitchen Qty</TableCell>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Price / unit</TableCell>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Final Price</TableCell>
+                                        {COLUMNS.map(({column, label}) => {
+                                            const active = sort !== null && sort.column === column;
+                                            return (
+                                                <TableCell key={column} sx={{ fontWeight: "bold", color: "text.secondary" }}
+                                                           sortDirection={active ? sort.dir : false}>
+                                                    <TableSortLabel
+                                                        active={active}
+                                                        direction={active ? sort.dir : FIRST_DIR[column]}
+                                                        onClick={() => setSort(prev => nextSort(prev, column))}
+                                                    >
+                                                        {label}
+                                                    </TableSortLabel>
+                                                </TableCell>
+                                            );
+                                        })}
                                     </TableRow>
                                 </TableHead>
 

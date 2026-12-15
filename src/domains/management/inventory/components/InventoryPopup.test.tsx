@@ -1,6 +1,6 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import InventoryPopup from "./InventoryPopup";
 import { fetchProducts } from "../../../../shared/api/management";
 import type { IBranch, IUser, ProductTO } from "../types";
@@ -46,7 +46,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -65,7 +65,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -85,7 +85,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -106,7 +106,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -128,7 +128,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -146,7 +146,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -163,7 +163,7 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -179,18 +179,143 @@ describe("InventoryPopup", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
         await screen.findAllByPlaceholderText("0.000");
         const headerCellCount = screen.getAllByRole("columnheader").length;
 
-        fireEvent.change(screen.getByLabelText("Filter by product name"), {
+        fireEvent.change(screen.getByRole("textbox", { name: "Search product" }), {
             target: { value: "no-such-product-xyz" },
         });
         const emptyRowCell = await screen.findByText("No products match the filter");
 
         expect((emptyRowCell.closest("td") as HTMLTableCellElement).colSpan).toBe(headerCellCount);
+    });
+});
+
+describe("InventoryPopup filter bar, sorting and total", () => {
+    const products: ProductTO[] = [
+        { ...product, id: 1, name: "Mozzarella", price: 5, unit: "GRAMS" },
+        { ...product, id: 2, name: "Basil", price: 2, unit: "PIECES" },
+        { ...product, id: 3, name: "Cheddar", price: 8, unit: "GRAMS" },
+    ];
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockFetchProducts.mockResolvedValue(products);
+    });
+
+    afterEach(() => {
+        Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    function stubMatchMedia(isPhone: boolean): void {
+        Object.defineProperty(window, "matchMedia", {
+            writable: true,
+            configurable: true,
+            value: (query: string) => ({
+                matches: isPhone, media: query, onchange: null,
+                addListener: (): void => {}, removeListener: (): void => {},
+                addEventListener: (): void => {}, removeEventListener: (): void => {},
+                dispatchEvent: (): boolean => false,
+            }),
+        });
+    }
+
+    async function renderPopup(): Promise<void> {
+        render(<InventoryPopup open={true} mode="new" branch={branch} author={author} onClose={jest.fn<void, []>()} />);
+        await screen.findAllByPlaceholderText("0.000");
+    }
+
+    /** Product names in table order. */
+    const names = (): string[] => screen.getAllByRole("row").slice(1)
+        .map(row => within(row).getAllByRole("cell")[0].textContent ?? "");
+
+    it("shows the search, the Unit and Status pills, the count and one total in the top bar", async () => {
+        await renderPopup();
+
+        expect(screen.getByRole("textbox", { name: "Search product" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Filter by Unit" }).textContent).toBe("+ Unit");
+        expect(screen.getByRole("button", { name: "Filter by Status" }).textContent).toBe("+ Status");
+        expect(screen.getByTestId("table-filter-count").textContent).toBe("3 of 3");
+        expect(screen.getAllByTestId("table-total").map(t => t.textContent)).toEqual(["0.000 BD"]);
+        expect(screen.queryByText(/^Total:/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    });
+
+    it("updates the top-bar total as a quantity is entered", async () => {
+        await renderPopup();
+
+        const input = screen.getAllByPlaceholderText("0.000")[0];
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: "2" } });
+        fireEvent.blur(input);
+
+        await waitFor(() => expect(screen.getByTestId("table-total").textContent).toBe("10.000 BD"));
+    });
+
+    it("narrows by search and by a pill, counts what is shown and clears both", async () => {
+        await renderPopup();
+
+        fireEvent.click(screen.getByRole("button", { name: "Filter by Unit" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "kg" }));
+        expect(names()).toEqual(["Mozzarella", "Cheddar"]);
+        expect(screen.getByTestId("table-filter-count").textContent).toBe("2 of 3");
+        expect(screen.getByRole("button", { name: "Unit: kg" })).toBeTruthy();
+
+        fireEvent.change(screen.getByRole("textbox", { name: "Search product" }), { target: { value: "ched" } });
+        expect(names()).toEqual(["Cheddar"]);
+
+        fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+        expect(names()).toEqual(["Mozzarella", "Basil", "Cheddar"]);
+        expect(screen.getByTestId("table-filter-count").textContent).toBe("3 of 3");
+    });
+
+    it("filters to the products not counted yet", async () => {
+        await renderPopup();
+        const input = screen.getAllByPlaceholderText("0.000")[0];
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: "1" } });
+        fireEvent.blur(input);
+
+        fireEvent.click(screen.getByRole("button", { name: "Filter by Status" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Not counted" }));
+
+        await waitFor(() => expect(names()).toEqual(["Basil", "Cheddar"]));
+    });
+
+    it("sorts by a column header: first direction, the other, then as listed", async () => {
+        await renderPopup();
+
+        fireEvent.click(screen.getByRole("button", { name: "Name" }));
+        expect(names()).toEqual(["Basil", "Cheddar", "Mozzarella"]);
+        fireEvent.click(screen.getByRole("button", { name: "Name" }));
+        expect(names()).toEqual(["Mozzarella", "Cheddar", "Basil"]);
+        fireEvent.click(screen.getByRole("button", { name: "Name" }));
+        expect(names()).toEqual(["Mozzarella", "Basil", "Cheddar"]);
+
+        fireEvent.click(screen.getByRole("button", { name: "Price / unit" }));
+        expect(names()).toEqual(["Cheddar", "Mozzarella", "Basil"]);
+    });
+
+    it("on a phone offers Filter & sort with Sort by and shows the picked filter as a chip", async () => {
+        stubMatchMedia(true);
+        await renderPopup();
+
+        expect(screen.queryByRole("button", { name: "Filter by Unit" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+        fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Sort by" }));
+        fireEvent.click(screen.getByRole("option", { name: "Price / unit, high → low" }));
+        fireEvent.mouseDown(screen.getByRole("combobox", { name: "Unit" }));
+        fireEvent.click(screen.getByRole("option", { name: "kg" }));
+        fireEvent.click(screen.getByRole("button", { name: "Show 2 rows" }));
+        await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
+
+        expect(names()).toEqual(["Cheddar", "Mozzarella"]);
+        expect(screen.getByRole("button", { name: "kg" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+        expect(names()).toEqual(["Cheddar", "Mozzarella", "Basil"]);
     });
 });
