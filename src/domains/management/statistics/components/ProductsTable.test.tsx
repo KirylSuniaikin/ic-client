@@ -104,6 +104,52 @@ describe("ProductsTable", () => {
         );
     });
 
+    describe("filters", () => {
+        beforeEach(() => {
+            mockFetchProducts.mockResolvedValue([
+                product(),
+                product({id: 2, name: "Cheese", topVendor: "Bahrain Foods", unit: "PIECES"}),
+                product({id: 3, name: "Napkins", topVendor: null, unit: null}),
+            ]);
+        });
+
+        const count = (): string | null => screen.getByTestId("table-filter-count").textContent;
+
+        it("narrows by top vendor, matching the vendor's own spelling, and by no vendor", async () => {
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
+            await screen.findByText("Cheese");
+            expect(count()).toBe("3 of 3");
+
+            fireEvent.click(screen.getByRole("button", {name: "Filter by Vendor"}));
+            fireEvent.click(await screen.findByRole("menuitem", {name: "Acme"}));
+
+            expect(count()).toBe("1 of 3");
+            expect(screen.getByText("Flour")).toBeTruthy();
+            expect(screen.queryByText("Cheese")).toBeNull();
+
+            fireEvent.click(screen.getByRole("button", {name: "Vendor: Acme"}));
+            fireEvent.click(await screen.findByRole("menuitem", {name: "None"}));
+
+            expect(count()).toBe("1 of 3");
+            expect(screen.getByText("Napkins")).toBeTruthy();
+        });
+
+        it("combines the unit filter with the search, and Clear brings everything back", async () => {
+            renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
+            await screen.findByText("Cheese");
+
+            fireEvent.change(screen.getByPlaceholderText("Search product"), {target: {value: "ch"}});
+            expect(count()).toBe("1 of 3");
+            fireEvent.click(screen.getByRole("button", {name: "Filter by Unit"}));
+            fireEvent.click(await screen.findByRole("menuitem", {name: "No unit"}));
+            expect(count()).toBe("0 of 3");
+
+            fireEvent.click(screen.getByRole("button", {name: "Clear"}));
+
+            expect(count()).toBe("3 of 3");
+        });
+    });
+
     describe("inline settings", () => {
         it("shows each row's current settings", async () => {
             renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);

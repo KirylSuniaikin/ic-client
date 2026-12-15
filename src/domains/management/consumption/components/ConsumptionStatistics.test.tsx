@@ -1,4 +1,4 @@
-import {jest, describe, it, expect} from "@jest/globals";
+import {jest, describe, it, expect, beforeEach, afterEach} from "@jest/globals";
 import React from "react";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,9 +8,9 @@ import {ConsumptionReportTO, SpendHistoryTO} from "../types";
 
 // The card starts collapsed and unmounts its body, so open it before looking inside.
 function renderExpanded(ui: React.ReactElement): ReturnType<typeof render> {
-    const result = render(ui);
+    const view = render(ui);
     fireEvent.click(screen.getByRole("button", {name: /^Expand /}));
-    return result;
+    return view;
 }
 
 jest.mock("../../../../shared/api/management");
@@ -34,55 +34,37 @@ const report: ConsumptionReportTO = {
     ],
 };
 
-const summary = () => within(screen.getByTestId("consumption-summary-row"));
+const total = () => screen.getByTestId("table-total").textContent;
+const count = () => screen.getByTestId("table-filter-count").textContent;
 
 async function renderLoaded() {
     jest.mocked(fetchLatestConsumptionReport).mockResolvedValue(report);
     renderExpanded(<ConsumptionStatistics branchId="b1"/>);
-    await waitFor(() => expect(summary().getByText("165.500")).toBeTruthy());
+    await waitFor(() => expect(total()).toContain("165.500"));
 }
 
 async function pickVendor(option: string) {
-    await userEvent.click(screen.getByRole("button", {name: "Filters"}));
-    await userEvent.click(screen.getByRole("combobox", {name: "Vendor"}));
-    await userEvent.click(await screen.findByRole("option", {name: option}));
+    await userEvent.click(screen.getByRole("button", {name: "Filter by Vendor"}));
+    await userEvent.click(await screen.findByRole("menuitem", {name: option}));
 }
 
-describe("ConsumptionStatistics vendor summary", () => {
-    it("keeps the vendor filter hidden until Filters is pressed", async () => {
+describe("ConsumptionStatistics header total and filters", () => {
+    it("totals every product in the header while nothing is filtered", async () => {
         await renderLoaded();
 
-        expect(screen.queryByRole("combobox", {name: "Vendor"})).toBeNull();
-        await userEvent.click(screen.getByRole("button", {name: "Filters"}));
-        expect(await screen.findByRole("combobox", {name: "Vendor"})).toBeTruthy();
-    });
-
-    it("clears the vendor filter from the summary chip", async () => {
-        await renderLoaded();
-        await pickVendor("Gulf Dairy");
-
-        await userEvent.click(within(screen.getByTestId("consumption-summary-row")).getByTestId("CancelIcon"));
-
-        expect(summary().getByText("All vendors")).toBeTruthy();
-        expect(summary().getByText("4 items")).toBeTruthy();
-    });
-
-    it("totals every product while no vendor is chosen", async () => {
-        await renderLoaded();
-
-        expect(summary().getByText("4 items")).toBeTruthy();
-        expect(summary().getByText("All vendors")).toBeTruthy();
+        expect(count()).toBe("4 of 4");
         expect(screen.getByTestId("grid-rows").textContent).toBe("4");
+        expect(screen.queryByRole("button", {name: "Clear"})).toBeNull();
     });
 
-    it("totals only the chosen vendor's products", async () => {
+    it("totals only the chosen vendor's products and marks the pill", async () => {
         await renderLoaded();
 
         await pickVendor("Gulf Dairy");
 
-        expect(summary().getByText("2 items")).toBeTruthy();
-        expect(summary().getByText("Gulf Dairy")).toBeTruthy();
-        expect(summary().getByText("120.500")).toBeTruthy();
+        expect(total()).toContain("120.500");
+        expect(count()).toBe("2 of 4");
+        expect(screen.getByRole("button", {name: "Vendor: Gulf Dairy"})).toBeTruthy();
         expect(screen.getByTestId("grid-rows").textContent).toBe("2");
     });
 
@@ -91,18 +73,77 @@ describe("ConsumptionStatistics vendor summary", () => {
 
         await pickVendor("No vendor");
 
-        expect(summary().getByText("1 item")).toBeTruthy();
-        expect(summary().getByText("5.000")).toBeTruthy();
+        expect(total()).toContain("5.000");
+        expect(count()).toBe("1 of 4");
     });
 
     it("narrows the total further when the name search is also used", async () => {
         await renderLoaded();
 
         await pickVendor("Gulf Dairy");
-        await userEvent.type(screen.getByPlaceholderText("Type to filter"), "light");
+        await userEvent.type(screen.getByPlaceholderText("Search product"), "light");
 
-        expect(summary().getByText("1 item")).toBeTruthy();
-        expect(summary().getByText("20.500")).toBeTruthy();
+        expect(total()).toContain("20.500");
+        expect(count()).toBe("1 of 4");
+    });
+
+    it("clears the search and the vendor with Clear", async () => {
+        await renderLoaded();
+        await pickVendor("Gulf Dairy");
+        await userEvent.type(screen.getByPlaceholderText("Search product"), "light");
+
+        await userEvent.click(screen.getByRole("button", {name: "Clear"}));
+
+        expect(total()).toContain("165.500");
+        expect(count()).toBe("4 of 4");
+        expect(screen.getByRole("button", {name: "Filter by Vendor"})).toBeTruthy();
+    });
+});
+
+describe("ConsumptionStatistics on a phone", () => {
+    const realMatchMedia = window.matchMedia;
+    beforeEach(() => {
+        // The theme's "down sm" query answers true: a phone-width window.
+        Object.defineProperty(window, "matchMedia", {
+            writable: true, configurable: true,
+            value: (query: string) => ({
+                matches: true, media: query, onchange: null,
+                addListener: () => undefined, removeListener: () => undefined,
+                addEventListener: () => undefined, removeEventListener: () => undefined,
+                dispatchEvent: () => false,
+            }),
+        });
+    });
+    afterEach(() => {
+        Object.defineProperty(window, "matchMedia", {writable: true, configurable: true, value: realMatchMedia});
+    });
+
+    it("lists the products instead of the grid, sorted from the Filter & sort sheet", async () => {
+        await renderLoaded();
+
+        const names = () => within(screen.getByTestId("consumption-list")).getAllByText(/^(Mozzarella|Mozzarella Light|Flour|Napkins)$/)
+            .map(n => n.textContent);
+        expect(screen.queryByTestId("grid-rows")).toBeNull();
+        expect(names()).toEqual(["Mozzarella", "Flour", "Mozzarella Light", "Napkins"]);
+
+        await userEvent.click(screen.getByRole("button", {name: "Filter & sort"}));
+        await userEvent.click(screen.getByRole("combobox", {name: "Sort by"}));
+        await userEvent.click(await screen.findByRole("option", {name: "Name, A → Z"}));
+
+        expect(names()).toEqual(["Flour", "Mozzarella", "Mozzarella Light", "Napkins"]);
+    });
+
+    it("shows a chosen vendor as a chip that clears it", async () => {
+        await renderLoaded();
+        await userEvent.click(screen.getByRole("button", {name: "Filter & sort"}));
+        await userEvent.click(screen.getByRole("combobox", {name: "Vendor"}));
+        await userEvent.click(await screen.findByRole("option", {name: "Mill Co"}));
+        await userEvent.click(screen.getByRole("button", {name: "Show 1 row"}));
+
+        expect(count()).toBe("1 of 4");
+        await userEvent.click(screen.getByTestId("CancelIcon"));
+
+        expect(count()).toBe("4 of 4");
     });
 });
 
@@ -119,7 +160,7 @@ describe("ConsumptionStatistics spend history popup", () => {
         }],
     };
 
-    it("asks for the filtered vendor's history when the summary amount is pressed", async () => {
+    it("asks for the filtered vendor's history when the header total is pressed", async () => {
         jest.mocked(fetchSpendHistory).mockResolvedValue(history);
         await renderLoaded();
         await pickVendor("Gulf Dairy");

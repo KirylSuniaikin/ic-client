@@ -1,18 +1,18 @@
 import React, {useEffect, useMemo, useState} from "react";
 import {fetchLatestConsumptionReport} from "../../../../shared/api/management";
 import {ConsumptionProductTO, ConsumptionReportTO} from "../types";
-import {ConsumptionSummaryRow} from "./ConsumptionSummaryRow";
 import {SpendHistoryDialog} from "./SpendHistoryDialog";
 import CollapsibleCard from "../../statistics/components/business/CollapsibleCard";
-import {distinctVendors, filterRows, NO_VENDOR, Row, summarizeRows} from "../consumptionRows";
-import {DataGrid, GridColDef} from "@mui/x-data-grid";
+import {CONSUMPTION_SORTS, distinctVendors, filterRows, NO_VENDOR, Row, sortRows, summarizeRows} from "../consumptionRows";
+import type {ConsumptionSort} from "../consumptionRows";
+import {DataGrid, GridColDef, GridSortModel} from "@mui/x-data-grid";
 import { getDaysInMonth } from "date-fns";
 import ReportCardDownload from "../../_shared/components/ReportCardDownload";
 import {parseYearMonthFromTitle} from "../../statistics/reportExport";
 import type {StaffRoles} from "../../../auth/types";
-import {Badge, Box, Button, ButtonBase, Chip, Collapse, InputAdornment, MenuItem, TextField, Typography} from "@mui/material";
-import SearchIcon from "@mui/icons-material/Search";
-import FilterListIcon from "@mui/icons-material/FilterList";
+import {Box, ButtonBase, Chip, Typography, useMediaQuery} from "@mui/material";
+import theme from "../../../../shared/utils/theme";
+import {TableFilterBar, TableTotal} from "../../_shared/components/TableFilterBar";
 
 type Props = {
     branchId: string;
@@ -35,7 +35,8 @@ export function ConsumptionStatistics({branchId, role}: Props) {
     const [err, setErr] = useState<string | null>(null);
     const [nameQuery, setNameQuery] = useState("");
     const [vendorFilter, setVendorFilter] = useState("");
-    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [sortModel, setSortModel] = useState<GridSortModel>([]);
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     // product "" = the whole filtered selection; vendor "" = every vendor.
     const [history, setHistory] = useState<{vendor: string; product: string} | null>(null);
 
@@ -87,8 +88,15 @@ export function ConsumptionStatistics({branchId, role}: Props) {
     const vendors = useMemo(() => distinctVendors(rows), [rows]);
     const visibleRows = useMemo(() => filterRows(rows, nameQuery, vendorFilter), [rows, nameQuery, vendorFilter]);
     const summary = useMemo(() => summarizeRows(visibleRows), [visibleRows]);
-    const reportSpent = useMemo(() => summarizeRows(rows).total, [rows]);
-    const vendorLabel = vendorFilter === NO_VENDOR ? "No vendor" : vendorFilter || "All vendors";
+    // The grid sorts by its headers; the phone list and the sheet's "Sort by" read the same model,
+    // so switching layouts keeps the order. No model = the report's own order, biggest spend first.
+    const sort: ConsumptionSort = CONSUMPTION_SORTS.find(c => c.value === sortModel[0]?.field)?.value ?? "spent";
+    const phoneRows = useMemo(() => sortRows(visibleRows, sort), [visibleRows, sort]);
+    const vendorOptions = useMemo(
+        () => [...vendors.map(v => ({value: v, label: v})), {value: NO_VENDOR, label: "No vendor"}],
+        [vendors],
+    );
+    const openHistory = (): void => setHistory({vendor: vendorFilter === NO_VENDOR ? "" : vendorFilter, product: ""});
 
     const money = (p: {value?: unknown}) => (p.value as number).toFixed(3);
     const columns: GridColDef<Row>[] = [
@@ -112,19 +120,21 @@ export function ConsumptionStatistics({branchId, role}: Props) {
         { field: "usagePerShift", headerName: "Usage / Shift", width: 140, type: "number", renderCell: money },
     ];
 
-    const handleFilterParamChange = (e: React.ChangeEvent<HTMLInputElement>) => setNameQuery(e.target.value);
-
     return (
         <CollapsibleCard
             title={report?.title ?? "Consumption"}
+            summary={report && `${summary.total.toFixed(3)} BD`}
             action={report && (
-                // branchId is comma-joined when several branches are selected; the export takes one.
-                <ReportCardDownload
-                    title={report.title}
-                    branchId={branchId.includes(",") ? null : branchId}
-                    type="CONSUMPTION"
-                    role={role}
-                />
+                <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
+                    <TableTotal amount={summary.total} onClick={openHistory} ariaLabel="Show 6 month purchase history"/>
+                    {/* branchId is comma-joined when several branches are selected; the export takes one. */}
+                    <ReportCardDownload
+                        title={report.title}
+                        branchId={branchId.includes(",") ? null : branchId}
+                        type="CONSUMPTION"
+                        role={role}
+                    />
+                </Box>
             )}
         >
             <Box sx={{ pb: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -133,58 +143,47 @@ export function ConsumptionStatistics({branchId, role}: Props) {
                         No report for this month from: {report.missingBranches.join(", ")} — totals below are partial.
                     </Typography>
                 )}
-                <Box sx={{ display: "flex", gap: 1 }}>
-                    <TextField
-                        variant="outlined"
-                        size="small"
-                        placeholder="Type to filter"
-                        onChange={handleFilterParamChange}
-                        fullWidth
-                        InputProps={{
-                            startAdornment: (
-                                <InputAdornment position="start">
-                                    <SearchIcon sx={{ color: "text.disabled" }} />
-                                </InputAdornment>
-                            ),
-                        }}
-                        sx={{ "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
-                    />
-                    <Badge color="primary" variant="dot" invisible={!vendorFilter}>
-                        <Button
-                            variant={filtersOpen ? "contained" : "outlined"}
-                            color="inherit"
-                            startIcon={<FilterListIcon />}
-                            onClick={() => setFiltersOpen((open) => !open)}
-                            sx={{ borderRadius: 3, textTransform: "none", height: "100%", whiteSpace: "nowrap" }}
-                        >
-                            Filters
-                        </Button>
-                    </Badge>
-                </Box>
-                <Collapse in={filtersOpen} unmountOnExit>
-                    <TextField
-                        select
-                        size="small"
-                        label="Vendor"
-                        value={vendorFilter}
-                        onChange={(e) => setVendorFilter(e.target.value)}
-                        fullWidth
-                        // "All vendors" is the empty value; without a forced shrink the label sits on top of it.
-                        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-                        sx={{ "& .MuiOutlinedInput-root": { borderRadius: 3 } }}
-                    >
-                        <MenuItem value="">All vendors</MenuItem>
-                        {vendors.map((v) => <MenuItem key={v} value={v}>{v}</MenuItem>)}
-                        <MenuItem value={NO_VENDOR}>No vendor</MenuItem>
-                    </TextField>
-                </Collapse>
-                <ConsumptionSummaryRow
-                    vendorLabel={vendorLabel}
-                    onClearVendor={vendorFilter ? () => setVendorFilter("") : undefined}
-                    summary={summary}
-                    onOpenHistory={() => setHistory({vendor: vendorFilter === NO_VENDOR ? "" : vendorFilter, product: ""})}
+                <TableFilterBar
+                    search={nameQuery}
+                    onSearchChange={setNameQuery}
+                    searchPlaceholder="Search product"
+                    filters={[{key: "vendor", label: "Vendor", value: vendorFilter || null, options: vendorOptions}]}
+                    onFilterChange={(_, value) => setVendorFilter(value ?? "")}
+                    shown={summary.count}
+                    total={rows.length}
+                    sort={{
+                        value: sort,
+                        choices: CONSUMPTION_SORTS,
+                        onChange: (value) => {
+                            const picked = CONSUMPTION_SORTS.find(c => c.value === value);
+                            if (picked) setSortModel([{field: picked.value, sort: picked.value === "name" ? "asc" : "desc"}]);
+                        },
+                    }}
+                    onClear={() => { setNameQuery(""); setVendorFilter(""); }}
                 />
             </Box>
+            {isPhone ? (
+                <Box data-testid="consumption-list" sx={{borderTop: 1, borderColor: "divider"}}>
+                    {phoneRows.map(r => (
+                        <Box key={r.id} sx={{display: "flex", justifyContent: "space-between", gap: 1, py: 1.25, borderBottom: 1, borderColor: "divider"}}>
+                            <Box sx={{minWidth: 0}}>
+                                <Typography sx={{fontWeight: 700, fontSize: 14}}>{r.name}</Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {[r.vendor || null, `usage ${r.usage.toFixed(3)}`, `${r.usagePerWeek.toFixed(1)} / week`, `${r.usagePerShift.toFixed(1)} / shift`]
+                                        .filter(Boolean).join(" · ")}
+                                </Typography>
+                            </Box>
+                            <ButtonBase
+                                onClick={() => setHistory({vendor: "", product: r.name})}
+                                aria-label={`Show purchase history of ${r.name}`}
+                                sx={{fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", alignSelf: "flex-start", textDecoration: "underline dotted", textUnderlineOffset: 4}}
+                            >
+                                {r.spent.toFixed(3)}
+                            </ButtonBase>
+                        </Box>
+                    ))}
+                </Box>
+            ) : (
             <Box sx={{ height: 560, width: "100%" }}>
                 <DataGrid
                     rows={visibleRows}
@@ -193,6 +192,9 @@ export function ConsumptionStatistics({branchId, role}: Props) {
                     rowHeight={46}
                     disableRowSelectionOnClick
                     disableColumnFilter
+                    disableColumnMenu
+                    sortModel={sortModel}
+                    onSortModelChange={setSortModel}
                     pageSizeOptions={[10, 25, 50]}
                     initialState={{ pagination: { paginationModel: { pageSize: 25 } } }}
                     sx={{
@@ -210,14 +212,8 @@ export function ConsumptionStatistics({branchId, role}: Props) {
                     }}
                 />
             </Box>
-            <Box sx={{ pt: 2 }}>
-                {report && (
-                    <Typography sx={{ fontWeight: 600 }}>
-                        Report total spent: {reportSpent.toFixed(3)} BD
-                    </Typography>
-                )}
-                {err && <Typography color="error" sx={{ mt: 1 }}>{err}</Typography>}
-            </Box>
+            )}
+            {err && <Typography color="error" sx={{ pt: 2 }}>{err}</Typography>}
             <SpendHistoryDialog
                 open={history !== null}
                 onClose={() => setHistory(null)}
