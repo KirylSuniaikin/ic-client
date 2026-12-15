@@ -70,7 +70,7 @@ function makeReport(overrides: Partial<WriteOffReportEntriesTO> = {}): WriteOffR
         entries: [makeEntry(2, { staffId: 4, inputerName: "Sara" }), makeEntry(1)],
         entryCosts: {},
         page: 0,
-        size: 30,
+        size: 50,
         totalElements: 2,
         hasMore: false,
         totalCost: null,
@@ -87,7 +87,7 @@ function lastQuery(): WriteOffEntriesQuery {
     return calls[calls.length - 1][2];
 }
 
-const FIRST_PAGE = { page: 0, size: 30 };
+const FIRST_PAGE = { page: 0, size: 50 };
 
 function makePicker(): WriteOffPickerTO {
     return {
@@ -469,6 +469,14 @@ describe("WriteOffsScreen", () => {
             await waitFor(() => expect(mockFetchReport).toHaveBeenLastCalledWith(
                 "branch-uuid", "2026-10", expect.objectContaining({ inputers: [], sort: null })));
         });
+
+        it("is headed with the report's server-built name, falling back to the month while it has none", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ title: "dec-26-BH-HID" }));
+
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(await screen.findByText("dec-26-BH-HID")).toBeTruthy();
+        });
     });
 
     describe("infinite scroll", () => {
@@ -518,7 +526,7 @@ describe("WriteOffsScreen", () => {
 
             scrollToBottom();
 
-            expect(lastQuery()).toEqual(expect.objectContaining({ page: 1, size: 30 }));
+            expect(lastQuery()).toEqual(expect.objectContaining({ page: 1, size: 50 }));
             expect(screen.getByLabelText("Loading more entries")).toBeTruthy();
             await act(async () => finishPage(makeReport({ page: 1, entries: [makeEntry(7)], totalElements: 3 })));
             expect(screen.queryAllByTestId(/^write-off-row-/).map(r => r.getAttribute("data-testid")))

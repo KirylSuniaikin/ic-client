@@ -189,16 +189,16 @@ describe("useWriteOffReportEntries", () => {
     it("should_reload_every_row_already_scrolled_in_from_the_first_page", async () => {
         const first = Array.from({ length: WRITE_OFF_PAGE_SIZE }, (_, i) => i + 1);
         mockFetch.mockResolvedValueOnce(page(first, { hasMore: true }))
-            .mockResolvedValueOnce(page([31, 32], { page: 1 }))
-            .mockResolvedValueOnce(page([...first, 31]));
+            .mockResolvedValueOnce(page([WRITE_OFF_PAGE_SIZE + 1, WRITE_OFF_PAGE_SIZE + 2], { page: 1 }))
+            .mockResolvedValueOnce(page([...first, WRITE_OFF_PAGE_SIZE + 1]));
         const { result } = renderEntries();
         await waitFor(() => expect(result.current.hasMore).toBe(true));
         act(() => result.current.loadMore());
-        await waitFor(() => expect(result.current.entries).toHaveLength(32));
+        await waitFor(() => expect(result.current.entries).toHaveLength(WRITE_OFF_PAGE_SIZE + 2));
 
         act(() => result.current.reload());
 
-        await waitFor(() => expect(result.current.entries).toHaveLength(31));
+        await waitFor(() => expect(result.current.entries).toHaveLength(WRITE_OFF_PAGE_SIZE + 1));
         expect(mockFetch).toHaveBeenLastCalledWith("b1", "2026-12", expect.objectContaining({ page: 0, size: 2 * WRITE_OFF_PAGE_SIZE }));
     });
 

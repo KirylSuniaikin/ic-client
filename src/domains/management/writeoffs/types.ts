@@ -103,4 +103,6 @@ export interface WriteOffReportEntriesTO {
     uncostedLines: number;        // entries matching the filters that are in no total
     inputerOptions: WriteOffFilterOptionTO[];  // the whole month, whatever the filters
     reasonOptions: WriteOffFilterOptionTO[];
+    /** Server-built name, e.g. "dec-26-BH-HID" (spoilage has no name segment). Absent from an older backend. */
+    title?: string | null;
 }

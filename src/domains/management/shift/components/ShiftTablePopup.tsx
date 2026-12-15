@@ -138,7 +138,8 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                 if (mode === "new") {
                     if (!cancelled) {
                         setRows([newRow()]);
-                        setTitle(`${dayjs().format("MMM-YY")}-BH-${branch.branchName}`.toLowerCase());
+                        // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
+                        setTitle("");
                         isDataLoaded.current = true;
                     }
                 } else {
@@ -209,7 +210,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
             const rowsToSave = rows.map(toShiftEntryPayload);
             let report: BaseShiftResponse;
             if (mode === "new") {
-                report = await createShiftReport({title, branchNo: branch.branchNo, totalHours, shifts: rowsToSave});
+                report = await createShiftReport({branchNo: branch.branchNo, totalHours, shifts: rowsToSave});
             } else {
                 report = await editShiftReport({id: shiftReportId!, title, branchNo: branch.branchNo, totalHours, creationTimeStamp, shifts: rowsToSave});
             }
@@ -231,7 +232,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
             sx={{"& .MuiDialog-paper": {backgroundColor: "#fff"}}}
         >
             <ManagementTopBar
-                title={title}
+                title={title || "New shift report"}
                 onBack={onClose}
                 actions={
                     <>

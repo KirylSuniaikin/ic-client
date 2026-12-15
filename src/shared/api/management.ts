@@ -154,7 +154,8 @@ export async function fetchAllBranches(): Promise<IBranch[]> {
 export async function createReport(payload: {
     inventoryProducts: { storageQuantity: number; kitchenQuantity: number; finalPrice: number; id: number }[];
     finalPrice: number;
-    title: string;
+    /** Ignored by the server, which names every new report. */
+    title?: string;
     type: string;
     userId: number;
     branchNo: number

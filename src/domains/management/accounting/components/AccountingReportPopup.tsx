@@ -45,7 +45,6 @@ import { EntryImageField } from "./EntryImageField";
 import { logger } from "../../../../shared/utils/logger";
 import { useAuth } from "../../../auth/context/AuthProvider";
 import { StaffRoles } from "../../../auth/types";
-import { dateFormatter } from "../../../../shared/utils/dateFormatter";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import { PreResponseNetworkError } from "../../../../shared/api/client";
 import { useIncrementalList } from "../../../../shared/hooks/useIncrementalList";
@@ -428,9 +427,8 @@ export function AccountingReportPopup({
                     setRows(loaded);
                     setSavedSnapshot(loaded);
                 } else {
-                    // Accounting always names the report after the current month — never roll
-                    // back near month-start the way Inventory does.
-                    setTitle(dateFormatter("-", "en", false).toLowerCase() + "-" + branch.locale.toUpperCase());
+                    // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
+                    setTitle("");
                     setVersion(null);
                     setBaseBalance(null);
                     const seeded = [newRow()];
@@ -563,10 +561,6 @@ export function AccountingReportPopup({
      * changes prompt keeps it open. Failures are surfaced here through the error alert.
      */
     async function runSave(): Promise<SaveOutcome> {
-        if (!title.trim()) {
-            setError("Report title is required.");
-            return { kind: "failed" };
-        }
         const hasInvalid = rows.some(
             (r) => !r.categoryId || !r.amount || parseFloat(r.amount) <= 0
         );
@@ -585,7 +579,6 @@ export function AccountingReportPopup({
             if (target === null) {
                 const payload: CreateAccountingReportPayload = {
                     branchId: branch.id.toString(),
-                    title: title.trim(),
                     entries: rows.map((r) => ({
                         categoryId: r.categoryId as number,
                         amount: parseFloat(r.amount),
@@ -630,6 +623,7 @@ export function AccountingReportPopup({
         setError(null);
         try {
             const saved = await saveReportWithOneRetry();
+            setTitle(saved.title);
 
             const failedPhotos = await syncEntryImages(saved);
 
@@ -880,15 +874,10 @@ export function AccountingReportPopup({
                 title="Accounting Report"
                 onBack={onClose}
                 titleSlot={
-                    <TextField
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        placeholder="Report title"
-                        variant="standard"
-                        size="small"
-                        sx={{ minWidth: 180, fontWeight: 700 }}
-                        inputProps={{ style: { fontWeight: 700, fontSize: "1.1rem" } }}
-                    />
+                    // Read-only: the server names the report on create and the title never changes.
+                    <Typography sx={{ minWidth: 180, fontWeight: 700, fontSize: "1.1rem" }}>
+                        {title || "New accounting report"}
+                    </Typography>
                 }
                 actions={
                     <>

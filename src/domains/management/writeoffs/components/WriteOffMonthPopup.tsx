@@ -63,7 +63,8 @@ export function WriteOffMonthPopup({
             PaperProps={{ sx: { bgcolor: "background.default" } }}
         >
             <ManagementTopBar
-                title={month?.title ?? ""}
+                // The server names the report (dec-26-BH-HID); the bare month until it loads.
+                title={report?.title || month?.title || ""}
                 onBack={onClose}
                 actions={
                     <Stack direction="row" alignItems="center" gap={1}>

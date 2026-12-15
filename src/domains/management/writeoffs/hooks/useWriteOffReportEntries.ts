@@ -4,13 +4,17 @@ import { fetchWriteOffReportEntries } from "../../../../shared/api/management";
 import type { WriteOffEntriesQuery, WriteOffReportEntriesTO, WriteOffTO } from "../types";
 import type { WriteOffFilters, WriteOffSort } from "../writeOffReportRows";
 
-/** Rows per request: the first screenful and a bit, then another batch per scroll to the bottom. */
-export const WRITE_OFF_PAGE_SIZE = 30;
+/**
+ * Rows per request: a month's usual worth at once, so the infinite scroll goes unnoticed, then
+ * another batch per scroll to the bottom.
+ */
+export const WRITE_OFF_PAGE_SIZE = 50;
 /** The item search waits for a pause in typing before it asks the server. */
 export const ITEM_SEARCH_DEBOUNCE_MS = 300;
 // A reload after add/delete re-reads what was already scrolled in (up to this many rows, a multiple
-// of the page size so the next page's offset still lines up), so the list does not collapse.
-const MAX_RELOAD_ROWS = 3 * WRITE_OFF_PAGE_SIZE;
+// of the page size so the next page's offset still lines up, and within the server's 100-row cap),
+// so the list does not collapse.
+const MAX_RELOAD_ROWS = 2 * WRITE_OFF_PAGE_SIZE;
 
 export interface UseWriteOffReportEntriesResult {
     /** The latest response: totals and checklist options for the whole month, hasMore. Null before the first. */

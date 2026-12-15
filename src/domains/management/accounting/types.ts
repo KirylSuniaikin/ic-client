@@ -89,7 +89,8 @@ export interface UpdateEntryPayload {
 
 export interface CreateAccountingReportPayload {
     branchId: string;
-    title: string;
+    /** Ignored by the server, which names every new report. */
+    title?: string;
     entries: CreateEntryPayload[];
 }
 
