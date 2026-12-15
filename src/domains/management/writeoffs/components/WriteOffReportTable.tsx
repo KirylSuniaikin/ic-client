@@ -2,6 +2,7 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import {
     Button, CircularProgress, IconButton, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
+    useMediaQuery,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { formatBahrainDateTime } from "../../../../shared/utils/timeUtils";
@@ -12,7 +13,7 @@ import {
 } from "../../_shared/components/tableChrome";
 import { ColumnHeaderFilter } from "../../accounting/components/ColumnHeaderFilter";
 import type { HeaderSortState } from "../../accounting/components/ColumnHeaderFilter";
-import { BRAND_RED } from "../../../../shared/utils/theme";
+import theme, { BRAND_RED } from "../../../../shared/utils/theme";
 import { NO_FILTERS, nextSort } from "../writeOffReportRows";
 import type { WriteOffFilters, WriteOffReportRow, WriteOffSort, WriteOffSortColumn } from "../writeOffReportRows";
 import type { WriteOffTO } from "../types";
@@ -35,12 +36,69 @@ type WriteOffReportTableProps = {
 
 const NOWRAP = { whiteSpace: "nowrap" } as const;
 
+/** Someone else typed the entry in for the inputer (a manager for a cook): worth a "by …" line. */
+function recordedByOther(entry: WriteOffTO, inputerName: string): boolean {
+    return Boolean(entry.recordedByName) && entry.recordedByName !== inputerName;
+}
+
+function firstName(fullName: string): string {
+    return fullName.trim().split(/\s+/)[0] ?? fullName;
+}
+
+/**
+ * The Inputer cell on a phone: one line cut with an ellipsis ("faisal by Salman"), since a full
+ * "by Salman Jamal Abdulrahman …" stretched the column over the screen. Tapping it shows the whole
+ * text; tapping again folds it back.
+ */
+function PhoneInputerCell({ entry, inputerName, expanded, onToggle }: {
+    entry: WriteOffTO;
+    inputerName: string;
+    expanded: boolean;
+    onToggle: () => void;
+}): React.JSX.Element {
+    const byOther = recordedByOther(entry, inputerName);
+    const recordedBy = entry.recordedByName ?? "";
+    return (
+        <TableCell
+            role="button"
+            tabIndex={0}
+            aria-expanded={expanded}
+            aria-label={`Inputer: ${byOther ? `${inputerName} by ${recordedBy}` : inputerName}`}
+            data-testid={`write-off-inputer-${entry.id}`}
+            onClick={onToggle}
+            onKeyDown={e => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onToggle();
+                }
+            }}
+            sx={{
+                cursor: "pointer",
+                maxWidth: expanded ? 200 : 130,
+                ...(expanded ? {} : { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }),
+            }}
+        >
+            {inputerName}
+            {byOther && (
+                <Typography
+                    variant="caption"
+                    component={expanded ? "div" : "span"}
+                    color="text.secondary"
+                    data-testid={`write-off-recorded-by-${entry.id}`}
+                >
+                    {expanded ? `by ${recordedBy}` : ` by ${firstName(recordedBy)}`}
+                </Typography>
+            )}
+        </TableCell>
+    );
+}
+
 /**
  * One month's spoilage entries as a single table in the sheet's column order, already filtered and
  * sorted by the server and loaded a page at a time as the bottom scrolls into view, in the
  * purchases table's look (see tableChrome). Every column header sorts on click (first direction,
  * the other, off); the filters sit in the filter bar above the table. Scrolls sideways inside its
- * own box on a phone.
+ * own box on a phone, where the Inputer cell keeps to one line until tapped.
  */
 export function WriteOffReportTable({
     rows, showMoney, filtered, onDeleteClick, onFiltersChange, sort, onSortChange, hasMore, loadingMore, onLoadMore,
@@ -48,6 +106,14 @@ export function WriteOffReportTable({
     // A callback ref held in state: the table lives in a Dialog, whose portal mounts it a commit
     // later, so a useRef would still be null when the effect first runs.
     const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
+    // Phone Inputer cells the user tapped open to their full text.
+    const [expandedInputers, setExpandedInputers] = useState<ReadonlySet<number>>(new Set());
+    const toggleInputer = (id: number): void => setExpandedInputers(current => {
+        const next = new Set(current);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+    });
     const rowCount = rows.length;
 
     useEffect(() => {
@@ -122,19 +188,28 @@ export function WriteOffReportTable({
                             <TableCell sx={{ fontWeight: 600 }}>{entry.itemName}</TableCell>
                             <TableCell sx={{ ...NOWRAP, fontVariantNumeric: "tabular-nums" }}>{formatWriteOffQuantity(entry.quantity, entry.unit)}</TableCell>
                             <TableCell>{entry.reasonLabel}</TableCell>
-                            <TableCell>
-                                {inputerName}
-                                {entry.recordedByName && entry.recordedByName !== inputerName && (
-                                    <Typography
-                                        variant="caption"
-                                        component="div"
-                                        color="text.secondary"
-                                        data-testid={`write-off-recorded-by-${entry.id}`}
-                                    >
-                                        by {entry.recordedByName}
-                                    </Typography>
-                                )}
-                            </TableCell>
+                            {isPhone ? (
+                                <PhoneInputerCell
+                                    entry={entry}
+                                    inputerName={inputerName}
+                                    expanded={expandedInputers.has(entry.id)}
+                                    onToggle={() => toggleInputer(entry.id)}
+                                />
+                            ) : (
+                                <TableCell>
+                                    {inputerName}
+                                    {recordedByOther(entry, inputerName) && (
+                                        <Typography
+                                            variant="caption"
+                                            component="div"
+                                            color="text.secondary"
+                                            data-testid={`write-off-recorded-by-${entry.id}`}
+                                        >
+                                            by {entry.recordedByName}
+                                        </Typography>
+                                    )}
+                                </TableCell>
+                            )}
                             <TableCell sx={{ ...NOWRAP, color: "text.secondary" }}>{formatBahrainDateTime(entry.recordedAt) ?? "—"}</TableCell>
                             {showMoney && (
                                 <TableCell align="right" sx={TABLE_MONEY_SX}>

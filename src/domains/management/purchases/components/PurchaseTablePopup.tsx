@@ -28,12 +28,12 @@ import {
     Typography,
     useMediaQuery,
 } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import UnfoldLessIcon from "@mui/icons-material/UnfoldLess";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
 import theme from "../../../../shared/utils/theme";
 import dayjs from "dayjs";
@@ -591,26 +591,11 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 onBack={onClose}
                 actions={
                     <>
-                        {/* The whole report's total, whatever the filter shows: it is what saves. */}
+                        {/* The whole report's total, whatever the filter shows: it is what saves.
+                            A phone shows the bare figure, so the title keeps some room. */}
                         <Box sx={{ mr: 1 }}>
-                            <TableTotal amount={Number(total)} />
+                            <TableTotal amount={Number(total)} hideLabel={isPhone} />
                         </Box>
-                        <Button
-                            variant="outlined"
-                            startIcon={<AddIcon />}
-                            data-testid="add-invoice"
-                            onClick={addInvoice}
-                            sx={{
-                                borderRadius: 4,
-                                textTransform: "none",
-                                fontWeight: 700,
-                                color: BRAND,
-                                borderColor: BRAND,
-                                "&:hover": { borderColor: BRAND, bgcolor: `${BRAND}14` },
-                            }}
-                        >
-                            Add
-                        </Button>
                         <Button
                             variant="contained"
                             disableElevation
@@ -630,7 +615,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 }
             />
 
-            <Box sx={{ p: 2, height: "calc(100vh - 72px)", overflow: "auto", overscrollBehavior: "contain" }}>
+            <Box sx={{ p: 2, pb: ADD_FAB_CLEARANCE, height: "calc(100vh - 72px)", overflow: "auto", overscrollBehavior: "contain" }}>
                 {loading ? (
                     <Typography color="text.secondary">Loading…</Typography>
                 ) : error ? (
@@ -684,14 +669,14 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                     onClick={collapseAll}
                                     startIcon={<UnfoldLessIcon />}
                                 >
-                                    Collapse all
+                                    Collapse
                                 </Button>
                                 <Button
                                     data-testid="expand-all"
                                     onClick={expandAll}
                                     startIcon={<UnfoldMoreIcon />}
                                 >
-                                    Expand all
+                                    Expand
                                 </Button>
                             </ButtonGroup>
                         </Stack>
@@ -735,7 +720,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                     {invoices.length === 0 && (
                                         <TableRow>
                                             <TableCell colSpan={PRODUCT_COLUMN_COUNT} align="center" sx={{ py: 3, color: "text.secondary" }}>
-                                                No invoices yet — use Add invoice to create one
+                                                No invoices yet — tap + to add one
                                             </TableCell>
                                         </TableRow>
                                     )}
@@ -751,6 +736,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                     </Stack>
                 )}
             </Box>
+
+            <AddFab ariaLabel="Add invoice" testId="add-invoice" onClick={addInvoice} />
 
             {canCreateProducts && (
                 <CreateProductSheet

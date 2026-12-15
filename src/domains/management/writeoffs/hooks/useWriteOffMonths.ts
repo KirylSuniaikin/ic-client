@@ -6,6 +6,8 @@ export interface UseWriteOffMonthsResult {
     months: string[];
     /** Per-month spoilage at cost, MANAGER and above only; null otherwise. */
     totals: Record<string, number> | null;
+    /** Per-month report name from the server; null when it sent none (an older server). */
+    titles: Record<string, string> | null;
     loading: boolean;
     error: string | null;
     clearError: () => void;
@@ -21,6 +23,7 @@ function monthsError(reason: unknown): string {
 export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffMonthsResult {
     const [months, setMonths] = useState<string[]>([]);
     const [totals, setTotals] = useState<Record<string, number> | null>(null);
+    const [titles, setTitles] = useState<Record<string, string> | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +40,7 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
                 if (token !== requestTokenRef.current) return;
                 setMonths(response.months);
                 setTotals(response.totals ?? null);
+                setTitles(response.titles ?? null);
             } catch (err) {
                 if (token !== requestTokenRef.current) return;
                 logger.error("Failed to load write-off months", err);
@@ -50,6 +54,7 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
     useEffect(() => {
         setMonths([]);
         setTotals(null);
+        setTitles(null);
         if (!open) {
             ++requestTokenRef.current;
             setError(null);
@@ -64,5 +69,5 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
         if (open) load(true);
     }, [open, load]);
 
-    return { months, totals, loading, error, clearError, reload };
+    return { months, totals, titles, loading, error, clearError, reload };
 }

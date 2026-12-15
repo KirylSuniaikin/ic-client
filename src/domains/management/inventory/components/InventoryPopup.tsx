@@ -23,8 +23,10 @@ import {
     TableHead,
     TableRow,
     TableSortLabel,
-    Typography
+    Typography,
+    useMediaQuery,
 } from "@mui/material";
+import theme from "../../../../shared/utils/theme";
 import {InventoryTableRow, QuantityField} from "./InventoryTableRow";
 import {TableFilterBar, TableTotal} from "../../_shared/components/TableFilterBar";
 import {formatStockUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
@@ -112,6 +114,7 @@ export default function InventoryPopup({
                                            onClose,
                                            onSaved,
                                        }: InventoryPopupProps) {
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [rows, setRows] = useState<InventoryRow[]>([]);
     const [dirty, setDirty] = useState<Set<number>>(new Set());
     const [loading, setLoading] = useState(false);
@@ -273,25 +276,15 @@ export default function InventoryPopup({
             fullScreen
             sx={{ display: "flex", flexDirection: "column", height: "100dvh", maxHeight: "100dvh", overflow: "hidden" }}
         >
-            {/* ── Top bar (unchanged) ── */}
-            <Stack direction="row" gap={2} alignItems="center" sx={{ p: 2, borderBottom: 1, borderColor: "divider" }}>
-                <IconButton onClick={onClose}>
+            {/* ── Top bar: the title on one line, cut with an ellipsis; a phone shows the bare total ── */}
+            <Stack direction="row" gap={isPhone ? 1 : 2} alignItems="center" sx={{ p: isPhone ? 1.5 : 2, borderBottom: 1, borderColor: "divider" }}>
+                <IconButton onClick={onClose} aria-label="back">
                     <CloseIcon />
                 </IconButton>
-                <Typography
-                    variant="body1"
-                    sx={{
-                        display: "-webkit-box",
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                    }}
-                >
+                <Typography variant="body1" noWrap title={title || undefined} sx={{ flex: 1, minWidth: 0 }}>
                     {title || "New inventory report"}
                 </Typography>
-                <Box flex={1} />
-                <TableTotal amount={Number(total)} />
+                <TableTotal amount={Number(total)} hideLabel={isPhone} />
                 <Button
                     variant="contained"
                     disabled={dirty.size === 0 || saving}

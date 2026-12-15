@@ -40,7 +40,10 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
     const { picker, error: pickerLoadError, clearError: clearPickerError, create, remove } = useWriteOffs(open);
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
     const monthsState = useWriteOffMonths(open, scopedBranch.id);
-    const months = useMemo(() => toWriteOffMonths(monthsState.months, monthsState.totals), [monthsState.months, monthsState.totals]);
+    const months = useMemo(
+        () => toWriteOffMonths(monthsState.months, monthsState.totals, monthsState.titles),
+        [monthsState.months, monthsState.totals, monthsState.titles],
+    );
     const [selectedYearMonth, setSelectedYearMonth] = useState<string | null>(null);
     const selectedMonth = months.find(m => m.yearMonth === selectedYearMonth) ?? null;
     const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);

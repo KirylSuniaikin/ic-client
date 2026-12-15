@@ -172,6 +172,30 @@ describe("WriteOffsScreen", () => {
             expect(mockFetchMonths).toHaveBeenCalledWith("branch-uuid");
         });
 
+        it("titles each card with the report name the server sends, the bare month where it sends none", async () => {
+            mockFetchMonths.mockResolvedValue({ months: ["2026-12", "2026-10"], titles: { "2026-12": "dec-26-bh-al-hidd" } });
+
+            renderScreen();
+            await waitForMonths();
+
+            expect(screen.getByText("dec-26-bh-al-hidd")).toBeTruthy();
+            expect(screen.getByText("oct-26")).toBeTruthy();
+            expect(screen.queryByText("dec-26")).toBeNull();
+        });
+
+        it("opens a month from anywhere on its card, by click or by Enter, with a chevron and no edit button", async () => {
+            renderScreen();
+            await waitForMonths();
+
+            const card = screen.getByRole("button", { name: "Open oct-26" });
+            expect(within(card).getByTestId("ChevronRightRoundedIcon")).toBeTruthy();
+            expect(within(card).queryByRole("button", { name: /edit/i })).toBeNull();
+            fireEvent.keyDown(card, { key: "Enter" });
+            await screen.findByTestId("write-off-report");
+
+            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-10", expect.objectContaining(FIRST_PAGE));
+        });
+
         it("shows each month's total to a manager when the server sends totals", async () => {
             mockFetchMonths.mockResolvedValue({ months: ["2026-12", "2026-10"], totals: { "2026-12": 0, "2026-10": 1063.636 } });
 
@@ -224,6 +248,8 @@ describe("WriteOffsScreen", () => {
             expect(screen.getAllByRole("button", { name: /^Download/ })).toHaveLength(2);
             fireEvent.click(screen.getByRole("button", { name: "Download dec-26" }));
             await waitFor(() => expect(mockDownload).toHaveBeenCalledWith("2026-12", "2026-12", ["WRITE_OFFS"]));
+            // The download is the icon's own: it does not open the month under it.
+            expect(mockFetchReport).not.toHaveBeenCalled();
         });
 
         it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("is absent for %s", async role => {
@@ -590,6 +616,14 @@ describe("WriteOffsScreen", () => {
             await waitFor(() => expect(mockFetchMonths).toHaveBeenCalledTimes(2));
         });
 
+        it("is a floating + button, not a top bar button", async () => {
+            await openCurrentMonth();
+
+            const fab = screen.getByRole("button", { name: "Add entry" });
+            expect(fab.classList.contains("MuiFab-root")).toBe(true);
+            expect(fab.closest("header")).toBeNull();
+        });
+
         it("is not offered in an older month", async () => {
             renderScreen();
             await waitForMonths();
@@ -668,6 +702,36 @@ describe("WriteOffsScreen", () => {
             expect(screen.getAllByTestId("table-total").map(t => t.textContent)).toEqual(["4.500 BD"]);
         });
 
+        it("shows the bare total in the top bar, without the Total label", async () => {
+            mockFetchReport.mockResolvedValue(managerReport());
+            await openCurrentMonth(StaffRoles.MANAGER);
+
+            const total = screen.getByTestId("table-total");
+            expect(total.closest("header")).toBeTruthy();
+            expect(within(total.closest("header") as HTMLElement).queryByText("Total")).toBeNull();
+        });
+
+        it("keeps the Inputer cell to one line, 'by' with a first name, and shows it in full when tapped", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({
+                entries: [makeEntry(1, { inputerName: "faisal", recordedByName: "Salman Jamal Abdulrahman Mahmeed Almahmood" })],
+                totalElements: 1,
+            }));
+            await openCurrentMonth();
+
+            const cell = screen.getByTestId("write-off-inputer-1");
+            expect(cell.textContent).toBe("faisal by Salman");
+            expect(cell.getAttribute("aria-expanded")).toBe("false");
+            expect(cell.style.whiteSpace === "nowrap" || getComputedStyle(cell).whiteSpace === "nowrap").toBe(true);
+
+            fireEvent.click(cell);
+            expect(cell.getAttribute("aria-expanded")).toBe("true");
+            expect(screen.getByTestId("write-off-recorded-by-1").textContent).toBe("by Salman Jamal Abdulrahman Mahmeed Almahmood");
+
+            fireEvent.keyDown(cell, { key: "Enter" });
+            expect(cell.getAttribute("aria-expanded")).toBe("false");
+            expect(cell.textContent).toBe("faisal by Salman");
+        });
+
         it("offers the server's sorts in Sort by, with Cost for a manager", async () => {
             mockFetchReport.mockResolvedValue(managerReport());
             await openCurrentMonth(StaffRoles.MANAGER);
@@ -744,6 +808,15 @@ describe("WriteOffsScreen", () => {
             const sheet = await screen.findByTestId("delete-write-off-sheet");
 
             expect(sheet.closest(sheetSelector)).toBeTruthy();
+        });
+
+        it("titles the top bar on one line, cut with an ellipsis", async () => {
+            stubMatchMedia(isPhone);
+            mockFetchReport.mockResolvedValue(makeReport({ title: "dec-26-bh-al-hidd" }));
+            await openCurrentMonth();
+
+            const title = await screen.findByRole("heading", { name: "dec-26-bh-al-hidd" });
+            expect(title.classList.contains("MuiTypography-noWrap")).toBe(true);
         });
 
         it("renders the report as one full-width table whose headers sort", async () => {

@@ -68,6 +68,19 @@ describe.each(CARDS)("$name download icon", ({ type, render: renderCard }) => {
         expect(onEdit).not.toHaveBeenCalled();
     });
 
+    it("opens the report from the whole card, by click or Enter, with a chevron and no Edit button", () => {
+        const onEdit = jest.fn<void, []>();
+        show("nov-26-bh-admin", StaffRoles.MANAGER, onEdit);
+
+        const card = screen.getByRole("button", { name: "Open nov-26-bh-admin" });
+        expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+        expect(screen.getByTestId("ChevronRightRoundedIcon")).toBeTruthy();
+        fireEvent.click(screen.getByText("nov-26-bh-admin"));
+        fireEvent.keyDown(card, { key: "Enter" });
+
+        expect(onEdit).toHaveBeenCalledTimes(2);
+    });
+
     it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER, null])("is hidden for role %s", (role) => {
         show("nov-26-bh-admin", role);
         expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();

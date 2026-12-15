@@ -99,6 +99,16 @@ describe("PurchaseTablePopup filter bar", () => {
             expect(screen.getAllByText("Total")).toHaveLength(1);
         });
 
+        it("adds an invoice from a floating + button, with Collapse and Expand beside the sort", async () => {
+            await openReport();
+
+            const fab = screen.getByRole("button", { name: "Add invoice" });
+            expect(fab.classList.contains("MuiFab-root")).toBe(true);
+            expect(within(screen.getByRole("banner")).queryByRole("button", { name: /add/i })).toBeNull();
+            expect(screen.getByTestId("collapse-all").textContent).toBe("Collapse");
+            expect(screen.getByTestId("expand-all").textContent).toBe("Expand");
+        });
+
         it("offers a search, a Vendor pill of the report's vendors and the invoice count", async () => {
             await openReport();
 
@@ -162,6 +172,18 @@ describe("PurchaseTablePopup filter bar", () => {
     describe("on a phone", () => {
         beforeEach(() => {
             stubMatchMedia(true);
+        });
+
+        it("shows the bare total in the top bar, the title on one line, and Collapse / Expand", async () => {
+            await openReport();
+
+            const bar = screen.getByRole("banner");
+            expect(within(bar).getByTestId("table-total").textContent).toBe("30.000 BD");
+            expect(within(bar).queryByText("Total")).toBeNull();
+            expect(within(bar).getByRole("heading").classList.contains("MuiTypography-noWrap")).toBe(true);
+            expect(screen.getByTestId("collapse-all").textContent).toBe("Collapse");
+            expect(screen.getByTestId("expand-all").textContent).toBe("Expand");
+            expect(screen.getByRole("button", { name: "Add invoice" }).classList.contains("MuiFab-root")).toBe(true);
         });
 
         it("sorts from the Filter & sort sheet instead of the Date and Unpaid buttons", async () => {

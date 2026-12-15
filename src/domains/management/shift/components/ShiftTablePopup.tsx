@@ -31,6 +31,21 @@ import {
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import {toShiftEntryPayload} from "../mappers/shiftMapper";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
+import {AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {TableFilterBar} from "../../_shared/components/TableFilterBar";
+import {TABLE_CONTAINER_SX, TABLE_HEADER_CELL_SX, TABLE_ROW_SX} from "../../_shared/components/tableChrome";
+import {ColumnHeaderFilter} from "../../accounting/components/ColumnHeaderFilter";
+import type {HeaderSortState} from "../../accounting/components/ColumnHeaderFilter";
+import {
+    filterShiftRows,
+    nextShiftSort,
+    NO_SHIFT_FILTERS,
+    parseShiftSortKey,
+    SHIFT_SORT_CHOICES,
+    shiftSortKey,
+    sortShiftRows,
+} from "../shiftRowView";
+import type {ShiftFilters, ShiftSort, ShiftSortColumn} from "../shiftRowView";
 
 dayjs.extend(customParseFormat);
 
@@ -106,6 +121,8 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
     const [loadFailed, setLoadFailed] = useState(false);
     const [creationTimeStamp, setCreationTimeStamp] = useState("");
     const [addedRowId, setAddedRowId] = useState<string | null>(null);
+    const [filters, setFilters] = useState<ShiftFilters>(NO_SHIFT_FILTERS);
+    const [sort, setSort] = useState<ShiftSort | null>(null);
 
     const isDataLoaded = useRef(false);
     // `saving` alone cannot stop a double tap: both taps can land before React re-renders the
@@ -119,10 +136,27 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
         [rows]
     );
 
+    const staffById = useMemo(() => new Map(staffOptions.map(s => [s.id, s])), [staffOptions]);
+    // The Person filter offers whoever has a shift in this report, by name.
+    const personOptions = useMemo(() => {
+        const ids = new Set(rows.map(r => r.staffId).filter((id): id is number => id !== null));
+        return staffOptions
+            .filter(s => ids.has(s.id))
+            .map(s => ({value: String(s.id), label: s.username}))
+            .sort((a, b) => a.label.localeCompare(b.label));
+    }, [rows, staffOptions]);
+    const shownRows = useMemo(
+        () => sortShiftRows(filterShiftRows(rows, filters, staffById), sort, staffById),
+        [rows, filters, sort, staffById]
+    );
+
     useEffect(() => {
         let cancelled = false;
         if (!open) {
             isDataLoaded.current = false;
+            // The next report opens unfiltered, in its own order.
+            setFilters(NO_SHIFT_FILTERS);
+            setSort(null);
             return;
         }
         if (!branch || isDataLoaded.current) return;
@@ -195,6 +229,18 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
         setAddedRowId(row.id);
     }
 
+    const sortHeader = (column: ShiftSortColumn, label: string): React.JSX.Element => {
+        const state: HeaderSortState = {dir: sort?.column === column ? sort.dir : null, priority: null, showBadge: false};
+        return (
+            <ColumnHeaderFilter
+                label={label}
+                testId={`shift-header-${column}`}
+                sortState={state}
+                onSort={() => setSort(current => nextShiftSort(current, column))}
+            />
+        );
+    };
+
     const handleSave = async (): Promise<void> => {
         if (saveInFlight.current) return;
         if (rows.some(r => r.staffId === null)) {
@@ -229,20 +275,13 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
             fullScreen
             open={open}
             onClose={onClose}
-            sx={{"& .MuiDialog-paper": {backgroundColor: "#fff"}}}
+            sx={{"& .MuiDialog-paper": {backgroundColor: "#fbfaf6"}}}
         >
             <ManagementTopBar
                 title={title || "New shift report"}
                 onBack={onClose}
                 actions={
                     <>
-                        <Button
-                            variant="contained"
-                            onClick={addRow}
-                            sx={{ bgcolor: "#E44B4C", "&:hover": { bgcolor: "#c93d3e" }, borderRadius: 4 }}
-                        >
-                            Add
-                        </Button>
                         <Button
                             variant="contained"
                             sx={{ bgcolor: "#E44B4C", "&:hover": { bgcolor: "#c93d3e" }, borderRadius: 4 }}
@@ -257,7 +296,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                 }
             />
 
-            <Box sx={{p: 2}}>
+            <Box sx={{p: 2, pb: ADD_FAB_CLEARANCE}}>
                 {error && (
                     <Alert severity="error" sx={{mb: 2}} onClose={() => setError(null)}>
                         {error}
@@ -269,29 +308,50 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                         <CircularProgress/>
                     </Box>
                 ) : (
+                    <>
+                    {rows.length > 0 && (
+                        <Box sx={{mb: 1.5}}>
+                            <TableFilterBar
+                                search={filters.search}
+                                onSearchChange={search => setFilters(f => ({...f, search}))}
+                                searchPlaceholder="Search name"
+                                filters={[{key: "person", label: "Person", multiple: true, values: filters.staffIds, options: personOptions}]}
+                                onFilterChange={() => undefined}
+                                onMultiFilterChange={(_, staffIds) => setFilters(f => ({...f, staffIds}))}
+                                shown={shownRows.length}
+                                total={rows.length}
+                                sort={{
+                                    value: shiftSortKey(sort),
+                                    choices: SHIFT_SORT_CHOICES,
+                                    onChange: value => setSort(parseShiftSortKey(value)),
+                                }}
+                                onClear={() => setFilters(NO_SHIFT_FILTERS)}
+                            />
+                        </Box>
+                    )}
                     <TableContainer
                         component={Paper}
                         elevation={0}
-                        sx={{borderRadius: 4, overflowX: "auto", WebkitOverflowScrolling: "touch"}}
+                        sx={TABLE_CONTAINER_SX}
                     >
                         <Table size="small" aria-label="shift entries" sx={{minWidth: 620}}>
-                            <TableHead sx={{bgcolor: "#fff"}}>
+                            <TableHead>
                                 <TableRow>
-                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>Shift Date</TableCell>
-                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>Name</TableCell>
-                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>Start Time</TableCell>
-                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>End Time</TableCell>
-                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>Total Hrs</TableCell>
-                                    <TableCell />
+                                    <TableCell sx={TABLE_HEADER_CELL_SX}>{sortHeader("date", "Shift Date")}</TableCell>
+                                    <TableCell sx={TABLE_HEADER_CELL_SX}>{sortHeader("name", "Name")}</TableCell>
+                                    <TableCell sx={TABLE_HEADER_CELL_SX}>Start Time</TableCell>
+                                    <TableCell sx={TABLE_HEADER_CELL_SX}>End Time</TableCell>
+                                    <TableCell sx={TABLE_HEADER_CELL_SX}>{sortHeader("hours", "Total Hrs")}</TableCell>
+                                    <TableCell sx={TABLE_HEADER_CELL_SX} />
                                 </TableRow>
                             </TableHead>
 
                             <TableBody>
-                                {rows.map((row) => (
+                                {shownRows.map((row) => (
                                     <TableRow
                                         key={row.id}
                                         ref={row.id === addedRowId ? scrollRowIntoView : undefined}
-                                        sx={{"&:last-child td, &:last-child th": {border: 0}}}
+                                        sx={TABLE_ROW_SX}
                                     >
                                         {/* Shift Date */}
                                         <TableCell sx={{minWidth: 150}}>
@@ -399,18 +459,28 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                                     </TableRow>
                                 ))}
 
+                                {rows.length > 0 && shownRows.length === 0 && (
+                                    <TableRow data-testid="shift-no-match">
+                                        <TableCell colSpan={6} align="center" sx={{py: 3, color: "text.secondary"}}>
+                                            No shifts match the filters
+                                        </TableCell>
+                                    </TableRow>
+                                )}
                                 {rows.length === 0 && (
                                     <TableRow>
                                         <TableCell colSpan={6} align="center" sx={{py: 3, color: "text.secondary"}}>
-                                            No entries yet — click "Add" to create one
+                                            No entries yet — tap + to add one
                                         </TableCell>
                                     </TableRow>
                                 )}
                             </TableBody>
                         </Table>
                     </TableContainer>
+                    </>
                 )}
             </Box>
+
+            <AddFab ariaLabel="Add shift" onClick={addRow} />
         </Dialog>
     );
 }

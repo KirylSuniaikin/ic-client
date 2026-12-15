@@ -72,7 +72,12 @@ export interface WriteOffTO {
 // GET /api/write-offs/months?branchId → months that have entries for the branch, plus always the
 // current one; "YYYY-MM", newest first. `totals` is each month's spoilage at cost in BD, served to
 // MANAGER and above only (null or absent for everyone else, and from a server that predates it).
-export interface WriteOffMonthsTO { months: string[]; totals?: Record<string, number> | null }
+export interface WriteOffMonthsTO {
+    months: string[];
+    totals?: Record<string, number> | null;
+    /** Each month's report name (dec-26-bh-al-hidd), every role; absent from servers before it was added. */
+    titles?: Record<string, string> | null;
+}
 
 // GET /api/write-offs/report/entries → one page of a branch's spoilage report for a business month,
 // filtered and sorted on the server. The server decides what the caller sees: below MANAGER their own

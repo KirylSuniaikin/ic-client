@@ -309,16 +309,20 @@ export function TableFilterBar({
     );
 }
 
-/** The table's total for its header: "Total 1,284.600 BD". Pressable when it opens a breakdown. */
-export function TableTotal({ amount, unit = "BD", onClick, ariaLabel }: {
+/**
+ * The table's total for its header: "Total 1,284.600 BD". Pressable when it opens a breakdown.
+ * `hideLabel` drops the word "Total" (a report's top bar on a phone, where room is short).
+ */
+export function TableTotal({ amount, unit = "BD", onClick, ariaLabel, hideLabel = false }: {
     amount: number;
     unit?: string;
     onClick?: () => void;
     ariaLabel?: string;
+    hideLabel?: boolean;
 }): React.JSX.Element {
     const figure = (
-        <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, whiteSpace: "nowrap" }}>
-            <Typography variant="body2" color="text.secondary">Total</Typography>
+        <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, whiteSpace: "nowrap", flex: "none" }}>
+            {!hideLabel && <Typography variant="body2" color="text.secondary">Total</Typography>}
             <Typography data-testid="table-total" sx={{
                 fontWeight: 700, fontSize: 18, fontVariantNumeric: "tabular-nums",
                 ...(onClick ? { textDecoration: "underline dotted", textUnderlineOffset: 4 } : {}),

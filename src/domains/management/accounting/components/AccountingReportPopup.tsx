@@ -21,6 +21,7 @@ import {
     Typography,
 } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import { TableFilterBar } from "../../_shared/components/TableFilterBar";
 import type { TableFilterOption, TableSortChoice } from "../../_shared/components/TableFilterBar";
 import type { IBranch } from "../../inventory/types";
@@ -829,20 +830,15 @@ export function AccountingReportPopup({
             sx={{ "& .MuiDialog-paper": { backgroundColor: "#fbfaf6", overflow: "hidden" } }}
         >
             <ManagementTopBar
-                title="Accounting Report"
+                // Read-only: the server names the report on create and the title never changes.
+                title={title || "New accounting report"}
                 onBack={onClose}
-                titleSlot={
-                    // Read-only: the server names the report on create and the title never changes.
-                    <Typography sx={{ minWidth: 180, fontWeight: 700, fontSize: "1.1rem" }}>
-                        {title || "New accounting report"}
-                    </Typography>
-                }
                 actions={
                     <>
                         {/* In the bar rather than above the table: it is the figure every other
                             number on this screen is measured from, and it used to scroll away with
-                            the rows. Left of the actions, so the two buttons stay where the thumb
-                            expects them. Owners only -- baseBalance is null for anyone else. */}
+                            the rows. Left of Save, so the button stays where the thumb
+                            expects it. Owners only -- baseBalance is null for anyone else. */}
                         {isOwner && (
                             <Typography
                                 variant="body2"
@@ -859,20 +855,6 @@ export function AccountingReportPopup({
                                 {baseBalance != null ? baseBalance.toFixed(3) : "—"}
                             </Typography>
                         )}
-
-                        <Button
-                            onClick={addRow}
-                            sx={{
-                                borderRadius: 4,
-                                textTransform: "none",
-                                fontWeight: 700,
-                                border: `1px solid ${BRAND}`,
-                                color: BRAND,
-                                mr: 1,
-                            }}
-                        >
-                            Add
-                        </Button>
 
                         <Button
                             variant="contained"
@@ -895,7 +877,7 @@ export function AccountingReportPopup({
             {/* A bounded flex column: the alert and chips row stay put and the table region below
                 takes what is left, so it (not the page) is what scrolls. minHeight: 0 is what lets a
                 flex child shrink below its content height. */}
-            <Box sx={{ p: 2, flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <Box sx={{ p: 2, pb: ADD_FAB_CLEARANCE, flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
                 {error && (
                     <Alert severity="error" sx={{ mb: 2, flexShrink: 0 }} onClose={() => setError(null)}>
                         {error}
@@ -1328,6 +1310,7 @@ export function AccountingReportPopup({
                     </>
                 )}
             </Box>
+            <AddFab ariaLabel="Add entry" onClick={addRow} />
         </Dialog>
         <UnsavedChangesPrompt
             open={promptOpen}

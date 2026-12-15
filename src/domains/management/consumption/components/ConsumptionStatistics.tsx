@@ -123,7 +123,7 @@ export function ConsumptionStatistics({branchId, role}: Props) {
     return (
         <CollapsibleCard
             title={report?.title ?? "Consumption"}
-            summary={report && `${summary.total.toFixed(3)} BD`}
+            // No summary line: the total is already in the header, as the pressable TableTotal.
             action={report && (
                 <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
                     <TableTotal amount={summary.total} onClick={openHistory} ariaLabel="Show 6 month purchase history"/>
