@@ -7,6 +7,7 @@ import {
     fetchDeliveryEstimateAccuracy,
     fetchDeliveryHourlyStats,
     fetchDeliverySkipReasonStats,
+    fetchDoughUsage,
 } from "../../../../shared/api/management";
 import {logger} from "../../../../shared/utils/logger";
 import {DEFAULT_COMPARE_SELECTION, resolveComparisonRange} from "../utils/comparePeriod";
@@ -57,13 +58,16 @@ type UseStatistics = {
 };
 
 /**
- * @param includeDeliveryStats whether to also load the delivery figures — availability, and the
- *        delivered-by-hour heatmap behind the Delivery tab. False for roles that can open this
- *        screen but not the Performance or Delivery tabs (COOK, SUPERVISOR):
- *        {@code /api/management/delivery/**} is MANAGER-and-up, so fetching it for them would be
- *        a guaranteed 403 on every open for cards they cannot see.
+ * Dough usage (the Consumption tab) is loaded for every role, from its own endpoint.
+ *
+ * @param canSeePerformance whether to also load the manager-only figures: the get_statistics
+ *        payload (revenue, customers, sells by hour) and the delivery figures — availability, and
+ *        the delivered-by-hour heatmap behind the Delivery tab. False for roles that can open this
+ *        screen but not the Performance or Delivery tabs (COOK, SUPERVISOR): both
+ *        {@code /api/get_statistics} and {@code /api/management/delivery/**} are MANAGER-and-up,
+ *        so fetching them would be a guaranteed 403 on every open for cards they cannot see.
  */
-export function useStatistics(branchIds: string[], includeDeliveryStats: boolean): UseStatistics {
+export function useStatistics(branchIds: string[], canSeePerformance: boolean): UseStatistics {
     const [dateRange, setDateRange] = useState<DateRangeState[]>([
         {startDate: startOfDay(new Date()), endDate: endOfDay(new Date()), key: "selection"},
     ]);
@@ -97,26 +101,38 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         const end = format(dateRange[0].endDate, "yyyy-MM-dd");
         const comparison = resolveComparisonRange(dateRange[0], compareSelection);
 
+        // Dough usage first and on its own: it is the one figure every role reads (Consumption
+        // tab), and its own try so a failure here never blanks the revenue stats, or vice versa.
+        // Cleared on failure rather than left standing, since it may describe other branches.
         try {
-            // The endpoint still takes a retention date, but nothing on screen reads the retention
-            // figures any more (the retention card left the Performance tab), so today is sent.
-            const retentionDate = formatInTimeZone(new Date(), BAHRAIN_TZ, "yyyy-MM-dd");
-            const response = await fetchStatistics(start, end, retentionDate, joinedBranchIds, {
-                startDate: format(comparison.startDate, "yyyy-MM-dd"),
-                finishDate: format(comparison.endDate, "yyyy-MM-dd"),
-            });
-            setGlobalStats(response);
-            setRangeStats(response);
-            setDoughUsage(response.doughUsageTOS);
-            setSellStats(response.sellsByHour);
+            setDoughUsage(await fetchDoughUsage(start, end, joinedBranchIds));
         } catch (err) {
-            logger.error("Failed to load statistics:", err);
+            logger.error("Failed to load dough usage:", err);
+            setDoughUsage([]);
+        }
+
+        // Manager-and-up only: get_statistics answers 403 to kitchen roles.
+        if (canSeePerformance) {
+            try {
+                // The endpoint still takes a retention date, but nothing on screen reads the retention
+                // figures any more (the retention card left the Performance tab), so today is sent.
+                const retentionDate = formatInTimeZone(new Date(), BAHRAIN_TZ, "yyyy-MM-dd");
+                const response = await fetchStatistics(start, end, retentionDate, joinedBranchIds, {
+                    startDate: format(comparison.startDate, "yyyy-MM-dd"),
+                    finishDate: format(comparison.endDate, "yyyy-MM-dd"),
+                });
+                setGlobalStats(response);
+                setRangeStats(response);
+                setSellStats(response.sellsByHour);
+            } catch (err) {
+                logger.error("Failed to load statistics:", err);
+            }
         }
 
         // Fetched inside the SAME refresh so the delivery figures always describe the range
         // the rest of the screen is showing -- but in its own try, because a failure here
         // must not blank the revenue and customer stats the tab is mainly there for.
-        if (includeDeliveryStats) {
+        if (canSeePerformance) {
             try {
                 setDeliveryAvailability(await fetchDeliveryAvailabilityStats(start, end, joinedBranchIds));
                 // Set from the strings this call was just made with, not from `dateRange`: those
@@ -170,7 +186,7 @@ export function useStatistics(branchIds: string[], includeDeliveryStats: boolean
         }
 
         setLoading(false);
-    }, [dateRange, compareSelection, joinedBranchIds, includeDeliveryStats]);
+    }, [dateRange, compareSelection, joinedBranchIds, canSeePerformance]);
 
     // Fetch once on mount and whenever the branch selection changes; subsequent reloads
     // are user-driven via the Refresh/Upload buttons (POS staff expect explicit reloads).

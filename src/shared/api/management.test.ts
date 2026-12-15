@@ -30,6 +30,7 @@ import {
     generateTelegramConnectToken,
     fetchDeliveryEstimateAccuracy,
     fetchDeliverySkipReasonStats,
+    fetchDoughUsage,
     fetchDeliveryZoneStats,
     fetchTimeToCourierStats,
     fetchDeliveryQualityStats,
@@ -1268,6 +1269,47 @@ describe.each([
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
         await expect(save()).rejects.toThrow("you don't have permission to change this");
+    });
+});
+
+// ── fetchDoughUsage ──────────────────────────────────────────────────────────
+
+describe("fetchDoughUsage", () => {
+    it("asks the dough-usage endpoint, never get_statistics, with the dates and joined branches", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify([]), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await fetchDoughUsage("2026-08-01", "2026-08-30", "b1,b2");
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/stats/dough-usage?");
+        expect(url).not.toContain("get_statistics");
+        expect(url).toContain("start_date=2026-08-01");
+        expect(url).toContain("finish_date=2026-08-30");
+        expect(url).toContain("branchId=b1,b2");
+        expect(init.method).toBe("GET");
+    });
+
+    it("returns the parsed rows on a 200", async () => {
+        const rows = [{ doughType: "S Dough", history: [{ date: "2026-08-29", quantity: 7 }] }];
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify(rows), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await expect(fetchDoughUsage("2026-08-01", "2026-08-30", "b1")).resolves.toEqual(rows);
+    });
+
+    it("throws on a non-2xx so the hook can clear the table", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("", { status: 403 }));
+
+        await expect(fetchDoughUsage("2026-08-01", "2026-08-30", "b1")).rejects.toThrow("HTTP 403");
     });
 });
 
