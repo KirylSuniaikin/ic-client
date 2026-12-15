@@ -110,7 +110,7 @@ function renderAs(role: StaffRoles): ReturnType<typeof render> {
 }
 
 async function switchTab(name: string): Promise<void> {
-    await userEvent.click(screen.getByRole("button", { name }));
+    await userEvent.click(screen.getByRole("tab", { name }));
 }
 
 describe("StatisticsComponent — Pricing cost-card data wiring", () => {
