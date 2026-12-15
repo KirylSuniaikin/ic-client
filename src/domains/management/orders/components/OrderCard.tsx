@@ -26,11 +26,12 @@ import type {Order, OrderItem, ComboItemTO, KitchenPartStatus} from '../../../or
 import {NO_CUSTOMER_PHONE} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
 import {visibleOrderNotes} from '../utils/orderNotes';
+import {KEETA_COLOR, TALABAT_COLOR} from '../../_shared/channelColors';
 
 const colorRed = '#E44B4C';
 const colorBeige = '#FCF4DD';
 // Owner's pick for Talabat cards (18 Oct 2026); dark text and the white icon circles read on it.
-const colorTalabat = '#fbad8e';
+const colorTalabat = TALABAT_COLOR;
 
 /** The Talabat import writes the type in lower case ("talabat"); a hand-typed order says "Talabat". */
 function isTalabatOrder(order: Order): boolean {
@@ -44,7 +45,7 @@ function hasLinkedPhone(order: Order): boolean {
 /** Extracted from an inline four-deep ternary that was already at its readability limit. */
 function cardBackgroundColor(order: Order): string {
     if (order.order_type === "Jahez") return "#fff5f5";
-    if (order.order_type === "Keeta") return '#CDBA2E';
+    if (order.order_type === "Keeta") return KEETA_COLOR;
     if (isTalabatOrder(order)) return colorTalabat;
     return "#fff";
 }
