@@ -2,9 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     Alert,
     Box,
-    ButtonBase,
     Button,
-    Chip,
     CircularProgress,
     Dialog,
     IconButton,
@@ -22,8 +20,9 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
-import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { TableFilterBar } from "../../_shared/components/TableFilterBar";
+import type { TableFilterOption, TableSortChoice } from "../../_shared/components/TableFilterBar";
 import type { IBranch } from "../../inventory/types";
 import type {
     AccountingCategoryTO,
@@ -56,18 +55,11 @@ import {
     areRowsEqual,
     DEFAULT_SORTS,
     EMPTY_FILTERS,
-    isDefaultView,
     nextSorts,
-    setSortDir,
-    nextTypeFilter,
-    nextPnlFilter,
 } from "../entryView";
-import type { AccountFilterValue, EntryFilters, EntrySort, EntrySortColumn, SortDir } from "../entryView";
+import type { AccountFilterValue, EntryFilters, EntrySort, EntrySortColumn } from "../entryView";
 import { ColumnHeaderFilter } from "./ColumnHeaderFilter";
 import type { HeaderSortState } from "./ColumnHeaderFilter";
-import { MultiSelectFilterPopover } from "./MultiSelectFilterPopover";
-import type { FilterOption } from "./MultiSelectFilterPopover";
-import { TextFilterPopover } from "./TextFilterPopover";
 import { UnsavedChangesPrompt } from "./UnsavedChangesPrompt";
 
 /**
@@ -199,35 +191,66 @@ function deriveBaseBalance(report: AccountingReportTO): number | null {
         : first.runningBalance + firstAmt;
 }
 
-const SORT_LABELS: Record<EntrySortColumn, string> = {
+const NOTE_FILTER_DEBOUNCE_MS = 300;
+
+const TYPE_FILTER_OPTIONS: TableFilterOption[] = [
+    { value: "DEBIT", label: "Debit" },
+    { value: "CREDIT", label: "Credit" },
+];
+
+const PNL_FILTER_OPTIONS: TableFilterOption[] = [
+    { value: "OPEX", label: "OPEX" },
+    { value: "CAPEX", label: "CAPEX" },
+];
+
+const ACCOUNT_FILTER_VALUES: AccountFilterValue[] = [...ACCOUNT_OPTIONS, "NONE"];
+
+const ACCOUNT_FILTER_OPTIONS: TableFilterOption[] = [
+    ...ACCOUNT_OPTIONS.map((value) => ({ value, label: ACCOUNT_LABELS[value] })),
+    { value: "NONE", label: "None" },
+];
+
+/**
+ * The phone's Sort by list, as "column:dir". It replaces the whole sort with one column; several
+ * columns at once are still set from the headers, and then show as one extra "custom" choice.
+ */
+const SORT_CHOICES: TableSortChoice[] = [
+    { value: "date:desc", label: "Newest first" },
+    { value: "date:asc", label: "Oldest first" },
+    { value: "amount:desc", label: "Amount, high → low" },
+    { value: "amount:asc", label: "Amount, low → high" },
+    { value: "note:asc", label: "Description, A → Z" },
+    { value: "account:asc", label: "Account, A → Z" },
+    { value: "category:asc", label: "Category, A → Z" },
+];
+const SORT_COLUMN_LABELS: Record<EntrySortColumn, string> = {
     date: "Date",
     amount: "Amount",
     note: "Description",
     account: "Account",
     category: "Category",
 };
+const CUSTOM_SORT = "custom";
+const SORT_COLUMNS: readonly EntrySortColumn[] = ["date", "amount", "note", "account", "category"];
 
-const TYPE_FILTER_LABELS: Record<EntryFilters["type"], string> = {
-    ALL: "All",
-    DEBIT: "Debit",
-    CREDIT: "Credit",
-};
+function sortValue(sorts: readonly EntrySort[]): string {
+    return sorts.length === 1 ? `${sorts[0].column}:${sorts[0].dir}` : CUSTOM_SORT;
+}
 
-const PNL_FILTER_LABELS: Record<EntryFilters["pnl"], string> = {
-    ALL: "All",
-    OPEX: "OPEX",
-    CAPEX: "CAPEX",
-};
+function parseSortValue(value: string): EntrySort | null {
+    const [column, dir] = value.split(":");
+    const known = SORT_COLUMNS.find((c) => c === column);
+    return known !== undefined && (dir === "asc" || dir === "desc") ? { column: known, dir } : null;
+}
 
-const NOTE_FILTER_DEBOUNCE_MS = 300;
-
-const ACCOUNT_FILTER_OPTIONS: FilterOption<AccountFilterValue>[] = [
-    ...ACCOUNT_OPTIONS.map((value): FilterOption<AccountFilterValue> => ({ value, label: ACCOUNT_LABELS[value] })),
-    { value: "NONE", label: "None" },
-];
-
-function toggled<T>(list: readonly T[], value: T): T[] {
-    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+/** The Sort by choices, plus the current sort when the list does not have it. */
+function sortChoicesFor(sorts: readonly EntrySort[]): TableSortChoice[] {
+    const current = sortValue(sorts);
+    if (SORT_CHOICES.some((c) => c.value === current)) return SORT_CHOICES;
+    const label = sorts.length === 0
+        ? "As entered"
+        : sorts.map((s) => `${SORT_COLUMN_LABELS[s.column]} ${s.dir === "asc" ? "↑" : "↓"}`).join(", ");
+    return [...SORT_CHOICES, { value: current, label }];
 }
 
 /**
@@ -717,29 +740,31 @@ export function AccountingReportPopup({
         requestViewChange(() => setSorts(next));
     }
 
-    function handleSortSet(column: EntrySortColumn, dir: SortDir): void {
-        const next = setSortDir(sorts, column, dir);
-        requestViewChange(() => setSorts(next));
+    /** The phone's Sort by: one column replaces whatever the headers had set. */
+    function handleSortPick(value: string): void {
+        const picked = parseSortValue(value);
+        if (picked === null) return;
+        requestViewChange(() => setSorts([picked]));
     }
 
-    function handleTypeCycle(): void {
-        const next = nextTypeFilter(filters.type);
-        requestViewChange(() => setFilters((f) => ({ ...f, type: next })));
+    function handleFilterChange(key: string, value: string | null): void {
+        if (key === "type") {
+            const type = TYPE_FILTER_OPTIONS.find((o) => o.value === value) ? (value as EntryFilters["type"]) : "ALL";
+            requestViewChange(() => setFilters((f) => ({ ...f, type })));
+        } else if (key === "pnl") {
+            const pnl = PNL_FILTER_OPTIONS.find((o) => o.value === value) ? (value as EntryFilters["pnl"]) : "ALL";
+            requestViewChange(() => setFilters((f) => ({ ...f, pnl })));
+        }
     }
 
-    function handlePnlCycle(): void {
-        const next = nextPnlFilter(filters.pnl);
-        requestViewChange(() => setFilters((f) => ({ ...f, pnl: next })));
-    }
-
-    function handleAccountToggle(value: AccountFilterValue): void {
-        const next = toggled(filters.accounts, value);
-        requestViewChange(() => setFilters((f) => ({ ...f, accounts: next })));
-    }
-
-    function handleCategoryToggle(id: number): void {
-        const next = toggled(filters.categoryIds, id);
-        requestViewChange(() => setFilters((f) => ({ ...f, categoryIds: next })));
+    function handleMultiFilterChange(key: string, values: string[]): void {
+        if (key === "account") {
+            const accounts = ACCOUNT_FILTER_VALUES.filter((v) => values.includes(v));
+            requestViewChange(() => setFilters((f) => ({ ...f, accounts })));
+        } else if (key === "category") {
+            const categoryIds = values.map(Number).filter((id) => Number.isFinite(id));
+            requestViewChange(() => setFilters((f) => ({ ...f, categoryIds })));
+        }
     }
 
     function clearFilters(): void {
@@ -756,11 +781,6 @@ export function AccountingReportPopup({
 
     function handleClearFilters(): void {
         requestViewChange(clearFilters);
-    }
-
-    function handleRemoveSort(column: EntrySortColumn): void {
-        const next = sorts.filter((s) => s.column !== column);
-        requestViewChange(() => setSorts(next));
     }
 
     useEffect(() => {
@@ -789,74 +809,12 @@ export function AccountingReportPopup({
     }
 
     const categoryFilterOptions = useMemo(
-        (): FilterOption<number>[] => categories.map((c) => ({ value: c.id, label: c.name })),
+        (): TableFilterOption[] => categories.map((c) => ({ value: String(c.id), label: c.name })),
         [categories]
     );
 
-    function filterChips(): { key: string; label: string; onRemove: () => void }[] {
-        const chips: { key: string; label: string; onRemove: () => void }[] = [];
-        if (filters.type !== "ALL") {
-            chips.push({
-                key: "filter-type",
-                label: `Type: ${TYPE_FILTER_LABELS[filters.type]}`,
-                onRemove: () => requestViewChange(() => setFilters((f) => ({ ...f, type: "ALL" }))),
-            });
-        }
-        if (filters.pnl !== "ALL") {
-            chips.push({
-                key: "filter-pnl",
-                label: `Class: ${PNL_FILTER_LABELS[filters.pnl]}`,
-                onRemove: () => requestViewChange(() => setFilters((f) => ({ ...f, pnl: "ALL" }))),
-            });
-        }
-        const note = filters.note.trim();
-        if (note !== "") {
-            chips.push({
-                key: "filter-note",
-                label: `Description: “${note}”`,
-                onRemove: () =>
-                    requestViewChange(() => {
-                        setFilters((f) => ({ ...f, note: "" }));
-                        setNoteDraft("");
-                    }),
-            });
-        }
-        if (filters.accounts.length > 0) {
-            const names = ACCOUNT_FILTER_OPTIONS.filter((o) => filters.accounts.includes(o.value)).map((o) => o.label);
-            chips.push({
-                key: "filter-accounts",
-                label: `Account: ${names.join(", ")} (${names.length})`,
-                onRemove: () => requestViewChange(() => setFilters((f) => ({ ...f, accounts: [] }))),
-            });
-        }
-        if (filters.categoryIds.length > 0) {
-            // Option order, like the Account chip, rather than the order the user ticked them.
-            const position = (id: number): number => {
-                const index = categories.findIndex((c) => c.id === id);
-                return index === -1 ? categories.length : index;
-            };
-            const names = [...filters.categoryIds]
-                .sort((a, b) => position(a) - position(b))
-                .map((id) => categoryNameById.get(id) ?? `#${id}`);
-            chips.push({
-                key: "filter-categories",
-                label: `Category: ${names.join(", ")} (${names.length})`,
-                onRemove: () => requestViewChange(() => setFilters((f) => ({ ...f, categoryIds: [] }))),
-            });
-        }
-        sorts.forEach((s, i) => {
-            chips.push({
-                key: `sort-${s.column}`,
-                label: `${i + 1} ${SORT_LABELS[s.column]} ${s.dir === "asc" ? "↑" : "↓"}`,
-                onRemove: () => handleRemoveSort(s.column),
-            });
-        });
-        return chips;
-    }
-
     const BRAND = "#E44B4C";
 
-    const chips = isDefaultView(filters, sorts) ? [] : filterChips();
     const emptyColSpan = isOwner ? 10 : 9;
 
     return (
@@ -950,40 +908,31 @@ export function AccountingReportPopup({
                     </Box>
                 ) : (
                     <>
-                        {chips.length > 0 && (
-                            <Box
-                                data-testid="filter-chips"
-                                sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1, flexShrink: 0 }}
-                            >
-                                {chips.map((chip) => (
-                                    <Chip
-                                        key={chip.key}
-                                        data-testid={`chip-${chip.key}`}
-                                        size="small"
-                                        variant="outlined"
-                                        label={chip.label}
-                                        onDelete={chip.onRemove}
-                                        deleteIcon={<CloseRoundedIcon />}
-                                        sx={{
-                                            color: BRAND_RED,
-                                            borderColor: BRAND_RED,
-                                            "& .MuiChip-deleteIcon": { color: BRAND_RED },
-                                        }}
-                                    />
-                                ))}
-                                <Typography variant="body2" color="text.secondary" data-testid="showing-count">
-                                    {`Showing ${sortedRows.length} of ${rows.length}`}
-                                </Typography>
-                                <Button
-                                    size="small"
-                                    data-testid="clear-all"
-                                    onClick={handleClearAll}
-                                    sx={{ textTransform: "none", fontWeight: 700, color: BRAND_RED }}
-                                >
-                                    Clear all
-                                </Button>
-                            </Box>
-                        )}
+                        <Box sx={{ mb: 1.5, flexShrink: 0 }}>
+                            <TableFilterBar
+                                search={noteDraft}
+                                onSearchChange={setNoteDraft}
+                                searchPlaceholder="Search description"
+                                filters={[
+                                    { key: "type", label: "Type", value: filters.type === "ALL" ? null : filters.type, options: TYPE_FILTER_OPTIONS },
+                                    { key: "pnl", label: "Class", value: filters.pnl === "ALL" ? null : filters.pnl, options: PNL_FILTER_OPTIONS },
+                                    { key: "account", label: "Account", multiple: true, values: filters.accounts, options: ACCOUNT_FILTER_OPTIONS },
+                                    {
+                                        key: "category",
+                                        label: "Category",
+                                        multiple: true,
+                                        values: filters.categoryIds.map(String),
+                                        options: categoryFilterOptions,
+                                    },
+                                ]}
+                                onFilterChange={handleFilterChange}
+                                onMultiFilterChange={handleMultiFilterChange}
+                                shown={sortedRows.length}
+                                total={rows.length}
+                                sort={{ value: sortValue(sorts), choices: sortChoicesFor(sorts), onChange: handleSortPick }}
+                                onClear={handleClearAll}
+                            />
+                        </Box>
                         <TableContainer
                             component={Paper}
                             elevation={0}
@@ -1011,38 +960,7 @@ export function AccountingReportPopup({
                                             />
                                         </TableCell>
                                         <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Photo</TableCell>
-                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>
-                                            <ButtonBase
-                                                data-testid="header-type-cycle"
-                                                onClick={handleTypeCycle}
-                                                sx={{
-                                                    display: "flex",
-                                                    fontWeight: "bold",
-                                                    fontSize: "inherit",
-                                                    fontFamily: "inherit",
-                                                    color: filters.type === "ALL" ? "text.secondary" : BRAND_RED,
-                                                    borderRadius: 1,
-                                                    px: 0.5,
-                                                }}
-                                            >
-                                                {`Type: ${TYPE_FILTER_LABELS[filters.type]}`}
-                                            </ButtonBase>
-                                            <ButtonBase
-                                                data-testid="header-pnl-cycle"
-                                                onClick={handlePnlCycle}
-                                                sx={{
-                                                    display: "flex",
-                                                    fontWeight: "bold",
-                                                    fontSize: "inherit",
-                                                    fontFamily: "inherit",
-                                                    color: filters.pnl === "ALL" ? "text.secondary" : BRAND_RED,
-                                                    borderRadius: 1,
-                                                    px: 0.5,
-                                                }}
-                                            >
-                                                {`Class: ${PNL_FILTER_LABELS[filters.pnl]}`}
-                                            </ButtonBase>
-                                        </TableCell>
+                                        <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Type</TableCell>
                                         <TableCell aria-sort={ariaSortFor("amount")} sx={{ fontWeight: "bold", color: "text.secondary" }}>
                                             <ColumnHeaderFilter
                                                 label="Amount"
@@ -1056,20 +974,7 @@ export function AccountingReportPopup({
                                                 label="Description"
                                                 testId="header-sort-note"
                                                 sortState={sortStateFor("note")}
-                                                filter={{
-                                                    active: filters.note.trim() !== "",
-                                                    ariaLabel: "Filter description",
-                                                    testId: "header-filter-note",
-                                                    children: (popover) => (
-                                                        <TextFilterPopover
-                                                            {...popover}
-                                                            value={noteDraft}
-                                                            onChange={setNoteDraft}
-                                                            ariaLabel="Description contains"
-                                                            sort={{ dir: sortStateFor("note").dir, onSelect: (d) => handleSortSet("note", d) }}
-                                                        />
-                                                    ),
-                                                }}
+                                                onSort={() => handleSortClick("note")}
                                             />
                                         </TableCell>
                                         <TableCell aria-sort={ariaSortFor("account")} sx={{ fontWeight: "bold", color: "text.secondary" }}>
@@ -1077,20 +982,7 @@ export function AccountingReportPopup({
                                                 label="Account"
                                                 testId="header-sort-account"
                                                 sortState={sortStateFor("account")}
-                                                filter={{
-                                                    active: filters.accounts.length > 0,
-                                                    ariaLabel: "Filter account",
-                                                    testId: "header-filter-account",
-                                                    children: (popover) => (
-                                                        <MultiSelectFilterPopover
-                                                            {...popover}
-                                                            options={ACCOUNT_FILTER_OPTIONS}
-                                                            selected={filters.accounts}
-                                                            onToggle={handleAccountToggle}
-                                                            sort={{ dir: sortStateFor("account").dir, onSelect: (d) => handleSortSet("account", d) }}
-                                                        />
-                                                    ),
-                                                }}
+                                                onSort={() => handleSortClick("account")}
                                             />
                                         </TableCell>
                                         <TableCell aria-sort={ariaSortFor("category")} sx={{ fontWeight: "bold", color: "text.secondary" }}>
@@ -1098,21 +990,7 @@ export function AccountingReportPopup({
                                                 label="Category"
                                                 testId="header-sort-category"
                                                 sortState={sortStateFor("category")}
-                                                filter={{
-                                                    active: filters.categoryIds.length > 0,
-                                                    ariaLabel: "Filter category",
-                                                    testId: "header-filter-category",
-                                                    children: (popover) => (
-                                                        <MultiSelectFilterPopover
-                                                            {...popover}
-                                                            options={categoryFilterOptions}
-                                                            selected={filters.categoryIds}
-                                                            onToggle={handleCategoryToggle}
-                                                            sort={{ dir: sortStateFor("category").dir, onSelect: (d) => handleSortSet("category", d) }}
-                                                            searchable
-                                                        />
-                                                    ),
-                                                }}
+                                                onSort={() => handleSortClick("category")}
                                             />
                                         </TableCell>
                                         <TableCell sx={{ fontWeight: "bold", color: "text.secondary" }}>Contributor</TableCell>

@@ -72,7 +72,7 @@ describe("InventoryPopup row memoization", () => {
                 mode="new"
                 branch={branch}
                 author={author}
-                onClose={jest.fn()}
+                onClose={jest.fn<void, []>()}
             />
         );
 
@@ -82,7 +82,7 @@ describe("InventoryPopup row memoization", () => {
 
         // Both products still match, so both rows stay mounted — and their props are unchanged,
         // so a memoized row must not re-render on any of these keystrokes.
-        const filter = screen.getByPlaceholderText("Type to filter");
+        const filter = screen.getByRole("textbox", { name: "Search product" });
         fireEvent.change(filter, { target: { value: "m" } });
         fireEvent.change(filter, { target: { value: "mo" } });
         fireEvent.change(filter, { target: { value: "moz" } });

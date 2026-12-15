@@ -1,4 +1,4 @@
-import { jest, describe, it, expect, beforeEach, beforeAll, afterAll } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, beforeAll, afterAll, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, waitFor, fireEvent, within, act } from "@testing-library/react";
 import { CacheProvider } from "@emotion/react";
@@ -144,11 +144,47 @@ const rowDates = (): string[] =>
         (el) => (el as HTMLInputElement).value.slice(0, 10)
     );
 
-// Date and Amount sort from their label; the other three open a filter popover from theirs.
+// Every sortable column sorts from its label; the filters live in the bar above the table.
 const ariaSort = (column: string): string | null | undefined =>
-    (screen.queryByTestId(`header-sort-${column}`) ?? screen.getByTestId(`header-filter-${column}`))
-        .closest("th")
-        ?.getAttribute("aria-sort");
+    screen.getByTestId(`header-sort-${column}`).closest("th")?.getAttribute("aria-sort");
+
+const shownCount = (): string | null => screen.getByTestId("table-filter-count").textContent;
+
+/** Picks a single-choice filter's option from its pill ("+ Type" / "Type: Debit"); the menu closes itself. */
+async function pickSingle(label: string, option: string): Promise<void> {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^(Filter by ${label}|${label}: )`) }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: option }));
+}
+
+/** Ticks options of a multi-choice pill, then closes its menu. */
+async function tick(label: string, ...options: string[]): Promise<void> {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^(Filter by ${label}|${label}: )`) }));
+    for (const option of options) {
+        fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: option }));
+    }
+    const menu = screen.queryByRole("menu");
+    if (menu) {
+        fireEvent.keyDown(menu, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+}
+
+function stubMatchMedia(isPhone: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+            matches: isPhone,
+            media: query,
+            onchange: null,
+            addListener: (): void => {},
+            removeListener: (): void => {},
+            addEventListener: (): void => {},
+            removeEventListener: (): void => {},
+            dispatchEvent: (): boolean => false,
+        }),
+    });
+}
 
 // Echoes back whatever the popup sent, assigning an id to rows that arrived without one.
 function echoEntries(payloadEntries: Array<{ id?: number; clientRef?: string }>): AccountingEntryTO[] {
@@ -176,21 +212,17 @@ beforeEach(() => {
 // file only; a test that truly hangs still fails.
 jest.setTimeout(20000);
 
-describe("column-header sort and filters", () => {
+describe("filter bar and column-header sort", () => {
     // Debounce + portal transitions are comfortably fast alone but not under a parallel full run.
     const SLOW = { timeout: 10_000 };
 
-    const closePopoverVia = async (el: HTMLElement): Promise<void> => {
-        fireEvent.keyDown(el, { key: "Escape" });
-        await waitFor(() => expect(document.querySelector(".MuiPopover-root")).toBeNull(), SLOW);
-    };
+    const searchBox = (hidden = false): HTMLInputElement =>
+        screen.getByRole("textbox", { name: "Search description", hidden }) as HTMLInputElement;
 
-    async function applyNoteFilter(text: string): Promise<void> {
-        fireEvent.click(screen.getByRole("button", { name: "Filter description" }));
-        const input = await screen.findByLabelText("Description contains");
-        fireEvent.change(input, { target: { value: text } });
-        await screen.findByTestId("chip-filter-note", undefined, SLOW);
-        await closePopoverVia(input);
+    /** Types into the description search and waits out the debounce until `shown` rows match. */
+    async function applyNoteFilter(text: string, shown: number): Promise<void> {
+        fireEvent.change(searchBox(), { target: { value: text } });
+        await waitFor(() => expect(shownCount()).toBe(`${shown} of 2`), SLOW);
     }
 
     // A multiline field renders a hidden shadow <textarea> too; only the visible one is the input.
@@ -211,46 +243,35 @@ describe("column-header sort and filters", () => {
     async function openDirtyFilteredView(): Promise<void> {
         renderPopup();
         await findTable();
-        await applyNoteFilter("float");
+        await applyNoteFilter("float", 1);
         expect(rowDates()).toEqual(["2026-07-01"]);
         editNote("Morning float", "Morning float 2");
     }
 
-    const removeChip = (testId: string): void => {
-        const svg = screen.getByTestId(testId).querySelector("svg");
-        if (!svg) throw new Error(`chip ${testId} has no delete icon`);
-        fireEvent.click(svg);
-    };
-
     describe("header controls", () => {
-        it("sorts Date and Amount on click, and opens the filter on click for Description, Account and Category", async () => {
+        it("sorts every sortable column from its header, with no filter popovers there", async () => {
             renderPopup();
             await findTable();
 
-            for (const column of ["date", "amount"]) {
+            for (const column of ["date", "amount", "note", "account", "category"]) {
                 expect(screen.getByTestId(`header-sort-${column}`)).toBeTruthy();
             }
             for (const label of ["Filter description", "Filter account", "Filter category"]) {
-                expect(screen.getByRole("button", { name: label })).toBeTruthy();
+                expect(screen.queryByRole("button", { name: label })).toBeNull();
             }
-            for (const column of ["note", "account", "category"]) {
-                expect(screen.queryByTestId(`header-sort-${column}`)).toBeNull();
-            }
+            expect(screen.queryByTestId("header-type-cycle")).toBeNull();
+            expect(screen.queryByTestId("header-pnl-cycle")).toBeNull();
         });
 
-        it("the Description popover also sorts A to Z, Z to A, and off again", async () => {
+        it("sorts Description A to Z, Z to A, and off again from its header", async () => {
             renderPopup();
             await findTable();
 
-            fireEvent.click(screen.getByRole("button", { name: "Filter description" }));
-            fireEvent.click(await screen.findByTestId("sort-asc"));
+            fireEvent.click(screen.getByTestId("header-sort-note"));
             await waitFor(() => expect(ariaSort("note")).toBe("ascending"), SLOW);
-            await screen.findByTestId("chip-sort-note");
-
-            fireEvent.click(screen.getByTestId("sort-desc"));
+            fireEvent.click(screen.getByTestId("header-sort-note"));
             await waitFor(() => expect(ariaSort("note")).toBe("descending"), SLOW);
-
-            fireEvent.click(screen.getByTestId("sort-desc"));
+            fireEvent.click(screen.getByTestId("header-sort-note"));
             await waitFor(() => expect(ariaSort("note")).toBe("none"), SLOW);
         }, 30_000);
 
@@ -263,26 +284,7 @@ describe("column-header sort and filters", () => {
             expect(screen.getAllByRole("row")[0].querySelectorAll("th").length).toBe(10);
         });
 
-        it("cycles the Type header All -> Debit -> Credit -> All and filters the rows", async () => {
-            renderPopup();
-            await findTable();
-            const cycle = screen.getByTestId("header-type-cycle");
-            expect(cycle.textContent).toBe("Type: All");
-
-            fireEvent.click(cycle);
-            await waitFor(() => expect(cycle.textContent).toBe("Type: Debit"));
-            expect(rowDates()).toEqual(["2026-07-02"]);
-
-            fireEvent.click(cycle);
-            await waitFor(() => expect(cycle.textContent).toBe("Type: Credit"));
-            expect(rowDates()).toEqual(["2026-07-01"]);
-
-            fireEvent.click(cycle);
-            await waitFor(() => expect(cycle.textContent).toBe("Type: All"));
-            expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]);
-        });
-
-        it("shows priority badges and orders the sort chips by priority once two columns are sorted", async () => {
+        it("shows priority badges once two columns are sorted, and no sort chips", async () => {
             renderPopup();
             await findTable();
 
@@ -290,29 +292,64 @@ describe("column-header sort and filters", () => {
 
             await waitFor(() => expect(screen.getByTestId("header-sort-amount-badge").textContent).toBe("2"));
             expect(screen.getByTestId("header-sort-date-badge").textContent).toBe("1");
-            const chipIds = Array.from(
-                screen.getByTestId("filter-chips").querySelectorAll('[data-testid^="chip-sort-"]')
-            ).map((el) => el.getAttribute("data-testid"));
-            expect(chipIds).toEqual(["chip-sort-date", "chip-sort-amount"]);
-            expect(screen.getByTestId("chip-sort-date").textContent).toBe("1 Date ↓");
+            expect(screen.queryByTestId("filter-chips")).toBeNull();
+            expect(screen.queryByTestId("chip-sort-date")).toBeNull();
         });
     });
 
-    describe("filters", () => {
+    describe("filter bar on a PC", () => {
+        it("shows the description search, Type / Class / Account / Category pills and the count, and no Clear at load", async () => {
+            renderPopup();
+            await findTable();
+
+            expect(searchBox()).toBeTruthy();
+            for (const label of ["Type", "Class", "Account", "Category"]) {
+                expect(screen.getByRole("button", { name: `Filter by ${label}` }).textContent).toBe(`+ ${label}`);
+            }
+            expect(shownCount()).toBe("2 of 2");
+            expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Filter & sort" })).toBeNull();
+        });
+
+        it("filters by Type from its pill, and All turns it off", async () => {
+            renderPopup();
+            await findTable();
+
+            await pickSingle("Type", "Debit");
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
+            expect(screen.getByRole("button", { name: "Type: Debit" })).toBeTruthy();
+            expect(shownCount()).toBe("1 of 2");
+
+            await pickSingle("Type", "Credit");
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-01"]));
+
+            await pickSingle("Type", "All");
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]));
+        });
+
+        it("filters by the category's P&L class from the Class pill", async () => {
+            renderPopup();
+            await findTable();
+
+            await pickSingle("Class", "OPEX");
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
+            await pickSingle("Class", "CAPEX");
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-01"]));
+        });
+
         it("filters by description after a debounce", async () => {
             renderPopup();
             await findTable();
 
-            fireEvent.click(screen.getByRole("button", { name: "Filter description" }));
-            fireEvent.change(await screen.findByLabelText("Description contains"), { target: { value: "MORNING" } });
+            fireEvent.change(searchBox(), { target: { value: "MORNING" } });
 
             // Not yet: typing must not re-filter on every keystroke.
             expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]);
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-01"]), SLOW);
-            expect(screen.getByTestId("chip-filter-note").textContent).toBe("Description: “MORNING”");
+            expect(screen.getByRole("button", { name: "Clear" })).toBeTruthy();
         });
 
-        it("filters by account, and None matches an entry with no account", async () => {
+        it("ticks several accounts, and None matches an entry with no account", async () => {
             mockGetReport.mockResolvedValue(
                 report({
                     entries: report().entries.map((e) => (e.id === 102 ? { ...e, accountType: null } : e)),
@@ -321,63 +358,38 @@ describe("column-header sort and filters", () => {
             renderPopup();
             await findTable();
 
-            fireEvent.click(screen.getByRole("button", { name: "Filter account" }));
-            const cash = await screen.findByRole("checkbox", { name: "Cash" });
-            fireEvent.click(cash);
+            await tick("Account", "Cash");
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-01"]), SLOW);
 
-            fireEvent.click(screen.getByRole("checkbox", { name: "None" }));
+            await tick("Account", "None");
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]), SLOW);
-            expect(screen.getByTestId("chip-filter-accounts").textContent).toBe("Account: Cash, None (2)");
+            expect(screen.getByRole("button", { name: "Account: Cash, None" }).textContent).toBe("Account · 2");
 
-            fireEvent.click(cash);
+            await tick("Account", "Cash");
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]), SLOW);
         }, 30_000);
 
-        it("filters by category, with a search box that narrows only the option list", async () => {
+        it("filters by category", async () => {
             renderPopup();
             await findTable();
 
-            fireEvent.click(screen.getByRole("button", { name: "Filter category" }));
-            fireEvent.change(await screen.findByLabelText("Search options"), { target: { value: "sup" } });
+            await tick("Category", "Supplies");
 
-            expect(screen.queryByRole("checkbox", { name: "Sales" })).toBeNull();
-            expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]);
-
-            fireEvent.click(screen.getByRole("checkbox", { name: "Supplies" }));
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
-        });
-
-        it("cycles the Class header All -> OPEX -> CAPEX -> All and filters by the category's P&L class", async () => {
-            renderPopup();
-            await findTable();
-            const cycle = screen.getByTestId("header-pnl-cycle");
-            expect(cycle.textContent).toBe("Class: All");
-
-            fireEvent.click(cycle);
-            await waitFor(() => expect(cycle.textContent).toBe("Class: OPEX"));
-            expect(rowDates()).toEqual(["2026-07-02"]);
-
-            fireEvent.click(cycle);
-            await waitFor(() => expect(cycle.textContent).toBe("Class: CAPEX"));
-            expect(rowDates()).toEqual(["2026-07-01"]);
-
-            fireEvent.click(cycle);
-            await waitFor(() => expect(cycle.textContent).toBe("Class: All"));
-            expect(rowDates().length).toBe(2);
+            expect(screen.getByRole("button", { name: "Category: Supplies" })).toBeTruthy();
         });
 
         it("never hides a row that has not been saved yet", async () => {
             renderPopup();
             await findTable();
-            fireEvent.click(screen.getByTestId("header-type-cycle")); // Debit: hides entry 101
+            await pickSingle("Type", "Debit"); // hides entry 101
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
 
             fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
             await waitFor(() => expect(rowDates().length).toBe(2));
             expect(rowDates()).toContain(todayIso());
-            expect(screen.getByTestId("showing-count").textContent).toBe("Showing 2 of 3");
+            expect(shownCount()).toBe("2 of 3");
         });
 
         it("keeps running balances identical with a filter active", async () => {
@@ -385,7 +397,7 @@ describe("column-header sort and filters", () => {
             await findTable();
             expect(screen.getByText("130.000")).toBeTruthy();
 
-            fireEvent.click(screen.getByTestId("header-type-cycle"));
+            await pickSingle("Type", "Debit");
 
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
             expect(screen.getByText("130.000")).toBeTruthy();
@@ -396,7 +408,7 @@ describe("column-header sort and filters", () => {
             mockUpdateReport.mockResolvedValue(report());
             renderPopup();
             await findTable();
-            fireEvent.click(screen.getByTestId("header-type-cycle"));
+            await pickSingle("Type", "Debit");
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
 
             fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -406,57 +418,106 @@ describe("column-header sort and filters", () => {
             expect(payload.entries.map((e) => e.id)).toEqual([101, 102]);
             expect(payload.entries.map((e) => e.amount)).toEqual([50, 20]);
         });
-    });
 
-    describe("chips row", () => {
-        it("is absent at load, appears for a filter, and disappears when the filter is removed", async () => {
+        it("Clear restores the default view: filters, search and sort", async () => {
             renderPopup();
             await findTable();
-            expect(screen.queryByTestId("filter-chips")).toBeNull();
-
-            fireEvent.click(screen.getByTestId("header-type-cycle"));
-            await waitFor(() => expect(screen.getByTestId("chip-filter-type").textContent).toBe("Type: Debit"));
-            expect(screen.getByTestId("showing-count").textContent).toBe("Showing 1 of 2");
-
-            removeChip("chip-filter-type");
-            await waitFor(() => expect(screen.queryByTestId("filter-chips")).toBeNull());
-            expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]);
-        });
-
-        it("appears for a non-default sort, and removing the sort chip drops that sort", async () => {
-            renderPopup();
-            await findTable();
-
+            await pickSingle("Type", "Debit");
             fireEvent.click(screen.getByTestId("header-sort-amount"));
-            await screen.findByTestId("chip-sort-amount");
+            await waitFor(() => expect(ariaSort("amount")).toBe("descending"));
 
-            removeChip("chip-sort-amount");
-            await waitFor(() => expect(screen.queryByTestId("filter-chips")).toBeNull());
-            expect(ariaSort("amount")).toBe("none");
-        });
+            fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
-        it("Clear all restores the default view", async () => {
-            renderPopup();
-            await findTable();
-            fireEvent.click(screen.getByTestId("header-type-cycle"));
-            fireEvent.click(screen.getByTestId("header-sort-amount"));
-            await screen.findByTestId("chip-sort-amount");
-
-            fireEvent.click(screen.getByTestId("clear-all"));
-
-            await waitFor(() => expect(screen.queryByTestId("filter-chips")).toBeNull());
-            expect(screen.getByTestId("header-type-cycle").textContent).toBe("Type: All");
+            expect(await screen.findByRole("button", { name: "Filter by Type" })).toBeTruthy();
             expect(ariaSort("date")).toBe("descending");
             expect(ariaSort("amount")).toBe("none");
             expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]);
+            expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
         });
+    });
+
+    describe("top bar", () => {
+        it("shows no total: the accounting report has none", async () => {
+            renderPopup();
+            await findTable();
+
+            expect(screen.queryByTestId("table-total")).toBeNull();
+            expect(within(screen.getByRole("banner")).queryByText(/BD$/)).toBeNull();
+        });
+    });
+
+    describe("filter bar on a phone", () => {
+        beforeEach(() => stubMatchMedia(true));
+        afterEach(() => {
+            Reflect.deleteProperty(window, "matchMedia");
+        });
+
+        const openSelect = (label: string): string[] => {
+            fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
+            return within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent ?? "");
+        };
+        const closeList = (): void => {
+            fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+        };
+
+        it("shows the search, Filter & sort and the count, with no pills", async () => {
+            renderPopup();
+            await findTable();
+
+            expect(searchBox()).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Filter & sort" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Filter by Type" })).toBeNull();
+            expect(shownCount()).toBe("2 of 2");
+        });
+
+        it("sorts from Sort by, which replaces the header sorts with one column", async () => {
+            renderPopup();
+            await findTable();
+
+            fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+            expect(openSelect("Sort by")).toEqual([
+                "Newest first", "Oldest first", "Amount, high → low", "Amount, low → high",
+                "Description, A → Z", "Account, A → Z", "Category, A → Z",
+            ]);
+            fireEvent.click(screen.getByRole("option", { name: "Amount, low → high" }));
+
+            await waitFor(() => expect(ariaSort("amount")).toBe("ascending"));
+            expect(ariaSort("date")).toBe("none");
+            expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]);
+        });
+
+        it("filters from the sheet, shows each pick as a chip, and Clear all resets", async () => {
+            renderPopup();
+            await findTable();
+
+            fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+            openSelect("Account");
+            fireEvent.click(screen.getByRole("option", { name: "Cash" }));
+            fireEvent.click(screen.getByRole("option", { name: "Debit Card" }));
+            closeList();
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]));
+            openSelect("Type");
+            fireEvent.click(screen.getByRole("option", { name: "Debit" }));
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
+            fireEvent.click(screen.getByRole("button", { name: /^Show \d+ rows?$/ }));
+            // The sheet slides out; the page behind it is hidden from the a11y tree until it has gone.
+            await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull(), SLOW);
+            expect(await screen.findByRole("button", { name: "Filter & sort · 2" }, SLOW)).toBeTruthy();
+            for (const name of ["Cash", "Debit Card", "Debit"]) {
+                expect(screen.getByRole("button", { name })).toBeTruthy();
+            }
+
+            fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+            await waitFor(() => expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]));
+            expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+        }, 30_000);
     });
 
     describe("unsaved edits under a filter", () => {
         it("keeps an edited row visible after the edit stops matching the filter", async () => {
             renderPopup();
             await findTable();
-            await applyNoteFilter("float");
+            await applyNoteFilter("float", 1);
             expect(rowDates()).toEqual(["2026-07-01"]);
 
             editNote("Morning float", "Something else");
@@ -470,7 +531,7 @@ describe("column-header sort and filters", () => {
         it("says the filters hide everything, spans every column, and Clear filters restores the rows", async () => {
             renderPopup();
             await findTable();
-            await applyNoteFilter("zzz-no-match");
+            await applyNoteFilter("zzz-no-match", 0);
 
             const cell = screen.getByText("No entries match the filters").closest("td");
             expect(cell?.getAttribute("colspan")).toBe("10");
@@ -485,10 +546,7 @@ describe("column-header sort and filters", () => {
             mockUseAuth.mockReturnValue({ role: StaffRoles.MANAGER, username: "amal" });
             renderPopup();
             await findTable();
-            fireEvent.click(screen.getByTestId("header-type-cycle")); // Debit
-            fireEvent.click(screen.getByTestId("header-type-cycle")); // Credit
-            fireEvent.click(screen.getByTestId("header-sort-date"));
-            await applyNoteFilter("zzz-no-match");
+            await applyNoteFilter("zzz-no-match", 0);
 
             const cell = screen.getByText("No entries match the filters").closest("td");
             expect(cell?.getAttribute("colspan")).toBe("9");
@@ -528,61 +586,53 @@ describe("column-header sort and filters", () => {
             expect(ariaSort("amount")).toBe("none");
         });
 
-        it("prompts instead of cycling the Type filter when there are unsaved edits", async () => {
+        it("prompts instead of picking a Type when there are unsaved edits", async () => {
             renderPopup();
             await findTable();
             editNote("Morning float", "Morning float 2");
 
-            fireEvent.click(screen.getByTestId("header-type-cycle"));
+            await pickSingle("Type", "Debit");
 
             await screen.findByTestId("unsaved-prompt");
-            expect(screen.getByTestId("header-type-cycle").textContent).toBe("Type: All");
+            // The open prompt hides the popup behind it from the accessibility tree.
+            expect(screen.getByRole("button", { name: "Filter by Type", hidden: true })).toBeTruthy();
         });
 
-        it("dismissing a prompted Type cycle leaves the filter and the edits untouched", async () => {
+        it("dismissing a prompted Type pick leaves the filter and the edits untouched", async () => {
             renderPopup();
             await findTable();
             editNote("Morning float", "Morning float 2");
-            fireEvent.click(screen.getByTestId("header-type-cycle"));
+            await pickSingle("Type", "Debit");
             const prompt = await screen.findByTestId("unsaved-prompt");
 
             fireEvent.keyDown(prompt, { key: "Escape" });
 
             await promptGone();
-            expect(screen.getByTestId("header-type-cycle").textContent).toBe("Type: All");
-            expect(screen.queryByTestId("filter-chips")).toBeNull();
+            expect(screen.getByRole("button", { name: "Filter by Type" })).toBeTruthy();
+            expect(shownCount()).toBe("2 of 2");
             expect(noteInput("Morning float 2")).toBeTruthy();
             expect(mockUpdateReport).not.toHaveBeenCalled();
         });
 
-        it("prompts instead of applying a filter change when there are unsaved edits", async () => {
+        it("prompts instead of ticking an account when there are unsaved edits", async () => {
             renderPopup();
             await findTable();
             editNote("Morning float", "Morning float 2");
 
-            fireEvent.click(screen.getByRole("button", { name: "Filter account" }));
-            fireEvent.click(await screen.findByRole("checkbox", { name: "Cash" }));
+            fireEvent.click(screen.getByRole("button", { name: "Filter by Account" }));
+            fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Cash" }));
 
             await screen.findByTestId("unsaved-prompt");
-            expect(screen.queryByTestId("chip-filter-accounts")).toBeNull();
+            expect(screen.getByRole("button", { name: "Filter by Account", hidden: true })).toBeTruthy();
         }, 30_000);
-
-        it("prompts instead of removing a chip", async () => {
-            await openDirtyFilteredView();
-
-            removeChip("chip-filter-note");
-
-            await screen.findByTestId("unsaved-prompt");
-            expect(screen.getByTestId("chip-filter-note")).toBeTruthy();
-        });
 
         it("prompts instead of clearing everything", async () => {
             await openDirtyFilteredView();
 
-            fireEvent.click(screen.getByTestId("clear-all"));
+            fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
             await screen.findByTestId("unsaved-prompt");
-            expect(screen.getByTestId("chip-filter-note")).toBeTruthy();
+            expect(searchBox(true).value).toBe("float");
         });
 
         it("prompts instead of clearing the filters from the empty state", async () => {
@@ -597,7 +647,7 @@ describe("column-header sort and filters", () => {
             fireEvent.click(screen.getByTestId("filters-empty-clear"));
 
             await screen.findByTestId("unsaved-prompt");
-            expect(screen.getByTestId("chip-filter-note")).toBeTruthy();
+            expect(searchBox(true).value).toBe("float");
         }, 30_000);
 
         it("Revert restores the saved rows and then applies the change", async () => {
@@ -648,15 +698,14 @@ describe("column-header sort and filters", () => {
             renderPopup();
             await findTable();
             editNote("Morning float", "Morning float 2");
-            fireEvent.click(screen.getByRole("button", { name: "Filter description" }));
-            fireEvent.change(await screen.findByLabelText("Description contains"), { target: { value: "abc" } });
+            fireEvent.change(searchBox(), { target: { value: "abc" } });
             const prompt = await screen.findByTestId("unsaved-prompt", undefined, SLOW);
 
             fireEvent.click(within(prompt).getByRole("button", { name: "Close" }));
 
             await promptGone();
-            expect((screen.getByLabelText("Description contains") as HTMLInputElement).value).toBe("");
-            expect(screen.queryByTestId("chip-filter-note")).toBeNull();
+            expect(searchBox().value).toBe("");
+            expect(shownCount()).toBe("2 of 2");
         }, 30_000);
     });
 

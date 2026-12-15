@@ -34,11 +34,6 @@ function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
     return options.map(o => ({ value: o.key, label: o.label }));
 }
 
-/** The bar picks one at a time: [] for "All", the one key otherwise. */
-function single(value: string | null): string[] {
-    return value === null ? [] : [value];
-}
-
 /**
  * One month's spoilage report as one flat table, like the sheet it replaced, under the same filter
  * bar as the Statistics tables (see {@link TableFilterBar}): an item search, Person and Reason, the
@@ -123,12 +118,13 @@ export function WriteOffMonthPopup({
                                     onSearchChange={item => onFiltersChange({ ...filters, item })}
                                     searchPlaceholder="Search item"
                                     filters={[
-                                        { key: "inputer", label: "Person", value: filters.inputers[0] ?? null, options: inputerOptions },
-                                        { key: "reason", label: "Reason", value: filters.reasons[0] ?? null, options: reasonOptions },
+                                        { key: "inputer", label: "Person", multiple: true, values: filters.inputers, options: inputerOptions },
+                                        { key: "reason", label: "Reason", multiple: true, values: filters.reasons, options: reasonOptions },
                                     ]}
-                                    onFilterChange={(key, value) => onFiltersChange(key === "inputer"
-                                        ? { ...filters, inputers: single(value) }
-                                        : { ...filters, reasons: single(value) })}
+                                    onFilterChange={() => undefined}
+                                    onMultiFilterChange={(key, values) => onFiltersChange(key === "inputer"
+                                        ? { ...filters, inputers: values }
+                                        : { ...filters, reasons: values })}
                                     shown={rows.length}
                                     total={report.totalElements}
                                     sort={{
