@@ -25,6 +25,7 @@ import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
 import type {Order, OrderItem, ComboItemTO, KitchenPartStatus} from '../../../order/types';
 import {NO_CUSTOMER_PHONE} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
+import {visibleOrderNotes} from '../utils/orderNotes';
 
 const colorRed = '#E44B4C';
 const colorBeige = '#FCF4DD';
@@ -226,12 +227,6 @@ function splitPartButtonLabel(part: KitchenPartStatus, partsTotal: number): stri
     return part.courierName ? `${label} · ${part.courierName}` : label;
 }
 
-function isNotKeetaDefaultNotes(notes: string) {
-    return !(notes === "Need cutlery"
-        || notes === "Need cutlery; Please contact me when the item is out of stock"
-        || notes === "Need cutlery; Please cancel the order if the item is out of stock"
-    );
-}
 
 function OrderCard({
                        order,
@@ -249,6 +244,7 @@ function OrderCard({
                        },
                    }: OrderCardProps): JSX.Element {
     const formattedTime = formatTime(order.order_created);
+    const visibleNotes = visibleOrderNotes(order.notes);
     const [extraSec] = useState(0);
     const [editOpen, setEditOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
@@ -468,9 +464,9 @@ function OrderCard({
                             <strong>Type:</strong> Delivery
                         </Typography>
                     )}
-                    {order.notes.length > 0 && isNotKeetaDefaultNotes(order.notes) && (
+                    {visibleNotes.length > 0 && (
                         <Typography variant="body2" color={colorRed}>
-                            <strong>Notes:</strong> {order.notes}
+                            <strong>Notes:</strong> {visibleNotes}
                         </Typography>
                     )}
                     {isHistory && (
