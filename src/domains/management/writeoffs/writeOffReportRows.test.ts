@@ -1,5 +1,7 @@
 import { describe, it, expect } from "@jest/globals";
-import { NO_FILTERS, hasActiveFilter, nextSort, pruneFilters, selectSortDir, toReportRows } from "./writeOffReportRows";
+import {
+    NO_FILTERS, hasActiveFilter, nextSort, parseSortKey, pruneFilters, selectSortDir, sortChoices, sortKey, toReportRows,
+} from "./writeOffReportRows";
 import type { WriteOffTO } from "./types";
 
 function entry(id: number, overrides: Partial<WriteOffTO> = {}): WriteOffTO {
@@ -80,6 +82,28 @@ describe("writeOffReportRows", () => {
         it("should turn a popover sort off when the active direction is picked again", () => {
             expect(selectSortDir({ column: "item", dir: "asc" }, "item", "asc")).toBeNull();
             expect(selectSortDir({ column: "item", dir: "asc" }, "item", "desc")).toEqual({ column: "item", dir: "desc" });
+        });
+    });
+
+    describe("sortKey / parseSortKey / sortChoices", () => {
+        it("should round-trip a sort through its key, with \"\" for the report's own order", () => {
+            expect(sortKey(null)).toBe("");
+            expect(sortKey({ column: "cost", dir: "desc" })).toBe("cost:desc");
+            expect(parseSortKey("cost:desc")).toEqual({ column: "cost", dir: "desc" });
+            expect(parseSortKey("")).toBeNull();
+            expect(parseSortKey("price:desc")).toBeNull();
+            expect(parseSortKey("item:up")).toBeNull();
+        });
+
+        it("should offer Cost only with money", () => {
+            expect(sortChoices(true, null).map(c => c.value)).toContain("cost:desc");
+            expect(sortChoices(false, null).map(c => c.value)).not.toContain("cost:desc");
+        });
+
+        it("should add a header-set sort the list does not have, so the picker shows it", () => {
+            const choices = sortChoices(true, { column: "cost", dir: "asc" });
+            expect(choices[choices.length - 1]).toEqual({ value: "cost:asc", label: "Cost, low → high" });
+            expect(sortChoices(true, { column: "cost", dir: "desc" })).toHaveLength(sortChoices(true, null).length);
         });
     });
 });

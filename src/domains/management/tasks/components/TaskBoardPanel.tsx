@@ -241,7 +241,7 @@ export default function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLa
                     startIcon={descriptionsExpanded ? <UnfoldLessIcon fontSize="small" /> : <UnfoldMoreIcon fontSize="small" />}
                     sx={{ textTransform: "none", fontWeight: 700, color: "text.secondary" }}
                 >
-                    {descriptionsExpanded ? "Collapse all" : "Expand all"}
+                    {descriptionsExpanded ? "Collapse" : "Expand"}
                 </Button>
             </Box>
             <Box

@@ -1,63 +1,49 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
 import {
-    Button, CircularProgress, IconButton, Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography,
+    Button, CircularProgress, IconButton, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { formatBahrainDateTime } from "../../../../shared/utils/timeUtils";
 import { formatBd } from "../../statistics/components/business/businessFormat";
 import { formatWriteOffQuantity } from "../writeOffQuantity";
 import {
-    TABLE_BIN_SX, TABLE_CONTAINER_SX, TABLE_HEADER_CELL_SX, TABLE_MONEY_SX, TABLE_ROW_SX, TABLE_TOTAL_CELL_SX,
+    TABLE_BIN_SX, TABLE_CONTAINER_SX, TABLE_HEADER_CELL_SX, TABLE_MONEY_SX, TABLE_ROW_SX,
 } from "../../_shared/components/tableChrome";
 import { ColumnHeaderFilter } from "../../accounting/components/ColumnHeaderFilter";
 import type { HeaderSortState } from "../../accounting/components/ColumnHeaderFilter";
-import { MultiSelectFilterPopover } from "../../accounting/components/MultiSelectFilterPopover";
-import { TextFilterPopover } from "../../accounting/components/TextFilterPopover";
 import { BRAND_RED } from "../../../../shared/utils/theme";
-import { nextSort, selectSortDir } from "../writeOffReportRows";
-import type {
-    WriteOffFilterOption, WriteOffFilters, WriteOffReportRow, WriteOffRowsSummary, WriteOffSort, WriteOffSortColumn,
-} from "../writeOffReportRows";
+import { NO_FILTERS, nextSort } from "../writeOffReportRows";
+import type { WriteOffFilters, WriteOffReportRow, WriteOffSort, WriteOffSortColumn } from "../writeOffReportRows";
 import type { WriteOffTO } from "../types";
 
 type WriteOffReportTableProps = {
     rows: WriteOffReportRow[];
-    summary: WriteOffRowsSummary;
-    /** MANAGER and above: adds the Cost column and the total row. */
+    /** MANAGER and above: adds the Cost column. The month's total sits in the top bar. */
     showMoney: boolean;
     /** True when a filter is set, so an empty table says why. */
     filtered: boolean;
     onDeleteClick: (entry: WriteOffTO) => void;
-    filters: WriteOffFilters;
     onFiltersChange: (filters: WriteOffFilters) => void;
     sort: WriteOffSort | null;
     onSortChange: (sort: WriteOffSort | null) => void;
-    /** What the Inputer and Reason header filters offer: everything in the month, not only what is shown. */
-    inputerOptions: WriteOffFilterOption[];
-    reasonOptions: WriteOffFilterOption[];
     /** More rows wait on the server; a row near the bottom asks for them when it scrolls into view. */
     hasMore: boolean;
     loadingMore: boolean;
     onLoadMore: () => void;
 };
 
-function toggled(list: string[], value: string): string[] {
-    return list.includes(value) ? list.filter(v => v !== value) : [...list, value];
-}
-
 const NOWRAP = { whiteSpace: "nowrap" } as const;
 
 /**
  * One month's spoilage entries as a single table in the sheet's column order, already filtered and
  * sorted by the server and loaded a page at a time as the bottom scrolls into view, in the
- * purchases table's look (see tableChrome). Filters and sorting live in the column
- * headers, as in the accounting report: Item opens a name search, Reason and Inputer a checklist,
- * and Weight/Unit, Date and Cost sort on click. Scrolls sideways inside its own box on a phone.
+ * purchases table's look (see tableChrome). Every column header sorts on click (first direction,
+ * the other, off); the filters sit in the filter bar above the table. Scrolls sideways inside its
+ * own box on a phone.
  */
 export function WriteOffReportTable({
-    rows, summary, showMoney, filtered, onDeleteClick,
-    filters, onFiltersChange, sort, onSortChange, inputerOptions, reasonOptions, hasMore, loadingMore, onLoadMore,
+    rows, showMoney, filtered, onDeleteClick, onFiltersChange, sort, onSortChange, hasMore, loadingMore, onLoadMore,
 }: WriteOffReportTableProps): React.JSX.Element {
     // A callback ref held in state: the table lives in a Dialog, whose portal mounts it a commit
     // later, so a useRef would still be null when the effect first runs.
@@ -90,10 +76,6 @@ export function WriteOffReportTable({
         priority: null,
         showBadge: false,
     });
-    const popoverSort = (column: WriteOffSortColumn) => ({
-        dir: sortState(column).dir,
-        onSelect: (dir: "asc" | "desc") => onSortChange(selectSortDir(sort, column, dir)),
-    });
     const sortOnly = (column: WriteOffSortColumn, label: string): React.JSX.Element => (
         <ColumnHeaderFilter
             label={label}
@@ -109,71 +91,10 @@ export function WriteOffReportTable({
             <Table size="small" stickyHeader aria-label="Spoilage entries" sx={{ "& td": { fontSize: "0.875rem" } }}>
                 <TableHead>
                     <TableRow>
-                        <TableCell sx={TABLE_HEADER_CELL_SX}>
-                            <ColumnHeaderFilter
-                                label="Item"
-                                testId="write-off-header-item"
-                                sortState={sortState("item")}
-                                filter={{
-                                    active: filters.item.trim() !== "",
-                                    ariaLabel: "Filter by item",
-                                    testId: "write-off-header-item",
-                                    children: popover => (
-                                        <TextFilterPopover
-                                            {...popover}
-                                            value={filters.item}
-                                            onChange={item => onFiltersChange({ ...filters, item })}
-                                            ariaLabel="Search item"
-                                            sort={popoverSort("item")}
-                                        />
-                                    ),
-                                }}
-                            />
-                        </TableCell>
+                        <TableCell sx={TABLE_HEADER_CELL_SX}>{sortOnly("item", "Item")}</TableCell>
                         <TableCell sx={TABLE_HEADER_CELL_SX}>{sortOnly("quantity", "Weight/Unit")}</TableCell>
-                        <TableCell sx={TABLE_HEADER_CELL_SX}>
-                            <ColumnHeaderFilter
-                                label="Reason"
-                                testId="write-off-header-reason"
-                                sortState={sortState("reason")}
-                                filter={{
-                                    active: filters.reasons.length > 0,
-                                    ariaLabel: "Filter by reason",
-                                    testId: "write-off-header-reason",
-                                    children: popover => (
-                                        <MultiSelectFilterPopover<string>
-                                            {...popover}
-                                            options={reasonOptions.map(o => ({ value: o.key, label: o.label }))}
-                                            selected={filters.reasons}
-                                            onToggle={reason => onFiltersChange({ ...filters, reasons: toggled(filters.reasons, reason) })}
-                                            sort={popoverSort("reason")}
-                                        />
-                                    ),
-                                }}
-                            />
-                        </TableCell>
-                        <TableCell sx={TABLE_HEADER_CELL_SX}>
-                            <ColumnHeaderFilter
-                                label="Inputer name"
-                                testId="write-off-header-inputer"
-                                sortState={sortState("inputer")}
-                                filter={{
-                                    active: filters.inputers.length > 0,
-                                    ariaLabel: "Filter by inputer",
-                                    testId: "write-off-header-inputer",
-                                    children: popover => (
-                                        <MultiSelectFilterPopover<string>
-                                            {...popover}
-                                            options={inputerOptions.map(o => ({ value: o.key, label: o.label }))}
-                                            selected={filters.inputers}
-                                            onToggle={key => onFiltersChange({ ...filters, inputers: toggled(filters.inputers, key) })}
-                                            searchable
-                                            sort={popoverSort("inputer")}
-                                        />
-                                    ),
-                                }}
-                            />
-                        </TableCell>
+                        <TableCell sx={TABLE_HEADER_CELL_SX}>{sortOnly("reason", "Reason")}</TableCell>
+                        <TableCell sx={TABLE_HEADER_CELL_SX}>{sortOnly("inputer", "Inputer name")}</TableCell>
                         <TableCell sx={TABLE_HEADER_CELL_SX}>{sortOnly("date", "Date")}</TableCell>
                         {showMoney && (
                             <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>{sortOnly("cost", "Cost (BD)")}</TableCell>
@@ -188,7 +109,7 @@ export function WriteOffReportTable({
                                 No entries match the filters
                                 <Button
                                     size="small"
-                                    onClick={() => onFiltersChange({ inputers: [], reasons: [], item: "" })}
+                                    onClick={() => onFiltersChange(NO_FILTERS)}
                                     sx={{ ml: 1, textTransform: "none", fontWeight: 700, color: BRAND_RED }}
                                 >
                                     Clear filters
@@ -244,19 +165,6 @@ export function WriteOffReportTable({
                         </TableRow>
                     )}
                 </TableBody>
-                {showMoney && (
-                    <TableFooter>
-                        <TableRow data-testid="write-off-total-row">
-                            <TableCell colSpan={5} sx={TABLE_TOTAL_CELL_SX}>
-                                Total
-                            </TableCell>
-                            <TableCell align="right" sx={TABLE_TOTAL_CELL_SX}>
-                                {formatBd(summary.totalCost)}
-                            </TableCell>
-                            <TableCell padding="checkbox" sx={TABLE_TOTAL_CELL_SX} />
-                        </TableRow>
-                    </TableFooter>
-                )}
             </Table>
         </TableContainer>
     );

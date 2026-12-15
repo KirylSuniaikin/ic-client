@@ -476,7 +476,7 @@ describe("TaskBoardPanel", () => {
     });
 
     describe("descriptions expand/collapse toggle", () => {
-        it("defaults to expanded, showing description text and a 'Collapse all' label", () => {
+        it("defaults to expanded, showing description text and a 'Collapse' label", () => {
             const card = makeCard({ description: "Buy more cheese" });
             mockUseTaskBoard.mockReturnValue(
                 taskBoardValue({ cards: [card], cardsByStatus: { BACKLOG: [card], BLOCKED: [], DOING: [], DONE: [] } })
@@ -484,11 +484,11 @@ describe("TaskBoardPanel", () => {
 
             render(<TaskBoardPanel />);
 
-            expect(screen.getByTestId("task-board-descriptions-toggle").textContent).toContain("Collapse all");
+            expect(screen.getByTestId("task-board-descriptions-toggle").textContent).toBe("Collapse");
             expect(screen.getByText("Buy more cheese")).toBeTruthy();
         });
 
-        it("clicking the toggle collapses descriptions and flips the label to 'Expand all'", () => {
+        it("clicking the toggle collapses descriptions and flips the label to 'Expand'", () => {
             const card = makeCard({ description: "Buy more cheese" });
             mockUseTaskBoard.mockReturnValue(
                 taskBoardValue({ cards: [card], cardsByStatus: { BACKLOG: [card], BLOCKED: [], DOING: [], DONE: [] } })
@@ -498,11 +498,11 @@ describe("TaskBoardPanel", () => {
 
             fireEvent.click(screen.getByTestId("task-board-descriptions-toggle"));
 
-            expect(screen.getByTestId("task-board-descriptions-toggle").textContent).toContain("Expand all");
+            expect(screen.getByTestId("task-board-descriptions-toggle").textContent).toBe("Expand");
             expect(screen.queryByText("Buy more cheese")).toBeNull();
         });
 
-        it("clicking the toggle twice returns to expanded, showing 'Collapse all' and the description text again", () => {
+        it("clicking the toggle twice returns to expanded, showing 'Collapse' and the description text again", () => {
             const card = makeCard({ description: "Buy more cheese" });
             mockUseTaskBoard.mockReturnValue(
                 taskBoardValue({ cards: [card], cardsByStatus: { BACKLOG: [card], BLOCKED: [], DOING: [], DONE: [] } })
@@ -514,7 +514,7 @@ describe("TaskBoardPanel", () => {
             fireEvent.click(toggle);
             fireEvent.click(toggle);
 
-            expect(toggle.textContent).toContain("Collapse all");
+            expect(toggle.textContent).toBe("Collapse");
             expect(screen.getByText("Buy more cheese")).toBeTruthy();
         });
 
