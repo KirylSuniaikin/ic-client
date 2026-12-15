@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Container, Dialog, Skeleton, Stack } from "@mui/material";
 import { BranchSelectorComponent } from "../../_shared/components/BranchSelectorComponent";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
@@ -10,8 +10,10 @@ import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import { useWriteOffs } from "../hooks/useWriteOffs";
 import { useWriteOffMonths } from "../hooks/useWriteOffMonths";
-import { useWriteOffReport } from "../hooks/useWriteOffReport";
+import { useWriteOffReportEntries } from "../hooks/useWriteOffReportEntries";
 import { toWriteOffMonths } from "../writeOffMonths";
+import { NO_FILTERS, pruneFilters } from "../writeOffReportRows";
+import type { WriteOffFilters, WriteOffSort } from "../writeOffReportRows";
 import { WriteOffEntrySheet } from "./WriteOffEntrySheet";
 import type { WriteOffDraft } from "./WriteOffEntrySheet";
 import { WriteOffMonthCard } from "./WriteOffMonthCard";
@@ -41,7 +43,17 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
     const months = useMemo(() => toWriteOffMonths(monthsState.months, monthsState.totals), [monthsState.months, monthsState.totals]);
     const [selectedYearMonth, setSelectedYearMonth] = useState<string | null>(null);
     const selectedMonth = months.find(m => m.yearMonth === selectedYearMonth) ?? null;
-    const reportState = useWriteOffReport(open ? selectedYearMonth : null, scopedBranch.id);
+    const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);
+    const [sort, setSort] = useState<WriteOffSort | null>(null);
+    const reportState = useWriteOffReportEntries(open ? selectedYearMonth : null, scopedBranch.id, filters, sort);
+
+    // A person or reason with no entry left (deleted, or another month) drops out of the filter
+    // rather than leaving an empty table nobody can explain.
+    const options = reportState.report;
+    useEffect(() => {
+        if (options === null) return;
+        setFilters(current => pruneFilters(current, options.inputerOptions, options.reasonOptions));
+    }, [options]);
 
     const [entrySheetOpen, setEntrySheetOpen] = useState<boolean>(false);
     const [pendingDelete, setPendingDelete] = useState<WriteOffTO | null>(null);
@@ -49,6 +61,13 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
 
     const canRecord = picker !== null;
     const currentMonth = months.find(m => m.isCurrent) ?? null;
+
+    // Closing the month resets its filters and sort, so the next one opens unfiltered.
+    const handleCloseMonth = (): void => {
+        setSelectedYearMonth(null);
+        setFilters(NO_FILTERS);
+        setSort(null);
+    };
 
     const handleDismissError = (): void => {
         setDeleteError(null);
@@ -140,9 +159,12 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
 
             <WriteOffMonthPopup
                 month={selectedMonth}
-                onClose={() => setSelectedYearMonth(null)}
-                report={reportState.report}
-                loading={reportState.loading}
+                onClose={handleCloseMonth}
+                entries={reportState}
+                filters={filters}
+                onFiltersChange={setFilters}
+                sort={sort}
+                onSortChange={setSort}
                 error={deleteError ?? pickerLoadError ?? reportState.error}
                 onDismissError={handleDismissError}
                 canAddEntry={selectedMonth?.isCurrent === true && canRecord}

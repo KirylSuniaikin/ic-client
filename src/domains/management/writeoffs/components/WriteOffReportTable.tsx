@@ -1,6 +1,7 @@
 import * as React from "react";
+import { useEffect, useState } from "react";
 import {
-    Button, IconButton, Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography,
+    Button, CircularProgress, IconButton, Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { formatBahrainDateTime } from "../../../../shared/utils/timeUtils";
@@ -35,6 +36,10 @@ type WriteOffReportTableProps = {
     /** What the Inputer and Reason header filters offer: everything in the month, not only what is shown. */
     inputerOptions: WriteOffFilterOption[];
     reasonOptions: WriteOffFilterOption[];
+    /** More rows wait on the server; a row near the bottom asks for them when it scrolls into view. */
+    hasMore: boolean;
+    loadingMore: boolean;
+    onLoadMore: () => void;
 };
 
 function toggled(list: string[], value: string): string[] {
@@ -45,14 +50,37 @@ const NOWRAP = { whiteSpace: "nowrap" } as const;
 
 /**
  * One month's spoilage entries as a single table in the sheet's column order, already filtered and
- * sorted, in the purchases table's look (see tableChrome). Filters and sorting live in the column
+ * sorted by the server and loaded a page at a time as the bottom scrolls into view, in the
+ * purchases table's look (see tableChrome). Filters and sorting live in the column
  * headers, as in the accounting report: Item opens a name search, Reason and Inputer a checklist,
  * and Weight/Unit, Date and Cost sort on click. Scrolls sideways inside its own box on a phone.
  */
 export function WriteOffReportTable({
     rows, summary, showMoney, filtered, onDeleteClick,
-    filters, onFiltersChange, sort, onSortChange, inputerOptions, reasonOptions,
+    filters, onFiltersChange, sort, onSortChange, inputerOptions, reasonOptions, hasMore, loadingMore, onLoadMore,
 }: WriteOffReportTableProps): React.JSX.Element {
+    // A callback ref held in state: the table lives in a Dialog, whose portal mounts it a commit
+    // later, so a useRef would still be null when the effect first runs.
+    const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
+    const rowCount = rows.length;
+
+    useEffect(() => {
+        if (sentinel === null || !hasMore || loadingMore) return;
+        // jsdom and very old WebViews have none; the list then simply stays at what is loaded.
+        if (typeof IntersectionObserver === "undefined") return;
+        // The implicit root (the viewport) clips through every scrolling ancestor, so this works in
+        // the dialog's scroll box and on a phone alike. Re-created per batch: an observer reports
+        // on its first look, so a sentinel still in view after a short page asks again.
+        const observer = new IntersectionObserver(
+            entries => {
+                if (entries.some(entry => entry.isIntersecting)) onLoadMore();
+            },
+            { rootMargin: "200px" },
+        );
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [sentinel, hasMore, loadingMore, rowCount, onLoadMore]);
+
     if (rows.length === 0 && !filtered) {
         return <Typography variant="body2" color="text.secondary" data-testid="write-off-empty">No entries</Typography>;
     }
@@ -208,6 +236,13 @@ export function WriteOffReportTable({
                             </TableCell>
                         </TableRow>
                     ))}
+                    {hasMore && (
+                        <TableRow ref={setSentinel} data-testid="write-off-load-more">
+                            <TableCell colSpan={columnCount} align="center" sx={{ color: "text.secondary", py: 1.5 }}>
+                                {loadingMore && <CircularProgress size={18} aria-label="Loading more entries" />}
+                            </TableCell>
+                        </TableRow>
+                    )}
                 </TableBody>
                 {showMoney && (
                     <TableFooter>

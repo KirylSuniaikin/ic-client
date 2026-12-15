@@ -102,8 +102,9 @@ import type {
 import type {PayrollSettingsTO, UpdatePayrollSettingsRequest} from '../../domains/management/config/types';
 import type {
     CreateWriteOffRequest,
-    WriteOffMonthReportTO,
+    WriteOffEntriesQuery,
     WriteOffMonthsTO,
+    WriteOffReportEntriesTO,
     WriteOffPickerTO,
     WriteOffTO
 } from '../../domains/management/writeoffs/types';
@@ -1680,9 +1681,19 @@ export async function fetchWriteOffMonths(branchId: string): Promise<WriteOffMon
     return res.json();
 }
 
-export async function fetchWriteOffReport(branchId: string, month: string): Promise<WriteOffMonthReportTO> {
-    const params = new URLSearchParams({ branchId, month });
-    const res = await authFetch(BASE_URL + "/write-offs/report?" + params.toString(), {
+export async function fetchWriteOffReportEntries(
+    branchId: string, month: string, query: WriteOffEntriesQuery,
+): Promise<WriteOffReportEntriesTO> {
+    const params = new URLSearchParams({ branchId, month, page: String(query.page), size: String(query.size) });
+    if (query.sort !== null) {
+        params.set("sort", query.sort.column);
+        params.set("dir", query.sort.dir);
+    }
+    // Repeated, never comma-joined: a typed name may hold a comma.
+    query.inputers.forEach(key => params.append("inputers", key));
+    query.reasons.forEach(reason => params.append("reasons", reason));
+    if (query.item.trim() !== "") params.set("item", query.item.trim());
+    const res = await authFetch(BASE_URL + "/write-offs/report/entries?" + params.toString(), {
         method: "GET",
         headers: { Accept: "application/json" },
     });

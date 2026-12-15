@@ -28,7 +28,7 @@ export interface IBranch {
     // domains/branch/utils/branchDisplayName, which falls back to branchName the way the server does.
     branchNameAr?: string | null;
     locale: string;
-    // Mirrors BranchTO.shortCode — the fixed code in report titles ("HID" in dec-26-BH-HID-andrew).
+    // Mirrors BranchTO.shortCode — the fixed code in report titles ("HID" in dec-26-BH-HID).
     // Optional: an older backend omits it, and the client never composes titles from it anyway.
     shortCode?: string;
     // Mirrors BranchTO's nullable latitude/longitude (task-spec.md §5.2) — a branch is often
