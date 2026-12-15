@@ -191,7 +191,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 setAdmin(adminResponse)
 
                 if (mode === "new") {
-                    setTitle(`${dayjs().format("MMM-YY")}-BH-${adminResponse.userName}`.toLowerCase());
+                    // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
+                    setTitle("");
                     setReportDate(dayjs().format("YYYY-MM-DD"));
                     setInvoices([mkEmptyInvoice()]);
                     isDataLoadedRef.current = true
@@ -473,7 +474,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
             const payloadInvoices = invoices.map(toPayloadInvoice);
 
             const base: CreatePurchasePayload = {
-                title,
+                ...(mode === "new" ? {} : { title }),
                 finalPrice: Number(total),
                 userId: admin.id,
                 branchNo: branch.branchNo,
@@ -492,6 +493,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 // form is no longer dirty either way. A failed photo must never present itself as
                 // a failed save.
                 onSaved?.(saved.report);
+                setTitle(saved.report.title);
                 setDirty(false);
 
                 if (failedPhotos > 0) {
@@ -520,7 +522,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     return (
         <Dialog fullScreen open={open} onClose={onClose} PaperProps={{ sx: { bgcolor: "background.default" } }}>
             <ManagementTopBar
-                title={title}
+                title={title || "New purchase report"}
                 onBack={onClose}
                 actions={
                     <>

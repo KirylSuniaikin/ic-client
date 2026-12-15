@@ -40,7 +40,8 @@ export type ShiftRow = {
 
 // POST /api/create_shift_report body
 export type CreateShiftReportTO = {
-    title: string;
+    /** Ignored by the server, which names every new report. */
+    title?: string;
     totalHours: number;
     branchNo: number;
     shifts: ShiftEntryPayload[];

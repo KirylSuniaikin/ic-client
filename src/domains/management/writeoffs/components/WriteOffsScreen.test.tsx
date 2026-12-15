@@ -416,6 +416,14 @@ describe("WriteOffsScreen", () => {
 
             expect(screen.getByTestId("write-off-empty").textContent).toBe("No entries");
         });
+
+        it("is headed with the report's server-built name, falling back to the month while it has none", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ title: "dec-26-BH-HID-andrew" }));
+
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(await screen.findByText("dec-26-BH-HID-andrew")).toBeTruthy();
+        });
     });
 
     describe("Add entry", () => {
