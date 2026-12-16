@@ -100,12 +100,13 @@ describe("PurchaseTablePopup filter bar", () => {
             expect(screen.getAllByText("Total")).toHaveLength(1);
         });
 
-        it("adds an invoice from a floating + button, with Collapse and Expand beside the sort", async () => {
+        it("adds an invoice from an Add button in the top bar, with Collapse and Expand beside the sort", async () => {
             await openReport();
 
-            const fab = screen.getByRole("button", { name: "Add invoice" });
-            expect(fab.classList.contains("MuiFab-root")).toBe(true);
-            expect(within(screen.getByRole("banner")).queryByRole("button", { name: /add/i })).toBeNull();
+            const add = within(screen.getByRole("banner")).getByRole("button", { name: "Add invoice" });
+            expect(add.textContent).toBe("Add");
+            expect(add.classList.contains("MuiFab-root")).toBe(false);
+            expect(document.querySelector(".MuiFab-root")).toBeNull();
             expect(screen.getByTestId("collapse-all").textContent).toBe("Collapse");
             expect(screen.getByTestId("expand-all").textContent).toBe("Expand");
         });

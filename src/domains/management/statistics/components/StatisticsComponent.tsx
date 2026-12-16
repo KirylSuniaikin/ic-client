@@ -192,7 +192,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         onChange={setMode}
                         ariaLabel="Statistics sections"
                         options={[
-                            { value: "Performance", label: "Performance", visible: canSeePerformance },
+                            { value: "Performance", label: "Dashboard", visible: canSeePerformance },
                             { value: "Business", label: "Business", visible: canSeeBusiness },
                             // Same gate as Performance, and not a cosmetic one: every endpoint behind
                             // this tab is /api/management/delivery/**, which is MANAGER-and-up.

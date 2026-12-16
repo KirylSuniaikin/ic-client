@@ -133,7 +133,7 @@ export default function BusinessTab({
                         info={<>
                             Orders and gross revenue are live from our own order records, counted
                             for the whole business. A Pick Up order counts once it has been picked
-                            up. The Performance tab also counts orders still open and only the
+                            up. The Dashboard tab also counts orders still open and only the
                             branches selected there, so its figures can differ from these.
                             <br/><br/>
                             App fees have no other source — they are whatever you enter here. Every
