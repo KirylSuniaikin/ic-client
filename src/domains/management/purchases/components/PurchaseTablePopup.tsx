@@ -17,6 +17,7 @@ import {
     Box,
     Button,
     ButtonGroup,
+    IconButton,
     Dialog,
     Paper,
     Stack,
@@ -316,6 +317,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     }, []);
 
     const expandAll = useCallback(() => setCollapsed(new Set()), []);
+    // The phone's one toggle: opens everything while every invoice is shut, otherwise shuts them all.
+    const allCollapsed = invoices.length > 0 && invoices.every(inv => collapsed.has(inv.id));
 
     // Collapsed, a report is ~40 strip rows and needs no help. Expand All turns that into ~280
     // rows of selects and numeric inputs, which is the cliff. Windowing the INVOICE list bounds
@@ -642,18 +645,29 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                 },
                             }}
                             onClear={() => { setSearch(""); setVendorFilter([]); }}
+                            phoneAction={
+                                <IconButton
+                                    data-testid="toggle-all"
+                                    aria-label={allCollapsed ? "Expand all invoices" : "Collapse all invoices"}
+                                    onClick={allCollapsed ? expandAll : collapseAll}
+                                    sx={{ flex: "none", color: BRAND, border: `1px solid ${BRAND}55`, width: 34, height: 34 }}
+                                >
+                                    {allCollapsed ? <UnfoldMoreIcon fontSize="small" /> : <UnfoldLessIcon fontSize="small" />}
+                                </IconButton>
+                            }
                         />
                         {/* Date/Vendor are no longer columns — each invoice carries its own inline
                             header now — so their sort affordance lives here instead, beside the
                             collapse controls. */}
-                        <Stack
+                        {/* On a phone the order is picked in the Filter & sort sheet and the expand
+                            toggle sits on the filter bar's row, so this toolbar is PC only. */}
+                        {!isPhone && <Stack
                             data-testid="purchase-toolbar"
                             direction="row"
                             alignItems="center"
-                            justifyContent={isPhone ? "flex-end" : "space-between"}
+                            justifyContent="space-between"
                         >
-                            {/* On a phone the order is picked in the filter bar's Filter & sort sheet. */}
-                            {!isPhone && <Stack direction="row" alignItems="center" gap={1}>
+                            <Stack direction="row" alignItems="center" gap={1}>
                                 {/* Date is the order the table opens in; Unpaid sits beside it and
                                     lifts the still-owed invoices to the top — on a ~40-invoice
                                     month that is the question actually being asked of this table.
@@ -662,7 +676,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                     <SortButton label="Date" sortKey="invoiceDate" sort={sort} onSort={applySort} />
                                     <SortButton label="Unpaid" sortKey="unpaid" sort={sort} onSort={applySort} />
                                 </ButtonGroup>
-                            </Stack>}
+                            </Stack>
                             <ButtonGroup size="small" variant="outlined" sx={toolbarGroupSx}>
                                 <Button
                                     data-testid="collapse-all"
@@ -679,7 +693,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                     Expand
                                 </Button>
                             </ButtonGroup>
-                        </Stack>
+                        </Stack>}
 
                         <TableContainer
                             component={Paper}
