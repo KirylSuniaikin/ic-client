@@ -13,6 +13,8 @@ import {markHandedOverToCourier, markPartHandedOverToCourier} from "../../../../
 import {DeliveryApiError} from "../../../delivery/types";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {HandedToCourierDialog} from "./HandedToCourierDialog";
+import PrintOrderSheet from "./PrintOrderSheet";
+import {isKitchenShell} from "../../../../shared/platform/kitchenShell";
 import {useNavigate} from "react-router-dom";
 import {useEffect, useMemo, useState} from "react";
 import PrintIcon from "@mui/icons-material/Print";
@@ -239,6 +241,7 @@ function OrderCard({
     const navigate = useNavigate();
     const [extraSec] = useState(0);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
+    const [printSheetOpen, setPrintSheetOpen] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
     const [handOverError, setHandOverError] = useState<string | null>(null);
 
@@ -385,7 +388,13 @@ function OrderCard({
                                 mr: 0.8,
                                 cursor: "pointer"
                             }}
-                            onClick={() => BluetoothPrinterService.printOrder(order)}
+                            onClick={() => {
+                                if (isKitchenShell()) {
+                                    setPrintSheetOpen(true);
+                                } else {
+                                    BluetoothPrinterService.printOrder(order);
+                                }
+                            }}
                         >
                             <PrintIcon sx={{fontSize: 26, color: "#E44B4C"}}/>
                         </Box>
@@ -752,6 +761,9 @@ function OrderCard({
                         courierName: splitHandOverTarget.courierName}
                     : undefined}
             />
+            {printSheetOpen && (
+                <PrintOrderSheet open order={order} onClose={() => setPrintSheetOpen(false)} />
+            )}
             {/* Same failure surface the rest of the admin board uses (AdminHomePage's dough
                 alert, TaskBoardPanel's failed mutations) — never a silent no-op. */}
             <ErrorSnackbar

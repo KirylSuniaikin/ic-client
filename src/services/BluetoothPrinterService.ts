@@ -3,6 +3,7 @@ import BluetoothSerial from "cordova-plugin-bluetooth-serial";
 import type { Order } from '../domains/order/types';
 import { buildTicketLines, resolveKitchenNote } from '../domains/menu/utils/orderLines';
 import { splitGrossVat } from '../shared/utils/decimalUtils';
+import { getThisTabletPrints, subscribeThisTabletPrints } from './printing/thisTabletPrints';
 
 function formatExternalId(id: string | number | null | undefined): string {
     if (!id) return "—";
@@ -41,6 +42,46 @@ class BluetoothPrinterService {
     private mac: string = '2C:12:09:96:A3:96';
     private isConnected: boolean = false;
     private monitorTimer?: ReturnType<typeof setInterval>;
+    private manualPrintsInFlight: number = 0;
+
+    // AdminHomePage calls init/connect/startConnectionMonitor on every tablet and cannot be
+    // changed, so this singleton is the only seam that keeps a non-printing tablet from opening
+    // the SPP link (a Bluetooth serial printer usually accepts one connection at a time).
+    constructor() {
+        subscribeThisTabletPrints((enabled) => {
+            if (enabled) {
+                void this.startPrinting();
+            } else {
+                this.stopPrinting();
+            }
+        });
+    }
+
+    private async startPrinting(): Promise<void> {
+        await this.init();
+        await this.connect();
+        this.startConnectionMonitor();
+    }
+
+    private stopPrinting(): void {
+        if (this.monitorTimer) {
+            clearInterval(this.monitorTimer);
+            this.monitorTimer = undefined;
+        }
+        this.releaseLink();
+    }
+
+    // Release the SPP link so the printing tablet can take it.
+    private releaseLink(): void {
+        this.isConnected = false;
+        if (!this.isNativeBridgeAvailable()) {
+            return;
+        }
+        BluetoothSerial.disconnect(
+            () => logger.debug("🔌 Disconnected from printer (this tablet no longer prints)"),
+            (err) => logger.warn("Printer disconnect failed:", err)
+        );
+    }
 
     // cordova-plugin-bluetooth-serial calls a bare `cordova` identifier inside its method bodies,
     // which throws a ReferenceError in a plain (non-Cordova) browser. Probing `window.cordova`
@@ -50,6 +91,10 @@ class BluetoothPrinterService {
     }
 
     async init(): Promise<void> {
+        if (!getThisTabletPrints()) {
+            logger.debug("Bluetooth init skipped: this tablet does not print");
+            return;
+        }
         logger.debug("🔹 Initializing Bluetooth...");
 
         try {
@@ -74,6 +119,15 @@ class BluetoothPrinterService {
     }
 
     async connect(): Promise<void> {
+        if (!getThisTabletPrints()) {
+            logger.debug("Bluetooth connect skipped: this tablet does not print");
+            return;
+        }
+        await this.openConnection();
+    }
+
+    // connect() minus the setting gate, so a manual one-off print can open the link while OFF.
+    private async openConnection(): Promise<void> {
         logger.debug(`🔹 Connecting to ${this.mac}...`);
         try {
             if (!this.isNativeBridgeAvailable()) {
@@ -83,6 +137,15 @@ class BluetoothPrinterService {
                 BluetoothSerial.connect(
                     this.mac,
                     () => {
+                        // The setting can be flipped OFF while the connect is in flight; without
+                        // this re-check the link would be left open on a non-printing tablet.
+                        // A manual print connects on purpose while OFF, hence the counter.
+                        if (!getThisTabletPrints() && this.manualPrintsInFlight === 0) {
+                            logger.debug("Connected, but this tablet no longer prints — disconnecting");
+                            this.releaseLink();
+                            resolve();
+                            return;
+                        }
                         this.isConnected = true;
                         logger.debug("✅ Connected to printer via SPP");
                         resolve();
@@ -150,6 +213,10 @@ class BluetoothPrinterService {
     }
 
     startConnectionMonitor(intervalMs: number = 60000): void {
+        if (!getThisTabletPrints()) {
+            logger.debug("Connection monitor skipped: this tablet does not print");
+            return;
+        }
         if (this.monitorTimer) clearInterval(this.monitorTimer);
 
         this.monitorTimer = setInterval(() => {
@@ -171,6 +238,10 @@ class BluetoothPrinterService {
     }
 
     async printVatReport(text: string): Promise<boolean> {
+        if (!getThisTabletPrints()) {
+            logger.warn("⚠️ Print skipped: this tablet is not the printing tablet");
+            return false;
+        }
         if (!this.isConnected) {
             logger.warn("⚠️ Printer not connected — trying to reconnect...");
             try {
@@ -206,10 +277,34 @@ class BluetoothPrinterService {
     }
 
     async printOrder(order: Order): Promise<boolean> {
+        if (!getThisTabletPrints()) {
+            logger.warn("⚠️ Print skipped: this tablet is not the printing tablet");
+            return false;
+        }
+        return this.writeOrder(order);
+    }
+
+    /** Prints one order even when this tablet's setting is OFF. true = written; false = failed. */
+    async printOrderManually(order: Order): Promise<boolean> {
+        this.manualPrintsInFlight += 1;
+        try {
+            return await this.writeOrder(order);
+        } finally {
+            this.manualPrintsInFlight -= 1;
+            // Only a tablet that does not print gives the link back, and only once the last
+            // overlapping manual print is done.
+            if (this.manualPrintsInFlight === 0 && !getThisTabletPrints()) {
+                this.releaseLink();
+            }
+        }
+    }
+
+    private async writeOrder(order: Order): Promise<boolean> {
         if (!this.isConnected) {
             logger.warn("⚠️ Printer not connected — trying to reconnect...");
             try {
-                await this.connect();
+                // The callers already decided this print may go ahead, so skip connect()'s gate.
+                await this.openConnection();
             } catch (e) {
                 logger.error("❌ Reconnect before print failed", e);
                 return false;

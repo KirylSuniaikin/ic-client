@@ -9,6 +9,8 @@ import {PaymentResultPage} from '../pages/PaymentResultPage';
 import {ProtectedRoute} from '../domains/auth/components/ProtectedRoute';
 import {captureFbclid} from '../shared/utils/adAttribution';
 import BenefitPayBridgePage from "../pages/BenefitPayBridgePage";
+import {isKitchenShell} from "../shared/platform/kitchenShell";
+import {KITCHEN_START_PATH} from "../shared/platform/kitchenApp";
 
 function MenuRoute(): JSX.Element {
     const [searchParams] = useSearchParams();
@@ -40,7 +42,7 @@ function WatchOrderStatus(): JSX.Element {
 export function AppRouter(): JSX.Element {
     return (
         <Routes>
-            <Route path="/" element={<Navigate to="/menu"/>}/>
+            <Route path="/" element={<Navigate to={isKitchenShell() ? KITCHEN_START_PATH : "/menu"}/>}/>
             <Route path="/menu" element={<MenuRoute/>}/>
             <Route path="/admin/*" element={
                 <ProtectedRoute>

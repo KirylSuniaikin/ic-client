@@ -1,0 +1,66 @@
+import { BASE_URL } from "./client";
+import { applyClientPlatform, CLIENT_PLATFORM_KITCHEN_VERSION_GATE } from "./clientPlatform";
+import { KITCHEN_APP_VERSION } from "../platform/kitchenApp";
+
+export type VersionStatus = "OK" | "UPDATE_AVAILABLE" | "UPDATE_REQUIRED";
+
+export interface AppVersionStatusResponse {
+    status: VersionStatus;
+    latestVersion: string | null;
+    minSupportedVersion: string | null;
+    storeUrl: string | null;
+}
+
+export class AppVersionCheckError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "AppVersionCheckError";
+    }
+}
+
+export const APP_VERSION_HEADER: string = "X-App-Version";
+
+function isVersionStatus(value: unknown): value is VersionStatus {
+    return value === "OK" || value === "UPDATE_AVAILABLE" || value === "UPDATE_REQUIRED";
+}
+
+function nullableString(value: unknown, field: string): string | null {
+    if (value === null || value === undefined) return null;
+    if (typeof value === "string") return value;
+    throw new AppVersionCheckError(`Malformed app-version response: ${field} is not a string`);
+}
+
+function parseResponse(body: unknown): AppVersionStatusResponse {
+    if (typeof body !== "object" || body === null) {
+        throw new AppVersionCheckError("Malformed app-version response: not an object");
+    }
+    const record: Record<string, unknown> = { ...body };
+    const status = record.status;
+    if (!isVersionStatus(status)) {
+        throw new AppVersionCheckError("Malformed app-version response: unknown status");
+    }
+    return {
+        status,
+        latestVersion: nullableString(record.latestVersion, "latestVersion"),
+        minSupportedVersion: nullableString(record.minSupportedVersion, "minSupportedVersion"),
+        storeUrl: nullableString(record.storeUrl, "storeUrl"),
+    };
+}
+
+// Plain fetch, not authFetch: the endpoint is public, and authFetch retries and redirects on 401.
+export async function fetchAppVersionStatus(signal?: AbortSignal): Promise<AppVersionStatusResponse> {
+    const headers = new Headers();
+    applyClientPlatform(headers, CLIENT_PLATFORM_KITCHEN_VERSION_GATE);
+    headers.set(APP_VERSION_HEADER, KITCHEN_APP_VERSION);
+    const response = await fetch(`${BASE_URL}/app-version`, { method: "GET", headers, signal });
+    if (!response.ok) {
+        throw new AppVersionCheckError(`app-version check failed with HTTP ${response.status}`);
+    }
+    let body: unknown;
+    try {
+        body = await response.json();
+    } catch (error) {
+        throw new AppVersionCheckError(`Malformed app-version response: ${String(error)}`);
+    }
+    return parseResponse(body);
+}

@@ -37,6 +37,12 @@ jest.mock("../domains/auth/components/ProtectedRoute", () => ({
     },
 }));
 
+let mockIsKitchenShell = false;
+
+jest.mock("../shared/platform/kitchenShell", () => ({
+    isKitchenShell: () => mockIsKitchenShell,
+}));
+
 function renderAt(path: string) {
     return render(
         <MemoryRouter initialEntries={[path]}>
@@ -73,6 +79,18 @@ describe("AppRouter", () => {
             renderAt("/");
 
             expect(screen.getByText("stub-home-page")).toBeTruthy();
+        });
+
+        it("redirects to /admin in the Kitchen shell", () => {
+            mockIsKitchenShell = true;
+            try {
+                renderAt("/");
+
+                expect(screen.getByText("stub-admin-page")).toBeTruthy();
+                expect(screen.queryByText("stub-home-page")).toBeNull();
+            } finally {
+                mockIsKitchenShell = false;
+            }
         });
     });
 

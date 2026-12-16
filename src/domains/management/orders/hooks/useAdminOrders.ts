@@ -6,7 +6,7 @@ import { getBaseAdminInfo, getAllActiveOrders } from '../../../../shared/api/pub
 import type { Order, WorkloadLevel, ShiftEventType } from '../../../order/types';
 import type { DoughStatus } from '../../dough/types';
 import { isDoughAlert } from '../../dough/types';
-import BluetoothPrinterService from '../../../../services/BluetoothPrinterService';
+import { autoPrintOrder } from '../../../../services/printing/OrderPrinter';
 
 export interface UseAdminOrdersResult {
     orders: Order[];
@@ -193,7 +193,7 @@ export function useAdminOrders(
                         suppressedIdsRef.current = new Set();
                     }
 
-                    BluetoothPrinterService.printOrder(newOrder)
+                    autoPrintOrder(newOrder)
                         .then(() => logger.debug('🖨️ Auto print success'))
                         .catch(e => logger.warn('⚠️ Auto print error:', e));
 
@@ -229,7 +229,7 @@ export function useAdminOrders(
                         body: JSON.stringify({ orderId: updatedOrder.id }),
                     });
 
-                    BluetoothPrinterService.printOrder(updatedOrder)
+                    autoPrintOrder(updatedOrder)
                         .then(() => logger.debug('🖨️ Auto print success'))
                         .catch(e => logger.warn('⚠️ Auto print error:', e));
 
