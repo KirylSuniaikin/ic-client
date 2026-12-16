@@ -34,7 +34,7 @@ import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import UnfoldLessIcon from "@mui/icons-material/UnfoldLess";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
 import theme from "../../../../shared/utils/theme";
 import dayjs from "dayjs";
@@ -599,6 +599,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                         <Box sx={{ mr: 1 }}>
                             <TableTotal amount={Number(total)} hideLabel={isPhone} />
                         </Box>
+                        <AddButton ariaLabel="Add invoice" testId="add-invoice" onClick={addInvoice} />
                         <Button
                             variant="contained"
                             disableElevation

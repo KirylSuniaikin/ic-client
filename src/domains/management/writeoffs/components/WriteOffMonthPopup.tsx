@@ -2,7 +2,7 @@ import * as React from "react";
 import { useMemo } from "react";
 import { Alert, Box, Dialog, Skeleton, Stack, useMediaQuery } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import theme from "../../../../shared/utils/theme";
 import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
 import type { TableFilterOption } from "../../_shared/components/TableFilterBar";
@@ -72,7 +72,12 @@ export function WriteOffMonthPopup({
                 // The server names the report (dec-26-BH-HID); the bare month until it loads.
                 title={report?.title || month?.title || ""}
                 onBack={onClose}
-                actions={showMoney ? <TableTotal amount={report.totalCost ?? 0} hideLabel={isPhone} /> : undefined}
+                actions={
+                    <>
+                        {showMoney && <Box sx={{ mr: canAddEntry ? 1 : 0 }}><TableTotal amount={report.totalCost ?? 0} hideLabel={isPhone} /></Box>}
+                        {canAddEntry && <AddButton ariaLabel="Add entry" onClick={onAddEntry} />}
+                    </>
+                }
             />
 
             <Box sx={{ p: 2, pb: ADD_FAB_CLEARANCE }}>

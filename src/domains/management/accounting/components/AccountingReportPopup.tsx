@@ -21,7 +21,7 @@ import {
     Typography,
 } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { AddFab, AddFabScrollSpacer } from "../../_shared/components/AddFab";
+import { AddButton, AddFab, AddFabScrollSpacer } from "../../_shared/components/AddFab";
 import { TableFilterBar } from "../../_shared/components/TableFilterBar";
 import type { TableFilterOption, TableSortChoice } from "../../_shared/components/TableFilterBar";
 import type { IBranch } from "../../inventory/types";
@@ -856,6 +856,7 @@ export function AccountingReportPopup({
                             </Typography>
                         )}
 
+                        <AddButton ariaLabel="Add entry" onClick={addRow} />
                         <Button
                             variant="contained"
                             onClick={handleSave}

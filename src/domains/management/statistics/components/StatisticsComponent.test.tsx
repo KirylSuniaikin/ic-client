@@ -108,7 +108,7 @@ describe("StatisticsComponent", () => {
             renderAs(StaffRoles.SUPER_MANAGER);
 
             expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
-            expect(screen.queryByRole("tab", { name: "Performance" })).toBeTruthy();
+            expect(screen.queryByRole("tab", { name: "Dashboard" })).toBeTruthy();
         });
 
         it("hides the Business tab from a MANAGER", () => {
@@ -262,7 +262,7 @@ describe("StatisticsComponent", () => {
             );
 
             expect(screen.queryByRole("tab", { name: "Delivery" })).toBeNull();
-            expect(screen.queryByRole("tab", { name: "Performance" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Dashboard" })).toBeNull();
         });
     });
 

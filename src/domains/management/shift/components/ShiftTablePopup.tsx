@@ -31,7 +31,7 @@ import {
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import {toShiftEntryPayload} from "../mappers/shiftMapper";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
-import {AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import {TableFilterBar} from "../../_shared/components/TableFilterBar";
 import {TABLE_CONTAINER_SX, TABLE_HEADER_CELL_SX, TABLE_ROW_SX} from "../../_shared/components/tableChrome";
 import {ColumnHeaderFilter} from "../../accounting/components/ColumnHeaderFilter";
@@ -282,6 +282,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                 onBack={onClose}
                 actions={
                     <>
+                        <AddButton ariaLabel="Add shift" onClick={addRow} />
                         <Button
                             variant="contained"
                             sx={{ bgcolor: "#E44B4C", "&:hover": { bgcolor: "#c93d3e" }, borderRadius: 4 }}
