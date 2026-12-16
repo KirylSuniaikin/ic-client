@@ -23,6 +23,7 @@ export type AdminUIState = {
     /** Courier dispatcher panel (DELIVERY_SPEC.md §4). */
     courierDispatcherOpen: boolean; setCourierDispatcherOpen: (v: boolean) => void;
     accountManagerOpen: boolean; setAccountManagerOpen: (v: boolean) => void;
+    writeOffsOpen: boolean; setWriteOffsOpen: (v: boolean) => void;
     activeAdminTab: AdminTabKey; setActiveAdminTab: (v: AdminTabKey) => void;
 };
 
@@ -51,6 +52,7 @@ export function useAdminUIState(): AdminUIState {
     const [accountingOpen, setAccountingOpen] = useState(false);
     const [courierDispatcherOpen, setCourierDispatcherOpen] = useState(false);
     const [accountManagerOpen, setAccountManagerOpen] = useState(false);
+    const [writeOffsOpen, setWriteOffsOpen] = useState(false);
     const [activeAdminTab, setActiveAdminTab] = useState<AdminTabKey>(() => defaultAdminTab(role));
 
     return {
@@ -70,6 +72,7 @@ export function useAdminUIState(): AdminUIState {
         accountingOpen, setAccountingOpen,
         courierDispatcherOpen, setCourierDispatcherOpen,
         accountManagerOpen, setAccountManagerOpen,
+        writeOffsOpen, setWriteOffsOpen,
         activeAdminTab, setActiveAdminTab,
     };
 }

@@ -25,9 +25,11 @@ import type {
     VendorTO
 } from '../../domains/management/purchases/types';
 import { DuplicateVendorNameError } from '../../domains/management/purchases/types';
-import type { ConsumptionReportTO } from '../../domains/management/consumption/types';
+import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
 import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
+import type { BusinessExportSection, ReportExportType } from '../../domains/management/statistics/types';
+import { reportExportFallbackFilename } from '../../domains/management/statistics/reportExport';
 import type {
     BaseShiftResponse,
     CreateShiftReportTO,
@@ -41,7 +43,7 @@ import type {
     SalarySlipForm,
     StaffOption
 } from '../../domains/management/shift/types';
-import type { CourierProductivity, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
+import type { CourierProductivity, DashboardQuery, DashboardResponse, DeliveryAvailabilityStats, DoughUsageTO, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../domains/management/config/types';
 import type { BlackListCstmr } from '../../domains/management/blacklist/types';
 import type {
@@ -103,6 +105,14 @@ import type {
 } from '../../domains/management/discipline/types';
 
 import type {PayrollSettingsTO, UpdatePayrollSettingsRequest} from '../../domains/management/config/types';
+import type {
+    CreateWriteOffRequest,
+    WriteOffEntriesQuery,
+    WriteOffMonthsTO,
+    WriteOffReportEntriesTO,
+    WriteOffPickerTO,
+    WriteOffTO
+} from '../../domains/management/writeoffs/types';
 
 type VatStatsResponse = { totalOrders: number; totalRevenue: number; branchName: string };
 
@@ -134,9 +144,11 @@ export async function getReports(
 // mobile-network window as fetchBaseAppInfo (public.ts). Idempotent GET, safe to retry.
 const FETCH_BRANCHES_RETRY_DELAYS_MS = [500, 1500];
 
+// includeInactive: staff still hire into, configure and report on a switched-off branch (the Saar
+// test branch), which the storefront's own call to this endpoint no longer receives.
 export async function fetchAllBranches(): Promise<IBranch[]> {
     const res = await authFetch(
-        BASE_URL + '/branch/fetch_branches',
+        BASE_URL + '/branch/fetch_branches?includeInactive=true',
         { headers: { Accept: "application/json" } },
         { retryDelaysMs: FETCH_BRANCHES_RETRY_DELAYS_MS }
     );
@@ -157,7 +169,8 @@ export async function fetchAccessibleBranches(includeInactive: boolean): Promise
 export async function createReport(payload: {
     inventoryProducts: { storageQuantity: number; kitchenQuantity: number; finalPrice: number; id: number }[];
     finalPrice: number;
-    title: string;
+    /** Ignored by the server, which names every new report. */
+    title?: string;
     type: string;
     userId: number;
     branchNo: number
@@ -398,6 +411,26 @@ export async function setPurchaseInvoicePaid(payload: SetPurchaseInvoicePaidPayl
 
 export async function fetchLatestConsumptionReport(branchId: string): Promise<ConsumptionReportTO> {
     const res = await authFetch(BASE_URL + `/get_consumption_report?branchId=${branchId}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" }
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function fetchSpendHistory(branchId: string, vendor: string, product: string): Promise<SpendHistoryTO> {
+    const params = new URLSearchParams({ branchId, vendor, product, months: "6" });
+    const res = await authFetch(BASE_URL + `/get_spend_history?${params.toString()}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" }
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function fetchVendorSpend(branchIds: string): Promise<VendorSpendTO> {
+    const params = new URLSearchParams({ branchId: branchIds });
+    const res = await authFetch(BASE_URL + `/get_vendor_spend?${params.toString()}`, {
         method: "GET",
         headers: { "Content-Type": "application/json" }
     });
@@ -683,6 +716,36 @@ export async function downloadSalarySlip(
     return {blob, filename};
 }
 
+export type ReportExportDownload = SalarySlipDownload;
+
+// One CSV for a single report, a ZIP for two or more; the server names the file.
+export async function downloadReportExport(
+    branchId: string, month: string, reports: ReadonlyArray<ReportExportType>,
+): Promise<ReportExportDownload> {
+    const params = new URLSearchParams({branchId, month});
+    reports.forEach((type) => params.append("reports", type));
+    const res = await authFetch(BASE_URL + "/reports/export?" + params, {method: "GET"});
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
+        ?? reportExportFallbackFilename(month, reports);
+    return {blob, filename};
+}
+
+// OWNER-only .xlsx in the Backoffice sheet's layout; from/to are yyyy-MM. No sections = every tab.
+export async function downloadBusinessSheet(
+    from: string, to: string, sections?: ReadonlyArray<BusinessExportSection>,
+): Promise<ReportExportDownload> {
+    const params = new URLSearchParams({from, to});
+    sections?.forEach((section) => params.append("sections", section));
+    const res = await authFetch(BASE_URL + "/business-stats/export?" + params, {method: "GET"});
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
+        ?? "business-report.xlsx";
+    return {blob, filename};
+}
+
 // The caller's own identity. The JWT carries a branchId claim, but it is frozen at login and a
 // staff member can now be moved between branches -- so the claim is only a starting value and
 // this is the truth.
@@ -716,6 +779,51 @@ export type TelegramBotUsernameResponse = {
 export async function fetchTelegramBotUsername(): Promise<TelegramBotUsernameResponse> {
     const res = await authFetch(BASE_URL + `/staff/telegram-bot-username`, {
         method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+// DELETE /api/staff/{id}/telegram -- unlinks the staff member's Telegram (and drops any unused
+// connect token) so the same account can be connected to a different Telegram. Returns the
+// refreshed row, like setStaffEnabled.
+export async function disconnectStaffTelegram(id: number): Promise<StaffAdminTO> {
+    const res = await authFetch(BASE_URL + `/staff/${id}/telegram`, {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+// POST /api/staff/{id}/salary_slip/telegram and POST /api/staff/salary_slip/telegram -- manual
+// re-delivery of salary slips. Both answer synchronously with what Telegram said, one result per
+// employee, so the UI can show a success/failure popup.
+export type SalarySlipResendStatus = "SENT" | "FAILED" | "NOT_LINKED" | "SKIPPED";
+
+export type SalarySlipResendResult = {
+    staffId: number;
+    employeeName: string;
+    status: SalarySlipResendStatus;
+    message: string;
+};
+
+export async function resendSalarySlip(staffId: number, yearMonth: string): Promise<SalarySlipResendResult> {
+    const params = new URLSearchParams({ yearMonth });
+    const res = await authFetch(BASE_URL + `/staff/${staffId}/salary_slip/telegram?${params}`, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function resendSalarySlips(yearMonth: string, branchId?: string): Promise<SalarySlipResendResult[]> {
+    const params = new URLSearchParams({ yearMonth });
+    if (branchId) params.set("branchId", branchId);
+    const res = await authFetch(BASE_URL + `/staff/salary_slip/telegram?${params}`, {
+        method: "POST",
         headers: { Accept: "application/json" },
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
@@ -857,6 +965,45 @@ export async function fetchDeliveryAvailabilityStats(
         { method: "GET", headers: { Accept: "application/json" } }
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+/**
+ * Dough used per type per business day (Statistics -> Consumption). Its own endpoint so every
+ * role that opens Statistics can read it: /api/get_statistics, which used to carry it as
+ * `doughUsageTOS`, is MANAGER-and-up. The window is the trailing ten closed business days whatever
+ * the dates sent; the dates are required by the endpoint for parity with get_statistics.
+ */
+export async function fetchDoughUsage(
+    startDate: string,
+    finishDate: string,
+    joinedBranchIds: string
+): Promise<DoughUsageTO[]> {
+    const res = await authFetch(
+        BASE_URL + `/stats/dough-usage?start_date=${startDate}` +
+        `&finish_date=${finishDate}&branchId=${joinedBranchIds}`,
+        { method: "GET", headers: { Accept: "application/json" } }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+/**
+ * The Performance dashboard (Statistics -> Performance): headline metrics for the period and the
+ * compare period, chain total and per branch. The compare dates are the ones the "Compare to"
+ * control resolves to, the same pair get_statistics is sent.
+ */
+export async function fetchDashboardStats(
+    query: DashboardQuery,
+    joinedBranchIds: string
+): Promise<DashboardResponse> {
+    const res = await authFetch(
+        BASE_URL + `/stats/dashboard?start_date=${query.startDate}&finish_date=${query.finishDate}` +
+        `&branchId=${joinedBranchIds}` +
+        `&compare_start_date=${query.compareStartDate}&compare_finish_date=${query.compareFinishDate}`,
+        { method: "GET", headers: { Accept: "application/json" } }
+    );
+    if (!res.ok) throw new Error(`Failed to load the dashboard: HTTP ${res.status}`);
     return res.json();
 }
 
@@ -1635,6 +1782,66 @@ export async function fetchPayrollSettings(): Promise<PayrollSettingsTO> {
     });
     if (!res.ok) throw await disciplineRequestError(res);
     return await res.json();
+}
+
+// ── Write-offs ─────────────────────────────────────────────────────────────────
+// Types co-located in domains/management/writeoffs/types.ts per the domain-first pattern.
+
+export async function fetchWriteOffPicker(): Promise<WriteOffPickerTO> {
+    const res = await authFetch(BASE_URL + "/write-offs/picker", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export async function fetchWriteOffMonths(branchId: string): Promise<WriteOffMonthsTO> {
+    const params = new URLSearchParams({ branchId });
+    const res = await authFetch(BASE_URL + "/write-offs/months?" + params.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export async function fetchWriteOffReportEntries(
+    branchId: string, month: string, query: WriteOffEntriesQuery,
+): Promise<WriteOffReportEntriesTO> {
+    const params = new URLSearchParams({ branchId, month, page: String(query.page), size: String(query.size) });
+    if (query.sort !== null) {
+        params.set("sort", query.sort.column);
+        params.set("dir", query.sort.dir);
+    }
+    // Repeated, never comma-joined: a typed name may hold a comma.
+    query.inputers.forEach(key => params.append("inputers", key));
+    query.reasons.forEach(reason => params.append("reasons", reason));
+    if (query.item.trim() !== "") params.set("item", query.item.trim());
+    const res = await authFetch(BASE_URL + "/write-offs/report/entries?" + params.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+// No retry options: there is no idempotency key, so a retried POST could record the write-off twice.
+export async function createWriteOff(request: CreateWriteOffRequest): Promise<WriteOffTO> {
+    const res = await authFetch(BASE_URL + "/write-offs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(request),
+    });
+    if (!res.ok) throw await saveRequestError(res);
+    return res.json();
+}
+
+export async function deleteWriteOff(id: number): Promise<void> {
+    const res = await authFetch(BASE_URL + "/write-offs/" + id, {
+        method: "DELETE",
+    });
+    if (!res.ok) throw await saveRequestError(res);
 }
 
 export async function updatePayrollSettings(request: UpdatePayrollSettingsRequest): Promise<PayrollSettingsTO> {

@@ -1,21 +1,15 @@
 import React, {useMemo, useState} from "react";
-import {DataGrid, GridColDef, GridFilterModel, GridRenderCellParams} from "@mui/x-data-grid";
+import {DataGrid, GridColDef, GridRenderCellParams, GridSortModel} from "@mui/x-data-grid";
 import {ProductStatRow} from "../types";
 import {
     Alert,
     Box,
     Button,
-    Card,
-    CardContent,
     CircularProgress,
-    InputAdornment,
     MenuItem,
     Select,
     Switch,
-    TextField,
-    Typography
 } from "@mui/material";
-import SearchIcon from '@mui/icons-material/Search';
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import {isManagerRole, StaffRoles} from "../../../auth/types";
 import {findVendorName, hasUnknownTopVendor, useProductCatalog} from "../hooks/useProductCatalog";
@@ -25,8 +19,11 @@ import type {VendorTO} from "../../purchases/types";
 import CreateProductSheet from "../../_shared/components/CreateProductSheet";
 import {BRAND_SWITCH_SX, roundedMenuProps} from "../../_shared/components/roundedSelect";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
-import {formatUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
+import {formatStockUnit, MEASURE_UNITS} from "../../../../shared/utils/unitFormat";
 import {BRAND_RED} from "../../../../shared/utils/theme";
+import CollapsibleCard from "./business/CollapsibleCard";
+import {DATA_GRID_SX} from "../../_shared/components/tableChrome";
+import {TableFilterBar} from "../../_shared/components/TableFilterBar";
 
 type Props = {
     /** Create and the inline settings are MANAGER / SUPER_MANAGER / OWNER only, like the server. */
@@ -119,7 +116,7 @@ function buildColumns({canEdit, vendors, updateSettings}: SettingsCellContext): 
             headerName: 'Product Name',
             width: 180,
             type: 'string',
-            sortable: false,
+            sortable: true,
             disableColumnMenu: true,
             align: 'left',
             headerAlign: 'left',
@@ -129,7 +126,7 @@ function buildColumns({canEdit, vendors, updateSettings}: SettingsCellContext): 
             headerName: 'Current Price',
             width: 120,
             type: 'number',
-            sortable: false,
+            sortable: true,
             disableColumnMenu: true,
             align: 'left',
             headerAlign: 'left',
@@ -139,7 +136,7 @@ function buildColumns({canEdit, vendors, updateSettings}: SettingsCellContext): 
             headerName: 'Target Price',
             width: 120,
             type: 'number',
-            sortable: false,
+            sortable: true,
             disableColumnMenu: true,
             align: 'left',
             headerAlign: 'left',
@@ -168,13 +165,13 @@ function buildColumns({canEdit, vendors, updateSettings}: SettingsCellContext): 
                             const unit = MEASURE_UNITS.find(u => u === e.target.value);
                             if (unit) void updateSettings(row.id, {unit});
                         }}
-                        renderValue={(value) => value === "" ? "—" : formatUnit(value)}
+                        renderValue={(value) => value === "" ? "—" : formatStockUnit(value)}
                         inputProps={{"aria-label": `Unit: ${row.name}`}}
                         MenuProps={roundedMenuProps()}
                         sx={cellSelectSx}
                     >
                         {MEASURE_UNITS.map(u => (
-                            <MenuItem key={u} value={u}>{formatUnit(u)}</MenuItem>
+                            <MenuItem key={u} value={u}>{formatStockUnit(u)}</MenuItem>
                         ))}
                     </Select>
                 </CellControl>
@@ -235,6 +232,17 @@ function buildColumns({canEdit, vendors, updateSettings}: SettingsCellContext): 
     ];
 }
 
+// Option values for "no vendor" and "no unit"; no real vendor or unit is spelled like these.
+const NO_VENDOR = "__none__";
+const NO_UNIT = "__none__";
+const UNIT_OPTIONS = [...MEASURE_UNITS.map(u => ({value: u, label: formatStockUnit(u)})), {value: NO_UNIT, label: "No unit"}];
+const PRODUCT_SORTS = [
+    {value: "", label: "As listed"},
+    {value: "name:asc", label: "Name, A → Z"},
+    {value: "price:desc", label: "Current price, high → low"},
+    {value: "targetPrice:desc", label: "Target price, high → low"},
+];
+
 export function ProductsTable({role, onSettingsSaved}: Props) {
     const canEdit = isManagerRole(role);
     const {
@@ -248,7 +256,10 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
         updateSettings,
         addProduct,
     } = useProductCatalog({onSettingsSaved});
-    const [filterModel, setFilterModel] = useState<GridFilterModel>({items: []})
+    const [search, setSearch] = useState<string>("");
+    const [vendorFilter, setVendorFilter] = useState<string | null>(null);
+    const [unitFilter, setUnitFilter] = useState<string | null>(null);
+    const [sortModel, setSortModel] = useState<GridSortModel>([]);
     const [createOpen, setCreateOpen] = useState<boolean>(false);
     const [createdName, setCreatedName] = useState<string | null>(null);
 
@@ -256,22 +267,21 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
         () => buildColumns({canEdit, vendors, updateSettings}),
         [canEdit, vendors, updateSettings],
     );
-    const gridRows = useMemo<GridProductRow[]>(
-        () => rows.map(r => ({...r, saving: savingIds.has(r.id)})),
-        [rows, savingIds],
+    const gridRows = useMemo<GridProductRow[]>(() => {
+        const query = search.trim().toLowerCase();
+        return rows
+            .filter(r => !query || r.name.toLowerCase().includes(query))
+            // A row's vendor is matched by the vendor's own spelling, as its cell shows it.
+            .filter(r => vendorFilter === null
+                || (findVendorName(r.topVendor, vendors) ?? r.topVendor ?? "").trim() === (vendorFilter === NO_VENDOR ? "" : vendorFilter))
+            .filter(r => unitFilter === null || (r.unit ?? "") === (unitFilter === NO_UNIT ? "" : unitFilter))
+            .map(r => ({...r, saving: savingIds.has(r.id)}));
+    }, [rows, savingIds, search, vendorFilter, unitFilter, vendors]);
+    const vendorOptions = useMemo(
+        () => [...vendors.map(v => ({value: v.vendorName, label: v.vendorName})), {value: NO_VENDOR, label: "None"}],
+        [vendors],
     );
-
-    const handleFilterParamChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const value = e.target.value;
-        setFilterModel({
-            items: value ? [{
-                id: 0,
-                field: "name",
-                operator: "contains",
-                value: value
-            }] : []
-        });
-    };
+    const sortValue = sortModel[0] ? `${sortModel[0].field}:${sortModel[0].sort}` : "";
 
     const handleCreated = (product: ProductTO): void => {
         addProduct(product);
@@ -291,74 +301,53 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
                 </Box>
             )}
             <Box sx={{display: "flex", flexDirection: "column", gap: 1, mt: 1}}>
-                <Card sx={{borderRadius: 3, boxShadow: 3}}>
-                    <Box
-                        sx={{
-                            p: 2
-                        }}
-                    >
-                        <Box sx={{display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 1}}>
-                            <Typography variant="h6">
-                                <b>Products</b>
-                            </Typography>
-                            {canEdit && (
-                                <Button
-                                    variant="outlined"
-                                    size="small"
-                                    startIcon={<AddRoundedIcon/>}
-                                    onClick={() => setCreateOpen(true)}
-                                    data-testid="add-product"
-                                    sx={addButtonSx}
-                                >
-                                    Add product
-                                </Button>
-                            )}
-                        </Box>
-                        <TextField
+                <CollapsibleCard
+                    title="Products"
+                    action={canEdit && (
+                        <Button
                             variant="outlined"
                             size="small"
-                            placeholder="Type to filter"
-                            onChange={handleFilterParamChange}
-                            fullWidth
-                            InputProps={{
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchIcon sx={{ color: '#a5a5a5' }} />
-                                    </InputAdornment>
-                                ),
-                            }}
-                            sx={{
-                                '& .MuiOutlinedInput-root': {
-                                    borderRadius: 3,
-                                    borderColor: '#a5a5a5',
-
-                                    '& fieldset': {borderColor: '#a5a5a5'},
-                                    '&:hover fieldset': {borderColor: '#a5a5a5'},
-                                    '&.Mui-focused fieldset': {
-                                        borderColor: '#a5a5a5'
-                                    },
-                                    '&.Mui-disabled fieldset': {borderColor: '#a5a5a5'}
-                                },
-                                '& .MuiInputLabel-root': {
-                                    color: '#6b7280',
-                                },
-
-                                '& .MuiInputBase-input': {py: 1, px: 1.5},
-                            }}
+                            startIcon={<AddRoundedIcon/>}
+                            onClick={() => setCreateOpen(true)}
+                            data-testid="add-product"
+                            sx={addButtonSx}
+                        >
+                            Add product
+                        </Button>
+                    )}
+                >
+                    <TableFilterBar
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="Search product"
+                        filters={[
+                            {key: "vendor", label: "Vendor", value: vendorFilter, options: vendorOptions},
+                            {key: "unit", label: "Unit", value: unitFilter, options: UNIT_OPTIONS},
+                        ]}
+                        onFilterChange={(key, value) => (key === "vendor" ? setVendorFilter : setUnitFilter)(value)}
+                        shown={gridRows.length}
+                        total={rows.length}
+                        sort={{
+                            value: sortValue,
+                            choices: PRODUCT_SORTS,
+                            onChange: (value) => {
+                                const [field, dir] = value.split(":");
+                                setSortModel(field && (dir === "asc" || dir === "desc") ? [{field, sort: dir}] : []);
+                            },
+                        }}
+                        onClear={() => { setSearch(""); setVendorFilter(null); setUnitFilter(null); }}
+                    />
+                    <Box sx={{flex: 1, minHeight: 0, mt: 2}}>
+                        <DataGrid rows={gridRows}
+                                  columns={columns}
+                                  disableRowSelectionOnClick
+                                  sortModel={sortModel}
+                                  onSortModelChange={setSortModel}
+                                  initialState={{pagination: {paginationModel: {pageSize: 25}}}}
+                                  sx={DATA_GRID_SX}
                         />
                     </Box>
-                    <CardContent>
-                        <Box sx={{flex: 1, minHeight: 0}}>
-                            <DataGrid rows={gridRows}
-                                      columns={columns}
-                                      disableRowSelectionOnClick
-                                      filterModel={filterModel}
-                                      onFilterModelChange={setFilterModel}
-                                      initialState={{pagination: {paginationModel: {pageSize: 25}}}}
-                            />
-                        </Box>
-                    </CardContent>
-                </Card>
+                </CollapsibleCard>
             </Box>
 
             {canEdit && (

@@ -60,7 +60,7 @@ function renderConfig(role: StaffRoles): void {
 
 async function openDelivery(): Promise<void> {
     await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
-    await userEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Delivery" }));
 }
 
 beforeEach(() => {
@@ -96,7 +96,7 @@ describe.each([
         renderConfig(StaffRoles.WORKSTATION);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Delivery" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Delivery" })).toBeNull();
         expect(screen.queryByLabelText(SWITCH)).toBeNull();
     });
 

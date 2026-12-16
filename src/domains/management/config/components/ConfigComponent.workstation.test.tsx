@@ -46,7 +46,7 @@ describe("ConfigComponent — WORKSTATION", () => {
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
         for (const name of ["Menu", "Schedule", "Delivery", "Penalties", "Payroll"]) {
-            expect(screen.queryByRole("button", { name })).toBeNull();
+            expect(screen.queryByRole("tab", { name })).toBeNull();
         }
         expect(screen.queryByText("DeliverySwitchProbe")).toBeNull();
         expect(screen.queryByText("DoughWidgetProbe")).toBeNull();
@@ -75,15 +75,15 @@ describe("ConfigComponent — MANAGER", () => {
         renderConfig(StaffRoles.MANAGER, [BRANCH_A]);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Schedule" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Delivery" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Menu" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Schedule" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Delivery" })).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delivery" }));
+        fireEvent.click(screen.getByRole("tab", { name: "Delivery" }));
         await waitFor(() => expect(screen.getByText("DeliverySwitchProbe")).toBeTruthy());
         expect(screen.getByText("DoughWidgetProbe")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+        fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
         await waitFor(() => expect(screen.getByText("ScheduleProbe")).toBeTruthy());
     });
 });

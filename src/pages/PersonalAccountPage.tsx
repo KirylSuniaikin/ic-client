@@ -8,6 +8,7 @@ import ShiftsLauncherCard from "../domains/management/personal/components/Shifts
 import MyProfileDrawer from "../domains/management/discipline/components/MyProfileDrawer";
 import { ShiftHomePage } from "../domains/management/shift/components/ShiftHomePage";
 import type { OwnShiftScope } from "../domains/management/shift/components/ShiftTablePopup";
+import { WriteOffsScreen } from "../domains/management/writeoffs/components/WriteOffsScreen";
 import { LoadingIndicator } from "../shared/components/LoadingIndicator";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
 
@@ -22,6 +23,8 @@ function PersonalAccountPage(): JSX.Element {
     // view behind it means closing the popup leaves the cook on the Shift section.
     const [profileOpen, setProfileOpen] = useState<boolean>(true);
     const [shiftsOpen, setShiftsOpen] = useState<boolean>(true);
+
+    const [writeOffsOpen, setWriteOffsOpen] = useState<boolean>(false);
 
     // Stable identity: the shift popups re-load whenever this changes.
     const ownScope = useMemo<OwnShiftScope | undefined>(
@@ -40,6 +43,7 @@ function PersonalAccountPage(): JSX.Element {
                         userName={fullName ?? username ?? ""}
                         onShiftsOpen={() => setShiftsOpen(true)}
                         onProfileOpen={() => setProfileOpen(true)}
+                        onWriteOffsOpen={() => setWriteOffsOpen(true)}
                         logout={logout}
                     />
                     <Container maxWidth="sm" sx={{ mt: 2, pb: 3 }}>
@@ -48,6 +52,7 @@ function PersonalAccountPage(): JSX.Element {
                     {shiftsOpen && ownScope && (
                         <ShiftHomePage open onClose={() => setShiftsOpen(false)} branch={selectedBranch} ownScope={ownScope} />
                     )}
+                    <WriteOffsScreen open={writeOffsOpen} onClose={() => setWriteOffsOpen(false)} branch={selectedBranch} role={role} />
                     {/* Last, so it is the newest modal: focus trap and Escape go to the popup. */}
                     <MyProfileDrawer
                         open={profileOpen}

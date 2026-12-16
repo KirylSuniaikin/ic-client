@@ -1,6 +1,10 @@
 import React from 'react';
-import { Box, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
+import { Box, IconButton, Typography } from '@mui/material';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import type { SxProps, Theme } from '@mui/material';
+import { useSheetPresentation } from '../../../shared/components/CustomerSheet';
+import type { CustomerSheetDesktop } from '../../../shared/components/CustomerSheet';
 
 /**
  * Shared chrome for the delivery bottom sheets (checkout, address entry, one-last-check).
@@ -25,6 +29,13 @@ export const SHEET_PAPER_SX: SxProps<Theme> = {
     backgroundColor: SHEET_BG,
     backgroundImage: 'none', // MUI paints an elevation overlay over bgcolor without this
 };
+
+/** The PC form of the three delivery steps: a centred 520px dialog on the same warm paper. */
+export const SHEET_DESKTOP = {
+    placement: 'center',
+    width: 520,
+    paperSx: { backgroundColor: SHEET_BG },
+} satisfies CustomerSheetDesktop;
 
 /** Groups a step's fields on their own surface, replacing 1px divider rules. */
 export const SECTION_CARD_SX: SxProps<Theme> = {
@@ -123,8 +134,32 @@ export const SECTION_LABEL_SX: SxProps<Theme> = {
 };
 
 /** The grab affordance every sheet in the app carries. */
-export function SheetHandle(): JSX.Element {
+export function SheetHandle(): JSX.Element | null {
+    // A grab handle on a PC dialog or panel promises a drag that does not exist.
+    if (useSheetPresentation() !== 'sheet') return null;
     return <Box sx={{ width: 40, height: 4, bgcolor: 'grey.300', borderRadius: 2, mx: 'auto', mb: 2 }} />;
+}
+
+/**
+ * The PC dialog's visible way out. On a phone the sheet is dismissed by swiping or tapping the
+ * page behind it, so it renders nothing there; a centred PC dialog otherwise closes only through
+ * Esc or a click outside, which nothing on screen tells the customer about.
+ */
+export function SheetCloseButton({ onClose }: { onClose: () => void }): JSX.Element | null {
+    // The label comes from `branch`, not `checkout`: the mobile app checks `checkout` byte for
+    // byte against these files, so a new key there would break its locale-parity test.
+    const { t } = useTranslation('branch');
+    if (useSheetPresentation() === 'sheet') return null;
+    return (
+        <IconButton
+            aria-label={t('picker.close')}
+            onClick={onClose}
+            size="small"
+            sx={{ position: 'absolute', top: 12, right: 12, color: '#8a807a' }}
+        >
+            <CloseRoundedIcon />
+        </IconButton>
+    );
 }
 
 /**

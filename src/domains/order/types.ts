@@ -139,6 +139,10 @@ export type KitchenPartStatus = {
     courierName?: string | null;
 };
 
+// OrderMapper sends this in place of a phone when the order has no customer. On a Talabat order
+// that means the rider photo has not been linked yet, so there is no number to show.
+export const NO_CUSTOMER_PHONE = "Failed to fetch number";
+
 export type Order = {
     id: string;
     order_no: number;
@@ -307,8 +311,12 @@ export type CreateOrderRequest = {
 // Mirrors backend EditOrderTO
 export type EditOrderRequest = {
     id: string | number;
-    order_no: number;
-    tel: string;
+    // The backend finds the order by id and never reads this; an order placed a moment ago from the
+    // board's quick popup has none on the client (create_order does not return it).
+    order_no?: number;
+    // Null for an order with no customer: the backend only re-books the customer's spend when a
+    // phone is sent, and refuses one for an order that has no customer.
+    tel: string | null;
     customer_name: string | null;
     delivery_method: string | null;
     payment_type: string | null;
@@ -326,11 +334,19 @@ export type OrderHistoryFilter =
     | { type: 'phone'; value: string }
     | { type: 'none' };
 
+// Inclusive calendar days as yyyy-MM-dd, sent as the stats endpoint's start_date/finish_date. The
+// server turns each day into the stats' business day, 04:00 to 03:59:59 the next morning.
+export type HistoryDateRange = {
+    startDate: string;
+    finishDate: string;
+};
+
 export type GetHistoryParams = {
     branchId: string;
     page: number;
     size?: number;
     filter?: OrderHistoryFilter;
+    dateRange?: HistoryDateRange | null;
 };
 
 export type GetHistoryResponse = {

@@ -51,6 +51,7 @@ function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "
             onCashRegisterOpen={jest.fn()}
             onAccountingOpen={jest.fn()}
             onAccountManagerOpen={jest.fn()}
+            onWriteOffsOpen={jest.fn()}
             onCourierDispatcherOpen={jest.fn()}
             activeTab={activeTab}
             onSwitchSurface={jest.fn()}
@@ -250,6 +251,14 @@ describe("AdminTopbar — role-based menu items", () => {
 
         expect(screen.getByText("Accounting")).toBeTruthy();
         expect(screen.queryByText("New Order")).toBeNull();
+    });
+
+    // Kitchen staff are the ones who log write-offs (DECISIONS Q1).
+    it("shows Spoilage in a COOK's nav drawer", () => {
+        renderTopbar(StaffRoles.COOK);
+        openMenu();
+
+        expect(screen.getByText("Spoilage")).toBeTruthy();
     });
 
     it("does not render Cash Register for role COOK (regression: COOK menu is unchanged)", () => {

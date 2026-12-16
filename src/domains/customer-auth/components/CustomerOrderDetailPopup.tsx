@@ -2,7 +2,7 @@
 // Follows the same brand-red Drawer/loading/error conventions as CustomerProfilePopup.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Box, Chip, CircularProgress, Divider, Drawer, IconButton, Stack, Typography } from "@mui/material";
+import { Box, Chip, CircularProgress, Divider, IconButton, Stack, Typography } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
@@ -22,6 +22,20 @@ import { DeliveryPartsProgress } from "../../order-status/components/DeliveryPar
 import { CustomerAuthApiError } from "../types";
 import type { CustomerOrderDetail, CustomerOrderDetailComboItem, CustomerOrderDetailItem } from "../types";
 import { statusStyle } from "./CustomerProfilePopup";
+import { CustomerSheet } from "../../../shared/components/CustomerSheet";
+import type { CustomerSheetDesktop } from "../../../shared/components/CustomerSheet";
+import { ACCOUNT_SHEET_BACKGROUND } from "./accountSheetStyles";
+import { DESKTOP_DIALOG_MAX_HEIGHT } from "../../../shared/utils/desktopDialog";
+
+// PC: a centred dialog. Over the profile's dialog it is a narrower card of the same height, one step
+// deeper, and an outside click or Esc steps back to the profile. A fixed height keeps the title bar
+// put while the body scrolls, as it does in the phone sheet.
+const ORDER_DETAIL_DESKTOP = {
+    placement: "center",
+    width: 440,
+    height: DESKTOP_DIALOG_MAX_HEIGHT,
+    paperSx: { background: ACCOUNT_SHEET_BACKGROUND },
+} satisfies CustomerSheetDesktop;
 
 const brandRed = "#E44B4C";
 const brandRedTint = "#FCE9E9";
@@ -224,10 +238,10 @@ export function CustomerOrderDetailPopup({ open, onClose, orderId }: Props): Rea
     const hasNotes = Boolean(detail?.notes && detail.notes.trim().length > 0);
 
     return (
-        <Drawer
-            anchor="bottom"
+        <CustomerSheet
             open={open}
             onClose={onClose}
+            desktop={ORDER_DETAIL_DESKTOP}
             PaperProps={{
                 sx: {
                     height: "100dvh",
@@ -238,7 +252,7 @@ export function CustomerOrderDetailPopup({ open, onClose, orderId }: Props): Rea
                     borderTopLeftRadius: { xs: 20, sm: 28 },
                     borderTopRightRadius: { xs: 20, sm: 28 },
                     overflow: "hidden",
-                    background: "linear-gradient(170deg, #FFFBFA 0%, #FFF2F1 45%, #FBE3E3 100%)",
+                    background: ACCOUNT_SHEET_BACKGROUND,
                 },
             }}
         >
@@ -422,7 +436,7 @@ export function CustomerOrderDetailPopup({ open, onClose, orderId }: Props): Rea
                     )}
                 </Box>
             </Box>
-        </Drawer>
+        </CustomerSheet>
     );
 }
 

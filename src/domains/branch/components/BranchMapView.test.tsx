@@ -1,8 +1,10 @@
-import { jest, describe, it, expect, beforeAll, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeAll, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, act } from "@testing-library/react";
 import { readFileSync } from "fs";
 import { join } from "path";
+// The view names its pins through useTranslation, so the real i18n instance has to be initialised.
+import i18n from "../../../shared/i18n";
 import type { IBranch } from "../../management/inventory/types";
 
 import { BranchMapView } from "./BranchMapView";
@@ -50,6 +52,7 @@ jest.mock("@react-google-maps/api", () => {
 type FakePoint = { x: number; y: number };
 type FakeMarkerOptions = {
     title?: string;
+    label?: { text: string };
     map?: unknown;
     icon?: { url: string; scaledSize: { width: number; height: number }; anchor: FakePoint; labelOrigin: FakePoint };
 };
@@ -88,6 +91,7 @@ const mockMapInstance = {
     setZoom: (): void => {},
     getZoom: (): number => 12,
     fitBounds: (): void => {},
+    panTo: (): void => {},
 };
 
 /** What the picker gets the second time it is opened. Deliberately a different object. */
@@ -306,6 +310,67 @@ describe("BranchMapView", () => {
         }
     });
 
+    // The PC picker shows the details beside the map, so the map brings that branch into view.
+    describe("in the PC dialog", () => {
+        const KARLIN = branch({ id: "b2", branchName: "Karlin", latitude: 50.09, longitude: 14.45 });
+
+        it("pans to the branch whose details open", () => {
+            const panTo = jest.spyOn(mockMapInstance, "panTo");
+            const { rerender } = render(
+                <BranchMapView branches={[branch(), KARLIN]} onSelectBranch={jest.fn<void, [IBranch]>()} layout="dialog" />
+            );
+            expect(panTo).not.toHaveBeenCalled();
+
+            rerender(
+                <BranchMapView branches={[branch(), KARLIN]} onSelectBranch={jest.fn<void, [IBranch]>()} layout="dialog" activeBranchId="b2" />
+            );
+
+            expect(panTo).toHaveBeenCalledWith({ lat: 50.09, lng: 14.45 });
+        });
+
+        it("never pans on the phone", () => {
+            const panTo = jest.spyOn(mockMapInstance, "panTo");
+            const { rerender } = render(<BranchMapView branches={[branch(), KARLIN]} onSelectBranch={jest.fn<void, [IBranch]>()} />);
+
+            rerender(<BranchMapView branches={[branch(), KARLIN]} onSelectBranch={jest.fn<void, [IBranch]>()} activeBranchId="b2" />);
+
+            expect(panTo).not.toHaveBeenCalled();
+        });
+
+        it("fits the branches with the dialog's padding, and the phone's without it", () => {
+            const fitBounds = jest.spyOn(mockMapInstance, "fitBounds");
+            const { unmount } = render(
+                <BranchMapView branches={[branch(), KARLIN]} onSelectBranch={jest.fn<void, [IBranch]>()} layout="dialog" />
+            );
+            expect(fitBounds).toHaveBeenLastCalledWith(expect.anything(), { top: 80, right: 64, bottom: 64, left: 64 });
+            unmount();
+            mockMapMounts = 0;
+
+            render(<BranchMapView branches={[branch(), KARLIN]} onSelectBranch={jest.fn<void, [IBranch]>()} />);
+            expect(fitBounds).toHaveBeenLastCalledWith(expect.anything(), { top: 96, right: 48, bottom: 160, left: 48 });
+        });
+    });
+
+    describe("in Arabic", () => {
+        afterEach(async () => {
+            await i18n.changeLanguage("en");
+        });
+
+        it("labels and titles a pin with the branch's Arabic name", async () => {
+            await i18n.changeLanguage("ar");
+
+            render(
+                <BranchMapView
+                    branches={[branch({ branchNameAr: "فرع سميخوف" })]}
+                    onSelectBranch={jest.fn<void, [IBranch]>()}
+                />
+            );
+
+            const marker = mockCreatedMarkers[mockCreatedMarkers.length - 1];
+            expect(marker.options.title).toBe("فرع سميخوف");
+            expect(marker.options.label?.text).toBe("فرع سميخوف");
+        });
+    });
 
     it("shows a loading state while the script has not loaded yet", () => {
         mockLoaderState.isLoaded = false;

@@ -56,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
     jest.restoreAllMocks();
+    // A leftover stub would flip every later test in this file to the other breakpoint.
     Reflect.deleteProperty(window, "matchMedia");
 });
 
@@ -188,6 +189,35 @@ describe("MyProfileDrawer", () => {
         expect(screen.getByTestId("profile-hours").textContent).toBe("–");
         expect(screen.queryByTestId("profile-hours-range")).toBeNull();
         expect(screen.getByText("Active violations")).toBeTruthy();
+    });
+
+    describe("presentation", () => {
+        beforeEach(() => {
+            mockMine.mockReturnValue(new Promise(() => undefined));
+            mockHours.mockReturnValue(new Promise(() => undefined));
+        });
+
+        it("opens as a centred dialog on a wide screen", () => {
+            stubMatchMedia(false);
+            renderDrawer();
+
+            const dialog = document.querySelector<HTMLElement>(".MuiDialog-root");
+            expect(document.querySelector(".MuiDrawer-root")).toBeNull();
+            if (dialog === null) throw new Error("expected a dialog");
+            expect(within(dialog).getByTestId("my-profile-drawer")).toBeTruthy();
+            expect(within(dialog).getByText("Casey")).toBeTruthy();
+        });
+
+        it("opens as a bottom sheet on a phone", () => {
+            stubMatchMedia(true);
+            renderDrawer();
+
+            const drawer = document.querySelector<HTMLElement>(".MuiDrawer-root");
+            expect(document.querySelector(".MuiDialog-root")).toBeNull();
+            expect(document.querySelector(".MuiDrawer-paperAnchorBottom")).toBeTruthy();
+            if (drawer === null) throw new Error("expected a bottom drawer");
+            expect(within(drawer).getByTestId("my-profile-drawer")).toBeTruthy();
+        });
     });
 });
 

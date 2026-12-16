@@ -119,7 +119,7 @@ describe("ShiftHomePage own scope", () => {
         mockMyReports.mockResolvedValue([summary({ id: 8, current: true })]);
         renderOwn();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Open oct-26-bh-al hidd" }));
 
         const popup = await screen.findByTestId("shift-table-popup");
         expect(popup.getAttribute("data-report-id")).toBe("8");

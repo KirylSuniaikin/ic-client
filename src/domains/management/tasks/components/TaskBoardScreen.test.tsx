@@ -305,7 +305,7 @@ describe("TaskBoardScreen", () => {
         expect(getOwnerId()).toBe("12");
     });
 
-    // ownerLabel is the "Board of …" header source; TaskBoardPanel itself decides whether to
+    // ownerLabel is the "Andrew's Board" header source; TaskBoardPanel itself decides whether to
     // render it, but TaskBoardScreen is what resolves fullName ?? username for the selection.
     describe("ownerLabel", () => {
         it("passes the selected owner's fullName when present", async () => {

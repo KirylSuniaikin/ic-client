@@ -10,11 +10,12 @@ type Props = {
     userName: string;
     onShiftsOpen: () => void;
     onProfileOpen: () => void;
+    onWriteOffsOpen: () => void;
     logout: () => void;
 };
 
 export default function PersonalTopbar({
-    userName, onShiftsOpen, onProfileOpen, logout,
+    userName, onShiftsOpen, onProfileOpen, onWriteOffsOpen, logout,
 }: Props): JSX.Element {
     const [navOpen, setNavOpen] = useState<boolean>(false);
 
@@ -64,7 +65,7 @@ export default function PersonalTopbar({
                 role={StaffRoles.COOK}
                 userName={userName}
                 activeTab="orders"
-                handlers={{ onShiftManagementPageOpen: onShiftsOpen, logout }}
+                handlers={{ onShiftManagementPageOpen: onShiftsOpen, onWriteOffsOpen, logout }}
             />
         </Box>
     );

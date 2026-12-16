@@ -1,4 +1,4 @@
-import { describe, it, expect, jest } from "@jest/globals";
+import { describe, it, expect, jest, afterEach } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import MonthRangePickerPopover, { closeRange, presetRange, rangePosition } from "./MonthRangePickerPopover";
@@ -143,5 +143,64 @@ describe("MonthRangePickerPopover", () => {
         clickMonth("Feb 2026");
 
         expect(onRangeChange).toHaveBeenLastCalledWith({ from: feb, to: feb });
+    });
+});
+
+describe("MonthRangePickerPopover single mode", () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function renderSingle(onRangeChange: (range: MonthRange) => void, onApply: () => void = () => undefined): void {
+        const oct = new Date(2026, 9, 1);
+        render(
+            <MonthRangePickerPopover
+                single
+                open
+                anchorEl={document.body}
+                range={{ from: oct, to: oct }}
+                onRangeChange={onRangeChange}
+                onClose={() => undefined}
+                onApply={onApply}
+            />,
+        );
+    }
+
+    it("shows no presets, no range wording and no Apply button", () => {
+        renderSingle(() => undefined);
+
+        expect(screen.queryByText("3 months")).toBeNull();
+        expect(screen.queryByText("Oct 2026 — Oct 2026")).toBeNull();
+        expect(screen.queryByText(/for a range/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "🔁 Apply" })).toBeNull();
+    });
+
+    it("selects and applies the clicked month in one click", () => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
+        const onRangeChange = jest.fn<void, [MonthRange]>();
+        const onApply = jest.fn<void, []>();
+        renderSingle(onRangeChange, onApply);
+
+        fireEvent.click(screen.getByRole("button", { name: "Jun 2026" }));
+
+        expect(onRangeChange).toHaveBeenCalledTimes(1);
+        expect(onRangeChange).toHaveBeenLastCalledWith({ from: new Date(2026, 5, 1), to: new Date(2026, 5, 1) });
+        expect(onApply).toHaveBeenCalledTimes(1);
+    });
+
+    it("disables months after the current one", () => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
+        const onRangeChange = jest.fn<void, [MonthRange]>();
+        renderSingle(onRangeChange);
+
+        const nov = screen.getByRole("button", { name: "Nov 2026" });
+        const dec = screen.getByRole("button", { name: "Dec 2026" });
+        expect(nov instanceof HTMLButtonElement && nov.disabled).toBe(false);
+        expect(dec instanceof HTMLButtonElement && dec.disabled).toBe(true);
+
+        fireEvent.click(dec);
+        expect(onRangeChange).not.toHaveBeenCalled();
     });
 });

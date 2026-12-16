@@ -17,6 +17,7 @@ function makeHandlers(): AdminNavHandlers {
         onCourierDispatcherOpen: jest.fn(),
         onBlacklistopen: jest.fn(),
         onAccountManagerOpen: jest.fn(),
+        onWriteOffsOpen: jest.fn(),
         onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
@@ -36,13 +37,14 @@ describe("buildAdminNavSections", () => {
     const MANAGER_ROWS = [
         "Shifts", "Order History", "Statistics", "Config",
         "Inventory", "Purchase", "Cash Register", "Blacklist",
-        "Account Manager", "Delivery",
+        "Account Manager", "Delivery", "Spoilage",
     ];
 
-    // The §6 matrix, one row per role, on the order desk. Spoilage is deliberately absent.
+    // The §6 matrix, one row per role, on the order desk. Spoilage (main's feature) is offered to
+    // COOK and the manager-level set only.
     it.each([
         [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config"]],
-        [StaffRoles.COOK, ["Shifts"]],
+        [StaffRoles.COOK, ["Shifts", "Spoilage"]],
         [StaffRoles.MANAGER, [...MANAGER_ROWS, "Task Board"]],
         [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board"]],
         [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board"]],
@@ -88,17 +90,21 @@ describe("buildAdminNavSections", () => {
     // The board is the one item a null role does NOT inherit from the manager default: it is
     // gated on isManagerRole, which is also what AdminHomePage uses to decide whether the board
     // renders at all -- a row that switched to a surface that never appears would be a dead end.
-    it("gives a null role the same set as MANAGER, minus the board toggle", () => {
+    // Write-offs is the other: the backend 403s a null role on /api/write-offs/**, so the row
+    // could only ever fail (task-spec I2).
+    it("gives a null role the same set as MANAGER, minus the board toggle and Spoilage", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
-        expect(labelsOf(sections).sort()).toEqual(managerLabels.filter(l => l !== "Task Board").sort());
+        expect(labelsOf(sections).sort()).toEqual(
+            managerLabels.filter(l => l !== "Task Board" && l !== "Spoilage").sort()
+        );
     });
 
-    it("gives a COOK only Shifts", () => {
+    it("gives a COOK only Shifts and Spoilage", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
-        expect(labelsOf(sections)).toEqual(["Shifts"]);
+        expect(labelsOf(sections).sort()).toEqual(["Shifts", "Spoilage"]);
     });
 
     it("gives a WORKSTATION exactly New Order, Order History and Config, and no Shifts", () => {
@@ -112,7 +118,7 @@ describe("buildAdminNavSections", () => {
         it("omits a row whose handler is not supplied", () => {
             const {onShiftManagementPageOpen: _omitted, ...rest} = makeHandlers();
 
-            expect(labelsOf(buildAdminNavSections(StaffRoles.COOK, rest))).toEqual([]);
+            expect(labelsOf(buildAdminNavSections(StaffRoles.COOK, rest))).not.toContain("Shifts");
         });
 
         it("builds only the rows whose handlers are supplied", () => {
@@ -129,6 +135,28 @@ describe("buildAdminNavSections", () => {
 
             expect(labelsOf(sections)).toEqual([]);
         });
+    });
+
+    // Kitchen staff log write-offs (DECISIONS Q1: COOK and above), next to Inventory.
+    it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "puts Spoilage in Management directly after Inventory for role %s and wires onWriteOffsOpen",
+        role => {
+            const handlers = makeHandlers();
+            const management = buildAdminNavSections(role, handlers).find(s => s.title === "Management");
+            const labels = management?.items.map(i => i.label) ?? [];
+            const index = labels.indexOf("Spoilage");
+
+            expect(index).toBeGreaterThanOrEqual(0);
+            // A COOK does not see Inventory, so there Spoilage leads the section.
+            expect(index).toBe(labels.includes("Inventory") ? labels.indexOf("Inventory") + 1 : 0);
+            management?.items[index].onClick();
+
+            expect(handlers.onWriteOffsOpen).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("hides Spoilage from role %s", role => {
+        expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Spoilage");
     });
 
     it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(

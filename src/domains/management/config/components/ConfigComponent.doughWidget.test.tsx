@@ -69,7 +69,7 @@ describe("ConfigComponent — the dough widget switch", () => {
     it("mounts beside the delivery switch with the scoped branch's own value", async () => {
         renderConfig();
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
-        await userEvent.click(screen.getByRole("button", { name: "Delivery" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Delivery" }));
 
         expect(screen.getByText("DeliverySwitchProbe")).toBeTruthy();
         expect(screen.getByText("DoughWidgetSwitchProbe")).toBeTruthy();

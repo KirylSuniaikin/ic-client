@@ -19,6 +19,7 @@ jest.mock("./tabs/DeliveryTab", () => ({ DeliveryTab: () => null }));
 jest.mock("./PrepPlanTable", () => ({ __esModule: true, default: () => null }));
 jest.mock("./DoughUsageTable", () => ({ DoughUsageTable: () => null }));
 jest.mock("../../consumption/components/ConsumptionStatistics", () => ({ ConsumptionStatistics: () => null }));
+jest.mock("../../consumption/components/VendorSpendCard", () => ({ VendorSpendCard: () => null }));
 jest.mock("./VatReportCard", () => ({ VatReportCard: () => null }));
 // ProductsTable is stubbed, but keeps the props it was given so a test can play the part of a
 // successful inline save through its onSettingsSaved callback.
@@ -42,10 +43,11 @@ jest.mock("../../../../shared/api/public");
 
 import { fetchStatistics } from "../../../../shared/api/public";
 import {
-    getBusinessStats, getComponentCosts, getMenuCostCards, updateComponentCost
+    fetchDoughUsage, getBusinessStats, getComponentCosts, getMenuCostCards, updateComponentCost
 } from "../../../../shared/api/management";
 
 const mockFetchStatistics = jest.mocked(fetchStatistics);
+const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
 const mockCostCards = jest.mocked(getMenuCostCards);
 const mockComponents = jest.mocked(getComponentCosts);
 const mockBusinessStats = jest.mocked(getBusinessStats);
@@ -91,6 +93,7 @@ const emptyBusinessStats: BusinessStatsResponse = {
     kpi: [],
     costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
     notices: [],
+    writeOffs: { months: [], total: 0, uncostedLines: 0, importedLines: 0, topItems: [], byStaff: [] },
 };
 
 const oregano: ComponentCost = {
@@ -108,13 +111,14 @@ function renderAs(role: StaffRoles): ReturnType<typeof render> {
 }
 
 async function switchTab(name: string): Promise<void> {
-    await userEvent.click(screen.getByRole("button", { name }));
+    await userEvent.click(screen.getByRole("tab", { name }));
 }
 
 describe("StatisticsComponent — Pricing cost-card data wiring", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFetchStatistics.mockResolvedValue(emptyStats);
+        mockFetchDoughUsage.mockResolvedValue([]);
         mockCostCards.mockResolvedValue({
             cards: [], menuItemsWithoutRecipe: [],
             costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
@@ -132,7 +136,7 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             // useStatistics' own mount fetch is a timing proxy: once it has resolved, any other
             // mount-time effect (including a wrongly-gated useCostCards) would have fired too.
             await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
-            expect(screen.queryByRole("button", { name: "Pricing" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Pricing" })).toBeNull();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
@@ -149,7 +153,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.COOK);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
@@ -158,7 +164,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.REVIEWER);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });

@@ -12,12 +12,14 @@ import {
     fetchDeliveryEstimateAccuracy,
     fetchDeliveryHourlyStats,
     fetchDeliverySkipReasonStats,
+    fetchDoughUsage,
 } from "../../../../shared/api/management";
 import {useStatistics} from "./useStatistics";
 import type {
     DeliveryAvailabilityStats,
     DeliveryEstimateAccuracy,
     DeliverySkipReasonStats,
+    DoughUsageTO,
     StatsResponse,
 } from "../types";
 
@@ -26,6 +28,11 @@ const mockFetchDeliveryAvailability = jest.mocked(fetchDeliveryAvailabilityStats
 const mockFetchDeliveryHourly = jest.mocked(fetchDeliveryHourlyStats);
 const mockFetchEstimateAccuracy = jest.mocked(fetchDeliveryEstimateAccuracy);
 const mockFetchSkipReasons = jest.mocked(fetchDeliverySkipReasonStats);
+const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
+
+const doughRows: DoughUsageTO[] = [
+    {doughType: "S Dough", history: [{date: "2026-07-09", quantity: 4}]},
+] as unknown as DoughUsageTO[];
 
 const emptyAvailability: DeliveryAvailabilityStats = {
     observedSeconds: 0,
@@ -81,6 +88,7 @@ describe("useStatistics", () => {
         mockFetchDeliveryHourly.mockResolvedValue([]);
         mockFetchEstimateAccuracy.mockResolvedValue(emptyAccuracy);
         mockFetchSkipReasons.mockResolvedValue(emptySkipReasons);
+        mockFetchDoughUsage.mockResolvedValue(doughRows);
     });
 
     afterEach(() => {
@@ -115,7 +123,7 @@ describe("useStatistics", () => {
             await result.current.refresh();
         });
 
-        expect(mockFetchStatistics).toHaveBeenCalledWith("2026-07-10", "2026-07-10", expect.any(String), "branch-1");
+        expect(mockFetchStatistics).toHaveBeenCalledWith("2026-07-10", "2026-07-10", expect.any(String), "branch-1", {startDate: "2026-07-09", finishDate: "2026-07-09"});
     });
 
     it("sends the exact picked calendar days for a multi-day range", async () => {
@@ -135,7 +143,53 @@ describe("useStatistics", () => {
             await result.current.refresh();
         });
 
-        expect(mockFetchStatistics).toHaveBeenCalledWith("2026-07-04", "2026-07-10", expect.any(String), "branch-1");
+        expect(mockFetchStatistics).toHaveBeenCalledWith("2026-07-04", "2026-07-10", expect.any(String), "branch-1", {startDate: "2026-06-27", finishDate: "2026-07-03"});
+    });
+
+    it("sends the comparison range the chosen compare mode resolves to", async () => {
+        const {result} = renderHook(() => useStatistics(["branch-1"], true));
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        act(() => {
+            const day = startOfDay(new Date(2026, 10, 29));
+            result.current.setDateRange([{startDate: day, endDate: endOfDay(day), key: "selection"}]);
+            result.current.setCompareSelection({mode: "sameWeekdayLastWeek"});
+        });
+
+        mockFetchStatistics.mockClear();
+
+        await act(async () => {
+            await result.current.refresh();
+        });
+
+        expect(mockFetchStatistics).toHaveBeenCalledWith("2026-11-29", "2026-11-29", expect.any(String), "branch-1", {startDate: "2026-11-22", finishDate: "2026-11-22"});
+    });
+
+    it("defaults the compare mode to the previous period", () => {
+        const {result} = renderHook(() => useStatistics(["branch-1"], true));
+
+        expect(result.current.compareSelection).toEqual({mode: "previousPeriod"});
+    });
+
+    it("keeps the delivery availability on the picked range whatever the compare mode", async () => {
+        const {result} = renderHook(() => useStatistics(["branch-1"], true));
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        act(() => {
+            result.current.setDateRange([{startDate: startOfDay(new Date(2026, 10, 23)), endDate: endOfDay(new Date(2026, 10, 29)), key: "selection"}]);
+            result.current.setCompareSelection({mode: "samePeriodLastYear"});
+        });
+
+        mockFetchDeliveryAvailability.mockClear();
+
+        await act(async () => {
+            await result.current.refresh();
+        });
+
+        expect(mockFetchDeliveryAvailability).toHaveBeenCalledWith("2026-11-23", "2026-11-29", "branch-1");
+        expect(result.current.deliveryStatsScope).toEqual({startDate: "2026-11-23", finishDate: "2026-11-29"});
     });
 
     it("joins multiple selected branch ids into ONE branchId query param", async () => {
@@ -250,7 +304,7 @@ describe("useStatistics", () => {
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(mockFetchStatistics).toHaveBeenCalledTimes(1);
+        expect(mockFetchStatistics).not.toHaveBeenCalled();
         expect(mockFetchDeliveryAvailability).not.toHaveBeenCalled();
         expect(mockFetchDeliveryHourly).not.toHaveBeenCalled();
         expect(result.current.deliveryAvailability).toBeNull();
@@ -450,5 +504,85 @@ describe("useStatistics", () => {
         expect(result.current.deliveryEstimateAccuracy).toBeNull();
         expect(result.current.deliverySkipReasons).toBeNull();
         expect(result.current.deliveryChainScope).toBeNull();
+    });
+    describe("dough usage (Consumption tab)", () => {
+        // /api/get_statistics is MANAGER-and-up; a COOK calling it gets a 403 every
+        // time the screen opens. Their only data on this screen is the dough table.
+        it("never calls get_statistics for a role that cannot see Performance, yet still loads dough usage", async () => {
+            const {result} = renderHook(() => useStatistics(["branch-1", "branch-2"], false));
+
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
+            expect(mockFetchDoughUsage).toHaveBeenCalledTimes(1);
+            const [start, finish, branches] = mockFetchDoughUsage.mock.calls[0];
+            expect(start).toBe(finish);
+            expect(branches).toBe("branch-1,branch-2");
+            expect(result.current.doughUsage).toEqual(doughRows);
+            expect(result.current.globalStats).toBeNull();
+            expect(result.current.rangeStats).toBeNull();
+        });
+
+        it("loads dough usage from its own endpoint, not from get_statistics, for a manager", async () => {
+            mockFetchStatistics.mockResolvedValue({
+                ...emptyStats,
+                doughUsageTOS: [{doughType: "IGNORED", history: []}],
+            } as unknown as StatsResponse);
+
+            const {result} = renderHook(() => useStatistics(["branch-1"], true));
+
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            expect(mockFetchStatistics).toHaveBeenCalledTimes(1);
+            expect(mockFetchDoughUsage).toHaveBeenCalledTimes(1);
+            expect(result.current.doughUsage).toEqual(doughRows);
+            expect(result.current.globalStats).not.toBeNull();
+        });
+
+        it("refetches dough usage over the applied range on refresh", async () => {
+            const {result} = renderHook(() => useStatistics(["branch-1"], false));
+
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            act(() => {
+                const start = startOfDay(new Date(2026, 6, 4));
+                const end = endOfDay(new Date(2026, 6, 10));
+                result.current.setDateRange([{startDate: start, endDate: end, key: "selection"}]);
+            });
+            mockFetchDoughUsage.mockClear();
+
+            await act(async () => {
+                await result.current.refresh();
+            });
+
+            expect(mockFetchDoughUsage).toHaveBeenCalledWith("2026-07-04", "2026-07-10", "branch-1");
+            expect(result.current.loading).toBe(false);
+        });
+
+        it("keeps the revenue stats when only the dough usage fetch fails, and clears the stale table", async () => {
+            const {result} = renderHook(() => useStatistics(["branch-1"], true));
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            expect(result.current.doughUsage).toEqual(doughRows);
+
+            mockFetchDoughUsage.mockRejectedValueOnce(new Error("HTTP 500"));
+            await act(async () => {
+                await result.current.refresh();
+            });
+
+            expect(result.current.doughUsage).toEqual([]);
+            expect(result.current.globalStats).not.toBeNull();
+            expect(result.current.loading).toBe(false);
+        });
+
+        it("keeps dough usage when only get_statistics fails", async () => {
+            mockFetchStatistics.mockRejectedValueOnce(new Error("HTTP 500"));
+
+            const {result} = renderHook(() => useStatistics(["branch-1"], true));
+
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            expect(result.current.doughUsage).toEqual(doughRows);
+            expect(result.current.globalStats).toBeNull();
+        });
     });
 });

@@ -14,6 +14,7 @@ import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlin
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
 import { StaffRoles, hasCityAccess, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
@@ -44,6 +45,8 @@ export type AdminNavHandlers = {
     onCourierDispatcherOpen: () => void;
     onBlacklistopen: () => void;
     onAccountManagerOpen: () => void;
+    /** POS write-offs: items that left stock without being sold. */
+    onWriteOffsOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -56,7 +59,7 @@ export type AdminNavHandlersInput = Partial<AdminNavHandlers> & Pick<AdminNavHan
 
 /**
  * Pure derivation of the admin nav sections for a given role. Replaces the flat
- * cookBaseItems/managerItems/cookItems/supervisorItems/reviewerItems/items ternary chain that
+ * cookBaseItems/managerItems/cookItems/reviewerItems/items ternary chain that
  * used to live inline in AdminTopbar.tsx — the membership per role is unchanged, only the
  * grouping into named sections and the shape of the result (sections, not one flat array) is
  * new. Logout is intentionally not part of any section — AdminNavDrawer pins it separately.
@@ -77,7 +80,7 @@ export function buildAdminNavSections(
     // Order) and Accounting is the owner's alone. All sets match what the backend allowlists.
     const managerLabels: string[] = [
         "Shifts", "Order History", "Statistics", "Config",
-        "Inventory", "Purchase", "Cash Register", "Blacklist",
+        "Inventory", "Spoilage", "Purchase", "Cash Register", "Blacklist",
         // Manager-and-up only, matching the backend gate on /api/staff/**.
         "Account Manager",
         // Manager-and-up, matching the backend gate on /api/management/delivery/**.
@@ -88,8 +91,11 @@ export function buildAdminNavSections(
         : isWorkstation
             ? new Set(["New Order", "Order History", "Config"])
             : isCook
-                ? new Set(["Shifts"])
+                ? new Set(["Shifts", "Spoilage"])
                 : new Set(isOwner ? [...managerLabels, "Accounting"] : managerLabels);
+    // Write-offs are for COOK and above (DECISIONS Q1), and the backend 403s a null role on
+    // /api/write-offs/** -- a null role otherwise falls through to the manager set above.
+    if (role === null) visibleLabels.delete("Spoilage");
 
     // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. A
     // MANAGER's order board is hidden (their main screen is the team screen), so only the
@@ -126,6 +132,7 @@ export function buildAdminNavSections(
 
     const management: AdminNavCandidate[] = [
         {label: "Inventory", icon: <Inventory2OutlinedIcon fontSize="small"/>, onClick: handlers.onManagementPageOpen},
+        {label: "Spoilage", icon: <DeleteSweepRoundedIcon fontSize="small"/>, onClick: handlers.onWriteOffsOpen},
         {label: "Statistics", icon: <StackedLineChartIcon fontSize="small"/>, onClick: handlers.onOpenStatistics},
         {label: "Config", icon: <SettingsIcon fontSize="small"/>, onClick: handlers.onOpenConfig},
         {label: "Blacklist", icon: <PersonOffIcon fontSize="small"/>, onClick: handlers.onBlacklistopen},

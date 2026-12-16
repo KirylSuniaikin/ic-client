@@ -53,6 +53,13 @@ jest.mock("../domains/management/discipline/components/MyProfileDrawer", () => (
     ),
 }));
 
+// Stands in for main's spoilage screen (its own tests cover the content); only the open flag matters here.
+jest.mock("../domains/management/writeoffs/components/WriteOffsScreen", () => ({
+    WriteOffsScreen: ({ open, role }: { open: boolean; role: string | null }): JSX.Element | null => (
+        open ? <div data-testid="write-offs-screen" data-role={String(role)} /> : null
+    ),
+}));
+
 jest.mock("../domains/management/shift/components/ShiftHomePage", () => ({
     ShiftHomePage: ({ ownScope, onClose }: { ownScope?: { staffId: number; username: string }; onClose: () => void }): JSX.Element => (
         <div data-testid="shift-home" data-staff-id={ownScope?.staffId}>
@@ -137,6 +144,23 @@ describe("PersonalAccountPage navigation", () => {
         fireEvent.click(within(drawer).getByText("Shifts"));
 
         expect(screen.getByTestId("shift-home").getAttribute("data-staff-id")).toBe("31");
+    });
+});
+
+describe("PersonalAccountPage spoilage", () => {
+    it("offers Spoilage in the cook's menu and opens the write-offs screen with the cook's role", async () => {
+        render(<PersonalAccountPage />);
+        expect(screen.queryByTestId("write-offs-screen")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+        const drawer = await waitFor(() => {
+            const el = document.querySelector<HTMLElement>(".MuiDrawer-root");
+            if (el === null) throw new Error("nav drawer not open");
+            return el;
+        });
+        fireEvent.click(within(drawer).getByText("Spoilage"));
+
+        expect(screen.getByTestId("write-offs-screen").getAttribute("data-role")).toBe(StaffRoles.COOK);
     });
 });
 

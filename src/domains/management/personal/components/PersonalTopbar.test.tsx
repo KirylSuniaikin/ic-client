@@ -8,6 +8,7 @@ function renderBar(): React.ComponentProps<typeof PersonalTopbar> {
         userName: "Riley Cook",
         onShiftsOpen: jest.fn(),
         onProfileOpen: jest.fn(),
+        onWriteOffsOpen: jest.fn(),
         logout: jest.fn(),
     };
     render(<PersonalTopbar {...props} />);
@@ -36,12 +37,13 @@ describe("PersonalTopbar", () => {
         expect(screen.queryByRole("button", { name: /Shift$/ })).toBeNull();
     });
 
-    it("offers exactly Shifts and Logout in the menu, with no stage buttons", () => {
+    it("offers exactly Shifts, Spoilage and Logout in the menu, with no stage buttons", () => {
         renderBar();
 
         fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 
         expect(screen.getByText("Shifts")).toBeTruthy();
+        expect(screen.getByText("Spoilage")).toBeTruthy();
         expect(screen.getByText("Logout")).toBeTruthy();
         expect(screen.queryByText("New Order")).toBeNull();
         expect(screen.queryByText("Order History")).toBeNull();
@@ -59,5 +61,14 @@ describe("PersonalTopbar", () => {
 
         expect(props.onShiftsOpen).toHaveBeenCalledTimes(1);
         expect(props.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it("fires the Spoilage handler from the menu", () => {
+        const props = renderBar();
+
+        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+        fireEvent.click(screen.getByText("Spoilage"));
+
+        expect(props.onWriteOffsOpen).toHaveBeenCalledTimes(1);
     });
 });

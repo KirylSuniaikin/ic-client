@@ -11,6 +11,14 @@ describe("ManagementTopBar", () => {
             expect(screen.getByText("Inventory")).toBeTruthy();
         });
 
+        it("keeps a long title to one line, cut with an ellipsis, and grows to fill the bar", () => {
+            render(<ManagementTopBar title="dec-26-bh-al-hidd-salman" actions={<button>Save</button>} />);
+
+            const title = screen.getByRole("heading", { name: "dec-26-bh-al-hidd-salman" });
+            expect(title.classList.contains("MuiTypography-noWrap")).toBe(true);
+            expect(title.getAttribute("title")).toBe("dec-26-bh-al-hidd-salman");
+        });
+
         it("renders a different title text", () => {
             render(<ManagementTopBar title="Shift Report" />);
 

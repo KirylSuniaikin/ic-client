@@ -3,6 +3,7 @@ import { Box, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useLocalizedItem } from "../../../shared/hooks/useLocalizedItem";
 import type { ExtraIngr } from "../types";
+import { cardWidth, useCardRowSx } from "./cardRowSx";
 
 const brandRed = "#E44B4C";
 
@@ -10,6 +11,8 @@ interface ExtraIngrScrollProps {
     ingredients: ExtraIngr[];
     selected: string[];
     onToggle: (name: string) => void;
+    /** Staff order-edit popup: text-only cards, no ingredient pictures. */
+    hidePhoto?: boolean;
 }
 
 /**
@@ -18,9 +21,10 @@ interface ExtraIngrScrollProps {
  * pseudo-cards here; combos already have a crust toggle). Renders nothing when the
  * catalog has no extras for the current size.
  */
-export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, selected, onToggle }) => {
+export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, selected, onToggle, hidePhoto = false }) => {
     const { t } = useTranslation("menu");
     const { name: localizeName } = useLocalizedItem();
+    const rowSx = useCardRowSx(hidePhoto);
 
     if (ingredients.length === 0) return null;
 
@@ -29,21 +33,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
             <Typography variant="subtitle1" sx={{ fontWeight: "bold", mb: 1, px: 0.2 }}>
                 {t("pizzaPopup.customize")}
             </Typography>
-            <Box
-                sx={{
-                    display: "flex",
-                    overflowX: "auto",
-                    gap: 1,
-                    mb: 2,
-                    py: 1,
-                    px: 0.2,
-                    scrollSnapType: "x mandatory",
-                    scrollbarWidth: "none",
-                    "&::-webkit-scrollbar": {
-                        display: "none"
-                    }
-                }}
-            >
+            <Box sx={rowSx}>
                 {ingredients.map((ing) => {
                     const active = selected.includes(ing.name);
                     const ingWithPhoto = ing as unknown as Record<string, unknown>;
@@ -52,7 +42,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
                             key={ing.name}
                             onClick={() => onToggle(ing.name)}
                             sx={{
-                                width: 140,
+                                width: cardWidth(hidePhoto),
                                 flexShrink: 0,
                                 textAlign: "center",
                                 p: 2,
@@ -71,7 +61,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
                                 }
                             }}
                         >
-                            {ingWithPhoto.photo ? (
+                            {hidePhoto ? null : ingWithPhoto.photo ? (
                                 <img
                                     src={ingWithPhoto.photo as string}
                                     alt={localizeName(ing)}

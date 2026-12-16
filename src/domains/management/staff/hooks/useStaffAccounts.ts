@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { logger } from "../../../../shared/utils/logger";
-import { createWorkstation, getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
+import { createWorkstation, disconnectStaffTelegram, getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
 import type { CreateWorkstationRequest, CreatedWorkstationTO, HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
 
 export interface UseStaffAccountsResult {
@@ -11,6 +11,7 @@ export interface UseStaffAccountsResult {
     createWorkstation: (request: CreateWorkstationRequest) => Promise<CreatedWorkstationTO>;
     resetPassword: (id: number, password: string) => Promise<void>;
     setEnabled: (id: number, enabled: boolean) => Promise<StaffAdminTO>;
+    disconnectTelegram: (id: number) => Promise<StaffAdminTO>;
     changeBranch: (id: number, branchId: string) => Promise<StaffAdminTO>;
     updatePayroll: (id: number, payload: UpdateStaffPayrollRequest) => Promise<StaffAdminTO>;
     updateDetails: (id: number, payload: UpdateStaffDetailsRequest) => Promise<StaffAdminTO>;
@@ -113,6 +114,12 @@ export function useStaffAccounts(branchId?: string): UseStaffAccountsResult {
         return updated;
     }, []);
 
+    const disconnectTelegram = useCallback(async (id: number): Promise<StaffAdminTO> => {
+        const updated = await disconnectStaffTelegram(id);
+        setStaff(prev => prev.map(s => (s.id === updated.id ? updated : s)));
+        return updated;
+    }, []);
+
     // Moving someone OUT of the branch in scope removes them from this roster rather than
     // updating the row: the list is one branch's staff, and a row for somebody who is no longer
     // there would be a lie the caller could still click actions on.
@@ -147,5 +154,5 @@ export function useStaffAccounts(branchId?: string): UseStaffAccountsResult {
 
     const refresh = useCallback((): void => setRefreshToken(prev => prev + 1), []);
 
-    return { staff, loading, error, create, createWorkstation: createWorkstationAccount, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails, refresh };
+    return { staff, loading, error, create, createWorkstation: createWorkstationAccount, resetPassword, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails, refresh };
 }

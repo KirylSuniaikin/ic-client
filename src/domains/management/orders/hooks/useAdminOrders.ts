@@ -30,7 +30,9 @@ export interface UseAdminOrdersResult {
 }
 
 const SUPPRESS_KEY = 'suppressSoundIds';
-const EDITED_ORDER_ID_KEY = 'editedOrderId';
+// Ids of orders THIS tablet just edited: their order-updates frame refreshes the card without the
+// "order was edited" alert and sound. Written by the route-based edit mode and the edit popup.
+export const EDITED_ORDER_ID_KEY = 'editedOrderId';
 
 // Forward-only ranking of the kitchen status flow. Used to ignore stale/out-of-order
 // status frames (e.g. a backend-retried "Oven" landing after "Ready") that would move

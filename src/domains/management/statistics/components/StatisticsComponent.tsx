@@ -1,10 +1,13 @@
 import React, {useCallback, useState} from 'react';
-import {Box, Button, CircularProgress, ToggleButton, ToggleButtonGroup} from '@mui/material';
+import {Box, Button, CircularProgress} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
+import {SectionTabs} from "../../_shared/components/SectionTabs";
 import {ConsumptionStatistics} from "../../consumption/components/ConsumptionStatistics";
+import {VendorSpendCard} from "../../consumption/components/VendorSpendCard";
 import {DoughUsageTable} from "./DoughUsageTable";
 import {ProductsTable} from "./ProductsTable";
 import {VatReportCard} from "./VatReportCard";
+import {ReportsExportCard} from "./ReportsExportCard";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import {StaffSummaryContent} from "../../shift/components/StaffSummaryContent";
 import PrepPlanTable from "./PrepPlanTable";
@@ -16,15 +19,17 @@ import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
 import {PerformanceTab} from "./tabs/PerformanceTab";
 import {DeliveryTab} from "./tabs/DeliveryTab";
 import {useStatistics} from "../hooks/useStatistics";
+import {useDashboard} from "../hooks/useDashboard";
+import {buildDashboardQuery} from "../utils/dashboardMath";
+import type {DashboardQuery} from "../types";
 import {DateRangePickerPopover} from "./performance/DateRangePickerPopover";
 import {formatStatDate, formatStatRange} from "./performance/statsFormat";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {BranchMultiSelectComponent, renderSelectedLabel} from "../../_shared/components/BranchMultiSelectComponent";
 import {useBranchScope, useMultiBranchScope} from "../../_shared/hooks/useBranchScope";
 import CalendarTodayRoundedIcon from "@mui/icons-material/CalendarTodayRounded";
+import {PICKER_PILL_SX} from "./pickerPill";
 import type {IBranch} from "../../inventory/types";
-
-const BRAND = "#E44B4C";
 
 interface StatisticsComponentProps {
     onClose: () => void;
@@ -47,8 +52,9 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     const multiScope = useMultiBranchScope(fallbackBranch);
     const singleScope = useBranchScope(fallbackBranch);
 
-    // Computed BEFORE useStatistics: it also decides whether the delivery fetches are worth
-    // making, and /api/management/delivery/** is MANAGER-and-up.
+    // Computed BEFORE useStatistics: it also decides whether get_statistics and the delivery
+    // fetches are made at all -- /api/get_statistics and /api/management/delivery/** are both
+    // MANAGER-and-up. Dough usage (Consumption) comes from its own endpoint for every role.
     // Performance, Delivery and Shifts share the same audience: a branch manager sees their own
     // branch's figures, a city-level role sees whichever branches they select.
     const canSeePerformance = role === StaffRoles.MANAGER || hasCityAccess(role);
@@ -61,7 +67,6 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         loading,
         globalStats,
         rangeStats,
-        retentionStats,
         sellStats,
         doughUsage,
         deliveryAvailability,
@@ -72,10 +77,17 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         deliveryChainScope,
         dateRange,
         setDateRange,
-        selectedDate,
-        setSelectedDate,
+        compareSelection,
+        setCompareSelection,
         refresh,
     } = useStatistics(multiScope.selected.map(b => b.id), canSeePerformance);
+
+    // The dates the dashboard was last asked for. Set on Refresh only, like the rest of this
+    // screen: the picker's own range moves on every click and must not refetch on each one.
+    const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(
+        () => buildDashboardQuery(dateRange[0], compareSelection));
+    const dashboard = useDashboard(multiScope.selected.map(b => b.id), dashboardQuery, canSeePerformance);
+    const reloadDashboard = dashboard.reload;
 
     // Business Stats is the consolidated company P&L, owner withdrawals included, and it has no
     // branch dimension to scope it by -- so there is no version of it a branch manager could see
@@ -109,6 +121,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     }, [role, refreshBusinessStats]);
 
     const joinedConsumptionBranchIds = multiScope.selected.map(b => b.id).join(",");
+    // Vendor spend is business-wide by request: every branch, whatever the branch selector says.
+    const allBranchIds = multiScope.branches.map(b => b.id).join(",");
 
     /**
      * What the availability card pins in its header, so two readings of the same figure can be
@@ -171,65 +185,37 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                 p: 1,
                 backgroundColor: "#fbfaf6"
             }}>
-                {!isReducedStats && <Box sx={{
-                    px: 1, pt: 2, pb: 1,
+                {!isReducedStats && (
+                <Box sx={{
+                    px: 1, pb: 1,
                     flexShrink: 0,
                     backgroundColor: "#fbfaf6",
                     overflowX: 'auto',
                     whiteSpace: 'nowrap'
                 }}>
-                    <ToggleButtonGroup
-                        exclusive
+                    <SectionTabs<StatsMode>
                         value={mode}
-                        onChange={(_, v) => v && setMode(v)}
-                        size="small"
-                        sx={{
-                            columnGap: 1,
-                            '& .MuiToggleButtonGroup-grouped': {
-                                border: '1px solid #e0e0e0',
-                                borderRadius: 999,
-                                margin: 0,
-                                '&:not(:first-of-type)': {
-                                    marginLeft: 0,
-                                    borderLeft: '1px solid #e0e0e0',
-                                },
-                            },
-                            '& .MuiToggleButton-root': {
-                                textTransform: 'none',
-                                px: 2,
-                            },
-                            '& .MuiToggleButton-root.Mui-selected': {
-                                backgroundColor: '#E44B4C',
-                                color: '#fff',
-                                borderColor: '#E44B4C',
-                                '&:hover': {backgroundColor: '#d23c3d', borderColor: '#d23c3d'},
-                            },
-                        }}
-                    >
-                        {canSeePerformance && (
-                            <ToggleButton value="Performance">Performance</ToggleButton>
-                        )}
-                        {canSeeBusiness && (
-                            <ToggleButton value="Business">Business</ToggleButton>
-                        )}
-                        {/* Same gate as Performance, and not a cosmetic one: every endpoint
-                            behind this tab is /api/management/delivery/**, which is
-                            MANAGER-and-up. */}
-                        {canSeePerformance && (
-                            <ToggleButton value="Delivery">Delivery</ToggleButton>
-                        )}
-                        <ToggleButton value="Consumption">Consumption</ToggleButton>
-                        <ToggleButton value="Pricing">Pricing</ToggleButton>
-                        <ToggleButton value="Reports">Reports</ToggleButton>
-                        {hasCityAccess(role) && (
-                            <ToggleButton value="Shifts">Shifts</ToggleButton>
-                        )}
-                    </ToggleButtonGroup>
-                </Box>}
+                        onChange={setMode}
+                        ariaLabel="Statistics sections"
+                        options={[
+                            { value: "Performance", label: "Performance", visible: canSeePerformance },
+                            { value: "Business", label: "Business", visible: canSeeBusiness },
+                            // Same gate as Performance, and not a cosmetic one: every endpoint behind
+                            // this tab is /api/management/delivery/**, which is MANAGER-and-up.
+                            { value: "Delivery", label: "Delivery", visible: canSeePerformance },
+                            { value: "Consumption", label: "Consumption" },
+                            { value: "Pricing", label: "Pricing" },
+                            { value: "Reports", label: "Reports" },
+                            { value: "Shifts", label: "Shifts", visible: canSeePerformance },
+                        ]}
+                    />
+                </Box>
+                )}
 
                 {showFilterRow && (
                     <Box sx={{
-                        px: 1, pt: isReducedStats ? 2 : 0, pb: 1,
+                        // Room for the outlined Branch label, which sits above the field's box.
+                        px: 1, pt: 1.5, pb: 1,
                         flexShrink: 0,
                         backgroundColor: "#fbfaf6",
                         display: "flex",
@@ -258,17 +244,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     size="small"
                                     startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
                                     onClick={(e) => setDateRangeAnchorEl(e.currentTarget)}
-                                    sx={{
-                                        borderRadius: "9999px",
-                                        textTransform: "none",
-                                        fontWeight: 600,
-                                        px: 1.75,
-                                        height: 40,
-                                        color: "text.primary",
-                                        backgroundColor: "#fff",
-                                        borderColor: "#e0e0e0",
-                                        "&:hover": {borderColor: BRAND, backgroundColor: "#fff"},
-                                    }}
+                                    sx={PICKER_PILL_SX}
                                 >
                                     {formatStatDate(dateRange[0].startDate)} — {formatStatDate(dateRange[0].endDate)}
                                 </Button>
@@ -280,9 +256,13 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     onClose={() => setDateRangeAnchorEl(null)}
                                     range={dateRange}
                                     onRangeChange={setDateRange}
+                                    compare={{selection: compareSelection, onSelectionChange: setCompareSelection}}
                                     applyLabel="🔁 Refresh"
                                     onApply={() => {
                                         refresh();
+                                        setDashboardQuery(buildDashboardQuery(dateRange[0], compareSelection));
+                                        // Also reloads when the dates are unchanged: Refresh means "fetch again".
+                                        reloadDashboard();
                                         setDateRangeAnchorEl(null);
                                     }}
                                 />
@@ -295,17 +275,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     size="small"
                                     startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
                                     onClick={(e) => setMonthRangeAnchorEl(e.currentTarget)}
-                                    sx={{
-                                        borderRadius: "9999px",
-                                        textTransform: "none",
-                                        fontWeight: 600,
-                                        px: 1.75,
-                                        height: 40,
-                                        color: "text.primary",
-                                        backgroundColor: "#fff",
-                                        borderColor: "#e0e0e0",
-                                        "&:hover": {borderColor: BRAND, backgroundColor: "#fff"},
-                                    }}
+                                    sx={PICKER_PILL_SX}
                                 >
                                     {businessStats.rangeLabel}
                                 </Button>
@@ -337,15 +307,11 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                 }}>
                     {mode === "Performance" && (
                         <PerformanceTab
+                            dashboard={dashboard}
+                            selectedBranchCount={multiScope.selected.length}
                             rangeStats={rangeStats}
                             globalStats={globalStats}
-                            retentionStats={retentionStats}
                             sellStats={sellStats}
-                            deliveryAvailability={deliveryAvailability}
-                            deliveryAvailabilityScope={availabilityScope}
-                            selectedDate={selectedDate}
-                            onSelectedDateChange={setSelectedDate}
-                            onRefresh={refresh}
                         />
                     )}
                     {mode === "Business" && canSeeBusiness && (
@@ -377,10 +343,17 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             <PrepPlanTable branchIds={multiScope.selected.map(b => b.id)}/>
                             <DoughUsageTable rows={doughUsage}/>
                             <Box sx={{mt: 1}}/>
-                            <ConsumptionStatistics branchId={joinedConsumptionBranchIds}/>
+                            <ConsumptionStatistics branchId={joinedConsumptionBranchIds} role={role}/>
+                            <Box sx={{mt: 2}}/>
+                            <VendorSpendCard branchIds={allBranchIds}/>
                         </Box>
                     )}
-                    {mode === "Reports" && <VatReportCard branchId={singleScope.branch.id}/>}
+                    {mode === "Reports" && (
+                        <>
+                            <ReportsExportCard branchId={singleScope.branch.id} role={role}/>
+                            <VatReportCard branchId={singleScope.branch.id}/>
+                        </>
+                    )}
                     {mode === "Pricing" && (
                         <>
                             <ProductsTable role={role} onSettingsSaved={handleProductSettingsSaved}/>

@@ -66,7 +66,7 @@ describe("ConfigComponent branch selector", () => {
         renderConfig([BRANCH_A, BRANCH_B]);
         await waitFor(() => expect(branchSelector()).toBeTruthy());
 
-        await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Schedule" }));
 
         expect(branchSelector()).toBeTruthy();
     });

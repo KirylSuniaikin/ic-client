@@ -76,7 +76,7 @@ describe("ShiftTablePopup own scope", () => {
         // Rows load newest first: [12 (Nov 2), 11 (Nov 1)]. Delete the first, add a new one.
         const deleteButtons = screen.getAllByTestId("DeleteOutlineRoundedIcon");
         fireEvent.click(deleteButtons[0]);
-        fireEvent.click(screen.getByRole("button", { name: "Add" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add shift" }));
         await findRows(2);
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -98,7 +98,7 @@ describe("ShiftTablePopup own scope", () => {
         renderPopup();
         await findRows(0);
 
-        fireEvent.click(screen.getByRole("button", { name: "Add" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add shift" }));
         await findRows(1);
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -112,7 +112,7 @@ describe("ShiftTablePopup own scope", () => {
         mockSaveMine.mockResolvedValue(mine([entry(91, "2026-11-05")]));
         renderPopup();
         await findRows(0);
-        fireEvent.click(screen.getByRole("button", { name: "Add" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add shift" }));
         await findRows(1);
 
         fireEvent.click(screen.getByRole("button", { name: "Save" }));

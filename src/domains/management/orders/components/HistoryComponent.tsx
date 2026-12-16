@@ -1,11 +1,13 @@
 import React, {useEffect, useRef, useState} from "react";
 import { LoadingIndicator } from "../../../../shared/components/LoadingIndicator";
 import OrderCard from "./OrderCard";
-import {Box, IconButton, InputBase, Tooltip, Typography} from "@mui/material";
+import {Box, Chip, IconButton, InputBase, Tooltip, Typography} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import {Masonry} from "@mui/lab";
+import CalendarTodayRoundedIcon from "@mui/icons-material/CalendarTodayRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import {endOfDay, format, parseISO, startOfDay} from "date-fns";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import type { Order } from '../../../order/types';
 import {useDeleteOrder} from "../hooks/useDeleteOrder";
@@ -14,6 +16,11 @@ import {DeleteOrderDialog} from "./DeleteOrderDialog";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
 import type {IBranch} from "../../inventory/types";
+import {DateRangePickerPopover} from "../../statistics/components/performance/DateRangePickerPopover";
+import {formatStatRange} from "../../statistics/components/performance/statsFormat";
+import type {DateRangeState} from "../../statistics/types";
+import type {HistoryDateRange} from "../../../order/types";
+import {BRAND_RED} from "../../../../shared/utils/theme";
 
 // The search field has no mode switch -- what you type IS the filter, picked purely by shape.
 // Mirrors classifySearchInput() in useOrderHistory.ts; keep the two in sync.
@@ -38,6 +45,16 @@ const searchLegend = (
     </Box>
 );
 
+// What the calendar opens on: the applied range, or today when none is applied -- never a range
+// that was picked and then dismissed without Apply.
+function pickerRangeFor(applied: HistoryDateRange | null): DateRangeState[] {
+    if (applied === null) {
+        const now = new Date();
+        return [{startDate: startOfDay(now), endDate: endOfDay(now), key: "selection"}];
+    }
+    return [{startDate: parseISO(applied.startDate), endDate: parseISO(applied.finishDate), key: "selection"}];
+}
+
 interface HistoryComponentProps {
     onClose: () => void;
     selectedBranch: IBranch;
@@ -52,10 +69,14 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
         error,
         searchInput,
         setSearchInput,
+        dateRange,
+        setDateRange,
         loadMore,
     } = useOrderHistory(scopedBranch.id);
 
     const [searchOpen, setSearchOpen] = useState(false);
+    const [calendarAnchorEl, setCalendarAnchorEl] = useState<HTMLElement | null>(null);
+    const [pickerRange, setPickerRange] = useState<DateRangeState[]>(() => pickerRangeFor(null));
 
     const {deleteDialogOpen, orderToDelete, handleDeleteClick, confirmDelete, cancelDelete} =
         useDeleteOrder((id) => setOrders(prev => prev.filter((order: Order) => order.id !== id)));
@@ -88,9 +109,25 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
     const handleToggleSearch = (): void => {
         setSearchOpen(prev => {
             const next = !prev;
-            if (!next) setSearchInput("");
+            if (!next) {
+                setSearchInput("");
+                setDateRange(null);
+            }
             return next;
         });
+    };
+
+    const handleOpenCalendar = (event: React.MouseEvent<HTMLElement>): void => {
+        setPickerRange(pickerRangeFor(dateRange));
+        setCalendarAnchorEl(event.currentTarget);
+    };
+
+    const handleApplyRange = (): void => {
+        setDateRange({
+            startDate: format(pickerRange[0].startDate, "yyyy-MM-dd"),
+            finishDate: format(pickerRange[0].endDate, "yyyy-MM-dd"),
+        });
+        setCalendarAnchorEl(null);
     };
 
     if (error) return <div>Error: {error}</div>;
@@ -138,10 +175,14 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
                     backgroundColor: "#fbfaf6",
                     borderBottom: 1,
                     borderColor: "divider",
+                    // The range chip sits beside the input on a wide screen and wraps under it on a phone.
+                    display: "flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 1,
                 }}>
                     <InputBase
                         autoFocus
-                        fullWidth
                         placeholder="Search by order id, external id, telephone no, or customer name"
                         value={searchInput}
                         onChange={(e) => setSearchInput(e.target.value)}
@@ -151,6 +192,8 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
                             </Tooltip>
                         }
                         sx={{
+                            flex: "1 1 220px",
+                            minWidth: 0,
                             px: 1.5,
                             py: 0.5,
                             borderRadius: 2,
@@ -159,15 +202,48 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
                             borderColor: "divider",
                         }}
                     />
+                    <IconButton onClick={handleOpenCalendar} aria-label="filter by date" size="small">
+                        <CalendarTodayRoundedIcon fontSize="small" sx={{color: BRAND_RED}}/>
+                    </IconButton>
+                    {dateRange !== null && (
+                        <Chip
+                            data-testid="history-date-range-chip"
+                            size="small"
+                            variant="outlined"
+                            label={formatStatRange(dateRange.startDate, dateRange.finishDate)}
+                            onDelete={() => setDateRange(null)}
+                            deleteIcon={<CloseRoundedIcon/>}
+                            sx={{
+                                color: BRAND_RED,
+                                borderColor: BRAND_RED,
+                                "& .MuiChip-deleteIcon": {color: BRAND_RED},
+                            }}
+                        />
+                    )}
+                    <DateRangePickerPopover
+                        mode="range"
+                        id="history-date-range-popover"
+                        open={Boolean(calendarAnchorEl)}
+                        anchorEl={calendarAnchorEl}
+                        onClose={() => setCalendarAnchorEl(null)}
+                        range={pickerRange}
+                        onRangeChange={setPickerRange}
+                        applyLabel="Apply"
+                        onApply={handleApplyRange}
+                    />
                 </Box>
             )}
-            <Box sx={{
+            {/* No scroll anchoring: under the old Masonry layout it followed appended cards as they
+                were re-ordered and landed the list back on its first orders (owner, 19 Oct 2026). The
+                grid appends pages below what is on screen, so there is nothing to anchor. */}
+            <Box data-testid="history-scroll-list" sx={{
                 pt: 1,
                 pl: 1,
                 backgroundColor: "#fbfaf6",
                 flex: 1,
                 overflowY: 'auto',
                 overscrollBehaviorY: 'contain',
+                overflowAnchor: 'none',
                 width: '100%'
             }}>
             {/* Only the list is swapped for the spinner: a debounced search re-fetches on every
@@ -179,7 +255,28 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
             ) : sortedOrders.length === 0 ? (
                 <Typography sx={{p: 2, color: "text.secondary"}}>No orders found.</Typography>
             ) : (
-                <Masonry columns={{ xs: 1, sm: 2, md: 3, lg: 4 }} spacing={1} sequential>
+                // Rows rather than Masonry (owner, 24 Oct 2026): orders read left to right, newest
+                // first, and each row starts below the tallest ticket of the row above.
+                <Box
+                    data-testid="history-order-grid"
+                    sx={{
+                        display: "grid",
+                        gridTemplateColumns: {
+                            xs: "repeat(1, minmax(0, 1fr))",
+                            sm: "repeat(2, minmax(0, 1fr))",
+                            md: "repeat(3, minmax(0, 1fr))",
+                            lg: "repeat(4, minmax(0, 1fr))",
+                        },
+                        gap: 1,
+                        // OrderCard brings its own bottom margin for the live board; here the gap alone
+                        // spaces the tickets, 8px each way as under Masonry. "&&" outranks the card's
+                        // class whichever order emotion inserted the two in.
+                        "&& > *": {m: 0},
+                        // The scroll box is 100% wide plus its left padding, so its last 8px are off
+                        // screen; Masonry stopped short of them too.
+                        pr: 1,
+                    }}
+                >
                     {sortedOrders.map((order) => (
                         <OrderCard
                             key={order.id}
@@ -188,7 +285,7 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
                             isHistory={true}
                             onDeleteClick={() => {handleDeleteClick(order)}}/>
                     ))}
-                </Masonry>
+                </Box>
             )}
             <div ref={sentinelRef} data-testid="history-scroll-sentinel" style={{height: 1}}/>
             </Box>

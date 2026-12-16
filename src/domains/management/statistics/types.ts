@@ -3,6 +3,7 @@
 // board a manager reads one rider at a time would be worse than no aggregate.
 import type {NoOfferReason} from "../couriers/types";
 import type { MeasureUnit } from "../../../shared/utils/unitFormat";
+import type { WriteOffItemType, WriteOffReason, WriteOffReasonGroup } from "../writeoffs/types";
 
 export type DoughDailyUsageTO = {
     date: string;
@@ -19,11 +20,6 @@ export type DoughUsageRow = {
     doughType: string;
     isTotal?: boolean;
     [date: string]: string | number | boolean | undefined;
-};
-
-export type TopProduct = {
-    name: string;
-    quantity: number;
 };
 
 export type VatStatePayload = {
@@ -44,9 +40,38 @@ export type DateRangeState = {
     key: string;
 };
 
+// What the date-range stats are trended against. Resolved to concrete days by
+// utils/comparePeriod#resolveComparisonRange and sent as compare_start_date/compare_finish_date.
+export type CompareMode =
+    | "previousPeriod"
+    | "sameWeekdayLastWeek"
+    | "sameWeekOfPreviousMonth"
+    | "samePeriodLastYear"
+    | "custom";
+
+export type CompareSelection = {
+    mode: CompareMode;
+    // Only read in "custom" mode; kept when switching away so switching back restores it.
+    customRange?: {startDate: Date; endDate: Date};
+};
+
+// The resolved comparison window as sent to GET /api/get_statistics, `YYYY-MM-DD`.
+export type StatsCompareRange = {
+    startDate: string;
+    finishDate: string;
+};
+
+// One row per menu item NAME (sizes folded), every menu item including zero-sale ones, sorted by
+// `quantity` descending by the backend. Mirrors backend TopFiveProducts -- the name predates the
+// all-items list and is kept so the response shape stays stable.
 export type TopFiveProducts = {
     name: string;
+    // Total units: singleQuantity + comboQuantity.
     quantity: number;
+    // Units sold as their own order line.
+    singleQuantity: number;
+    // Units sold as a component inside a combo deal.
+    comboQuantity: number;
 };
 
 export type PreviousPeriod = {
@@ -240,6 +265,62 @@ export type BusinessStatsResponse = {
     kpi: KpiBlock[];
     costing: CostingCoverage;
     notices: string[];
+    writeOffs: WriteOffReport;
+};
+
+// Mirrors backend WriteOffMonthTO.ReasonTotal.
+export type WriteOffReasonTotal = {
+    reason: WriteOffReason;
+    label: string;
+    group: WriteOffReasonGroup;
+    total: number;          // costed lines only
+    lines: number;
+    uncostedLines: number;
+};
+
+// Mirrors backend WriteOffMonthTO. One per BusinessStatsResponse.months entry, same order.
+export type WriteOffMonth = {
+    period: string;
+    waste: number;
+    staffMeals: number;
+    compsMarketing: number;
+    ownerWithdrawalsInKind: number;
+    total: number;
+    lines: number;
+    uncostedLines: number;
+    importedLines: number;
+    byReason: WriteOffReasonTotal[];   // always all 10 reasons, server order
+};
+
+// Mirrors backend WriteOffReportTO.ItemTotal. Range-wide.
+export type WriteOffItemTotal = {
+    itemType: WriteOffItemType;
+    itemId: number | null;             // null once the item was deleted
+    itemName: string;
+    unit: MeasureUnit | null;
+    quantity: number | null;
+    totalCost: number;
+    lines: number;
+    uncostedLines: number;
+};
+
+// Mirrors backend WriteOffReportTO.StaffTotal. Range-wide. staffId null = a name typed on the sheet.
+export type WriteOffStaffTotal = {
+    staffId: number | null;
+    name: string;
+    totalCost: number;
+    lines: number;
+    uncostedLines: number;
+};
+
+// Mirrors backend WriteOffReportTO (BusinessStatsResponse.writeOffs).
+export type WriteOffReport = {
+    months: WriteOffMonth[];
+    total: number;
+    uncostedLines: number;
+    importedLines: number;
+    topItems: WriteOffItemTotal[];     // ≤ 10, cost descending
+    byStaff: WriteOffStaffTotal[];     // cost descending
 };
 
 export type ChannelPerformanceRow = {
@@ -339,12 +420,21 @@ export type CogsReconciliation = {
     inventoryDelta: number | null;
     movementCogs: number | null;
     recipeCogs: number | null;
-    // Positive means more was consumed than the recipes predict: waste, over-portioning or theft.
+    // movementCogs − recipeCogs − spoilage − otherWriteOffs (= − recordedWriteOffs). Positive: consumed
+    // beyond recipes and the write-off log. One of the three parts of ProfitAndLoss.cogs; null (never
+    // invented) when the month has no stock count.
     unexplainedVariance: number | null;
     variancePercentOfGrossRevenue: number | null;
-    // netProfit + recipeCogs − invoicePurchases: what the bank balance actually moved by.
+    // netProfit + cogs + otherWriteOffs − invoicePurchases (= netProfit + movementCogs − invoicePurchases
+    // with a stock count): what the bank balance actually moved by.
     netCashMovement: number | null;
     complete: boolean;
+    // Every write-off in the month at cost (Phase 2 FR11). Never null; 0 when none.
+    recordedWriteOffs: number;
+    // The WASTE group (spoilage, cancelled orders, testing) at cost. Never null; 0 when none.
+    spoilage: number;
+    // recordedWriteOffs − spoilage: staff meals, comps / marketing, withdrawals in kind. Never null.
+    otherWriteOffs: number;
 };
 
 export type ProfitAndLoss = {
@@ -352,8 +442,8 @@ export type ProfitAndLoss = {
     grossRevenue: number;
     appFees: number;
     netRevenue: number;
-    recipeCogs: number;
-    grossProfit: number;
+    recipeCogs: number;         // the recipe cards' estimate; a part of cogs, no longer the COGS line itself
+    grossProfit: number;        // netRevenue − cogs
     operatingExpenses: number;
     notApplicable: number;      // mirrors backend ProfitAndLossTO.notApplicable; a cost, positive
     operatingProfit: number;
@@ -365,6 +455,18 @@ export type ProfitAndLoss = {
     unclassified: number;
     reconciliation: CogsReconciliation;
     flags: string[];
+    // Never null; 0 when none. waste is INSIDE cogs; staffMeals and compsMarketing are INSIDE
+    // operatingExpenses (so that line ≠ the pivot's OPEX block total); ownerWithdrawalsInKind is INSIDE
+    // ownerWithdrawals.
+    waste: number;
+    staffMeals: number;
+    compsMarketing: number;
+    ownerWithdrawalsInKind: number;
+    // The P&L's COGS line: the ACTUAL cost of goods consumed. With a stock count it is
+    // movementCogs − staffMeals − compsMarketing − ownerWithdrawalsInKind = recipeCogs + waste +
+    // reconciliation.unexplainedVariance. Without one it is the estimate recipeCogs + waste and flags
+    // carries COGS_ESTIMATED_NO_STOCK_COUNT.
+    cogs: number;
 };
 
 export type Kpi = {
@@ -931,4 +1033,75 @@ export type CourierProductivitySingle = {
     splitDataSince: string;
     splitCoverage: MetricCoverage;
     row: CourierProductivityRow;
+};
+
+// The tabs of the owner's sheet-format workbook (GET /api/business-stats/export). Omitting the
+// list asks for every tab.
+export type BusinessExportSection =
+    "PNL" | "KPI" | "CHANNELS" | "INVENTORY_COGS" | "EXPENSES" | "COST_CARDS" | "WRITE_OFFS";
+
+export type ReportExportType = "SHIFTS" | "CONSUMPTION" | "PURCHASE" | "ACCOUNTING" | "BUSINESS_STATS" | "INVENTORY";
+
+// ---------------------------------------------------------------------------
+// Performance dashboard — mirrors backend GET /api/stats/dashboard.
+//
+// `total` and every branch carry the same Metrics shape for the period and the compare period, so
+// one set of helpers computes every ▲/▼ on the tab. A null is "cannot be computed" (no orders, no
+// prep times recorded) and must render as an em dash with a reason, never as a zero.
+// ---------------------------------------------------------------------------
+export type DashboardChannel = {
+    revenue: number;
+    orders: number;
+};
+
+export type DashboardChannels = {
+    pickUp: DashboardChannel;
+    delivery: DashboardChannel;
+    talabat: DashboardChannel;
+    keeta: DashboardChannel;
+};
+
+export type DashboardMetrics = {
+    revenue: number;
+    orders: number;
+    averageOrderValue: number | null;
+    channels: DashboardChannels;
+    newCustomers: number;
+    returningCustomers: number;
+    /** 0..1 */
+    returningOrderShare: number | null;
+    ordersPerCustomer: number | null;
+    /** 0..1 */
+    cameBackWithin30DaysShare: number | null;
+    averagePrepSeconds: number | null;
+};
+
+/** `YYYY-MM-DD`, as sent. */
+export type DashboardPeriod = {
+    startDate: string;
+    finishDate: string;
+};
+
+export type DashboardBranch = {
+    branchId: string;
+    branchName: string;
+    current: DashboardMetrics;
+    previous: DashboardMetrics;
+};
+
+export type DashboardResponse = {
+    period: DashboardPeriod;
+    comparePeriod: DashboardPeriod;
+    total: DashboardMetrics;
+    previousTotal: DashboardMetrics;
+    /** In branch_number order. */
+    branches: DashboardBranch[];
+};
+
+/** What GET /api/stats/dashboard is asked for. All dates `YYYY-MM-DD`. */
+export type DashboardQuery = {
+    startDate: string;
+    finishDate: string;
+    compareStartDate: string;
+    compareFinishDate: string;
 };
