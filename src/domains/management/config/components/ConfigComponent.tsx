@@ -16,6 +16,8 @@ import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import ScheduleView from "./ScheduleView";
 import DeliverySwitch from "./DeliverySwitch";
+import DoughWidgetSwitch from "./DoughWidgetSwitch";
+import StationsSwitch from "./StationsSwitch";
 import DeliveryZonesSection from "./DeliveryZonesSection";
 import PenaltiesView from "./PenaltiesView";
 import PayrollView from "./PayrollView";
@@ -69,8 +71,11 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     // shares the gate rather than having one of its own: every control on it calls
     // /api/management/delivery/**, which requires exactly those roles server-side, so a
     // separate rule here could only ever be wrong in one direction.
+    // A WORKSTATION is a kitchen tablet fixed to its own branch: availability only, no tab strip
+    // and no picker, whatever the branch scope would otherwise allow.
+    const isWorkstation = role === StaffRoles.WORKSTATION;
     const showScheduleToggle =
-        role === StaffRoles.MANAGER || hasCityAccess(role);
+        !isWorkstation && (role === StaffRoles.MANAGER || hasCityAccess(role));
     const [activeTab, setActiveTab] = useState<ConfigTab>("Menu");
     const [doughAvailability, setDoughAvailability] = useState<DoughAvailability>({
         S: true,
@@ -281,7 +286,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         <ManagementTopBar
             title="Config"
             onBack={onClose}
-            branchSelector={canSwitch && activeTab !== "Penalties" && activeTab !== "Payroll" ? (
+            branchSelector={canSwitch && !isWorkstation && activeTab !== "Penalties" && activeTab !== "Payroll" ? (
                 <BranchSelectorComponent
                     branches={branches}
                     selectedBranch={scopedBranch}
@@ -383,6 +388,16 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                         branchId={scopedBranch.id}
                         deliveryEnabled={scopedBranch.deliveryEnabled}
                     />
+                    <DoughWidgetSwitch
+                        branchId={scopedBranch.id}
+                        doughWidgetEnabled={scopedBranch.doughWidgetEnabled}
+                    />
+                    {hasCityAccess(role) && (
+                        <StationsSwitch
+                            branchId={scopedBranch.id}
+                            stationsEnabled={scopedBranch.stationsEnabled}
+                        />
+                    )}
                     <DeliveryZonesSection
                         branchId={scopedBranch.id}
                         branchLatitude={scopedBranch.latitude}

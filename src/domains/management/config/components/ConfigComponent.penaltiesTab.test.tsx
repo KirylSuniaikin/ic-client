@@ -112,7 +112,8 @@ describe("ConfigComponent Penalties tab", () => {
 
     it("renders PayrollView and hides the branch selector on the Payroll tab", async () => {
         renderConfig(StaffRoles.OWNER);
-        await waitFor(() => expect(branchSelector()).toBeTruthy());
+        await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
+        expect(branchSelector()).toBeTruthy();
 
         await userEvent.click(screen.getByRole("button", { name: "Payroll" }));
 

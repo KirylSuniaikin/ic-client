@@ -18,7 +18,7 @@ export type AdminNavDrawerProps = {
     role: StaffRolesType | null;
     userName: string;
     // The six site-action props go together: the pinned Cash/Shift buttons render only when all
-    // are supplied (the COOK shell supplies them; a shell without them gets no buttons).
+    // are supplied (a shell without them gets no buttons); only a MANAGER ever sees them.
     cashStage?: string;
     shiftStage?: string;
     onCashClick?: (stage?: string) => void;
@@ -43,8 +43,9 @@ export default function AdminNavDrawer({
                                             handlers,
                                             activeTab,
                                         }: AdminNavDrawerProps): JSX.Element {
-    // Neither role may submit shift events: the backend 403s both on send_shift_event.
-    const mayUseShiftButtons = role !== StaffRoles.REVIEWER && role !== StaffRoles.WORKSTATION;
+    // Open/close and cash count are a MANAGER's own duty: the backend 403s every other role on
+    // send_shift_event.
+    const mayUseShiftButtons = role === StaffRoles.MANAGER;
     const sections = buildAdminNavSections(role, handlers, activeTab);
 
     // Assumed: every row in the drawer — including the promoted Cash/Shift buttons — closes the

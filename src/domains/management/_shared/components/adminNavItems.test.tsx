@@ -33,20 +33,56 @@ describe("buildAdminNavSections", () => {
         expect(sections.map(s => s.title)).toEqual(["Operations", "Money", "Management"]);
     });
 
-    it("gives a MANAGER the full manager item set, minus Logout (pinned separately)", () => {
-        const sections = buildAdminNavSections(StaffRoles.MANAGER, makeHandlers());
+    const MANAGER_ROWS = [
+        "Shifts", "Order History", "Statistics", "Config",
+        "Inventory", "Purchase", "Cash Register", "Blacklist",
+        "Account Manager", "Delivery",
+    ];
 
-        expect(labelsOf(sections).sort()).toEqual(
-            [
-                "New Order", "Shifts", "Order History", "Statistics", "Config",
-                "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
-                "Account Manager", "Task Board",
-                // The dispatcher board (DELIVERY_SPEC.md §4), manager-and-up like Account
-                // Manager and behind the same class of backend gate.
-                "Delivery",
-            ].sort()
-        );
-        expect(labelsOf(sections)).not.toContain("Logout");
+    // The §6 matrix, one row per role, on the order desk. Spoilage is deliberately absent.
+    it.each([
+        [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config"]],
+        [StaffRoles.COOK, ["Shifts"]],
+        [StaffRoles.MANAGER, [...MANAGER_ROWS, "Task Board"]],
+        [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board"]],
+        [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board"]],
+        [StaffRoles.REVIEWER, ["Order History"]],
+    ])("shows role %s exactly its matrix row set", (role, expected) => {
+        const labels = labelsOf(buildAdminNavSections(role, makeHandlers(), "orders"));
+
+        expect([...labels].sort()).toEqual([...expected].sort());
+        expect(labels).not.toContain("Logout");
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.COOK, StaffRoles.WORKSTATION])(
+        "shows no Accounting row to role %s",
+        role => {
+            expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Accounting");
+        }
+    );
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER])(
+        "shows no New Order row to role %s",
+        role => {
+            expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("New Order");
+        }
+    );
+
+    it("offers Order Board on the task board to SUPER_MANAGER and OWNER but not to MANAGER", () => {
+        const onBoard = (role: StaffRoles): string[] =>
+            labelsOf(buildAdminNavSections(role, makeHandlers(), "board"));
+
+        expect(onBoard(StaffRoles.SUPER_MANAGER)).toContain("Order Board");
+        expect(onBoard(StaffRoles.OWNER)).toContain("Order Board");
+        expect(onBoard(StaffRoles.MANAGER)).not.toContain("Order Board");
+    });
+
+    it("gives a MANAGER on the task board a Team row back to the team screen", () => {
+        const labels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers(), "board"));
+
+        expect(labels).toContain("Team");
+        expect(labels).not.toContain("Order Board");
+        expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers(), "board"))).not.toContain("Team");
     });
 
     // The board is the one item a null role does NOT inherit from the manager default: it is
@@ -65,10 +101,10 @@ describe("buildAdminNavSections", () => {
         expect(labelsOf(sections)).toEqual(["Shifts"]);
     });
 
-    it("gives a WORKSTATION exactly New Order and Order History, and no Shifts", () => {
+    it("gives a WORKSTATION exactly New Order, Order History and Config, and no Shifts", () => {
         const sections = buildAdminNavSections(StaffRoles.WORKSTATION, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(["New Order", "Order History"]);
+        expect(labelsOf(sections).sort()).toEqual(["Config", "New Order", "Order History"]);
         expect(labelsOf(sections)).not.toContain("Shifts");
     });
 
@@ -167,7 +203,7 @@ describe("buildAdminNavSections", () => {
         });
 
         it("offers Order Board while the task board is showing", () => {
-            const sections = buildAdminNavSections(StaffRoles.MANAGER, makeHandlers(), "board");
+            const sections = buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers(), "board");
             const operations = sections.find(s => s.title === "Operations");
 
             expect(operations?.items.map(i => i.label)).toContain("Order Board");

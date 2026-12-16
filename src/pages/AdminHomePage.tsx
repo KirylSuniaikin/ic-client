@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { LoadingIndicator } from "../shared/components/LoadingIndicator";
 import { useAuth } from "../domains/auth/context/AuthProvider";
 import {StaffRoles, isManagerRole} from "../domains/auth/types";
+import type { UseAdminOrdersResult } from "../domains/management/orders/hooks/useAdminOrders";
 import { useAdminOrders } from "../domains/management/orders/hooks/useAdminOrders";
 import { useDough } from "../domains/management/dough/hooks/useDough";
 import { useDeleteOrder } from "../domains/management/orders/hooks/useDeleteOrder";
@@ -12,6 +13,7 @@ import { useAdminBranchInit } from "../domains/management/_shared/hooks/useBranc
 import { ManagementBranchScopeProvider } from "../domains/management/_shared/context/ManagementBranchScope";
 import { useWakeLock } from "../domains/management/_shared/hooks/useWakeLock";
 import { useAlertAudio } from "../domains/management/_shared/hooks/useAlertAudio";
+import type { AdminTabKey } from "../domains/management/_shared/hooks/useAdminUIState";
 import { useAdminUIState } from "../domains/management/_shared/hooks/useAdminUIState";
 import OrderCard from "../domains/management/orders/components/OrderCard";
 import AdminTopbar from "../domains/management/orders/components/AdminTopbar";
@@ -31,6 +33,12 @@ import TaskBoardScreen from "../domains/management/tasks/components/TaskBoardScr
 import { ExternalOrderAlert } from "../domains/management/orders/components/ExternalOrderAlert";
 import { EditedOrderAlert } from "../domains/management/orders/components/EditedOrderAlert";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
+import StationScreen from "../domains/management/stations/components/StationScreen";
+import TeamScreen from "../domains/management/team/components/TeamScreen";
+import StationSelect from "../domains/management/stations/components/StationSelect";
+import { useSelectedStation } from "../domains/management/stations/hooks/useSelectedStation";
+import { getBranchInfo } from "../shared/api/management";
+import { logger } from "../shared/utils/logger";
 
 // task-spec.md Sub-task D3: `?taskCardId=&assigneeId=` from a Telegram-clicked deep link.
 // Both optional; undefined (not thrown) on absent/invalid input, since a malformed or stale link
@@ -44,6 +52,21 @@ function parseOptionalId(raw: string | null): number | undefined {
     if (raw.trim().length === 0) return undefined;
     const parsed = Number(raw);
     return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+// MANAGER, SUPER_MANAGER and OWNER only watch the order board; the kitchen tablet owns printing and
+// the new-order alarm. A module-level wrapper (not a conditional argument) keeps the call to
+// useAdminOrders unconditional-looking and its signature untouched for the other roles.
+function useQuietAdminOrders(branchId: string | null, stopSound: () => void, enabled: boolean): UseAdminOrdersResult {
+    return useAdminOrders(branchId, stopSound, enabled, false);
+}
+
+// A MANAGER's order board is hidden (their main screen is the team screen), so the toggle moves
+// them between the team screen and the task board; the city-level roles move between the task
+// board and the live order board.
+function nextSurface(role: StaffRoles | null, current: AdminTabKey): AdminTabKey {
+    if (role === StaffRoles.MANAGER) return current === 'board' ? 'team' : 'board';
+    return current === 'board' ? 'orders' : 'board';
 }
 
 function AdminHomePage(): JSX.Element {
@@ -84,16 +107,27 @@ function AdminHomePage(): JSX.Element {
     const audioStopRef = useRef<() => void>(() => {});
     const stopSoundProxy = (): void => audioStopRef.current();
     const isReviewer = role === StaffRoles.REVIEWER;
+    // The kitchen tablet swaps the order-card grid for one station at a time; every other role
+    // keeps today's board. useAdminOrders stays live either way (printing, alerts, payment).
+    const isWorkstation = role === StaffRoles.WORKSTATION;
+    // Unknown (undefined) counts as off: only an explicit true runs the station flow.
+    const showStations = isWorkstation && selectedBranch?.stationsEnabled === true;
+    const [station, setStation] = useSelectedStation();
     const isBoardEligible = isManagerRole(role);
+    const showTeamPanel = role === StaffRoles.MANAGER && ui.activeAdminTab === 'team';
     const showBoardPanel = isBoardEligible && ui.activeAdminTab === 'board';
     // The order desk's STOMP subscriptions live only while the order desk is on screen. Flipping
     // this tears the subscriptions down (`enabled` is in useAdminOrders' effect deps) and flipping
     // it back re-subscribes AND refetches, which matters because STOMP topics are not durable —
     // every frame published while the board was open is gone for good.
-    const ordersLive = !isReviewer && ui.activeAdminTab === 'orders';
+    // The team screen keeps it live too: the manager's open/close buttons read their stage from it.
+    const ordersLive = !isReviewer && (ui.activeAdminTab === 'orders' || ui.activeAdminTab === 'team');
+    const isQuietRole = isManagerRole(role);
+    // Role is fixed for the life of the page, so this always resolves to the same hook.
+    const useOrders = isQuietRole ? useQuietAdminOrders : useAdminOrders;
     const { orders, setOrders, alertOrder, setAlertOrder, editedOrder, setEditedOrder, workloadLevel, setWorkloadLevel,
         cashStage, eventStage, doughStatus, setDoughStatus, doughAlertOpen, doughAlertMessage, clearDoughAlert, loading, refreshOrderParts,
-    } = useAdminOrders(selectedBranchIdStr, stopSoundProxy, ordersLive);
+    } = useOrders(selectedBranchIdStr, stopSoundProxy, ordersLive);
     const { stopSound } = useAlertAudio(alertOrder, editedOrder);
     audioStopRef.current = stopSound;
     const { deleteDialogOpen, orderToDelete, handleDeleteClick, confirmDelete, cancelDelete } = useDeleteOrder(id => setOrders(prev => prev.filter(o => o.id !== id)));
@@ -103,7 +137,8 @@ function AdminHomePage(): JSX.Element {
     const orderActions = useOrderActions({ setAlertOrder, setOrders });
     useWakeLock();
     useClosingAlarm(true);
-    useEffect(() => { void (async (): Promise<void> => { await BluetoothPrinterService.init(); await BluetoothPrinterService.connect(); BluetoothPrinterService.startConnectionMonitor(); })(); }, []);
+    // Only the roles that print tickets need the printer link.
+    useEffect(() => { if (isQuietRole) return; void (async (): Promise<void> => { await BluetoothPrinterService.init(); await BluetoothPrinterService.connect(); BluetoothPrinterService.startConnectionMonitor(); })(); }, [isQuietRole]);
     // Opening the board silences the order desk. Tearing down the subscriptions (ordersLive) stops
     // NEW alerts arriving, but an alert raised in the moment before the switch would otherwise keep
     // ringing and leave its popup sitting over the board — so the pending ones are cleared here.
@@ -116,10 +151,28 @@ function AdminHomePage(): JSX.Element {
     // Only blank the page for the very first load. Every switch back to the order desk re-enables
     // useAdminOrders and so re-raises `loading`; without the orders check that would flash a
     // full-screen spinner — tabs and all — on each tab change.
-    if (loading && orders.length === 0) return <LoadingIndicator minHeight="100dvh" />;
+    // The team screen shows no orders (it only reads the shift stage), so it never waits on them.
+    if (loading && orders.length === 0 && !showTeamPanel) return <LoadingIndicator minHeight="100dvh" />;
     if (branchError) return <div>Error: {branchError}</div>;
     const sortedOrders = [...orders].sort((a, b) => new Date(a.order_created).getTime() - new Date(b.order_created).getTime());
     const branchForComponents = selectedBranch ? { ...selectedBranch, id: String(selectedBranch.id) } : null; // id: string for History/Config
+    const doughSection = selectedBranch ? (
+        <DoughSection branchId={String(selectedBranch.id)}
+            inventory={doughStatus ?? { S: 0, M: 0, L: 0, Brick: 0 }}
+            availability={doughStatus?.availability ?? { S: false, M: false, L: false, "Brick dough": false }}
+            onInventoryChange={onDoughInventoryChange} onAvailabilityToggle={onDoughAvailabilityToggle} loading={doughLoading} card />
+    ) : null;
+    // Runs once per failed station call (never from an effect): the fresh flag decides board vs stations.
+    const handleStationsForbidden = (): void => {
+        if (!selectedBranch) return;
+        void (async (): Promise<void> => {
+            try {
+                setSelectedBranch(await getBranchInfo(String(selectedBranch.id)));
+            } catch (e) {
+                logger.error("Branch refetch after a stations refusal failed:", e);
+            }
+        })();
+    };
     const handlePaymentSuccess = (orderId: string): void => setOrders(prev => prev.map(o => o.id === orderId ? { ...o, isPaid: true } : o));
     return (
         <LtrBoundary>
@@ -147,22 +200,31 @@ function AdminHomePage(): JSX.Element {
                     onAccountingOpen={() => ui.setAccountingOpen(true)} onAccountManagerOpen={() => ui.setAccountManagerOpen(true)}
                     onCourierDispatcherOpen={() => ui.setCourierDispatcherOpen(true)}
                     activeTab={ui.activeAdminTab}
-                    onSwitchSurface={() => ui.setActiveAdminTab(ui.activeAdminTab === 'board' ? 'orders' : 'board')}
+                    onSwitchSurface={() => ui.setActiveAdminTab(nextSurface(role, ui.activeAdminTab))}
                     role={role} logout={logout} userName={fullName ?? username ?? ""}
+                    stationSelector={showStations ? <StationSelect value={station} onChange={setStation} /> : undefined}
                 />
             )}
             {selectedBranch && (<>
                 <ShiftPopup isOpen={ui.shiftPopupOpen} onClose={() => ui.setShiftPopupOpen(false)} stage={eventStage} branchId={String(selectedBranch.id)} />
                 <CashPopup isOpen={ui.cashPopupOpen} onClose={() => ui.setCashPopupOpen(false)} stage={cashStage} branchId={String(selectedBranch.id)} onCashWarning={ui.setCashWarning} />
             </>)}
-            {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && !isReviewer && !showBoardPanel && (
+            {showStations && selectedBranch && !ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && (
+                <StationScreen
+                    branchId={String(selectedBranch.id)}
+                    station={station}
+                    orders={sortedOrders}
+                    doughSection={doughSection}
+                    onPay={o => { ui.setSelectedOrder(o); ui.setPaymentDialogOpen(true); }}
+                    onPickedUp={o => setOrders(prev => prev.filter(x => x.id !== o.id))}
+                    onStationsForbidden={handleStationsForbidden}
+                />
+            )}
+            {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && !isReviewer && !showBoardPanel && !showTeamPanel && !showStations && (!isWorkstation || selectedBranch) && (
                 <Box sx={{ p: 1, boxSizing: 'border-box', backgroundColor: "#fbfaf6", minHeight: '100vh', width: '100%',
                     display: 'grid', gridTemplateColumns: { xs: 'repeat(1, 1fr)', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: 'repeat(4, 1fr)' },
                     gap: 1, gridAutoRows: 'max-content' }}>
-                    {selectedBranch && <DoughSection branchId={String(selectedBranch.id)}
-                        inventory={doughStatus ?? { S: 0, M: 0, L: 0, Brick: 0 }}
-                        availability={doughStatus?.availability ?? { S: false, M: false, L: false, "Brick dough": false }}
-                        onInventoryChange={onDoughInventoryChange} onAvailabilityToggle={onDoughAvailabilityToggle} loading={doughLoading} card />}
+                    {doughSection}
                     {sortedOrders.map(order => <OrderCard key={order.id} order={order}
                         onReadyClick={o => setOrders(prev => prev.map(x => x.id === o.id ? { ...x, status: "Ready" } : x))}
                         onDeleteClick={() => handleDeleteClick(order)}
@@ -171,6 +233,9 @@ function AdminHomePage(): JSX.Element {
                         onOvenClick={o => setOrders(prev => prev.map(x => x.id === o.id ? { ...x, status: "Oven" } : x))}
                         onPartHandOverConflict={id => { void refreshOrderParts(id); }} />)}
                 </Box>
+            )}
+            {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && showTeamPanel && branchForComponents && (
+                <TeamScreen branch={branchForComponents} role={role} />
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && !isReviewer && showBoardPanel && (
                 <TaskBoardScreen

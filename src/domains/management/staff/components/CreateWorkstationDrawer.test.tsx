@@ -25,9 +25,9 @@ jest.mock("../../../auth/context/AuthProvider", () => ({
 }));
 
 type Branch = { id: string; externalId: string; branchNo: number; branchName: string; locale: string };
-const mockFetchAllBranches = jest.fn<Promise<Branch[]>, []>();
+const mockFetchAccessibleBranches = jest.fn<Promise<Branch[]>, [boolean]>();
 jest.mock("../../../../shared/api/management", () => ({
-    fetchAllBranches: () => mockFetchAllBranches(),
+    fetchAccessibleBranches: (includeInactive: boolean) => mockFetchAccessibleBranches(includeInactive),
 }));
 
 jest.mock("../utils/copyToClipboard");
@@ -49,7 +49,7 @@ describe("CreateWorkstationDrawer", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUseAuth.mockReturnValue({ role: StaffRoles.MANAGER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([]);
+        mockFetchAccessibleBranches.mockResolvedValue([]);
         mockCopyToClipboard.mockResolvedValue(undefined);
     });
 
@@ -96,17 +96,18 @@ describe("CreateWorkstationDrawer", () => {
         render(<CreateWorkstationDrawer open onClose={jest.fn()} create={makeCreate()} />);
 
         expect(screen.queryByTestId("create-workstation-branch-select")).toBeNull();
-        expect(mockFetchAllBranches).not.toHaveBeenCalled();
+        expect(mockFetchAccessibleBranches).not.toHaveBeenCalled();
     });
 
     it("renders a branch select for a city role and sends the chosen branch", async () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
+        mockFetchAccessibleBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
         const create = makeCreate().mockResolvedValue(created("ws-saar-1"));
 
         render(<CreateWorkstationDrawer open onClose={jest.fn()} create={create} defaultBranchId="branch-2" />);
 
         await waitFor(() => expect(screen.getByTestId("create-workstation-branch-select")).toBeTruthy());
+        expect(mockFetchAccessibleBranches).toHaveBeenCalledWith(false);
         fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
         await waitFor(() => expect((screen.getByTestId("create-workstation-submit") as HTMLButtonElement).disabled).toBe(false));
         fireEvent.click(screen.getByTestId("create-workstation-submit"));

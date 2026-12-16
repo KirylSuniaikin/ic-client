@@ -13,7 +13,8 @@ import TwoWheelerOutlinedIcon from "@mui/icons-material/TwoWheelerOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
-import { StaffRoles, isManagerRole } from "../../../auth/types";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import { StaffRoles, hasCityAccess, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
 
@@ -68,36 +69,45 @@ export function buildAdminNavSections(
     const isReviewer = role === StaffRoles.REVIEWER;
     const isCook = role === StaffRoles.COOK;
     const isWorkstation = role === StaffRoles.WORKSTATION;
+    const isOwner = role === StaffRoles.OWNER;
 
-    // Mirrors the former reviewerItems / cookItems / managerItems membership
-    // (minus Logout, which is no longer part of the flat/sectioned item list).
-    // A kitchen tablet (WORKSTATION) only runs the order desk; a COOK's personal account only
-    // reaches its own shifts. Both sets match what the backend allowlists for the role.
+    // Membership follows the role matrix (KITCHEN_STATIONS_SPEC section 6). A kitchen tablet
+    // (WORKSTATION) runs the order desk and its own item availability (Config); a COOK's
+    // personal account only reaches its own shifts; managers and up never take orders (no New
+    // Order) and Accounting is the owner's alone. All sets match what the backend allowlists.
+    const managerLabels: string[] = [
+        "Shifts", "Order History", "Statistics", "Config",
+        "Inventory", "Purchase", "Cash Register", "Blacklist",
+        // Manager-and-up only, matching the backend gate on /api/staff/**.
+        "Account Manager",
+        // Manager-and-up, matching the backend gate on /api/management/delivery/**.
+        "Delivery",
+    ];
     const visibleLabels: Set<string> = isReviewer
         ? new Set(["Order History"])
         : isWorkstation
-            ? new Set(["New Order", "Order History"])
+            ? new Set(["New Order", "Order History", "Config"])
             : isCook
                 ? new Set(["Shifts"])
-                : new Set([
-                    "New Order", "Shifts", "Order History", "Statistics", "Config",
-                    "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
-                    // Manager-and-up only, matching the backend gate on /api/staff/**. A COOK
-                    // reaching it would only be 403'd.
-                    "Account Manager",
-                    // Manager-and-up, matching the backend gate on /api/management/delivery/**.
-                    "Delivery",
-                ]);
+                : new Set(isOwner ? [...managerLabels, "Accounting"] : managerLabels);
 
-    // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. The
-    // board is manager-and-up only, which is the same gate AdminHomePage puts on rendering it --
-    // below that the row would switch to a surface that never appears.
+    // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. A
+    // MANAGER's order board is hidden (their main screen is the team screen), so only the
+    // city-level roles are offered the way back to the order board.
     const onSwitchSurface = handlers.onSwitchSurface;
-    const surfaceToggle: AdminNavItem[] = isManagerRole(role) && onSwitchSurface
-        ? [activeTab === "board"
-            ? {label: "Order Board", icon: <DashboardOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface}
-            : {label: "Task Board", icon: <ViewKanbanOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface}]
-        : [];
+    const surfaceToggle: AdminNavItem[] = [];
+    if (onSwitchSurface) {
+        if (activeTab === "board") {
+            if (hasCityAccess(role)) {
+                surfaceToggle.push({label: "Order Board", icon: <DashboardOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
+            } else if (role === StaffRoles.MANAGER) {
+                // Their main screen is the team screen; without this row the task board is a dead end.
+                surfaceToggle.push({label: "Team", icon: <GroupsOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
+            }
+        } else if (isManagerRole(role)) {
+            surfaceToggle.push({label: "Task Board", icon: <ViewKanbanOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
+        }
+    }
 
     const operations: AdminNavCandidate[] = [
         {label: "New Order", icon: <AddIcon fontSize="small"/>, onClick: handlers.onGoToMenu},

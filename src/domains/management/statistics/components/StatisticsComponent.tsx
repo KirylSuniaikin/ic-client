@@ -52,6 +52,10 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     // Performance, Delivery and Shifts share the same audience: a branch manager sees their own
     // branch's figures, a city-level role sees whichever branches they select.
     const canSeePerformance = role === StaffRoles.MANAGER || hasCityAccess(role);
+    // Branch managers and city managers get the Performance tab only; every other tab is OWNER's.
+    // The backend still lets them call the other statistics endpoints (D6), so this is a UI
+    // narrowing, not a security gate. With a single tab there is nothing to switch, so no strip.
+    const isReducedStats = role === StaffRoles.MANAGER || role === StaffRoles.SUPER_MANAGER;
 
     const {
         loading,
@@ -134,7 +138,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         : formatStatRange(deliveryChainScope.startDate, deliveryChainScope.finishDate);
 
     const showMultiBranchControl =
-        (mode === "Performance" || mode === "Delivery" || mode === "Consumption") && multiScope.canSwitch;
+        (mode === "Performance" || mode === "Delivery" || mode === "Consumption") && multiScope.canSwitch
+        && role !== StaffRoles.MANAGER;
     const showSingleBranchControl = (mode === "Reports" || mode === "Shifts") && singleScope.canSwitch;
     // Delivery reads the same range as Performance -- both grids are fetched by the same
     // refresh, so hiding the picker on one of them would leave a range nobody could change.
@@ -166,7 +171,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                 p: 1,
                 backgroundColor: "#fbfaf6"
             }}>
-                <Box sx={{
+                {!isReducedStats && <Box sx={{
                     px: 1, pt: 2, pb: 1,
                     flexShrink: 0,
                     backgroundColor: "#fbfaf6",
@@ -216,15 +221,15 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         <ToggleButton value="Consumption">Consumption</ToggleButton>
                         <ToggleButton value="Pricing">Pricing</ToggleButton>
                         <ToggleButton value="Reports">Reports</ToggleButton>
-                        {(role === StaffRoles.MANAGER || hasCityAccess(role)) && (
+                        {hasCityAccess(role) && (
                             <ToggleButton value="Shifts">Shifts</ToggleButton>
                         )}
                     </ToggleButtonGroup>
-                </Box>
+                </Box>}
 
                 {showFilterRow && (
                     <Box sx={{
-                        px: 1, pb: 1,
+                        px: 1, pt: isReducedStats ? 2 : 0, pb: 1,
                         flexShrink: 0,
                         backgroundColor: "#fbfaf6",
                         display: "flex",

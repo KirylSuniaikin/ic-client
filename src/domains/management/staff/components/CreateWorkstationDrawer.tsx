@@ -2,7 +2,7 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { logger } from "../../../../shared/utils/logger";
-import { fetchAllBranches } from "../../../../shared/api/management";
+import { fetchAccessibleBranches } from "../../../../shared/api/management";
 import { useAuth } from "../../../auth/context/AuthProvider";
 import { hasCityAccess } from "../../../auth/types";
 import ResponsiveSheet, { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
@@ -42,7 +42,7 @@ export default function CreateWorkstationDrawer({ open, onClose, create, default
     useEffect(() => {
         if (!open || !cityAccess) return;
         let cancelled = false;
-        fetchAllBranches()
+        fetchAccessibleBranches(false)
             .then(all => { if (!cancelled) setBranches(all); })
             .catch(err => {
                 if (cancelled) return;

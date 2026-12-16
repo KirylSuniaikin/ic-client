@@ -23,7 +23,7 @@ import type {
     VendorTO
 } from "../../../domains/management/purchases/types";
 import type {
-    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, DeliveryEnabledResponse, PdfDownload
+    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload
 } from '../management';
 import type {
     CancelViolationRequest,
@@ -102,6 +102,7 @@ import type {
 export const initiateAuth = jest.fn<Promise<Response>, [AuthRequest]>();
 
 export const fetchAllBranches = jest.fn<Promise<IBranch[]>, []>();
+export const fetchAccessibleBranches = jest.fn<Promise<IBranch[]>, [boolean]>();
 export const getBranchInfo = jest.fn<Promise<IBranch>, [string]>();
 
 export const getAllBannedCstmrs = jest.fn<Promise<BlackListCstmr[]>, []>();
@@ -109,6 +110,8 @@ export const getAllBannedCstmrs = jest.fn<Promise<BlackListCstmr[]>, []>();
 export const getWorkingHours = jest.fn<Promise<WorkingHoursResponse | null>, [string]>();
 export const putWorkingHours = jest.fn<Promise<WorkingHoursResponse>, [WorkingHoursRequest]>();
 export const putDeliveryEnabled = jest.fn<Promise<DeliveryEnabledResponse>, [string, boolean]>();
+export const putDoughWidgetEnabled = jest.fn<Promise<DoughWidgetEnabledResponse>, [string, boolean]>();
+export const putStationsEnabled = jest.fn<Promise<StationsEnabledResponse>, [string, boolean]>();
 
 // Purchase/Inventory popups (Phase 2 — decimal-placeholder component tests).
 export const fetchProducts = jest.fn<Promise<ProductTO[]>, []>();

@@ -11,6 +11,7 @@ import {
     Typography,
 } from "@mui/material";
 import {useState} from "react";
+import type {ReactNode} from "react";
 import MenuIcon from "@mui/icons-material/Menu";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import {updateWorkload} from "../../../../shared/api/public";
@@ -55,6 +56,8 @@ interface AdminTopbarProps {
     role: StaffRolesType | null;
     logout: () => void;
     userName: string;
+    /** Workstation only: the station dropdown. Rendered when supplied, absent for every other role. */
+    stationSelector?: ReactNode;
 }
 
 export default function AdminTopbar({
@@ -85,7 +88,8 @@ export default function AdminTopbar({
                                         onSwitchSurface,
                                         role,
                                         logout,
-                                        userName
+                                        userName,
+                                        stationSelector
                                     }: AdminTopbarProps): JSX.Element {
     const [navOpen, setNavOpen] = useState<boolean>(false);
     const [profileOpen, setProfileOpen] = useState<boolean>(false);
@@ -211,6 +215,8 @@ export default function AdminTopbar({
             <Box sx={{flexGrow: 1}}/>
 
             <Box sx={{display: "flex", gap: 1, alignItems: "center"}}>
+
+                {stationSelector}
 
                 {hasCityAccess(role) && !onBoard && (
                     <BranchSelectorComponent

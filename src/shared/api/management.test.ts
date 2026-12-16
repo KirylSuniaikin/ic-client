@@ -10,6 +10,7 @@ import {
     fetchCurrentPrepPlan,
     generatePrepPlan,
     fetchAllBranches,
+    fetchAccessibleBranches,
     getReports,
     initiateAuth,
     fetchProducts,
@@ -164,6 +165,23 @@ describe("generatePrepPlan", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 400 }));
 
         await expect(generatePrepPlan({ branchId: "1" })).rejects.toThrow();
+    });
+});
+
+describe("fetchAccessibleBranches", () => {
+    it("calls accessible_branches with the includeInactive flag", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+
+        await fetchAccessibleBranches(true);
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/branch/accessible_branches?includeInactive=true");
+    });
+
+    it("throws on non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(fetchAccessibleBranches(false)).rejects.toThrow();
     });
 });
 

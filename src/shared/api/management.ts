@@ -144,6 +144,16 @@ export async function fetchAllBranches(): Promise<IBranch[]> {
     return (await res.json()) as IBranch[];
 }
 
+export async function fetchAccessibleBranches(includeInactive: boolean): Promise<IBranch[]> {
+    const res = await authFetch(
+        BASE_URL + `/branch/accessible_branches?includeInactive=${includeInactive}`,
+        { headers: { Accept: "application/json" } },
+        { retryDelaysMs: FETCH_BRANCHES_RETRY_DELAYS_MS }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as IBranch[];
+}
+
 export async function createReport(payload: {
     inventoryProducts: { storageQuantity: number; kitchenQuantity: number; finalPrice: number; id: number }[];
     finalPrice: number;
@@ -1390,6 +1400,48 @@ export async function putDeliveryEnabled(
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ branchId, deliveryEnabled }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export type DoughWidgetEnabledResponse = {
+    branchId: string;
+    doughWidgetEnabled: boolean;
+};
+
+/**
+ * Per-branch switch for the dough count shown on the Dough station of the kitchen tablets.
+ */
+export async function putDoughWidgetEnabled(
+    branchId: string,
+    doughWidgetEnabled: boolean
+): Promise<DoughWidgetEnabledResponse> {
+    const res = await authFetch(BASE_URL + "/branch/update_dough_widget_enabled", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId, doughWidgetEnabled }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export type StationsEnabledResponse = {
+    branchId: string;
+    stationsEnabled: boolean;
+};
+
+/**
+ * Per-branch switch for the kitchen station screens on the kitchen tablets.
+ */
+export async function putStationsEnabled(
+    branchId: string,
+    stationsEnabled: boolean
+): Promise<StationsEnabledResponse> {
+    const res = await authFetch(BASE_URL + "/branch/update_stations_enabled", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId, stationsEnabled }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();

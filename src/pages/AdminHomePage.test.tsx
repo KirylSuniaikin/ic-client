@@ -1,9 +1,10 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor, act } from "@testing-library/react";
 import type { RenderResult } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { StaffRoles } from "../domains/auth/types";
+import type { Order } from "../domains/order/types";
 import type { IBranch } from "../domains/management/inventory/types";
 import type { UseAdminOrdersResult } from "../domains/management/orders/hooks/useAdminOrders";
 import type { UseDoughResult } from "../domains/management/dough/hooks/useDough";
@@ -25,13 +26,15 @@ import type { AuthContextType } from "../domains/auth/types";
 
 // Stands in for the nav drawer rows that are the only way into these surfaces now that neither
 // is a tab. `activeTab` is echoed out so the switch's direction can be asserted.
-function mockAdminTopbar({ onAccountManagerOpen, activeTab, onSwitchSurface }: {
+function mockAdminTopbar({ onAccountManagerOpen, activeTab, onSwitchSurface, stationSelector }: {
     onAccountManagerOpen: () => void;
     activeTab: string;
     onSwitchSurface: () => void;
+    stationSelector?: React.ReactNode;
 }): JSX.Element {
     return (
         <div data-testid="admin-topbar" data-active-tab={activeTab}>
+            {stationSelector}
             <button data-testid="topbar-open-account-manager" onClick={onAccountManagerOpen}>Account Manager</button>
             <button data-testid="topbar-switch-surface" onClick={onSwitchSurface}>Switch surface</button>
         </div>
@@ -84,6 +87,32 @@ function mockTaskBoardScreen({ role, autoOpenCardId, autoOpenAssigneeId, onAutoO
             <button data-testid="task-board-panel-auto-open-handled" onClick={(): void => onAutoOpenHandled?.()} />
         </div>
     );
+}
+
+// Stands in for the station screen: this file asserts only what the page hands it (which station,
+// whether the dough element is supplied, the payment hook-up), not the stations' own rendering.
+function mockStationScreen({ station, doughSection, orders, onStationsForbidden }: {
+    station: string;
+    doughSection: React.ReactNode;
+    orders: Array<{ id: string }>;
+    onStationsForbidden: () => void;
+}): JSX.Element {
+    return (
+        <div data-testid="station-screen" data-station={station} data-board-orders={orders.length}>
+            {doughSection}
+            <button data-testid="station-forbidden" onClick={onStationsForbidden} />
+        </div>
+    );
+}
+
+// Stands in for one order card: this file asserts only that the pre-stations board renders them.
+function mockOrderCard({ order }: { order: { id: string } }): JSX.Element {
+    return <div data-testid="order-card" data-order-id={order.id} />;
+}
+
+// Stands in for the manager's team screen: only the branch the page hands it matters here.
+function mockTeamScreen({ branch }: { branch: { id: string } }): JSX.Element {
+    return <div data-testid="team-screen" data-branch-id={branch.id} />;
 }
 
 // Factoryless jest.mock() calls below (auto-mocked named/default exports) rather than a
@@ -145,6 +174,21 @@ jest.mock("../shared/components/ErrorSnackbar", () => ({
     __esModule: true,
     default: (): null => null,
 }));
+jest.mock("../domains/management/stations/components/StationScreen", () => ({
+    __esModule: true,
+    default: mockStationScreen,
+}));
+jest.mock("../domains/management/orders/components/OrderCard", () => ({
+    __esModule: true,
+    default: mockOrderCard,
+}));
+jest.mock("../shared/api/management");
+jest.mock("../shared/api/stations");
+jest.mock("../shared/api/socket");
+jest.mock("../domains/management/team/components/TeamScreen", () => ({
+    __esModule: true,
+    default: mockTeamScreen,
+}));
 jest.mock("../domains/management/tasks/components/TaskBoardScreen", () => ({
     __esModule: true,
     default: mockTaskBoardScreen,
@@ -155,6 +199,9 @@ import { useAdminOrders } from "../domains/management/orders/hooks/useAdminOrder
 import { useDough } from "../domains/management/dough/hooks/useDough";
 import { useOrderActions } from "../domains/management/orders/hooks/useOrderActions";
 import { useAdminBranchInit } from "../domains/management/_shared/hooks/useBranchSelection";
+import { getBranchInfo } from "../shared/api/management";
+import { fetchStationView } from "../shared/api/stations";
+import { connectSocket, socket } from "../shared/api/socket";
 import BluetoothPrinterService from "../services/BluetoothPrinterService";
 import AdminHomePage from "./AdminHomePage";
 
@@ -243,12 +290,17 @@ function branchInitValue(): AdminBranchInitResult {
     };
 }
 
-function renderAdminHomePage(role: StaffRoles | null, initialPath = "/admin"): RenderResult {
+function renderAdminHomePage(
+    role: StaffRoles | null,
+    initialPath = "/admin",
+    ordersOverride: Partial<UseAdminOrdersResult> = {},
+    branchInit: () => AdminBranchInitResult = branchInitValue,
+): RenderResult {
     mockUseAuth.mockReturnValue(authValue(role));
-    mockUseAdminOrders.mockReturnValue(adminOrdersValue());
+    mockUseAdminOrders.mockReturnValue({ ...adminOrdersValue(), ...ordersOverride });
     mockUseDough.mockReturnValue(doughValue());
     mockUseOrderActions.mockReturnValue(orderActionsValue());
-    mockUseAdminBranchInit.mockReturnValue(branchInitValue());
+    mockUseAdminBranchInit.mockImplementation(branchInit);
 
     return render(
         <MemoryRouter initialEntries={[initialPath]}>
@@ -256,6 +308,15 @@ function renderAdminHomePage(role: StaffRoles | null, initialPath = "/admin"): R
         </MemoryRouter>
     );
 }
+
+const stationsBranch = (stationsEnabled: boolean | undefined): IBranch => ({ ...testBranch, stationsEnabled });
+const branchInitWith = (stationsEnabled: boolean | undefined) => (): AdminBranchInitResult => ({
+    ...branchInitValue(),
+    availableBranches: [stationsBranch(stationsEnabled)],
+    selectedBranch: stationsBranch(stationsEnabled),
+});
+const renderStationsWorkstation = (): RenderResult =>
+    renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", {}, branchInitWith(true));
 
 describe("AdminHomePage browser auto-translate opt-out", () => {
     beforeEach(() => {
@@ -292,22 +353,38 @@ describe("AdminHomePage REVIEWER role", () => {
         expect(mockUseAdminOrders).toHaveBeenCalledWith("branch-1", expect.any(Function), false);
     });
 
-    // A MANAGER now lands on the board, so the order desk's subscriptions start torn down and are
-    // established on the way to the orders tab. Both directions are asserted: leaving the socket
-    // permanently off would silently stop the order board updating.
-    it("keeps useAdminOrders disabled while a MANAGER is on the board tab", () => {
+    // A MANAGER lands on the team screen, which still needs the order feed's shift stage, so the
+    // subscriptions stay live there but print/alert is off. Opening the task board tears them down.
+    it("keeps useAdminOrders live but quiet while a MANAGER is on the team screen", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
-        expect(mockUseAdminOrders).toHaveBeenCalledWith("branch-1", expect.any(Function), false);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false);
         expect(screen.queryByTestId("history-component")).toBeNull();
     });
 
-    it("enables useAdminOrders once a MANAGER switches to the orders tab", () => {
+    it("does not blank the team screen with the order-loading spinner for a MANAGER", () => {
+        renderAdminHomePage(StaffRoles.MANAGER, "/admin", { loading: true });
+
+        expect(screen.getByTestId("team-screen")).toBeTruthy();
+    });
+
+    // NOTE: the AdminTopbar stub always renders the switch button; the real per-role rows (a MANAGER
+    // gets "Team" on the board) are asserted in adminNavItems.test.tsx.
+    it("disables useAdminOrders once a MANAGER switches to the task board", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false);
+    });
+
+    it("enables useAdminOrders, still quiet, once an OWNER switches to the order board", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false);
+
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false);
     });
 
     it("keeps useAdminOrders enabled for a non-manager, who has no board to switch to", () => {
@@ -320,15 +397,195 @@ describe("AdminHomePage REVIEWER role", () => {
 describe("AdminHomePage WORKSTATION role", () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        localStorage.clear();
     });
 
     // A kitchen tablet has no board to switch to: it lands on, and stays on, the order desk.
     it("keeps useAdminOrders enabled and renders no task board", () => {
-        renderAdminHomePage(StaffRoles.WORKSTATION);
+        renderStationsWorkstation();
 
         expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
         expect(screen.queryByTestId("task-board-panel")).toBeNull();
         expect(screen.getByTestId("admin-topbar").getAttribute("data-active-tab")).toBe("orders");
+    });
+
+    it("renders the station screen on Dough by default instead of the order cards", () => {
+        renderStationsWorkstation();
+
+        expect(screen.getByTestId("station-screen").getAttribute("data-station")).toBe("DOUGH");
+    });
+
+    it("hands the station screen the dough element and the live board orders", () => {
+        renderStationsWorkstation();
+
+        // DoughSection's own label: proves the existing element reaches the station slot.
+        expect(screen.getByText("S Dough")).toBeTruthy();
+        expect(screen.getByTestId("station-screen").getAttribute("data-board-orders")).toBe("0");
+    });
+
+    it("puts the station dropdown in the top bar and switches the station from it", () => {
+        renderStationsWorkstation();
+
+        fireEvent.mouseDown(within(screen.getByTestId("admin-topbar")).getByRole("combobox"));
+        fireEvent.click(within(screen.getByRole("listbox")).getByText("Packing"));
+
+        expect(screen.getByTestId("station-screen").getAttribute("data-station")).toBe("PACKING");
+        expect(localStorage.getItem("kitchenStation")).toBe("PACKING");
+    });
+
+    it("restores the station chosen before a reload", () => {
+        localStorage.setItem("kitchenStation", "HANDOFF");
+
+        renderStationsWorkstation();
+
+        expect(screen.getByTestId("station-screen").getAttribute("data-station")).toBe("HANDOFF");
+    });
+
+    it.each([StaffRoles.COOK, StaffRoles.OWNER, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, null])(
+        "never renders the station screen or dropdown for role %s",
+        role => {
+            // Flag-on branch: proves the role half of showStations, not just the flag default.
+            renderAdminHomePage(role, "/admin", {}, branchInitWith(true));
+
+            expect(screen.queryByTestId("station-screen")).toBeNull();
+            expect(screen.queryByRole("combobox")).toBeNull();
+        }
+    );
+});
+
+const boardOrder: Order = {
+    id: "o1", order_no: 1, tel: "", customer_name: "A", delivery_method: "Pick Up", payment_type: "Cash", address: "",
+    notes: "", items: [], amount_paid: 0, order_type: "Pick Up", external_id: null, phone_number: "",
+    order_created: "2026-01-01T10:00:00Z", status: "Kitchen Phase", isPaid: false, branch_id: "branch-1",
+};
+
+function useStatefulBranchInit(initial: IBranch): AdminBranchInitResult {
+    const [selectedBranch, setSelectedBranch] = React.useState<IBranch | null>(initial);
+    return { availableBranches: [initial], selectedBranch, setSelectedBranch, branchError: null };
+}
+
+// With stations off the tablet is the pre-stations board: no station screen, no station call, no
+// station subscription, but the order desk (printing, alerts) is as live as ever.
+describe("AdminHomePage WORKSTATION with stations off", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it.each([false, undefined])("renders the order board and its dough card when stationsEnabled is %s", flag => {
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", { orders: [boardOrder] }, branchInitWith(flag));
+
+        expect(screen.getAllByTestId("order-card")).toHaveLength(1);
+        expect(screen.getByText("S Dough")).toBeTruthy();
+        expect(screen.queryByTestId("station-screen")).toBeNull();
+        expect(within(screen.getByTestId("admin-topbar")).queryByRole("combobox")).toBeNull();
+    });
+
+    it("makes no station call and no station subscription", () => {
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", { orders: [boardOrder] }, branchInitWith(false));
+
+        expect(jest.mocked(fetchStationView)).not.toHaveBeenCalled();
+        expect(jest.mocked(connectSocket)).not.toHaveBeenCalled();
+        expect(jest.mocked(socket.subscribe)).not.toHaveBeenCalled();
+    });
+
+    it("keeps print and alerts live and links the printer", () => {
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", {}, branchInitWith(false));
+
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(jest.mocked(BluetoothPrinterService.init)).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows no board until the branch has resolved, so a flag-on tablet never flashes it", () => {
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", { orders: [boardOrder] }, () => ({ ...branchInitValue(), selectedBranch: null }));
+
+        expect(screen.queryByTestId("order-card")).toBeNull();
+        expect(screen.queryByTestId("station-screen")).toBeNull();
+    });
+
+    describe("at different window widths", () => {
+        const originalWidth = window.innerWidth;
+        afterEach(() => {
+            Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalWidth });
+        });
+
+        it.each([375, 1024, 1440])("renders the board at a %spx wide window", width => {
+            Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
+            window.dispatchEvent(new Event("resize"));
+
+            renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", { orders: [boardOrder] }, branchInitWith(false));
+
+            expect(screen.getAllByTestId("order-card")).toHaveLength(1);
+        });
+    });
+});
+
+// A tablet learns the flag only at load. A 403 from the stations makes it ask once, then it follows the answer.
+describe("AdminHomePage WORKSTATION stations refusal", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        localStorage.clear();
+    });
+
+    it("falls back to the board once the refetched branch says stations are off", async () => {
+        jest.mocked(getBranchInfo).mockResolvedValue(stationsBranch(false));
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", { orders: [boardOrder] }, () => useStatefulBranchInit(stationsBranch(true)));
+        expect(screen.getByTestId("station-screen")).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId("station-forbidden"));
+
+        await waitFor(() => expect(screen.getAllByTestId("order-card")).toHaveLength(1));
+        expect(screen.queryByTestId("station-screen")).toBeNull();
+        expect(jest.mocked(getBranchInfo)).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(getBranchInfo)).toHaveBeenCalledWith("branch-1");
+    });
+
+    it("stays on the stations, with no request loop, when the refetched flag is still on", async () => {
+        jest.mocked(getBranchInfo).mockResolvedValue(stationsBranch(true));
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", { orders: [boardOrder] }, () => useStatefulBranchInit(stationsBranch(true)));
+
+        fireEvent.click(screen.getByTestId("station-forbidden"));
+
+        await waitFor(() => expect(jest.mocked(getBranchInfo)).toHaveBeenCalledTimes(1));
+        await act(async () => { await Promise.resolve(); });
+        expect(jest.mocked(getBranchInfo)).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("station-screen")).toBeTruthy();
+        expect(screen.queryByTestId("order-card")).toBeNull();
+    });
+
+    it("keeps the stations on screen when the refetch itself fails", async () => {
+        jest.mocked(getBranchInfo).mockRejectedValue(new Error("offline"));
+        renderAdminHomePage(StaffRoles.WORKSTATION, "/admin", {}, () => useStatefulBranchInit(stationsBranch(true)));
+
+        fireEvent.click(screen.getByTestId("station-forbidden"));
+
+        await waitFor(() => expect(jest.mocked(getBranchInfo)).toHaveBeenCalledTimes(1));
+        expect(screen.getByTestId("station-screen")).toBeTruthy();
+    });
+});
+
+// Printing and the new-order alarm belong to the kitchen tablet: the roles above it only watch.
+describe("AdminHomePage print and alert side effects", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "turns print and alerts off in useAdminOrders and never links the printer, for role %s",
+        role => {
+            renderAdminHomePage(role);
+
+            expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), expect.any(Boolean), false);
+            expect(jest.mocked(BluetoothPrinterService.init)).not.toHaveBeenCalled();
+            expect(mockBtConnect).not.toHaveBeenCalled();
+        }
+    );
+
+    it("leaves print and alerts on, and links the printer, for a WORKSTATION", () => {
+        renderAdminHomePage(StaffRoles.WORKSTATION);
+
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(jest.mocked(BluetoothPrinterService.init)).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -359,12 +616,22 @@ describe("AdminHomePage board tab gating", () => {
         expect(screen.queryByTestId("task-board-panel")).toBeNull();
     });
 
-    it("opens on the task board, not the order desk, for role MANAGER", () => {
+    it("opens on the team screen, not the board or the order desk, for role MANAGER", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
-        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+        expect(screen.getByTestId("team-screen").getAttribute("data-branch-id")).toBe("branch-1");
+        expect(screen.queryByTestId("task-board-panel")).toBeNull();
         expect(screen.queryByText("S Dough")).toBeNull();
     });
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
+        "never renders the team screen for role %s",
+        role => {
+            renderAdminHomePage(role);
+
+            expect(screen.queryByTestId("team-screen")).toBeNull();
+        }
+    );
 
     it("opens on the task board, not the order desk, for role SUPER_MANAGER", () => {
         renderAdminHomePage(StaffRoles.SUPER_MANAGER);
@@ -380,22 +647,40 @@ describe("AdminHomePage board tab gating", () => {
         expect(screen.queryByText("S Dough")).toBeNull();
     });
 
-    it("switches both ways between the board and the order desk, for role MANAGER", () => {
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "switches both ways between the board and the order desk, for role %s",
+        role => {
+            renderAdminHomePage(role);
+
+            // City-level roles land on the board; the live order desk is one tap away.
+            expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+            expect(screen.queryByText("S Dough")).toBeNull();
+
+            fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
+            expect(screen.queryByText("S Dough")).toBeTruthy();
+            expect(screen.queryByTestId("task-board-panel")).toBeNull();
+
+            fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
+            expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+            expect(screen.queryByText("S Dough")).toBeNull();
+        }
+    );
+
+    it("switches a MANAGER between the team screen and the task board, never the order desk", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
-        // Manager-and-above land on the board; the order desk is one tap away.
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
         expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+        expect(screen.queryByTestId("team-screen")).toBeNull();
         expect(screen.queryByText("S Dough")).toBeNull();
 
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
 
-        expect(screen.queryByText("S Dough")).toBeTruthy();
+        expect(screen.getByTestId("team-screen")).toBeTruthy();
         expect(screen.queryByTestId("task-board-panel")).toBeNull();
-
-        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-
-        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
-        expect(screen.queryByText("S Dough")).toBeNull();
     });
 
     // The other half of the isManagerRole branch: a role with no board access must still land on
@@ -409,6 +694,7 @@ describe("AdminHomePage board tab gating", () => {
 
     it("renders TaskBoardScreen with role passed through, for role MANAGER", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
 
         expect(screen.getByTestId("task-board-panel")).toBeTruthy();
         expect(screen.queryByTestId("staff-board-sidebar-stub")).toBeNull();
@@ -472,13 +758,13 @@ describe("AdminHomePage Account Manager surface", () => {
     // topics are not durable, so every frame published meanwhile was lost. As a surface layered
     // over the desk it must not: opening it from the order-desk tab has to leave ordersLive true.
     it("leaves the order desk subscribed while the roster is open", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
+        renderAdminHomePage(StaffRoles.OWNER);
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false);
 
         fireEvent.click(screen.getByTestId("topbar-open-account-manager"));
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false);
     });
 
     it("no longer offers a staff tab in the strip", () => {
@@ -494,6 +780,13 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
         jest.clearAllMocks();
     });
 
+    it("pulls a MANAGER off the team screen onto the task board for a deep link", () => {
+        renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=42");
+
+        expect(screen.getByTestId("task-board-panel").getAttribute("data-auto-open-card-id")).toBe("42");
+        expect(screen.queryByTestId("team-screen")).toBeNull();
+    });
+
     it("parses taskCardId/assigneeId from the URL and passes them through to TaskBoardScreen", () => {
         renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=42&assigneeId=7");
 
@@ -503,7 +796,7 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
     });
 
     it("passes undefined for both params when the URL carries neither", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER);
 
         const panel = screen.getByTestId("task-board-panel");
         expect(panel.getAttribute("data-auto-open-card-id")).toBe("");
@@ -511,7 +804,7 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
     });
 
     it("falls back to undefined for a non-numeric taskCardId rather than erroring", () => {
-        renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=not-a-number");
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER, "/admin?taskCardId=not-a-number");
 
         expect(screen.getByTestId("task-board-panel").getAttribute("data-auto-open-card-id")).toBe("");
     });
@@ -519,7 +812,7 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
     // review-feedback-D.md Issue 2: Number("") and Number("  ") are 0, and Number.isFinite(0) is
     // true, so a blank param used to resolve to 0 rather than undefined.
     it("falls back to undefined for a blank taskCardId rather than 0", () => {
-        renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=&assigneeId=");
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER, "/admin?taskCardId=&assigneeId=");
 
         const panel = screen.getByTestId("task-board-panel");
         expect(panel.getAttribute("data-auto-open-card-id")).toBe("");
@@ -527,7 +820,7 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
     });
 
     it("falls back to undefined for a fractional or non-positive taskCardId", () => {
-        renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=1.5&assigneeId=0");
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER, "/admin?taskCardId=1.5&assigneeId=0");
 
         const panel = screen.getByTestId("task-board-panel");
         expect(panel.getAttribute("data-auto-open-card-id")).toBe("");

@@ -65,18 +65,7 @@ async function switchTab(name: string): Promise<void> {
     await userEvent.click(screen.getByRole("button", { name }));
 }
 
-function renderWithTwoBranches(): ReturnType<typeof render> {
-    return render(
-        <ManagementBranchScopeProvider branches={[branchA, branchB]} homeBranch={branchA}>
-            <StatisticsComponent onClose={jest.fn()} branchId={branchA.id} role={StaffRoles.SUPER_MANAGER} />
-        </ManagementBranchScopeProvider>
-    );
-}
-
-// Shared by "Business tab visibility" and "Pricing tab cost-card visibility" — both need a render
-// parameterized only by role, with the same two-branch provider `renderWithTwoBranches` fixes to
-// SUPER_MANAGER.
-function renderAs(role: StaffRoles): ReturnType<typeof render> {
+function renderWithTwoBranches(role: StaffRoles = StaffRoles.OWNER): ReturnType<typeof render> {
     return render(
         <ManagementBranchScopeProvider branches={[branchA, branchB]} homeBranch={branchA}>
             <StatisticsComponent onClose={jest.fn()} branchId={branchA.id} role={role} />
@@ -90,28 +79,26 @@ describe("StatisticsComponent", () => {
     // about the tab STRIP: a role that must not see it must not be offered it.
     describe("Business tab visibility", () => {
         it("offers the Business tab to an OWNER", () => {
-            renderAs(StaffRoles.OWNER);
+            renderWithTwoBranches(StaffRoles.OWNER);
 
             expect(screen.queryByRole("button", { name: "Business" })).toBeTruthy();
         });
 
-        it("hides the Business tab from a SUPER_MANAGER, who sees every other tab", () => {
-            // The load-bearing case: city-level access reaches Performance and Shifts, so this is
-            // what proves the gate is OWNER-only rather than just "not a cook".
-            renderAs(StaffRoles.SUPER_MANAGER);
+        it("hides the Business tab from a SUPER_MANAGER", () => {
+            // The load-bearing case: proves the gate is OWNER-only rather than just "not a cook".
+            renderWithTwoBranches(StaffRoles.SUPER_MANAGER);
 
             expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
-            expect(screen.queryByRole("button", { name: "Performance" })).toBeTruthy();
         });
 
         it("hides the Business tab from a MANAGER", () => {
-            renderAs(StaffRoles.MANAGER);
+            renderWithTwoBranches(StaffRoles.MANAGER);
 
             expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
         });
 
         it("hides the Business tab from a COOK", () => {
-            renderAs(StaffRoles.COOK);
+            renderWithTwoBranches(StaffRoles.COOK);
 
             expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
         });
@@ -119,7 +106,7 @@ describe("StatisticsComponent", () => {
         it("shows no branch control and no date-range button on Business", async () => {
             // Business level by design: a branch selector here would be a lie, and the day-grained
             // range picker is the wrong instrument for a monthly report.
-            renderAs(StaffRoles.OWNER);
+            renderWithTwoBranches(StaffRoles.OWNER);
             await switchTab("Business");
 
             expect(screen.queryByRole("combobox")).toBeNull();
@@ -128,12 +115,12 @@ describe("StatisticsComponent", () => {
         });
     });
 
-    // The cost-card section is a second block on the Pricing tab, gated on the same MANAGER+
-    // audience as canSeePerformance -- widened from the old OWNER-only Business tab home. The
-    // section must be entirely absent from the DOM for a role below MANAGER, not merely hidden.
+    // The cost-card section is a second block on the Pricing tab. Among the manager roles only
+    // OWNER can open Pricing (MANAGER/SUPER_MANAGER get Performance only). The section must be
+    // entirely absent from the DOM for a role below MANAGER, not merely hidden.
     describe("Pricing tab cost-card visibility", () => {
-        it("shows the cost-card section to a MANAGER after switching to Pricing", async () => {
-            renderAs(StaffRoles.MANAGER);
+        it("shows the cost-card section to an OWNER after switching to Pricing", async () => {
+            renderWithTwoBranches(StaffRoles.OWNER);
             await switchTab("Pricing");
 
             expect(await screen.findByTestId("pricing-cost-cards")).toBeTruthy();
@@ -141,19 +128,11 @@ describe("StatisticsComponent", () => {
         });
 
         it("hides the cost-card section from a COOK but still shows ProductsTable", async () => {
-            renderAs(StaffRoles.COOK);
+            renderWithTwoBranches(StaffRoles.COOK);
             await switchTab("Pricing");
 
             expect(await screen.findByTestId("products-table")).toBeTruthy();
             expect(screen.queryByTestId("pricing-cost-cards")).toBeNull();
-        });
-
-        it("shows the cost-card section to an OWNER too (regression)", async () => {
-            renderAs(StaffRoles.OWNER);
-            await switchTab("Pricing");
-
-            expect(await screen.findByTestId("pricing-cost-cards")).toBeTruthy();
-            expect(screen.getByTestId("products-table")).toBeTruthy();
         });
     });
 
@@ -236,10 +215,10 @@ describe("StatisticsComponent", () => {
      * not offering it.
      */
     describe("Delivery tab role gate", () => {
-        it("offers the Delivery tab to a manager", () => {
+        it("offers the Delivery tab to an owner", () => {
             render(
                 <ManagementBranchScopeProvider branches={[branchA]} homeBranch={branchA}>
-                    <StatisticsComponent onClose={jest.fn()} branchId={branchA.id} role={StaffRoles.MANAGER} />
+                    <StatisticsComponent onClose={jest.fn()} branchId={branchA.id} role={StaffRoles.OWNER} />
                 </ManagementBranchScopeProvider>
             );
 
@@ -258,9 +237,36 @@ describe("StatisticsComponent", () => {
         });
     });
 
+    describe("reduced statistics (Performance tab only)", () => {
+        const allTabs = ["Performance", "Business", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"];
+
+        it("gives a MANAGER no tab strip and no branch picker, only the date-range button", () => {
+            // Two branches in scope so the picker would otherwise show — proves the MANAGER guard.
+            renderWithTwoBranches(StaffRoles.MANAGER);
+
+            allTabs.forEach(t => expect(screen.queryByRole("button", { name: t })).toBeNull());
+            expect(screen.queryByRole("combobox")).toBeNull();
+            const today = formatStatDate(new Date());
+            expect(screen.getByRole("button", { name: `${today} — ${today}` })).toBeTruthy();
+        });
+
+        it("gives a SUPER_MANAGER no tab strip but keeps the branch filter", () => {
+            renderWithTwoBranches(StaffRoles.SUPER_MANAGER);
+
+            allTabs.forEach(t => expect(screen.queryByRole("button", { name: t })).toBeNull());
+            expect(screen.getAllByRole("combobox")).toHaveLength(1);
+        });
+
+        it("keeps every tab for an OWNER", () => {
+            renderWithTwoBranches(StaffRoles.OWNER);
+
+            allTabs.forEach(t => expect(screen.getByRole("button", { name: t })).toBeTruthy());
+        });
+    });
+
     describe("no provider mounted (bare render — degrades to a single-branch fallback)", () => {
         it("renders no branch selector on any tab, matching the pre-existing bare-render tests", async () => {
-            render(<StatisticsComponent onClose={jest.fn()} branchId="solo-branch" role={StaffRoles.SUPER_MANAGER} />);
+            render(<StatisticsComponent onClose={jest.fn()} branchId="solo-branch" role={StaffRoles.OWNER} />);
 
             expect(screen.queryByRole("combobox")).toBeNull();
 

@@ -3,29 +3,20 @@ import { Box, ButtonBase, IconButton, Typography } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import AdminNavDrawer from "../../_shared/components/AdminNavDrawer";
-import { ShiftButton } from "../../shift/components/ShiftButton";
-import { cashStageLabel, shiftStageLabel } from "../../shift/utils/shiftStage";
 import { StaffRoles } from "../../../auth/types";
-import type { ShiftEventType } from "../../../order/types";
 import { BRAND_RED } from "../../../../shared/utils/theme";
 
 type Props = {
     userName: string;
-    // undefined until the server has answered: the buttons are not rendered, never guessed.
-    cashStage: ShiftEventType | undefined;
-    eventStage: ShiftEventType | undefined;
-    onCashClick: () => void;
-    onShiftStageClick: () => void;
     onShiftsOpen: () => void;
     onProfileOpen: () => void;
     logout: () => void;
 };
 
 export default function PersonalTopbar({
-    userName, cashStage, eventStage, onCashClick, onShiftStageClick, onShiftsOpen, onProfileOpen, logout,
+    userName, onShiftsOpen, onProfileOpen, logout,
 }: Props): JSX.Element {
     const [navOpen, setNavOpen] = useState<boolean>(false);
-    const stagesKnown = cashStage !== undefined && eventStage !== undefined;
 
     return (
         <Box
@@ -55,13 +46,6 @@ export default function PersonalTopbar({
 
             <Box sx={{ flexGrow: 1 }} />
 
-            {stagesKnown && (
-                <Box sx={{ display: { xs: "none", sm: "flex" }, gap: 1 }}>
-                    <ShiftButton onClick={onCashClick} stage={cashStage} getStage={cashStageLabel} />
-                    <ShiftButton onClick={onShiftStageClick} stage={eventStage} getStage={shiftStageLabel} />
-                </Box>
-            )}
-
             <IconButton
                 aria-label="Menu"
                 onClick={() => setNavOpen(true)}
@@ -79,12 +63,6 @@ export default function PersonalTopbar({
                 onClose={() => setNavOpen(false)}
                 role={StaffRoles.COOK}
                 userName={userName}
-                cashStage={stagesKnown ? cashStage : undefined}
-                shiftStage={stagesKnown ? eventStage : undefined}
-                onCashClick={onCashClick}
-                onShiftStageClick={onShiftStageClick}
-                getCashStage={cashStageLabel}
-                getShiftStage={shiftStageLabel}
                 activeTab="orders"
                 handlers={{ onShiftManagementPageOpen: onShiftsOpen, logout }}
             />

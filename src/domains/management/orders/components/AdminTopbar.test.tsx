@@ -1,4 +1,4 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import AdminTopbar from "./AdminTopbar";
@@ -15,20 +15,18 @@ jest.mock("../../../../shared/api/management");
 const selectedBranch: IBranch = { id: "1", externalId: "ext-1", branchNo: 1, branchName: "Test Branch", locale: "en", latitude: null, longitude: null };
 
 const MANAGER_ONLY_LABELS = [
-    "New Order",
     "Shifts",
     "Statistics",
     "Config",
     "Inventory",
     "Purchase",
     "Cash Register",
-    "Accounting",
     "Blacklist",
 ];
 
 const SHARED_LABELS = ["Order History", "Logout"];
 
-function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "orders"): void {
+function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "orders", stationSelector?: React.ReactNode): void {
     render(
         <AdminTopbar
             onOpenHistory={jest.fn()}
@@ -59,6 +57,7 @@ function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "
             role={role}
             logout={jest.fn()}
             userName="Test User"
+            stationSelector={stationSelector}
         />
     );
 }
@@ -167,7 +166,7 @@ describe("AdminTopbar — role-based menu items", () => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        MANAGER_ONLY_LABELS.forEach(label => {
+        [...MANAGER_ONLY_LABELS, "New Order", "Accounting"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
     });
@@ -229,9 +228,28 @@ describe("AdminTopbar — role-based menu items", () => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        [...MANAGER_ONLY_LABELS.filter(l => l !== "New Order"), "Open Cash", "Open Shift"].forEach(label => {
+        [...MANAGER_ONLY_LABELS.filter(l => l !== "Config"), "Accounting", "Open Cash", "Open Shift"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
+    });
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER])(
+        "renders no Open Cash / Open Shift buttons in the drawer for role %s",
+        role => {
+            renderTopbar(role);
+            openMenu();
+
+            expect(screen.queryByText("Open Cash")).toBeNull();
+            expect(screen.queryByText("Open Shift")).toBeNull();
+        }
+    );
+
+    it("renders Accounting for an OWNER and never a New Order row for a manager-level role", () => {
+        renderTopbar(StaffRoles.OWNER);
+        openMenu();
+
+        expect(screen.getByText("Accounting")).toBeTruthy();
+        expect(screen.queryByText("New Order")).toBeNull();
     });
 
     it("does not render Cash Register for role COOK (regression: COOK menu is unchanged)", () => {
@@ -326,5 +344,42 @@ describe("AdminTopbar — My profile button", () => {
 
         expect(screen.getByLabelText("My profile")).toBe(screen.getByTestId("admin-topbar-profile-button"));
         expect(screen.getByTestId("admin-topbar-user").textContent).toBe("Test User");
+    });
+});
+
+describe("AdminTopbar — station selector slot", () => {
+    it("renders the supplied station selector", () => {
+        renderTopbar(StaffRoles.WORKSTATION, "orders", <div data-testid="station-slot" />);
+
+        expect(screen.getByTestId("station-slot")).toBeTruthy();
+    });
+
+    it("renders no slot content when none is supplied", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        expect(screen.queryByTestId("station-slot")).toBeNull();
+    });
+});
+
+describe("AdminTopbar — phone and desktop widths", () => {
+    const originalWidth = window.innerWidth;
+    afterEach(() => {
+        window.innerWidth = originalWidth;
+    });
+
+    const CASES: ReadonlyArray<readonly [StaffRoles, number]> = [
+        [StaffRoles.MANAGER, 375],
+        [StaffRoles.MANAGER, 1280],
+        [StaffRoles.SUPER_MANAGER, 375],
+        [StaffRoles.SUPER_MANAGER, 1280],
+    ];
+
+    it.each(CASES)("keeps the identity name on a single line for %s at width %i", (role, width) => {
+        window.innerWidth = width;
+        renderTopbar(role);
+
+        const name = screen.getByTestId("admin-topbar-user");
+        expect(name.textContent).toBe("Test User");
+        expect(name.className).toContain("MuiTypography-noWrap");
     });
 });
