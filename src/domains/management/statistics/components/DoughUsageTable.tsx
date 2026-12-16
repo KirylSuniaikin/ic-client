@@ -5,6 +5,7 @@ import {
     makeTotalsDynamic,
 } from "../../dough/mappers/doughMapper";
 import dayjs from "dayjs";
+import {Typography} from "@mui/material";
 import CollapsibleCard from "./business/CollapsibleCard";
 import {formatStockAmount} from "../../../../shared/utils/unitFormat";
 import {DoughUsageRow, DoughUsageTO} from "../types";
@@ -16,8 +17,11 @@ type Props = {
 export function DoughUsageTable({rows}: Props) {
     const dateKeys = useMemo(() => {
         if (!rows || rows.length === 0) return [];
+        // Only days some dough was used: an all-zero day is just a column of dashes.
+        const used = new Set(rows.flatMap(r => r.history.filter(h => (h.quantity ?? 0) > 0).map(h => h.date)));
         return rows[0].history
             .map(h => h.date)
+            .filter(date => used.has(date))
             .sort((a, b) => a.localeCompare(b));
     }, [rows]);
 
@@ -99,6 +103,11 @@ export function DoughUsageTable({rows}: Props) {
 
     return (
         <CollapsibleCard title="Dough Usage">
+            {dateKeys.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" data-testid="dough-usage-empty" sx={{py: 1}}>
+                    No dough used yet.
+                </Typography>
+            ) : (
             <DataGrid
                 rows={dataWithTotal}
                 getRowId={(r) => r.doughType}
@@ -112,6 +121,7 @@ export function DoughUsageTable({rows}: Props) {
                     "& .MuiDataGrid-row:hover": { backgroundColor: "action.hover" },
                 }}
             />
+            )}
         </CollapsibleCard>
     );
 }

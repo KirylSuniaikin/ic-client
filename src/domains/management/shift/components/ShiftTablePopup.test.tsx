@@ -15,6 +15,7 @@ import {
 import { ShiftTablePopup } from "./ShiftTablePopup";
 import type { IBranch } from "../../inventory/types";
 import type { BaseShiftResponse, ShiftEntryTO, ShiftReportTO, StaffOption } from "../types";
+import { openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 const mockGetStaff = jest.mocked(getStaffByBranch);
 const mockGetReport = jest.mocked(getShiftReport);
@@ -329,10 +330,10 @@ describe("ShiftTablePopup", () => {
 
             expect(screen.queryByRole("button", { name: "Filter by Person" })).toBeNull();
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            fireEvent.mouseDown(screen.getByRole("combobox", { name: "Sort by" }));
-            fireEvent.click(screen.getByRole("option", { name: "Oldest first" }));
+            openSheetList("Sort by");
+            pickSheetOption("Oldest first");
             fireEvent.click(screen.getByRole("button", { name: "Show 5 rows" }));
-            await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
+            await waitFor(() => expect(sheetOverviewShown()).toBe(false));
 
             expect(rowOrder()[0]).toEqual(["2026-09-01", "10:00"]);
         });

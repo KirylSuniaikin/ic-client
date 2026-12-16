@@ -4,6 +4,7 @@ import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-li
 import InventoryPopup from "./InventoryPopup";
 import { fetchProducts } from "../../../../shared/api/management";
 import type { IBranch, IUser, ProductTO } from "../types";
+import { openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
@@ -319,12 +320,12 @@ describe("InventoryPopup filter bar, sorting and total", () => {
 
         expect(screen.queryByRole("button", { name: "Filter by Unit" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-        fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Sort by" }));
-        fireEvent.click(screen.getByRole("option", { name: "Price / unit, high → low" }));
-        fireEvent.mouseDown(screen.getByRole("combobox", { name: "Unit" }));
-        fireEvent.click(screen.getByRole("option", { name: "kg" }));
+        openSheetList("Sort by");
+        pickSheetOption("Price / unit, high → low");
+        openSheetList("Unit");
+        pickSheetOption("kg");
         fireEvent.click(screen.getByRole("button", { name: "Show 2 rows" }));
-        await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
+        await waitFor(() => expect(sheetOverviewShown()).toBe(false));
 
         expect(names()).toEqual(["Cheddar", "Mozzarella"]);
         expect(screen.getByRole("button", { name: "kg" })).toBeTruthy();

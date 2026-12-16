@@ -14,6 +14,8 @@ type Props = {
     /** A header control (e.g. a download button). Clicking it does not toggle the card. */
     action?: React.ReactNode;
     defaultExpanded?: boolean;
+    /** Keep the header on one line, cutting a long title with "…" rather than wrapping the action under it. */
+    cropTitle?: boolean;
     children: React.ReactNode;
 };
 
@@ -25,7 +27,7 @@ type Props = {
  * open all six to find the one you wanted, which is the problem restated rather than solved.
  */
 export default function CollapsibleCard(
-    {title, summary, badge, info, action, defaultExpanded = false, children}: Props
+    {title, summary, badge, info, action, defaultExpanded = false, cropTitle = false, children}: Props
 ): React.JSX.Element {
     const [open, setOpen] = useState<boolean>(defaultExpanded);
 
@@ -34,12 +36,15 @@ export default function CollapsibleCard(
             <Box
                 onClick={() => setOpen(o => !o)}
                 sx={{
-                    display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap',
+                    display: 'flex', alignItems: 'center', gap: 1, flexWrap: cropTitle ? 'nowrap' : 'wrap',
                     px: 2, py: 1.5, cursor: 'pointer',
                     '&:hover': {backgroundColor: '#fbfaf6'},
                 }}
             >
-                <Typography variant="h6" fontWeight="bold">{title}</Typography>
+                <Typography variant="h6" fontWeight="bold" noWrap={cropTitle} title={cropTitle ? title : undefined}
+                            sx={cropTitle ? {minWidth: 0, flexShrink: 1} : undefined}>
+                    {title}
+                </Typography>
                 {info && <InfoHint text={info} label={title}/>}
                 {badge}
                 {!open && summary && (
@@ -48,7 +53,7 @@ export default function CollapsibleCard(
                     </Typography>
                 )}
                 {action && (
-                    <Box onClick={e => e.stopPropagation()} sx={{ml: 'auto', display: 'flex'}}>
+                    <Box onClick={e => e.stopPropagation()} sx={{ml: 'auto', display: 'flex', flex: 'none'}}>
                         {action}
                     </Box>
                 )}
@@ -56,7 +61,7 @@ export default function CollapsibleCard(
                     size="small"
                     aria-label={open ? `Collapse ${title}` : `Expand ${title}`}
                     sx={{
-                        ml: action ? 0 : 'auto',
+                        ml: action ? 0 : 'auto', flex: 'none',
                         transform: open ? 'rotate(180deg)' : 'none',
                         transition: 'transform 150ms',
                     }}

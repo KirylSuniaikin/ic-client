@@ -1,7 +1,8 @@
 /**
  * One home for the sales-channel colours, shared by the order cards on the POS board and the
- * Performance dashboard, so a manager who knows "orange is Talabat" from the board reads the
- * dashboard the same way.
+ * statistics, so a manager who knows "orange is Talabat" from the board reads the dashboard the
+ * same way. Pick Up (brand red) and Delivery (blue) are the stats colours only: on the board those
+ * two order cards stay white.
  */
 
 export type ChannelKey = "pickUp" | "delivery" | "talabat" | "keeta";
@@ -12,8 +13,12 @@ export const CHANNEL_KEYS: readonly ChannelKey[] = ["pickUp", "delivery", "talab
 export const TALABAT_COLOR = "#fbad8e";
 /** The Keeta order card's background. */
 export const KEETA_COLOR = "#CDBA2E";
+/** Pick Up in charts and tables: the brand red. */
+export const PICK_UP_COLOR = "#E44B4C";
+/** Delivery (own couriers) in charts and tables. */
+export const DELIVERY_COLOR = "#3F7CAC";
 
-/** Dark stone: readable on every segment fill below, the white Pick Up one included. */
+/** Dark stone: the label colour on the light Talabat and Keeta fills. */
 export const CHANNEL_TEXT_COLOR = "#1c1917";
 
 export const CHANNEL_LABELS: Record<ChannelKey, string> = {
@@ -37,15 +42,13 @@ export type ChannelSwatch = {
     border?: string;
     /** A colour strong enough to be an accent line on a white card. */
     accent: string;
+    /** A label drawn on the fill: white on the dark red and blue, dark stone on the light ones. */
+    text: string;
 };
 
-/**
- * Pick Up and Delivery cards are white on the board. White cannot be a bar segment on a white card,
- * so Pick Up keeps white with a hairline border and Delivery takes a light stone fill.
- */
 export const CHANNEL_SWATCHES: Record<ChannelKey, ChannelSwatch> = {
-    pickUp: {background: "#ffffff", border: "1px solid #d6d3d1", accent: "#d6d3d1"},
-    delivery: {background: "#e7e5e4", accent: "#e7e5e4"},
-    talabat: {background: TALABAT_COLOR, accent: TALABAT_COLOR},
-    keeta: {background: KEETA_COLOR, accent: KEETA_COLOR},
+    pickUp: {background: PICK_UP_COLOR, accent: PICK_UP_COLOR, text: "#ffffff"},
+    delivery: {background: DELIVERY_COLOR, accent: DELIVERY_COLOR, text: "#ffffff"},
+    talabat: {background: TALABAT_COLOR, accent: TALABAT_COLOR, text: CHANNEL_TEXT_COLOR},
+    keeta: {background: KEETA_COLOR, accent: KEETA_COLOR, text: CHANNEL_TEXT_COLOR},
 };

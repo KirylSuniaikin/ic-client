@@ -9,6 +9,7 @@ import {
     getUser,
 } from "../../../../shared/api/management";
 import type { IBranch, ProductTO } from "../../inventory/types";
+import { closeSheetList, openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
@@ -192,10 +193,9 @@ describe("PurchaseTablePopup filter bar", () => {
             expect(screen.getByTestId("collapse-all")).toBeTruthy();
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            fireEvent.mouseDown(screen.getByRole("combobox", { name: "Sort by" }));
-            expect(within(screen.getByRole("listbox")).getAllByRole("option").map(o => o.textContent))
+            expect(openSheetList("Sort by"))
                 .toEqual(["Newest first", "Oldest first", "Unpaid first", "Paid first"]);
-            fireEvent.click(screen.getByRole("option", { name: "Oldest first" }));
+            pickSheetOption("Oldest first");
 
             await waitFor(() => expect(dateCellValues()).toEqual(["10.07.2026", "20.07.2026"]));
         });
@@ -204,11 +204,11 @@ describe("PurchaseTablePopup filter bar", () => {
             await openReport();
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            fireEvent.mouseDown(screen.getByRole("combobox", { name: "Vendor" }));
-            fireEvent.click(screen.getByRole("option", { name: "Acme" }));
-            fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+            openSheetList("Vendor");
+            pickSheetOption("Acme");
+            closeSheetList();
             fireEvent.click(screen.getByRole("button", { name: /^Show \d+ rows?$/ }));
-            await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
+            await waitFor(() => expect(sheetOverviewShown()).toBe(false));
 
             await waitFor(() => expect(dateCellValues()).toEqual(["10.07.2026"]));
             expect(screen.getByRole("button", { name: "Filter & sort · 1" })).toBeTruthy();

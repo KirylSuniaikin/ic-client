@@ -4,7 +4,6 @@ import {
     CHANNEL_KEYS,
     CHANNEL_SHORT_LABELS,
     CHANNEL_SWATCHES,
-    CHANNEL_TEXT_COLOR,
     type ChannelKey,
 } from "../../../_shared/channelColors";
 import {formatBd} from "../business/businessFormat";
@@ -68,7 +67,7 @@ export function ChannelMixBar({channels, barWidthPx}: Props): JSX.Element {
                                 <Typography
                                     component="span"
                                     data-testid={`mix-label-${segment.key}`}
-                                    sx={{fontSize: 12, fontWeight: 700, color: CHANNEL_TEXT_COLOR, lineHeight: 1}}
+                                    sx={{fontSize: 12, fontWeight: 700, color: swatch.text, lineHeight: 1}}
                                 >
                                     {label}
                                 </Typography>

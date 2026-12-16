@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Fab } from "@mui/material";
+import { Box, Fab } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { BRAND_RED } from "../../../../shared/utils/theme";
 
@@ -8,6 +8,15 @@ import { BRAND_RED } from "../../../../shared/utils/theme";
  * 56px, its 16px gap from the edge, a little air, and the phone's home-indicator inset.
  */
 export const ADD_FAB_CLEARANCE = "calc(96px + env(safe-area-inset-bottom))";
+
+/**
+ * For a table that scrolls inside its own card (Accounting): put this after the table, inside the
+ * scrolling card, instead of padding the page. The card then runs to the bottom of the screen with
+ * the "+" floating over it, and the last row can still scroll clear of the button.
+ */
+export function AddFabScrollSpacer(): React.JSX.Element {
+    return <Box aria-hidden data-testid="add-fab-spacer" sx={{ height: ADD_FAB_CLEARANCE, flex: "none" }} />;
+}
 
 /**
  * A report's one Add action: a round red "+" floating bottom-right, on a PC and a phone alike, above

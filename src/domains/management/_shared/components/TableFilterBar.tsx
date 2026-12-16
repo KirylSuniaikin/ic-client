@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
     Box,
     Button,
+    ButtonBase,
     Checkbox,
     Chip,
     InputAdornment,
@@ -15,8 +16,13 @@ import {
 import SearchIcon from "@mui/icons-material/Search";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import ArrowDropDownRoundedIcon from "@mui/icons-material/ArrowDropDownRounded";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
+import CheckBoxRoundedIcon from "@mui/icons-material/CheckBoxRounded";
+import CheckBoxOutlineBlankRoundedIcon from "@mui/icons-material/CheckBoxOutlineBlankRounded";
 import theme, { BRAND_RED } from "../../../../shared/utils/theme";
-import ResponsiveSheet, { SHEET_MENU_PROPS } from "./ResponsiveSheet";
+import ResponsiveSheet from "./ResponsiveSheet";
 
 export interface TableFilterOption {
     value: string;
@@ -168,6 +174,84 @@ function FilterPill({ filter, onChange, onMultiChange }: {
     );
 }
 
+const SORT_PICKER = "\u0000sort";
+
+/** One line of the phone sheet's overview: "Vendor   Gulf Dairy  ›", opening that filter's list. */
+function SheetRow({ label, value, active = false, onClick }: {
+    label: string;
+    value: string;
+    active?: boolean;
+    onClick: () => void;
+}): React.JSX.Element {
+    return (
+        <ButtonBase onClick={onClick} aria-label={`${label}: ${value}`}
+                    sx={{
+                        width: "100%", display: "flex", alignItems: "center", gap: 1.5, px: 2, minHeight: 52,
+                        textAlign: "left", "&:not(:last-of-type)": { borderBottom: "1px solid #ece9e4" },
+                    }}>
+            <Typography sx={{ fontWeight: 600, fontSize: 15, flex: "none" }}>{label}</Typography>
+            <Typography sx={{
+                ml: "auto", minWidth: 0, fontSize: 14, color: active ? "#9b1c1c" : "text.secondary",
+                fontWeight: active ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+            }}>
+                {value}
+            </Typography>
+            <ChevronRightRoundedIcon sx={{ color: "text.disabled", flex: "none" }} />
+        </ButtonBase>
+    );
+}
+
+/**
+ * A filter's or the sort's choices inside the phone sheet, in place of a dropdown: big tap rows,
+ * ticks for a multi-pick filter, a check for a single pick. "All" (when offered) clears the filter.
+ */
+function OptionList({ options, picked, multiple, allLabel, onPick, onBack }: {
+    options: ReadonlyArray<{ value: string; label: string }>;
+    picked: ReadonlyArray<string>;
+    multiple: boolean;
+    /** Offered as the first row, picking null. Omit for the sort, which is never off. */
+    allLabel?: string;
+    onPick: (value: string | null) => void;
+    onBack: () => void;
+}): React.JSX.Element {
+    const row = (key: string, label: string, checked: boolean, value: string | null): React.JSX.Element => (
+        <ButtonBase key={key} onClick={() => onPick(value)}
+                    role={multiple ? "menuitemcheckbox" : "menuitemradio"} aria-checked={checked}
+                    sx={{
+                        width: "100%", display: "flex", alignItems: "center", gap: 1.5, px: 1.5, minHeight: 48,
+                        textAlign: "left", borderRadius: 2, bgcolor: checked ? "#fdecec" : "transparent",
+                    }}>
+            {multiple && value !== null ? (
+                checked
+                    ? <CheckBoxRoundedIcon sx={{ color: BRAND_RED }} />
+                    : <CheckBoxOutlineBlankRoundedIcon sx={{ color: "#a8a29e" }} />
+            ) : null}
+            <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: checked ? 600 : 400, color: checked ? "#9b1c1c" : "text.primary" }}>
+                {label}
+            </Typography>
+            {!multiple || value === null ? (checked && <CheckRoundedIcon sx={{ color: BRAND_RED }} />) : null}
+        </ButtonBase>
+    );
+    return (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+            <Button onClick={onBack} startIcon={<ChevronLeftRoundedIcon />}
+                    sx={{ alignSelf: "flex-start", textTransform: "none", fontWeight: 600, color: "text.secondary", ml: -1, mt: -1.5 }}>
+                Filter & sort
+            </Button>
+            <Box role="menu" sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
+                {allLabel !== undefined && row("__all", allLabel, picked.length === 0, null)}
+                {options.map(o => row(o.value, o.label, picked.includes(o.value), o.value))}
+            </Box>
+            {multiple && (
+                <Button variant="contained" onClick={onBack}
+                        sx={{ borderRadius: 999, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED, "&:hover": { bgcolor: "#D0393A" } }}>
+                    Done
+                </Button>
+            )}
+        </Box>
+    );
+}
+
 /**
  * The search, filters and count above a management table, one pattern for every table. On a PC the
  * filters are pills in one row and the column headers sort; on a phone they move into a "Filter &
@@ -179,6 +263,14 @@ export function TableFilterBar({
 }: TableFilterBarProps): React.JSX.Element {
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [sheetOpen, setSheetOpen] = useState<boolean>(false);
+    // Which list the sheet shows: null for the overview, SORT_PICKER, or a filter's key.
+    const [picker, setPicker] = useState<string | null>(null);
+    const pickerFilter = picker === null ? null : filters.find(f => f.key === picker) ?? null;
+    const pickerTitle = pickerFilter !== null ? pickerFilter.label : picker === SORT_PICKER ? "Sort by" : "Filter & sort";
+    const closeSheet = (): void => {
+        setSheetOpen(false);
+        setPicker(null);
+    };
     const active = filters.filter(isActive);
     const changeMulti = (key: string, values: string[]): void => onMultiFilterChange?.(key, values);
     const anything = active.length > 0 || search.trim() !== "";
@@ -249,61 +341,60 @@ export function TableFilterBar({
                               : onFilterChange(f.key, null)}
                           sx={{ height: 34, borderRadius: 999, bgcolor: "#fdecec", color: "#9b1c1c", fontWeight: 500, flex: "none" }} />
                 )))}
-            </Box>
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 30 }}>
-                {count}
-                {clear}
-            </Box>
-            <ResponsiveSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Filter & sort">
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    {sort && (
-                        <TextField select size="small" label="Sort by" value={sort.value}
-                                   onChange={e => sort.onChange(e.target.value)}
-                                   SelectProps={{ MenuProps: SHEET_MENU_PROPS }}>
-                            {sort.choices.map(c => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
-                        </TextField>
-                    )}
-                    {filters.map(f => f.multiple === true ? (
-                        <TextField key={f.key} select size="small" label={f.label} value={[...f.values]}
-                                   onChange={e => {
-                                       const picked = e.target.value as unknown;
-                                       const list = Array.isArray(picked) ? picked.map(String) : String(picked).split(",");
-                                       // "All" is the empty option: ticking it clears the rest.
-                                       changeMulti(f.key, list.includes("") ? [] : list);
-                                   }}
-                                   SelectProps={{
-                                       multiple: true,
-                                       displayEmpty: true,
-                                       MenuProps: SHEET_MENU_PROPS,
-                                       renderValue: picked => {
-                                           const list = picked as string[];
-                                           return list.length === 0 ? "All" : list.map(v => labelOf(f, v)).join(", ");
-                                       },
-                                   }}
-                                   InputLabelProps={{ shrink: true }}>
-                            <MenuItem value="">All</MenuItem>
-                            {f.options.map(o => (
-                                <MenuItem key={o.value} value={o.value} sx={{ pl: 0.5 }}>
-                                    <Checkbox size="small" checked={f.values.includes(o.value)} tabIndex={-1} disableRipple
-                                              sx={{ py: 0, "&.Mui-checked": { color: BRAND_RED } }} />
-                                    {o.label}
-                                </MenuItem>
-                            ))}
-                        </TextField>
-                    ) : (
-                        <TextField key={f.key} select size="small" label={f.label} value={f.value ?? ""}
-                                   onChange={e => onFilterChange(f.key, e.target.value === "" ? null : e.target.value)}
-                                   SelectProps={{ MenuProps: SHEET_MENU_PROPS, displayEmpty: true }}
-                                   InputLabelProps={{ shrink: true }}>
-                            <MenuItem value="">All</MenuItem>
-                            {f.options.map(o => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
-                        </TextField>
-                    ))}
-                    <Button variant="contained" onClick={() => setSheetOpen(false)}
-                            sx={{ borderRadius: 999, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED, "&:hover": { bgcolor: "#D0393A" } }}>
-                        Show {shown} {shown === 1 ? "row" : "rows"}
-                    </Button>
+                <Box sx={{ ml: "auto", pl: 0.5, display: "flex", alignItems: "center", gap: 0.5, flex: "none" }}>
+                    {count}
+                    {clear}
                 </Box>
+            </Box>
+            <ResponsiveSheet open={sheetOpen} onClose={closeSheet} title={pickerTitle}>
+                {pickerFilter !== null ? (
+                    <OptionList
+                        options={pickerFilter.options}
+                        picked={pickedValues(pickerFilter)}
+                        multiple={pickerFilter.multiple === true}
+                        allLabel="All"
+                        onBack={() => setPicker(null)}
+                        onPick={value => {
+                            if (pickerFilter.multiple === true) {
+                                changeMulti(pickerFilter.key, value === null ? [] : toggled(pickerFilter.values, value));
+                                return;
+                            }
+                            onFilterChange(pickerFilter.key, value);
+                            setPicker(null);
+                        }}
+                    />
+                ) : picker === SORT_PICKER && sort ? (
+                    <OptionList
+                        options={sort.choices}
+                        picked={[sort.value]}
+                        multiple={false}
+                        onBack={() => setPicker(null)}
+                        onPick={value => {
+                            if (value !== null) sort.onChange(value);
+                            setPicker(null);
+                        }}
+                    />
+                ) : (
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                        <Box sx={{ border: "1px solid #ece9e4", borderRadius: 3, overflow: "hidden" }}>
+                            {sort && (
+                                <SheetRow label="Sort by"
+                                          value={sort.choices.find(c => c.value === sort.value)?.label ?? ""}
+                                          onClick={() => setPicker(SORT_PICKER)} />
+                            )}
+                            {filters.map(f => (
+                                <SheetRow key={f.key} label={f.label}
+                                          value={pickedValues(f).length === 0 ? "All" : pickedValues(f).map(v => labelOf(f, v)).join(", ")}
+                                          active={isActive(f)}
+                                          onClick={() => setPicker(f.key)} />
+                            ))}
+                        </Box>
+                        <Button variant="contained" onClick={closeSheet}
+                                sx={{ borderRadius: 999, textTransform: "none", fontWeight: 700, bgcolor: BRAND_RED, "&:hover": { bgcolor: "#D0393A" } }}>
+                            Show {shown} {shown === 1 ? "row" : "rows"}
+                        </Button>
+                    </Box>
+                )}
             </ResponsiveSheet>
         </Box>
     );

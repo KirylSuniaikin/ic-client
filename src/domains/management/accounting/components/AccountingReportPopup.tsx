@@ -21,7 +21,7 @@ import {
     Typography,
 } from "@mui/material";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
-import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import { AddFab, AddFabScrollSpacer } from "../../_shared/components/AddFab";
 import { TableFilterBar } from "../../_shared/components/TableFilterBar";
 import type { TableFilterOption, TableSortChoice } from "../../_shared/components/TableFilterBar";
 import type { IBranch } from "../../inventory/types";
@@ -877,7 +877,7 @@ export function AccountingReportPopup({
             {/* A bounded flex column: the alert and chips row stay put and the table region below
                 takes what is left, so it (not the page) is what scrolls. minHeight: 0 is what lets a
                 flex child shrink below its content height. */}
-            <Box sx={{ p: 2, pb: ADD_FAB_CLEARANCE, flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <Box sx={{ p: 2, pb: 0, flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
                 {error && (
                     <Alert severity="error" sx={{ mb: 2, flexShrink: 0 }} onClose={() => setError(null)}>
                         {error}
@@ -1306,6 +1306,7 @@ export function AccountingReportPopup({
                                 <InfiniteScrollSentinel sentinelRef={sentinelRef}
                                                         testId="accounting-entries-sentinel"/>
                             )}
+                            <AddFabScrollSpacer />
                         </TableContainer>
                     </>
                 )}
