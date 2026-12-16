@@ -175,22 +175,31 @@ describe("PurchaseTablePopup filter bar", () => {
             stubMatchMedia(true);
         });
 
-        it("shows the bare total in the top bar, the title on one line, and Collapse / Expand", async () => {
+        it("shows the bare total in the top bar, the title on one line, and one expand toggle on the filter row", async () => {
             await openReport();
 
             const bar = screen.getByRole("banner");
             expect(within(bar).getByTestId("table-total").textContent).toBe("30.000 BD");
             expect(within(bar).queryByText("Total")).toBeNull();
             expect(within(bar).getByRole("heading").classList.contains("MuiTypography-noWrap")).toBe(true);
-            expect(screen.getByTestId("collapse-all").textContent).toBe("Collapse");
-            expect(screen.getByTestId("expand-all").textContent).toBe("Expand");
+            expect(screen.queryByTestId("purchase-toolbar")).toBeNull();
+            expect(screen.queryByTestId("collapse-all")).toBeNull();
+            const toggle = screen.getByTestId("toggle-all");
+            expect(toggle.parentElement?.contains(screen.getByRole("button", { name: "Filter & sort" }))).toBe(true);
+            expect(toggle.parentElement?.contains(screen.getByTestId("table-filter-count"))).toBe(true);
+            // The report opens with every invoice shut, so the toggle opens them; then it shuts them.
+            expect(toggle.getAttribute("aria-label")).toBe("Expand all invoices");
+            fireEvent.click(toggle);
+            expect(toggle.getAttribute("aria-label")).toBe("Collapse all invoices");
+            fireEvent.click(toggle);
+            expect(toggle.getAttribute("aria-label")).toBe("Expand all invoices");
             expect(screen.getByRole("button", { name: "Add invoice" }).classList.contains("MuiFab-root")).toBe(true);
         });
 
         it("sorts from the Filter & sort sheet instead of the Date and Unpaid buttons", async () => {
             await openReport();
             expect(screen.queryByTestId("sort-invoiceDate")).toBeNull();
-            expect(screen.getByTestId("collapse-all")).toBeTruthy();
+            expect(screen.getByTestId("toggle-all")).toBeTruthy();
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
             expect(openSheetList("Sort by"))
