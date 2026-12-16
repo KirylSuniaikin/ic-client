@@ -75,6 +75,8 @@ export interface TableFilterBarProps {
         onChange: (value: string) => void;
     };
     onClear: () => void;
+    /** Phone only: a small control placed right after the Filter & sort button (e.g. Purchases' expand toggle). */
+    phoneAction?: React.ReactNode;
 }
 
 const PILL_SX = {
@@ -259,7 +261,7 @@ function OptionList({ options, picked, multiple, allLabel, onPick, onBack }: {
  * card or top bar header, where it is seen without scrolling.
  */
 export function TableFilterBar({
-    search, onSearchChange, searchPlaceholder, filters, onFilterChange, onMultiFilterChange, shown, total, sort, onClear,
+    search, onSearchChange, searchPlaceholder, filters, onFilterChange, onMultiFilterChange, shown, total, sort, onClear, phoneAction,
 }: TableFilterBarProps): React.JSX.Element {
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [sheetOpen, setSheetOpen] = useState<boolean>(false);
@@ -334,6 +336,7 @@ export function TableFilterBar({
                 >
                     {active.length > 0 ? `Filter & sort · ${active.length}` : "Filter & sort"}
                 </Button>
+                {phoneAction}
                 {active.flatMap(f => pickedValues(f).map(value => (
                     <Chip key={`${f.key}:${value}`} label={labelOf(f, value)}
                           onDelete={() => f.multiple === true
