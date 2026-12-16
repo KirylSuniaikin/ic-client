@@ -159,10 +159,39 @@ describe("TableFilterBar on a phone", () => {
         });
 
         fireEvent.click(screen.getByRole("button", { name: "Filter & sort · 1" }));
-        fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Person" }));
-        fireEvent.click(screen.getByRole("option", { name: "Sara" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Person: Ali" }));
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Sara" }));
         expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", ["ali", "sara"]);
-        fireEvent.click(screen.getByRole("option", { name: "All" }));
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "All" }));
         expect(onMultiFilterChange).toHaveBeenLastCalledWith("person", []);
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        expect(screen.getByRole("button", { name: "Person: Ali" })).toBeTruthy();
+    });
+
+    it("picks a single filter and the sort from lists, not dropdowns", async () => {
+        const onFilterChange = jest.fn<void, [string, string | null]>();
+        const onSort = jest.fn<void, [string]>();
+        mountBar({
+            filters: [{ key: "vendor", label: "Vendor", value: null, options: [
+                { value: "gulf", label: "Gulf Dairy" }, { value: "mill", label: "Mill Co" },
+            ] }],
+            onFilterChange,
+            sort: { value: "new", choices: [{ value: "new", label: "Newest" }, { value: "old", label: "Oldest" }], onChange: onSort },
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+        expect(screen.queryByRole("combobox")).toBeNull();
+        fireEvent.click(await screen.findByRole("button", { name: "Vendor: All" }));
+        fireEvent.click(screen.getByRole("menuitemradio", { name: "Mill Co" }));
+        expect(onFilterChange).toHaveBeenLastCalledWith("vendor", "mill");
+        fireEvent.click(screen.getByRole("button", { name: "Sort by: Newest" }));
+        fireEvent.click(screen.getByRole("menuitemradio", { name: "Oldest" }));
+        expect(onSort).toHaveBeenLastCalledWith("old");
+    });
+
+    it("keeps the count on the Filter & sort row", () => {
+        mountBar({});
+        const button = screen.getByRole("button", { name: "Filter & sort" });
+        expect(button.parentElement?.contains(screen.getByTestId("table-filter-count"))).toBe(true);
     });
 });

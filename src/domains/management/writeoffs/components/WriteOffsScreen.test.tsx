@@ -17,6 +17,7 @@ import {
     fetchWriteOffReportEntries,
 } from "../../../../shared/api/management";
 import { WriteOffsScreen } from "./WriteOffsScreen";
+import { closeSheetList, openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 const mockFetchPicker = jest.mocked(fetchWriteOffPicker);
 const mockFetchMonths = jest.mocked(fetchWriteOffMonths);
@@ -678,14 +679,6 @@ describe("WriteOffsScreen", () => {
             entryCosts: { "1": 2, "2": 2.5 },
             reasonOptions: [{ key: "SPOILAGE", label: "Spoilage" }, { key: "TESTING", label: "Testing" }],
         });
-        const closeList = (): void => {
-            fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
-        };
-        /** Opens a select in the open Filter & sort sheet and returns what it offers. */
-        const openSelect = (label: string): string[] => {
-            fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
-            return within(screen.getByRole("listbox")).getAllByRole("option").map(o => o.textContent ?? "");
-        };
 
         beforeEach(() => {
             stubMatchMedia(true);
@@ -737,10 +730,10 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.MANAGER);
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            expect(openSelect("Sort by")).toEqual([
+            expect(openSheetList("Sort by")).toEqual([
                 "Newest first", "Item, A → Z", "Weight, high → low", "Reason, A → Z", "Person, A → Z", "Cost, high → low", "Oldest first",
             ]);
-            fireEvent.click(screen.getByRole("option", { name: "Cost, high → low" }));
+            pickSheetOption("Cost, high → low");
 
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, sort: { column: "cost", dir: "desc" } })));
         });
@@ -750,7 +743,7 @@ describe("WriteOffsScreen", () => {
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
 
-            expect(openSelect("Sort by")).not.toContain("Cost, high → low");
+            expect(openSheetList("Sort by")).not.toContain("Cost, high → low");
         });
 
         it("filters by person and reason from the sheet, shows them as chips and clears them all", async () => {
@@ -758,19 +751,19 @@ describe("WriteOffsScreen", () => {
             await openCurrentMonth(StaffRoles.MANAGER);
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            expect(openSelect("Person")).toEqual(["All", "Ali", "Sara"]);
+            expect(openSheetList("Person")).toEqual(["All", "Ali", "Sara"]);
             // Several people at once: the list stays open for more ticks.
-            fireEvent.click(screen.getByRole("option", { name: "Sara" }));
-            fireEvent.click(screen.getByRole("option", { name: "Ali" }));
-            closeList();
-            openSelect("Reason");
-            fireEvent.click(screen.getByRole("option", { name: "Testing" }));
-            closeList();
+            pickSheetOption("Sara");
+            pickSheetOption("Ali");
+            closeSheetList();
+            openSheetList("Reason");
+            pickSheetOption("Testing");
+            closeSheetList();
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({
                 ...FIRST_PAGE, inputers: ["staff-4", "staff-3"], reasons: ["TESTING"],
             })));
             fireEvent.click(screen.getByRole("button", { name: /^Show \d+ rows?$/ }));
-            await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull());
+            await waitFor(() => expect(sheetOverviewShown()).toBe(false));
 
             expect(screen.getByRole("button", { name: "Filter & sort · 2" })).toBeTruthy();
             ["Sara", "Ali", "Testing"].forEach(name => expect(screen.getByRole("button", { name })).toBeTruthy());

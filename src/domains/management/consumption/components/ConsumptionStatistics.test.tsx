@@ -127,17 +127,21 @@ describe("ConsumptionStatistics on a phone", () => {
         expect(names()).toEqual(["Mozzarella", "Flour", "Mozzarella Light", "Napkins"]);
 
         await userEvent.click(screen.getByRole("button", {name: "Filter & sort"}));
-        await userEvent.click(screen.getByRole("combobox", {name: "Sort by"}));
-        await userEvent.click(await screen.findByRole("option", {name: "Name, A → Z"}));
+        await userEvent.click(await screen.findByRole("button", {name: /^Sort by:/}));
+        await userEvent.click(screen.getByRole("menuitemradio", {name: "Name, A → Z"}));
 
         expect(names()).toEqual(["Flour", "Mozzarella", "Mozzarella Light", "Napkins"]);
     });
 
-    it("shows the total once on the shut card: the pressable header total, no summary repeating it", async () => {
+    it("shows only the title, download and expand while shut; the total once inside when open", async () => {
         jest.mocked(fetchLatestConsumptionReport).mockResolvedValue(report);
         render(<ConsumptionStatistics branchId="b1"/>);
 
-        await waitFor(() => expect(total()).toContain("165.500"));
+        await screen.findByRole("button", {name: "Expand oct-26-consumption"});
+        expect(screen.queryByTestId("table-total")).toBeNull();
+        expect(screen.queryByText(/165\.500/)).toBeNull();
+
+        await userEvent.click(screen.getByRole("button", {name: /^Expand /}));
         expect(screen.getAllByText(/165\.500/)).toHaveLength(1);
         expect(screen.getByRole("button", {name: "Show 6 month purchase history"})).toBeTruthy();
     });
@@ -145,8 +149,8 @@ describe("ConsumptionStatistics on a phone", () => {
     it("shows a chosen vendor as a chip that clears it", async () => {
         await renderLoaded();
         await userEvent.click(screen.getByRole("button", {name: "Filter & sort"}));
-        await userEvent.click(screen.getByRole("combobox", {name: "Vendor"}));
-        await userEvent.click(await screen.findByRole("option", {name: "Mill Co"}));
+        await userEvent.click(await screen.findByRole("button", {name: "Vendor: All"}));
+        await userEvent.click(screen.getByRole("menuitemradio", {name: "Mill Co"}));
         await userEvent.click(screen.getByRole("button", {name: "Show 1 row"}));
 
         expect(count()).toBe("1 of 4");

@@ -33,6 +33,7 @@ import { StaffRoles } from "../../../auth/types";
 import { AccountingReportPopup } from "./AccountingReportPopup";
 import type { IBranch } from "../../inventory/types";
 import type { AccountingCategoryTO, AccountingEntryTO, AccountingReportTO } from "../types";
+import { closeSheetList, openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 const mockGetCategories = jest.mocked(getAccountingCategories);
 const mockGetReport = jest.mocked(getAccountingReport);
@@ -452,14 +453,6 @@ describe("filter bar and column-header sort", () => {
             Reflect.deleteProperty(window, "matchMedia");
         });
 
-        const openSelect = (label: string): string[] => {
-            fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
-            return within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent ?? "");
-        };
-        const closeList = (): void => {
-            fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
-        };
-
         it("shows the search, Filter & sort and the count, with no pills", async () => {
             renderPopup();
             await findTable();
@@ -475,11 +468,11 @@ describe("filter bar and column-header sort", () => {
             await findTable();
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            expect(openSelect("Sort by")).toEqual([
+            expect(openSheetList("Sort by")).toEqual([
                 "Newest first", "Oldest first", "Amount, high → low", "Amount, low → high",
                 "Description, A → Z", "Account, A → Z", "Category, A → Z",
             ]);
-            fireEvent.click(screen.getByRole("option", { name: "Amount, low → high" }));
+            pickSheetOption("Amount, low → high");
 
             await waitFor(() => expect(ariaSort("amount")).toBe("ascending"));
             expect(ariaSort("date")).toBe("none");
@@ -491,17 +484,17 @@ describe("filter bar and column-header sort", () => {
             await findTable();
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
-            openSelect("Account");
-            fireEvent.click(screen.getByRole("option", { name: "Cash" }));
-            fireEvent.click(screen.getByRole("option", { name: "Debit Card" }));
-            closeList();
+            openSheetList("Account");
+            pickSheetOption("Cash");
+            pickSheetOption("Debit Card");
+            closeSheetList();
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02", "2026-07-01"]));
-            openSelect("Type");
-            fireEvent.click(screen.getByRole("option", { name: "Debit" }));
+            openSheetList("Type");
+            pickSheetOption("Debit");
             await waitFor(() => expect(rowDates()).toEqual(["2026-07-02"]));
             fireEvent.click(screen.getByRole("button", { name: /^Show \d+ rows?$/ }));
             // The sheet slides out; the page behind it is hidden from the a11y tree until it has gone.
-            await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull(), SLOW);
+            await waitFor(() => expect(sheetOverviewShown()).toBe(false), SLOW);
             expect(await screen.findByRole("button", { name: "Filter & sort · 2" }, SLOW)).toBeTruthy();
             for (const name of ["Cash", "Debit Card", "Debit"]) {
                 expect(screen.getByRole("button", { name })).toBeTruthy();

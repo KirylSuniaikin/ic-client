@@ -123,10 +123,11 @@ export function ConsumptionStatistics({branchId, role}: Props) {
     return (
         <CollapsibleCard
             title={report?.title ?? "Consumption"}
-            // No summary line: the total is already in the header, as the pressable TableTotal.
+            cropTitle
+            // Shut, the card is just its name, download and expand: the total (which opens the
+            // spend history) waits inside, so the header fits one line on a phone.
             action={report && (
                 <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
-                    <TableTotal amount={summary.total} onClick={openHistory} ariaLabel="Show 6 month purchase history"/>
                     {/* branchId is comma-joined when several branches are selected; the export takes one. */}
                     <ReportCardDownload
                         title={report.title}
@@ -142,6 +143,11 @@ export function ConsumptionStatistics({branchId, role}: Props) {
                     <Typography variant="caption" color="error">
                         No report for this month from: {report.missingBranches.join(", ")} — totals below are partial.
                     </Typography>
+                )}
+                {report && (
+                    <Box sx={{display: "flex", justifyContent: "flex-end", mt: -0.5}}>
+                        <TableTotal amount={summary.total} onClick={openHistory} ariaLabel="Show 6 month purchase history"/>
+                    </Box>
                 )}
                 <TableFilterBar
                     search={nameQuery}
