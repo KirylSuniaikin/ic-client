@@ -138,21 +138,21 @@ describe("buildAdminNavSections", () => {
         }
     );
 
-    // The Aggregators screen sits behind /api/keeta/admin/**, which SecurityConfig gates to OWNER alone.
+    // The Channels screen (formerly Aggregators) sits behind /api/keeta/admin/**, which SecurityConfig gates to OWNER alone.
     // SUPER_MANAGER is the role worth asserting against: it shares every other manager-and-up row, so
     // a gate that merely excluded COOK would prove nothing.
-    describe("Aggregators", () => {
-        it("puts Aggregators in the Management section for an OWNER", () => {
+    describe("Channels", () => {
+        it("puts Channels in the Management section for an OWNER", () => {
             const sections = buildAdminNavSections(StaffRoles.OWNER, makeHandlers());
             const management = sections.find(s => s.title === "Management");
 
-            expect(management?.items.map(item => item.label)).toContain("Aggregators");
+            expect(management?.items.map(item => item.label)).toContain("Channels");
         });
 
-        it("wires Aggregators to onAggregatorsOpen", () => {
+        it("wires Channels to onAggregatorsOpen", () => {
             const handlers = makeHandlers();
             const item = buildAdminNavSections(StaffRoles.OWNER, handlers)
-                .flatMap(s => s.items).find(i => i.label === "Aggregators");
+                .flatMap(s => s.items).find(i => i.label === "Channels");
 
             expect(item).toBeTruthy();
             item?.onClick();
@@ -161,9 +161,9 @@ describe("buildAdminNavSections", () => {
         });
 
         it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
-            "hides Aggregators from role %s",
+            "hides Channels from role %s",
             role => {
-                expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Aggregators");
+                expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Channels");
             }
         );
 
@@ -171,21 +171,21 @@ describe("buildAdminNavSections", () => {
             expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()))).not.toContain("Keeta");
         });
 
-        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Menu and Aggregators", () => {
+        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Menu and Channels", () => {
             const owner = labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()));
             const superManager = labelsOf(buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers()));
 
-            expect(owner.filter(label => label !== "Aggregators" && label !== "Menu").sort()).toEqual(superManager.sort());
+            expect(owner.filter(label => label !== "Channels" && label !== "Menu").sort()).toEqual(superManager.sort());
         });
     });
 
     describe("Menu", () => {
-        it("puts Menu right before Aggregators in the Management section for an OWNER", () => {
+        it("puts Menu right before Channels in the Management section for an OWNER", () => {
             const management = buildAdminNavSections(StaffRoles.OWNER, makeHandlers()).find(s => s.title === "Management");
             const labels = management?.items.map(item => item.label) ?? [];
 
             expect(labels.indexOf("Menu")).toBeGreaterThan(-1);
-            expect(labels.indexOf("Aggregators")).toBe(labels.indexOf("Menu") + 1);
+            expect(labels.indexOf("Channels")).toBe(labels.indexOf("Menu") + 1);
         });
 
         it("wires Menu to onMenuEditorOpen", () => {

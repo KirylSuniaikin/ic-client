@@ -38,8 +38,8 @@ import {
     makeSizeDetail,
     makeTopping,
 } from "../menuEditorFixtures.testutil";
-import { fetchKeetaItemAvailableTime } from "../../../../shared/api/keeta";
-import { makeItemAvailableTime } from "../../keeta/keetaCatalogFixtures.testutil";
+import { fetchKeetaItemAvailableTime, fetchKeetaGroups, fetchKeetaProduct } from "../../../../shared/api/keeta";
+import { makeItemAvailableTime, makeProduct } from "../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
@@ -108,10 +108,13 @@ beforeEach(() => {
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
     mockCreateIngredient.mockImplementation(async (request: IngredientRequest) => makeIngredient({ id: 20, ...request, productName: null, usedByLines: 0 }));
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
+    // The editor reads the item's Keeta products (one per size) and the choice groups for its Channels and Modifiers cards.
+    jest.mocked(fetchKeetaProduct).mockImplementation(async id => makeProduct({ id, menuItemId: null, groups: [] }));
+    jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
 });
 
 describe("MenuEditorSections: the cards", () => {
-    it("lists the sections in a grid: Categories, then Items, then Extras & drizzles, then Ingredients", () => {
+    it("lists the sections in a grid: Categories, then Items, then Modifiers, then Ingredients", () => {
         renderSections();
 
         const grid = screen.getByTestId("menu-editor-sections");
@@ -119,13 +122,13 @@ describe("MenuEditorSections: the cards", () => {
         expect(cards.map(card => card.getAttribute("data-testid"))).toEqual([
             "menu-section-categories",
             "menu-section-items",
-            "menu-section-addons",
+            "menu-section-modifiers",
             "menu-section-ingredients",
         ]);
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Categories",
             "Items",
-            "Extras & drizzles",
+            "Modifiers",
             "Ingredients",
         ]);
     });
@@ -589,100 +592,90 @@ describe("MenuEditorSections: Items", () => {
     });
 });
 
-describe("MenuEditorSections: Extras & drizzles", () => {
+// The Modifiers card holds Extras & drizzles (shown first), the choice groups and the items' groups. It shows no
+// count: the extras and drizzles are only part of what it holds, and the groups are read only when chosen.
+describe("MenuEditorSections: Modifiers", () => {
     it("starts folded, with nothing of it mounted and nothing requested", () => {
         renderSections();
 
-        expect(expandedOf("menu-section-addons")).toBe("false");
-        expect(screen.queryByTestId("menu-addons")).toBeNull();
+        expect(expandedOf("menu-section-modifiers")).toBe("false");
+        expect(screen.queryByTestId("menu-modifiers")).toBeNull();
         expect(mockFetchExtras).not.toHaveBeenCalled();
         expect(mockFetchToppings).not.toHaveBeenCalled();
         expect(menuAdminCalls()).toBe(0);
     });
 
-    it("reads the extras and the drizzles once, together, when first opened, and counts both lists", async () => {
+    it("reads the extras and the drizzles once, together, when first opened, and no Keeta group", async () => {
         renderSections();
 
-        fireEvent.click(toggleOf("menu-section-addons"));
+        fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect(await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" })).toBeTruthy();
+        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
         expect(mockFetchExtras).toHaveBeenCalledTimes(1);
         expect(mockFetchExtras).toHaveBeenCalledWith(false);
         expect(mockFetchToppings).toHaveBeenCalledTimes(1);
         expect(mockFetchToppings).toHaveBeenCalledWith(false);
-        expect(screen.getByTestId("menu-extra-row-20")).toBeTruthy();
+        expect(jest.mocked(fetchKeetaGroups)).not.toHaveBeenCalled();
+        expect(screen.getByRole("heading", { level: 2, name: "Modifiers" })).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-modifiers-count")).toBeNull();
     });
 
-    it("shows no count while the first read is out", async () => {
-        mockFetchExtras.mockReturnValue(new Promise(() => undefined));
-        renderSections();
-
-        fireEvent.click(toggleOf("menu-section-addons"));
-
-        await waitFor(() => expect(mockFetchExtras).toHaveBeenCalledTimes(1));
-        expect(screen.getByRole("heading", { level: 2, name: "Extras & drizzles" })).toBeTruthy();
-        expect(screen.queryByTestId("menu-section-addons-count")).toBeNull();
-    });
-
-    it("shows no count, only the error, when the read fails", async () => {
+    it("shows the error when the read fails", async () => {
         mockFetchExtras.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
         renderSections();
 
-        fireEvent.click(toggleOf("menu-section-addons"));
+        fireEvent.click(toggleOf("menu-section-modifiers"));
 
         expect((await screen.findByTestId("menu-addons-error")).textContent).toContain("Request failed (HTTP 500)");
-        expect(screen.getByRole("heading", { level: 2, name: "Extras & drizzles" })).toBeTruthy();
-        expect(screen.queryByTestId("menu-section-addons-count")).toBeNull();
     });
 
-    it("counts zero once both lists have answered empty", async () => {
+    it("shows the empty text once both lists have answered empty", async () => {
         mockFetchExtras.mockResolvedValue([]);
         mockFetchToppings.mockResolvedValue([]);
         renderSections();
 
-        fireEvent.click(toggleOf("menu-section-addons"));
+        fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect(await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (0)" })).toBeTruthy();
-        expect(screen.getByTestId("menu-addons-empty")).toBeTruthy();
+        expect(await screen.findByTestId("menu-addons-empty")).toBeTruthy();
     });
 
     it("reads nothing more when folded and opened again, and keeps the lists mounted", async () => {
         renderSections();
-        fireEvent.click(toggleOf("menu-section-addons"));
-        await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" });
+        fireEvent.click(toggleOf("menu-section-modifiers"));
+        await screen.findByTestId("menu-extra-row-20");
 
-        fireEvent.click(toggleOf("menu-section-addons"));
-        fireEvent.click(toggleOf("menu-section-addons"));
+        fireEvent.click(toggleOf("menu-section-modifiers"));
+        fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect(expandedOf("menu-section-addons")).toBe("true");
+        expect(expandedOf("menu-section-modifiers")).toBe("true");
         expect(mockFetchExtras).toHaveBeenCalledTimes(1);
         expect(mockFetchToppings).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("menu-extra-row-20")).toBeTruthy();
     });
 
-    it("remembers the fold under menuAdmin.section.extras", async () => {
+    it("remembers the fold under menuAdmin.section.modifiers", async () => {
         renderSections();
 
-        fireEvent.click(toggleOf("menu-section-addons"));
-        expect(window.localStorage.getItem("menuAdmin.section.extras")).toBe("expanded");
-        await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" });
-        fireEvent.click(toggleOf("menu-section-addons"));
+        fireEvent.click(toggleOf("menu-section-modifiers"));
+        expect(window.localStorage.getItem("menuAdmin.section.modifiers")).toBe("expanded");
+        await screen.findByTestId("menu-extra-row-20");
+        fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect(window.localStorage.getItem("menuAdmin.section.extras")).toBe("collapsed");
+        expect(window.localStorage.getItem("menuAdmin.section.modifiers")).toBe("collapsed");
     });
 
     it("loads at mount when the owner left it open", async () => {
-        window.localStorage.setItem("menuAdmin.section.extras", "expanded");
+        window.localStorage.setItem("menuAdmin.section.modifiers", "expanded");
 
         renderSections();
 
-        expect(expandedOf("menu-section-addons")).toBe("true");
-        expect(await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" })).toBeTruthy();
+        expect(expandedOf("menu-section-modifiers")).toBe("true");
+        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
         expect(mockFetchExtras).toHaveBeenCalledTimes(1);
     });
 
     it("reads once when the app mounts under StrictMode, which runs every effect twice", async () => {
-        window.localStorage.setItem("menuAdmin.section.extras", "expanded");
+        window.localStorage.setItem("menuAdmin.section.modifiers", "expanded");
 
         render(
             <React.StrictMode>
@@ -690,36 +683,36 @@ describe("MenuEditorSections: Extras & drizzles", () => {
             </React.StrictMode>
         );
 
-        expect(await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" })).toBeTruthy();
+        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
         expect(mockFetchExtras).toHaveBeenCalledTimes(1);
         expect(mockFetchToppings).toHaveBeenCalledTimes(1);
     });
 
     it("stays folded for good, and requests nothing, when the owner left it folded", () => {
-        window.localStorage.setItem("menuAdmin.section.extras", "collapsed");
+        window.localStorage.setItem("menuAdmin.section.modifiers", "collapsed");
 
         renderSections();
 
-        expect(expandedOf("menu-section-addons")).toBe("false");
+        expect(expandedOf("menu-section-modifiers")).toBe("false");
         expect(menuAdminCalls()).toBe(0);
     });
 
-    it("keeps Ingredients and Extras & drizzles independent: opening one reads nothing of the other", async () => {
+    it("keeps Ingredients and Modifiers independent: opening one reads nothing of the other", async () => {
         renderSections();
 
-        fireEvent.click(toggleOf("menu-section-addons"));
-        await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" });
+        fireEvent.click(toggleOf("menu-section-modifiers"));
+        await screen.findByTestId("menu-extra-row-20");
 
         expect(expandedOf("menu-section-ingredients")).toBe("false");
         expect(mockFetchIngredients).not.toHaveBeenCalled();
     });
 
-    it("counts a drizzle created in the card's own sheet as soon as it is saved, without reading again", async () => {
+    it("shows a drizzle created in the card's own sheet as soon as it is saved, without reading again", async () => {
         const created = makeTopping({ id: 31, name: "Pesto Drizzle", position: 2 });
         mockCreateTopping.mockResolvedValue(created);
         renderSections();
-        fireEvent.click(toggleOf("menu-section-addons"));
-        await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (3)" });
+        fireEvent.click(toggleOf("menu-section-modifiers"));
+        await screen.findByTestId("menu-extra-row-20");
 
         fireEvent.click(screen.getByTestId("menu-addons-drizzles"));
         fireEvent.click(screen.getByTestId("menu-addons-add"));
@@ -729,8 +722,7 @@ describe("MenuEditorSections: Extras & drizzles", () => {
         fireEvent.change(screen.getByTestId("menu-drizzle-keeta"), { target: { value: "0.35" } });
         fireEvent.click(screen.getByTestId("menu-drizzle-save"));
 
-        expect(await screen.findByRole("heading", { level: 2, name: "Extras & drizzles (4)" })).toBeTruthy();
-        expect(screen.getByTestId("menu-drizzle-row-31")).toBeTruthy();
+        expect(await screen.findByTestId("menu-drizzle-row-31")).toBeTruthy();
         expect(mockFetchExtras).toHaveBeenCalledTimes(1);
     });
 });

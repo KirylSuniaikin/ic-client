@@ -171,22 +171,28 @@ describe("i18n keetaAdmin namespace registration", () => {
 
     it("keeps only the top-level keys, common keys and sync keys the Keeta screen still reads", () => {
         expect(Object.keys(enKeetaAdmin).sort()).toEqual(
-            ["common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "modifiers", "orderFees", "outcomes", "status", "storePill", "sync", "tabs", "title"].sort()
+            ["channel", "common", "days", "disabledBanner", "events", "keetaAnswer", "keetaAnswerNoCode", "modifiers", "orderFees", "outcomes", "status", "storePill", "sync", "title"].sort()
         );
         expect(Object.keys(enKeetaAdmin.common).sort()).toEqual(["cancel", "no", "none", "requestFailed", "retry", "yes"]);
         expect(Object.keys(enKeetaAdmin.sync).sort()).toEqual(["counts", "history", "review"]);
         expect(Object.keys(enKeetaAdmin.sync.review).sort()).toEqual(["errors", "fixErrors", "invalid", "valid", "warnings"]);
     });
 
-    it("words SHOP_NOT_MAPPED as pointing to Status → Shops", () => {
+    it("words SHOP_NOT_MAPPED as pointing to Channels → Keeta → Shops", () => {
         expect(enKeetaAdmin.outcomes.SHOP_NOT_MAPPED).toBe(
-            "This shop is not linked to a branch yet. Link it to a branch under Status → Shops first."
+            "This shop is not linked to a branch yet. Link it to a branch under Channels → Keeta → Shops first."
         );
     });
 
-    it("words the sub-tabs of the Keeta tab", () => {
-        expect(enKeetaAdmin.tabs).toEqual({ status: "Status", menu: "Menu", modifiers: "Modifiers", history: "Sync history" });
-        expect(arKeetaAdmin.tabs).toEqual({ status: "الحالة", menu: "القائمة", modifiers: "الخيارات الإضافية", history: "سجل المزامنة" });
+    it("words the Keeta card of the Channels screen", () => {
+        expect(enKeetaAdmin.channel).toEqual({
+            menuTitle: "Menu on Keeta",
+            menuHint: "When each store was last synced and what is live on Keeta. Sync to channels on the Menu screen sends to every store at once.",
+            technical: "Technical",
+            technicalHint: "Authorization, connection test and webhooks. Rarely needed.",
+        });
+        expect(enKeetaAdmin.modifiers.keetaOnly).toBe("Keeta only");
+        expect(arKeetaAdmin.modifiers.keetaOnly).toBe("كيتا فقط");
     });
 });
 
@@ -212,7 +218,7 @@ const MANAGEMENT_ROOT = join(__dirname, "..", "..", "domains", "management");
 const KEETA_NAMESPACE_FILES = [
     "keeta/components/KeetaAggregatorTab.tsx",
     "aggregators/components/AggregatorsScreen.tsx",
-    "keeta/components/modifiers/KeetaModifiersTab.tsx",
+    "keeta/components/status/KeetaStatusTab.tsx",
     "keeta/components/modifiers/GroupList.tsx",
     "keeta/components/modifiers/GroupSheet.tsx",
     "keeta/components/modifiers/OptionList.tsx",
@@ -254,15 +260,6 @@ describe("i18n keetaAdmin namespace: the Keeta tab and the Aggregators screen", 
     });
 });
 
-// The English the Modifiers tab's tests assert, word for word (the Arabic waits for the owner's sign-off, so it is
-// held to the parity checks above and not pinned here).
-const MODIFIERS_W1_ENGLISH = {
-    tabs: { modifiers: "Modifiers" },
-    modifiers: {
-        hint: "Choice groups and their options, as Keeta shows them. Changes reach Keeta when you press Send to Keeta on the Menu tab; the Sell on Keeta switches reach Keeta at once.",
-    },
-};
-
 // The English the Sell on Keeta switches' tests assert, word for word.
 const MODIFIERS_STATUS_ENGLISH = {
     modifiers: {
@@ -296,7 +293,7 @@ const MODIFIERS_STATUS_ENGLISH = {
                     notConnected: "Keeta is not connected",
                 },
                 busy: "Keeta is busy with another menu update, so nothing was changed. Try again in a minute.",
-                notConnected: "Keeta is not connected, so nothing was changed. Reconnect it under Aggregators → Keeta → Status.",
+                notConnected: "Keeta is not connected, so nothing was changed. Reconnect it under Channels → Keeta → Technical.",
                 refused: "Keeta refused the change, so nothing was changed: {{reason}}",
                 refusedBare: "Keeta refused the change, so nothing was changed.",
                 unreachable: "Keeta could not be reached, so nothing was changed. Try again.",
@@ -449,7 +446,6 @@ const MODIFIERS_W6_ENGLISH = {
 
 describe("i18n keetaAdmin namespace: the Modifiers tab strings", () => {
     it("ships the English strings the Modifiers tab's tests assert word for word", () => {
-        expect(enKeetaAdmin).toMatchObject(MODIFIERS_W1_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_STATUS_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W2_ENGLISH);
         expect(enKeetaAdmin).toMatchObject(MODIFIERS_W3_ENGLISH);

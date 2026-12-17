@@ -10,13 +10,14 @@ import { useMenuCategories } from "../hooks/useMenuCategories";
 import type { UseMenuCategoriesResult } from "../hooks/useMenuCategories";
 import { useMenuItems } from "../hooks/useMenuItems";
 import type { CategoryRenameRequest, CategoryTO } from "../types";
-import { AddonsSection } from "./addons/AddonsSection";
 import { CategoriesSection } from "./categories/CategoriesSection";
 import { IngredientsSection } from "./ingredients/IngredientsSection";
 import { ItemsSection } from "./items/ItemsSection";
+import { MenuModifiersSection } from "./modifiers/MenuModifiersSection";
 
 /**
- * The owner's Menu screen body: the editor's four sections in folding cards. Every section starts folded and
+ * The owner's Menu screen body: the editor's four sections in folding cards (Modifiers holds the extras, drizzles
+ * and choice groups). Every section starts folded and
  * loads only once it is first opened, so a closed section costs no request. What a card counts is read here, above
  * the lazy cards, because a lazy card's children cannot render the card's own count.
  */
@@ -81,14 +82,13 @@ function Sections(): React.JSX.Element {
                 <ItemsSection items={items} categories={categories} />
             </FoldableCard>
             <FoldableCard
-                title={t("sections.extras")}
-                memoryKey="menuAdmin.section.extras"
+                title={t("sections.modifiers")}
+                memoryKey="menuAdmin.section.modifiers"
                 defaultExpanded={false}
                 lazy
-                testId="menu-section-addons"
-                count={knownCount(addons.extras.length + addons.toppings.length, addons.status !== "ready", addons.status === "error")}
+                testId="menu-section-modifiers"
             >
-                <AddonsSection addons={addons} />
+                <MenuModifiersSection addons={addons} />
             </FoldableCard>
             <FoldableCard
                 title={t("sections.ingredients")}

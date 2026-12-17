@@ -2,11 +2,12 @@
   "sections": {
     "categories": "Categories",
     "items": "Items",
+    "modifiers": "Modifiers",
     "extras": "Extras & drizzles",
     "ingredients": "Ingredients"
   },
   "screens": {
-    "aggregators": "Aggregators",
+    "aggregators": "Channels",
     "menu": "Menu"
   },
   "notices": {
@@ -291,6 +292,23 @@
         "INVALID_TIME": "{{day}}: “{{value}}” is not a time. Use HH:mm, for example 09:00.",
         "END_NOT_AFTER_START": "{{day}}: the end must be later than the start. Split a window that passes midnight in two."
       }
+    },
+    "channels": {
+      "title": "Channels & prices",
+      "ownCaption": "Our price is what the website, app, POS and kiosk charge.",
+      "sizeName": "Size name on {{channel}}",
+      "sizeNameNone": "No size name",
+      "editSizeName": "Edit size name, {{size}}",
+      "noProduct": "Not on Keeta yet: the Keeta products are made from the saved item.",
+      "productsLoadFailed": "Could not read the Keeta products: {{error}}"
+    },
+    "modifiers": {
+      "title": "Modifiers",
+      "hint": "The choice groups this item offers on Keeta, per size. Edit a group’s options in Menu → Modifiers.",
+      "none": "No choice group",
+      "edit": "Edit, {{size}}",
+      "keetaOnly": "Keeta only",
+      "noProduct": "Choice groups can be set once the item has a Keeta product, which is made from the saved item."
     }
   },
   "recipe": {
@@ -332,7 +350,7 @@
   },
   "aggregators": {
     "loadFailed": "Could not load the Keeta stores: {{error}}",
-    "empty": "No Keeta store is linked yet. Link one to a branch under Status → Shops.",
+    "empty": "No Keeta store is linked yet. Link one to a branch under Channels → Keeta → Shops.",
     "shopId": "Shop {{id}}",
     "noBranch": "Not linked to a branch",
     "lastSync": "Last sync {{at}}",
@@ -441,6 +459,40 @@
       "liveMenu": "Keeta's live menu",
       "noCategory": "No category"
     }
+  },
+  "modifiers": {
+    "ariaLabel": "Kind of modifier",
+    "tabs": {
+      "addons": "Extras & drizzles",
+      "groups": "Choice groups",
+      "products": "Items"
+    },
+    "hint": "Extras, drizzles, removals and combos are offered on every channel. Choice groups you add yourself are on Keeta only for now. Changes reach the delivery channels at the next Sync to channels."
+  },
+  "channels": {
+    "sync": "Sync to channels",
+    "syncing": "Syncing…",
+    "label": "Channels",
+    "keeta": "Keeta",
+    "state": {
+      "loading": "{{channel}}: checking…",
+      "upToDate": "{{channel}}: Up to date",
+      "changes": "{{channel}}: Changes to send",
+      "neverSynced": "{{channel}}: Not sent yet",
+      "unknown": "{{channel}}: Not known",
+      "off": "{{channel}}: Switched off",
+      "noStore": "{{channel}}: No store linked",
+      "error": "{{channel}}: Could not check"
+    },
+    "loadFailed": "Could not read the channels: {{error}}",
+    "channelStores": "{{channel}} ({{total}} stores)",
+    "channelStore": "{{channel}} (1 store)",
+    "confirm": {
+      "title": "Sync the menu to every channel?",
+      "message": "Each channel is checked first, and nothing is sent to a store where something is wrong. Where the check passes, the store’s menu is replaced by ours as it is now: items, prices, options and photos. Channels: {{channels}}."
+    },
+    "results": "Latest sync",
+    "nothingToSync": "No delivery channel has a store linked yet."
   },
   "modifierAvailability": {
     "heading": "Modifiers",

@@ -38,6 +38,7 @@ function renderScreen(): void {
 }
 
 beforeEach(() => {
+    window.localStorage.clear();
     mockStatus.mockReset();
     mockHistory.mockReset();
     mockStatus.mockResolvedValue(makeStatus());
@@ -47,161 +48,78 @@ beforeEach(() => {
 });
 
 describe("KeetaAggregatorTab", () => {
-    it("shows four sub-tabs with Status selected, the status cards and no sync history", async () => {
+    it("shows one page, no sub-tabs: open/pause, the menu sync, shops, hours, history and the folded technical card, in that order", async () => {
         renderScreen();
 
-        expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
-        const tabs = screen.getAllByTestId(/^keeta-tab-/);
-        expect(tabs.map(tab => tab.textContent)).toEqual(["Status", "Menu", "Modifiers", "Sync history"]);
-        expect(tabs.map(tab => tab.getAttribute("data-testid"))).toEqual([
-            "keeta-tab-status",
-            "keeta-tab-menu",
-            "keeta-tab-modifiers",
-            "keeta-tab-history",
-        ]);
-        expect(screen.queryByTestId("keeta-panel-modifiers")).toBeNull();
-        expect(screen.getByTestId("keeta-tab-status").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
-        expect(mockHistory).not.toHaveBeenCalled();
-        expect(mockAggregators).not.toHaveBeenCalled();
-    });
-
-    it("shows the menu check and send on the Menu tab, reading its stores once", async () => {
-        renderScreen();
-        await screen.findByTestId("keeta-status-tab");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-
-        expect(await screen.findByTestId("menu-aggregators")).toBeTruthy();
-        expect(mockAggregators).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId("keeta-panel-status").hidden).toBe(true);
-    });
-
-    it("mounts Modifiers at its first visit, keeps it mounted while hidden, and reads only the choice groups, once", async () => {
-        jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
-        renderScreen();
-        await screen.findByTestId("keeta-status-tab");
-        expect(screen.queryByTestId("keeta-panel-modifiers")).toBeNull();
-
-        fireEvent.click(screen.getByTestId("keeta-tab-modifiers"));
-
-        const panel = screen.getByTestId("keeta-panel-modifiers");
-        expect(panel.hidden).toBe(false);
-        expect(within(panel).getByTestId("keeta-modifiers")).toBeTruthy();
-        expect(screen.getByTestId("keeta-tab-modifiers").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByTestId("keeta-panel-status").hidden).toBe(true);
-
-        fireEvent.click(screen.getByTestId("keeta-tab-status"));
-
-        expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(true);
-        await waitFor(() => expect(jest.mocked(fetchKeetaGroups)).toHaveBeenCalledTimes(1));
-        for (const read of [fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
-            expect(jest.mocked(read)).not.toHaveBeenCalled();
+        const page = await screen.findByTestId("keeta-status-tab");
+        expect(screen.queryAllByTestId(/^keeta-tab-/)).toEqual([]);
+        const order = ["keeta-channel-menu", "keeta-shops-card", "keeta-sync-history", "keeta-technical"].map(id => within(page).getByTestId(id));
+        for (let index = 1; index < order.length; index += 1) {
+            expect(order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         }
-        expect(mockHistory).not.toHaveBeenCalled();
-        expect(mockStatus).toHaveBeenCalledTimes(1);
-        expect(mockAggregators).not.toHaveBeenCalled();
+        expect(screen.getByTestId("keeta-technical-toggle").getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByTestId("keeta-integration-card")).toBeNull();
     });
 
-    it("switches between Menu and Modifiers, keeping both mounted and showing only the selected one", async () => {
-        jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
+    it("titles the menu sync card and reads its stores once", async () => {
+        renderScreen();
+
+        const card = await screen.findByTestId("keeta-channel-menu");
+        expect(within(card).getByRole("heading", { level: 2 }).textContent).toBe("Menu on Keeta");
+        expect(await within(card).findByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(mockAggregators).toHaveBeenCalledTimes(1);
+    });
+
+    it("no longer holds the modifiers: they moved to Menu → Modifiers", async () => {
         renderScreen();
         await screen.findByTestId("keeta-status-tab");
 
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-        await screen.findByTestId("menu-aggregators-shop-101");
-        fireEvent.click(screen.getByTestId("keeta-tab-modifiers"));
-
-        expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(false);
-        expect(screen.getByTestId("keeta-panel-menu").hidden).toBe(true);
-        expect(screen.getByTestId("keeta-tab-modifiers").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByTestId("keeta-tab-menu").getAttribute("aria-pressed")).toBe("false");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-
-        expect(screen.getByTestId("keeta-panel-menu").hidden).toBe(false);
-        expect(screen.getByTestId("keeta-panel-modifiers").hidden).toBe(true);
-        expect(within(screen.getByTestId("keeta-panel-modifiers")).getByTestId("keeta-modifiers")).toBeTruthy();
-        expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
-        expect(mockAggregators).toHaveBeenCalledTimes(1);
-        // Switching sub-tabs reads nothing again: the groups were read once, at the first visit.
-        await waitFor(() => expect(jest.mocked(fetchKeetaGroups)).toHaveBeenCalledTimes(1));
-        for (const read of [fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
+        expect(screen.queryByTestId("keeta-modifiers")).toBeNull();
+        for (const read of [fetchKeetaGroups, fetchKeetaGroup, fetchKeetaProducts, fetchKeetaProduct, fetchKeetaCategories, fetchKeetaGroupUsage]) {
             expect(jest.mocked(read)).not.toHaveBeenCalled();
         }
     });
 
-    it("works on the Menu tab when the status read failed", async () => {
+    it("still shows the menu sync when the status read failed", async () => {
         mockStatus.mockReset();
         mockStatus.mockRejectedValue(new KeetaApiError("Access Denied", 403));
         renderScreen();
         await screen.findByTestId("keeta-status-error");
 
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-
         expect(await screen.findByTestId("menu-aggregators-shop-101")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
     });
 
-    it("shows the sync history on its tab and reads the newest 20 once", async () => {
+    it("shows the sync history and reads the newest 20 once", async () => {
         renderScreen();
-        await screen.findByTestId("keeta-status-tab");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-history"));
 
         expect(await screen.findByTestId("keeta-sync-history")).toBeTruthy();
         await waitFor(() => expect(mockHistory).toHaveBeenCalledWith(undefined, 20));
         expect(mockHistory).toHaveBeenCalledTimes(1);
     });
 
-    it("shows the status error with Retry on Sync history too", async () => {
-        mockStatus.mockReset();
-        mockStatus.mockRejectedValue(new KeetaApiError("Access Denied", 403));
-        renderScreen();
-        await screen.findByTestId("keeta-status-error");
-
-        fireEvent.click(screen.getByTestId("keeta-tab-history"));
-
-        expect(within(screen.getByTestId("keeta-panel-history")).getByTestId("keeta-status-error")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
-    });
-
-    it("reads nothing again when switching back and forth, and keeps a store's Send answer", async () => {
+    it("keeps a store's Send answer on the page", async () => {
         // Not clean, so the Send stops at the check and the row keeps the problems it found.
         mockDryRun.mockResolvedValue(makeSyncReport({ valid: false, errors: [makeIssue()] }));
         renderScreen();
-        await screen.findByTestId("keeta-status-tab");
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
         fireEvent.click(await screen.findByTestId("menu-aggregators-send-101"));
         const confirm = await screen.findByTestId("menu-aggregators-confirm-confirm");
         await act(async () => {
             fireEvent.click(confirm);
         });
-        await screen.findByTestId("menu-aggregators-problems-101");
+
+        expect(await screen.findByTestId("menu-aggregators-problems-101")).toBeTruthy();
         expect(mockDryRun).toHaveBeenCalledTimes(1);
-
-        fireEvent.click(screen.getByTestId("keeta-tab-history"));
-        await screen.findByTestId("keeta-sync-history");
-        fireEvent.click(screen.getByTestId("keeta-tab-status"));
-        fireEvent.click(screen.getByTestId("keeta-tab-menu"));
-        fireEvent.click(screen.getByTestId("keeta-tab-history"));
-
         expect(mockStatus).toHaveBeenCalledTimes(1);
         expect(mockAggregators).toHaveBeenCalledTimes(1);
-        expect(mockHistory).toHaveBeenCalledTimes(1);
-        expect(mockDryRun).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId("menu-aggregators-shop-101")).toBeTruthy();
-        expect(screen.getByTestId("menu-aggregators-problems-101")).toBeTruthy();
     });
 
-    it("shows the disabled banner above every sub-tab", async () => {
+    it("shows the disabled banner above the page", async () => {
         mockStatus.mockResolvedValue(makeStatus({ enabled: false }));
         renderScreen();
-        await screen.findByTestId("keeta-disabled-banner");
 
-        for (const tab of ["menu", "modifiers", "history", "status"]) {
-            fireEvent.click(screen.getByTestId(`keeta-tab-${tab}`));
-            expect(screen.getByTestId("keeta-disabled-banner")).toBeTruthy();
-        }
+        const banner = await screen.findByTestId("keeta-disabled-banner");
+        expect(banner.compareDocumentPosition(await screen.findByTestId("keeta-status-tab")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("reads the status once", async () => {
@@ -211,8 +129,9 @@ describe("KeetaAggregatorTab", () => {
         expect(mockStatus).toHaveBeenCalledTimes(1);
     });
 
-    it("warns that nothing is sent when the integration is disabled, and still shows the status tab", async () => {
+    it("warns that nothing is sent when the integration is disabled, and still shows the page", async () => {
         mockStatus.mockResolvedValue(makeStatus({ enabled: false }));
+        window.localStorage.setItem("keetaAdmin.section.technical", "expanded");
         renderScreen();
 
         expect((await screen.findByTestId("keeta-disabled-banner")).textContent)
@@ -276,7 +195,8 @@ describe("KeetaAggregatorTab", () => {
             );
 
             expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
-            expect(screen.getByTestId("keeta-tab-history").textContent).toBe("Sync history");
+            expect(screen.getByTestId("keeta-technical-toggle").textContent).toContain("Technical");
+            expect(screen.getByText("Menu on Keeta")).toBeTruthy();
             expect(screen.queryByText("كيتا")).toBeNull();
         });
     });

@@ -35,8 +35,8 @@ import {
     makeSizeDetail,
 } from "../../menuEditorFixtures.testutil";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
-import { fetchKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
-import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { fetchKeetaItemAvailableTime, fetchKeetaGroups, fetchKeetaProduct } from "../../../../../shared/api/keeta";
+import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/keeta");
@@ -219,6 +219,9 @@ beforeEach(() => {
     mockFetchIngredients.mockResolvedValue([]);
     mockCreateIngredient.mockResolvedValue(makeIngredient({ id: 99, name: "Garlic" }));
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
+    // The editor reads the item's Keeta products (one per size) and the choice groups for its Channels and Modifiers cards.
+    jest.mocked(fetchKeetaProduct).mockImplementation(async id => makeProduct({ id, menuItemId: null, groups: [] }));
+    jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
     stubPointerCapture();
     mockBoxes(BOXES);
 });

@@ -2,10 +2,8 @@ import * as React from "react";
 import { useState } from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import type { KeetaAvailableTimeTO } from "../../../keeta/types";
-import { useKeetaSellingTime } from "../../hooks/useKeetaSellingTime";
 import type { UseKeetaSellingTimeResult } from "../../hooks/useKeetaSellingTime";
 import type { MenuItemGroupTO } from "../../types";
 import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS } from "../../utils/keetaSellingTime";
@@ -18,22 +16,26 @@ interface ItemKeetaTimeCardProps {
     group: MenuItemGroupTO | null;
     /** The item is archived or its menu save is in flight. */
     disabled: boolean;
+    /** The item's Keeta selling time, read by the editor (which also needs its Keeta product ids). */
+    selling: UseKeetaSellingTimeResult;
 }
 
 /**
- * When Keeta sells the item: read when the editor opens it, and set from its own sheet with its own Save, so it
- * never rides on, or waits for, the item's Save.
+ * When Keeta sells the item, inside the Channels & prices card: read when the editor opens it, and set from its own
+ * sheet with its own Save, so it never rides on, or waits for, the item's Save.
  */
-export function ItemKeetaTimeCard({ group, disabled }: ItemKeetaTimeCardProps): React.JSX.Element {
+export function ItemKeetaTimeCard({ group, disabled, selling }: ItemKeetaTimeCardProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    const selling = useKeetaSellingTime(group?.groupId ?? null);
     const [sheetOpen, setSheetOpen] = useState(false);
     const { status, value } = selling;
     const hasProduct = value !== null && value.productIds.length > 0;
     const canEdit = !disabled && status === "ready" && hasProduct;
 
     return (
-        <FoldableCard title={t("item.keetaTime.title")} testId={TEST_ID}>
+        <Box data-testid={TEST_ID}>
+            <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.9rem", color: ADMIN_TEXT, mb: 0.5 }}>
+                {t("item.keetaTime.title")}
+            </Typography>
             <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }}>
                 {t("item.keetaTime.hint")}
             </Typography>
@@ -56,7 +58,7 @@ export function ItemKeetaTimeCard({ group, disabled }: ItemKeetaTimeCardProps): 
                     onClose={() => setSheetOpen(false)}
                 />
             )}
-        </FoldableCard>
+        </Box>
     );
 }
 

@@ -9,10 +9,10 @@ import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
 import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
 import { ManagementBranchScopeProvider } from "../../../_shared/context/ManagementBranchScope";
 import { fetchIngredients, fetchMenuItem, previewMenuCost, updateMenuItem } from "../../../../../shared/api/menuAdmin";
-import { fetchKeetaItemAvailableTime, setKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
+import { fetchKeetaGroups, fetchKeetaItemAvailableTime, fetchKeetaProduct, setKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../../keeta/types";
 import type { KeetaAvailableTimeTO } from "../../../keeta/types";
-import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
 import { MenuAdminApiError } from "../../types";
 import type { MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
@@ -84,20 +84,23 @@ beforeEach(() => {
     mockFetchIngredients.mockReturnValue(new Promise(() => undefined));
     mockPreview.mockResolvedValue({ sizes: [{ key: "S", lines: [makeCostLine()], summary: makeCostSummary() }] });
     mockFetchTime.mockResolvedValue(makeItemAvailableTime({ availableTime: WEEKLY }));
+    // The editor reads the item's Keeta products (one per size) and the choice groups for its Channels and Modifiers cards.
+    jest.mocked(fetchKeetaProduct).mockImplementation(async id => makeProduct({ id, menuItemId: null, groups: [] }));
+    jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
     mockSetTime.mockImplementation(async (groupId, availableTime) => makeItemAvailableTime({ groupId, availableTime }));
 });
 
 describe("ItemEditor: the Keeta selling time card", () => {
-    it("sits between Sizes & prices and Photo in the left column, as a plain card", async () => {
+    it("sits in the Keeta block of the Channels & prices card, between On Keeta and the size names", async () => {
         await renderLoaded(10);
 
-        const left = within(screen.getByTestId("menu-item-column-left")).getAllByRole("heading", { level: 2 });
-        const titles = left.map(heading => heading.textContent);
-        expect(titles.slice(titles.indexOf("Sizes & prices"), titles.indexOf("Sizes & prices") + 3)).toEqual([
-            "Sizes & prices",
-            "Keeta selling time",
-            "Photo",
-        ]);
+        const keeta = within(screen.getByTestId("menu-item-channels")).getByTestId("menu-item-channel-keeta");
+        const time = within(keeta).getByTestId(P);
+        expect(within(time).getByRole("heading", { level: 3 }).textContent).toBe("Keeta selling time");
+        const onKeeta = within(keeta).getByTestId("menu-item-on-keeta");
+        const sizeNames = within(keeta).getByTestId("menu-item-keeta-size-names");
+        expect(onKeeta.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(time.compareDocumentPosition(sizeNames) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.queryByTestId(`${P}-toggle`)).toBeNull();
         expect(window.localStorage.length).toBe(0);
     });

@@ -28,7 +28,7 @@ interface KeetaStoreStatusCardProps {
 
 /**
  * Whether Keeta is sending a shop orders right now, and the one button that pauses or resumes it, behind a
- * confirm, in Aggregators → Keeta → Status for the owner. The top bar's pill (KeetaStorePills) asks the same
+ * confirm, in Channels → Keeta for the owner. The top bar's pill (KeetaStorePills) asks the same
  * question through the same hook (useKeetaStoreAction). The rules (what the shop's state says and which action
  * it offers) are in storeBadge.ts.
  */

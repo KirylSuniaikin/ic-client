@@ -32,11 +32,11 @@ beforeEach(() => {
 });
 
 describe("AggregatorsScreen", () => {
-    it("is titled Aggregators and has one aggregator tab, Keeta, selected", async () => {
+    it("is titled Channels and has one channel tab, Keeta, selected", async () => {
         renderScreen();
 
         expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
-        expect(screen.getByText("Aggregators")).toBeTruthy();
+        expect(screen.getByText("Channels")).toBeTruthy();
         const tab = screen.getByTestId("aggregators-tab-keeta");
         expect(tab.textContent).toBe("Keeta");
         expect(tab.getAttribute("aria-pressed")).toBe("true");
@@ -90,9 +90,9 @@ describe("AggregatorsScreen", () => {
             );
 
             expect(await screen.findByTestId("keeta-status-tab")).toBeTruthy();
-            expect(screen.getByText("Aggregators")).toBeTruthy();
+            expect(screen.getByText("Channels")).toBeTruthy();
             expect(screen.getByText("Sync history")).toBeTruthy();
-            expect(screen.queryByText("المنصّات")).toBeNull();
+            expect(screen.queryByText("القنوات")).toBeNull();
         });
     });
 });

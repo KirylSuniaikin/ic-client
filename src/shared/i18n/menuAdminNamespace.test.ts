@@ -41,7 +41,7 @@ const SPECIFIED_ENGLISH = {
         ingredients: "Ingredients",
     },
     screens: {
-        aggregators: "Aggregators",
+        aggregators: "Channels",
         menu: "Menu",
     },
     notices: {
@@ -70,7 +70,7 @@ const SPECIFIED_ARABIC = {
         ingredients: "المكوّنات",
     },
     screens: {
-        aggregators: "المنصّات",
+        aggregators: "القنوات",
         menu: "القائمة",
     },
     notices: {
@@ -455,7 +455,7 @@ describe("i18n menuAdmin namespace: the Phase E strings", () => {
 const PHASE_P5_ENGLISH = {
     aggregators: {
         loadFailed: "Could not load the Keeta stores: {{error}}",
-        empty: "No Keeta store is linked yet. Link one to a branch under Status → Shops.",
+        empty: "No Keeta store is linked yet. Link one to a branch under Channels → Keeta → Shops.",
         shopId: "Shop {{id}}",
         noBranch: "Not linked to a branch",
         lastSync: "Last sync {{at}}",

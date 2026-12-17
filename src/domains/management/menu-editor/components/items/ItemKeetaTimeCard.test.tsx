@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import i18n from "../../../../../shared/i18n";
 
 import { ItemKeetaTimeCard } from "./ItemKeetaTimeCard";
+import { useKeetaSellingTime } from "../../hooks/useKeetaSellingTime";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
 import type { MenuNotice } from "../../context/MenuNoticeContext";
 import { fetchKeetaItemAvailableTime, setKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
@@ -31,11 +32,17 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
     return { promise, resolve };
 }
 
+/** The editor reads the selling time and hands it to the card; this stands in for the editor. */
+function CardWithSelling({ group, disabled }: { group: MenuItemGroupTO | null; disabled: boolean }): React.JSX.Element {
+    const selling = useKeetaSellingTime(group?.groupId ?? null);
+    return <ItemKeetaTimeCard group={group} disabled={disabled} selling={selling} />;
+}
+
 function renderCard(group: MenuItemGroupTO | null = PEPPERONI, disabled = false) {
     const notify = jest.fn<void, [MenuNotice]>();
     const view = render(
         <MenuNoticeContext.Provider value={notify}>
-            <ItemKeetaTimeCard group={group} disabled={disabled} />
+            <CardWithSelling group={group} disabled={disabled} />
         </MenuNoticeContext.Provider>
     );
     return { notify, ...view };
@@ -95,7 +102,7 @@ describe("ItemKeetaTimeCard: reading", () => {
         await renderReady();
 
         expect(textOf(`${P}-all-day`)).toBe("All day");
-        expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Keeta selling time");
+        expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Keeta selling time");
         expect(screen.getByText(/When Keeta sells this item\./)).toBeTruthy();
         expect(editButton().disabled).toBe(false);
         expect(mockFetch).toHaveBeenCalledWith(10);

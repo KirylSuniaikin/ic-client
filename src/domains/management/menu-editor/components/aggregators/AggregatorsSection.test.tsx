@@ -150,7 +150,7 @@ describe("AggregatorsSection: reading the stores", () => {
         render(<AggregatorsSection />);
 
         expect(await screen.findByTestId("menu-aggregators-empty")).toBeTruthy();
-        expect(textOf("menu-aggregators-empty")).toBe("No Keeta store is linked yet. Link one to a branch under Status → Shops.");
+        expect(textOf("menu-aggregators-empty")).toBe("No Keeta store is linked yet. Link one to a branch under Channels → Keeta → Shops.");
         expect(screen.queryByTestId("menu-aggregators-caption")).toBeNull();
         expect(screen.queryByTestId("menu-aggregators-loading")).toBeNull();
     });

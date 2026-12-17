@@ -369,13 +369,13 @@ describe("AdminTopbar — My profile button", () => {
 
 // The nav rows are built from the handlers AdminTopbar forwards, so a handler dropped on the way would
 // leave the Aggregators row visible and dead. adminNavItems.test.tsx covers the row; this covers the wiring.
-describe("AdminTopbar — Aggregators nav row", () => {
-    it("calls onAggregatorsOpen when an OWNER taps Aggregators in the nav drawer", () => {
+describe("AdminTopbar — Channels nav row", () => {
+    it("calls onAggregatorsOpen when an OWNER taps Channels in the nav drawer", () => {
         const onAggregatorsOpen = jest.fn();
         renderTopbar(StaffRoles.OWNER, "orders", onAggregatorsOpen);
         openMenu();
 
-        fireEvent.click(screen.getByText("Aggregators"));
+        fireEvent.click(screen.getByText("Channels"));
 
         expect(onAggregatorsOpen).toHaveBeenCalledTimes(1);
     });
@@ -391,12 +391,12 @@ describe("AdminTopbar — Aggregators nav row", () => {
     });
 
     it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
-        "shows no Aggregators row in the nav drawer for role %s",
+        "shows no Channels row in the nav drawer for role %s",
         role => {
             renderTopbar(role);
             openMenu();
 
-            expect(screen.queryByText("Aggregators")).toBeNull();
+            expect(screen.queryByText("Channels")).toBeNull();
             expect(screen.queryByText("Menu")).toBeNull();
             expect(screen.queryByText("Keeta")).toBeNull();
         }

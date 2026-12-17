@@ -162,6 +162,10 @@ function GroupRow({ group, onOpen }: { group: KeetaGroupSummaryTO; onOpen: () =>
                     )}
                     <Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
                         <Chip size="small" label={t(`modifiers.roles.${group.role}`)} data-testid={`keeta-group-role-${id}`} />
+                        {/* The owner's own groups exist only in the Keeta tables: our website, app, POS and kiosk do not offer them. */}
+                        {isCustomGroup(group) && (
+                            <Chip size="small" color="warning" variant="outlined" label={t("modifiers.keetaOnly")} data-testid={`keeta-group-keeta-only-${id}`} />
+                        )}
                         {!isCustomGroup(group) && (
                             <Chip
                                 size="small"
