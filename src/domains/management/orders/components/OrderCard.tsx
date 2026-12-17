@@ -13,7 +13,7 @@ import {markHandedOverToCourier, markPartHandedOverToCourier} from "../../../../
 import {DeliveryApiError} from "../../../delivery/types";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {HandedToCourierDialog} from "./HandedToCourierDialog";
-import {useNavigate} from "react-router-dom";
+import {OrderEditDialog} from "./orderEdit/OrderEditDialog";
 import {useEffect, useMemo, useState} from "react";
 import PrintIcon from "@mui/icons-material/Print";
 
@@ -23,15 +23,30 @@ import BluetoothPrinterService from "../../../../services/BluetoothPrinterServic
 import {usePreciseCountdown} from "../../../../shared/hooks/usePreciseCountdown";
 import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
 import type {Order, OrderItem, ComboItemTO, KitchenPartStatus} from '../../../order/types';
+import {NO_CUSTOMER_PHONE} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
+import {visibleOrderNotes} from '../utils/orderNotes';
+import {KEETA_COLOR, TALABAT_COLOR} from '../../_shared/channelColors';
 
 const colorRed = '#E44B4C';
 const colorBeige = '#FCF4DD';
+// Owner's pick for Talabat cards (18 Oct 2026); dark text and the white icon circles read on it.
+const colorTalabat = TALABAT_COLOR;
+
+/** The Talabat import writes the type in lower case ("talabat"); a hand-typed order says "Talabat". */
+function isTalabatOrder(order: Order): boolean {
+    return String(order.order_type).toLowerCase() === "talabat";
+}
+
+function hasLinkedPhone(order: Order): boolean {
+    return Boolean(order.phone_number) && order.phone_number !== NO_CUSTOMER_PHONE;
+}
+
 /** Extracted from an inline four-deep ternary that was already at its readability limit. */
 function cardBackgroundColor(order: Order): string {
     if (order.order_type === "Jahez") return "#fff5f5";
-    if (order.order_type === "Keeta") return '#CDBA2E';
-    if (order.order_type === "Talabat") return '#fbaa66';
+    if (order.order_type === "Keeta") return KEETA_COLOR;
+    if (isTalabatOrder(order)) return colorTalabat;
     return "#fff";
 }
 
@@ -213,12 +228,6 @@ function splitPartButtonLabel(part: KitchenPartStatus, partsTotal: number): stri
     return part.courierName ? `${label} · ${part.courierName}` : label;
 }
 
-function isNotKeetaDefaultNotes(notes: string) {
-    return !(notes === "Need cutlery"
-        || notes === "Need cutlery; Please contact me when the item is out of stock"
-        || notes === "Need cutlery; Please cancel the order if the item is out of stock"
-    );
-}
 
 function OrderCard({
                        order,
@@ -236,8 +245,9 @@ function OrderCard({
                        },
                    }: OrderCardProps): JSX.Element {
     const formattedTime = formatTime(order.order_created);
-    const navigate = useNavigate();
+    const visibleNotes = visibleOrderNotes(order.notes);
     const [extraSec] = useState(0);
+    const [editOpen, setEditOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
     const [handOverError, setHandOverError] = useState<string | null>(null);
@@ -383,7 +393,10 @@ function OrderCard({
                                 alignItems: "center",
                                 justifyContent: "center",
                                 mr: 0.8,
-                                cursor: "pointer"
+                                cursor: "pointer",
+                                // White under the red icon so it still reads on a coloured
+                                // (Keeta, Talabat) card.
+                                backgroundColor: "white"
                             }}
                             onClick={() => BluetoothPrinterService.printOrder(order)}
                         >
@@ -406,8 +419,10 @@ function OrderCard({
                                 borderRadius: "50%",
                                 p: 0.5,
                                 ml: 0.5,
+                                backgroundColor: "white",
+                                // The old 8% red tint, made opaque so a coloured card can't show through.
                                 "&:hover": {
-                                    backgroundColor: "rgba(228, 75, 76, 0.08)"
+                                    backgroundColor: "#FDF1F1"
                                 }
                             }}
                             onClick={() => onDeleteClick(order)}
@@ -434,7 +449,7 @@ function OrderCard({
                             <strong>Date:</strong> {order.order_created_formatted}
                         </Typography>
                     )}
-                    {order.order_type !== "Jahez" && order.order_type !== "Talabat" && (
+                    {order.order_type !== "Jahez" && (!isTalabatOrder(order) || hasLinkedPhone(order)) && (
                         <Typography variant="body2">
                             <strong>Customer Info:</strong> {order.customer_name || "Rabotyaga"} ({order.phone_number})
                         </Typography>
@@ -450,9 +465,9 @@ function OrderCard({
                             <strong>Type:</strong> Delivery
                         </Typography>
                     )}
-                    {order.notes.length > 0 && isNotKeetaDefaultNotes(order.notes) && (
+                    {visibleNotes.length > 0 && (
                         <Typography variant="body2" color={colorRed}>
-                            <strong>Notes:</strong> {order.notes}
+                            <strong>Notes:</strong> {visibleNotes}
                         </Typography>
                     )}
                     {isHistory && (
@@ -713,7 +728,7 @@ function OrderCard({
                             )}
                         </>
                     )}
-                    {order.order_type !== "Jahez" && order.order_type !== "Keeta" && order.order_type !== "Talabat" && (
+                    {order.order_type !== "Jahez" && order.order_type !== "Keeta" && !isTalabatOrder(order) && (
 
                         <Button
                             variant="outlined"
@@ -723,17 +738,16 @@ function OrderCard({
                                 color: colorRed,
                                 borderRadius: 4
                             }}
-                            onClick={() => {
-                                const safeCopy = JSON.parse(JSON.stringify(order));
-                                localStorage.setItem("orderToEdit", JSON.stringify(safeCopy));
-                                navigate("/menu?isAdmin=true&isEditMode=true");
-                            }}>
+                            // Edits in place over the board (ORDER_EDIT_POPUP_SPEC.md). The route-based
+                            // edit mode on /menu stays in the codebase for one release, unused from here.
+                            onClick={() => setEditOpen(true)}>
                             EDIT
                         </Button>
                     )}
                 </Box>
             </CardActions>
 
+            {editOpen && <OrderEditDialog order={order} onClose={() => setEditOpen(false)} />}
             <HandedToCourierDialog
                 open={handOverConfirmOpen}
                 order={order}

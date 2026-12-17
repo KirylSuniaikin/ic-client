@@ -2,11 +2,12 @@
 // ClientInfoPopup/PickUpReminderPopup.
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Box, Button, CircularProgress, Drawer, IconButton, InputAdornment, MenuItem, Select, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, IconButton, InputAdornment, MenuItem, Select, Stack, TextField, Typography } from "@mui/material";
 import SmartphoneRoundedIcon from "@mui/icons-material/SmartphoneRounded";
 import SmsRoundedIcon from "@mui/icons-material/SmsRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import ArrowBackIosNewRoundedIcon from "@mui/icons-material/ArrowBackIosNewRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { motion } from "framer-motion";
 import { registerCustomerName, requestOtp } from "../../../shared/api/customerAuth";
 import { useCustomerAuth } from "../context/CustomerAuthProvider";
@@ -14,6 +15,17 @@ import { CustomerAuthApiError } from "../types";
 import { countries, localizedCountryName } from "../../../shared/utils/countries";
 import { resolveCustomerLanguage } from "../../../shared/utils/customerLanguage";
 import { usePreciseCountdown } from "../../../shared/hooks/usePreciseCountdown";
+import { CustomerSheet, useSheetPresentation } from "../../../shared/components/CustomerSheet";
+import type { CustomerSheetDesktop } from "../../../shared/components/CustomerSheet";
+import { ACCOUNT_SHEET_BACKGROUND } from "./accountSheetStyles";
+
+// PC: a centred dialog with a fixed height, so the phone → code → name steps do not make it jump.
+const LOGIN_DESKTOP = {
+    placement: "center",
+    width: 440,
+    height: "min(640px, 88vh)",
+    paperSx: { background: ACCOUNT_SHEET_BACKGROUND },
+} satisfies CustomerSheetDesktop;
 
 const brandRed = "#E44B4C";
 const brandRedTint = "#FCE9E9";
@@ -357,10 +369,10 @@ export function CustomerLoginPopup({ open, onClose, prefillPhone, prefillName, c
     }
 
     return (
-        <Drawer
-            anchor="bottom"
+        <CustomerSheet
             open={open}
             onClose={onClose}
+            desktop={LOGIN_DESKTOP}
             PaperProps={{
                 sx: {
                     height: "100dvh",
@@ -371,7 +383,7 @@ export function CustomerLoginPopup({ open, onClose, prefillPhone, prefillName, c
                     borderTopLeftRadius: { xs: 20, sm: 28 },
                     borderTopRightRadius: { xs: 20, sm: 28 },
                     overflow: "hidden",
-                    background: "linear-gradient(170deg, #FFFBFA 0%, #FFF2F1 45%, #FBE3E3 100%)",
+                    background: ACCOUNT_SHEET_BACKGROUND,
                 },
             }}
         >
@@ -383,13 +395,13 @@ export function CustomerLoginPopup({ open, onClose, prefillPhone, prefillName, c
                     account already exists by then) — so this closes instead, same as
                     the tolerated "dismiss while awaitingName" edge case. */}
                 <Box sx={{ display: "flex", alignItems: "center", minHeight: 56, px: 1 }}>
-                    <IconButton
-                        aria-label={step === "code" && !awaitingName ? t("login.back") : t("login.close")}
+                    <LoginHeaderButton
+                        isBack={step === "code" && !awaitingName}
+                        label={step === "code" && !awaitingName ? t("login.back") : t("login.close")}
                         onClick={step === "code" && !awaitingName ? handleChangeNumber : onClose}
-                        sx={{ color: "#333" }}
-                    >
-                        <ArrowBackIosNewRoundedIcon sx={{ fontSize: 20 }} />
-                    </IconButton>
+                        closeLabel={t("login.close")}
+                        onClose={onClose}
+                    />
                 </Box>
 
                 <Box sx={{ flex: 1, overflowY: "auto", px: { xs: 3, sm: 4 }, pt: { xs: 3, sm: 5 } }}>
@@ -655,7 +667,45 @@ export function CustomerLoginPopup({ open, onClose, prefillPhone, prefillName, c
                     </Box>
                 )}
             </Box>
-        </Drawer>
+        </CustomerSheet>
+    );
+}
+
+/**
+ * The popup's header controls. The phone sheet keeps one back chevron in the top-start corner
+ * for both jobs. In the PC dialog a left-pointing arrow reads as "go back a step", so closing
+ * always has its own X in the top-end corner, like the other PC dialogs; on the code step the
+ * real "back" keeps the chevron beside it, so a customer whose code never arrives can still leave
+ * in one click.
+ */
+function LoginHeaderButton({ isBack, label, onClick, closeLabel, onClose }: {
+    isBack: boolean;
+    label: string;
+    onClick: () => void;
+    closeLabel: string;
+    onClose: () => void;
+}): JSX.Element {
+    const isDialog = useSheetPresentation() !== "sheet";
+
+    const closeButton = (
+        <IconButton aria-label={closeLabel} onClick={onClose} sx={{ color: "#333", ml: "auto" }}>
+            <CloseRoundedIcon />
+        </IconButton>
+    );
+    if (isDialog && !isBack) return closeButton;
+
+    const backButton = (
+        <IconButton aria-label={label} onClick={onClick} sx={{ color: "#333" }}>
+            <ArrowBackIosNewRoundedIcon sx={{ fontSize: 20 }} />
+        </IconButton>
+    );
+    if (!isDialog) return backButton;
+
+    return (
+        <>
+            {backButton}
+            {closeButton}
+        </>
     );
 }
 

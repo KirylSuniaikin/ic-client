@@ -18,6 +18,9 @@ import type { UseKioskCheckoutResult } from "../domains/kiosk/hooks/useKioskChec
 import { BaguettePizzaPopup } from "../domains/menu/components/popups/BaguettePizzaPopup";
 import CrossSellPopup from "../domains/order/components/CrossSellPopup";
 import CartPopup from "../domains/cart/components/CartComponent";
+import { CheckoutPaymentPage } from "../domains/cart/components/CheckoutPaymentPage";
+import type { Fulfilment } from "../domains/cart/components/PaymentPage";
+import { branchDisplayName } from "../domains/branch/utils/branchDisplayName";
 import ClosedPopup from "../domains/schedule/components/ClosedPopup";
 import ClientInfoPopup from "../domains/order/components/ClientInfoPopup";
 import AdminOrderDetailsPopUp from "../domains/management/orders/components/AdminOrderDetailsPopUp";
@@ -33,7 +36,10 @@ import { basketSignature, toDeliveryBasket } from "../domains/delivery/basket";
 import { DeliveryCheckoutDrawer } from "../domains/delivery/components/DeliveryCheckoutDrawer";
 import { payForDelivery, reportKeetaFallbackChosen } from "../shared/api/delivery";
 import { logger } from "../shared/utils/logger";
+import { markPageLeaving } from "../shared/utils/pageLeaving";
+import { DesktopLayoutAllowedContext } from "../shared/hooks/useDesktopLayout";
 import { Snackbar } from "@mui/material";
+import { formatAddressLine } from "../domains/delivery/types";
 import type {
     CustomerAddress, DeliveryAvailability, DeliveryPaymentMethod, KeetaFallbackEvent,
 } from "../domains/delivery/types";
@@ -89,15 +95,15 @@ export default function HomePageModals({
     pizzas, brickPizzas, beverages, sauces, isAdmin, isKiosk, adminBranchId, workingHours,
     customerBranchGateOpen, onCustomerBranchSelect, branchSwitch, keetaOpen, setKeetaOpen,
 }: HomePageModalsProps): JSX.Element {
-    const { t } = useTranslation("checkout");
+    const { t, i18n } = useTranslation("checkout");
 
     // Local const so the null-check below narrows inside PickUpReminderPopup's onClick
     // (narrowing a property access would not survive into the callback).
     const pendingOrder = checkout.pendingOrder;
 
-    // The branch a pickup order is filed against: useCheckout sends chosenBranchId, so the cart
-    // names that same branch. Looked up in the fresh branch list rather than the stored copy, which
-    // was frozen at selection time and can predate fields like the address or the Arabic name.
+    // The branch a pickup order is filed against: useCheckout sends chosenBranchId, so the payment
+    // page names that same branch. Looked up in the fresh branch list rather than the stored copy,
+    // which was frozen at selection time and can predate fields like the address or the Arabic name.
     const { chosenBranchId } = useBranchResolution();
     const pickupBranch = availableBranches.find(b => String(b.id) === chosenBranchId) ?? null;
 
@@ -118,6 +124,13 @@ export default function HomePageModals({
     // closing on the first press. Neither of those is this screen's to keep, which is why the
     // guard belongs here rather than being left to them.
     const deliverySubmittingRef = useRef(false);
+    // The same press, as state, so the payment page's button shows it is working.
+    const [deliveryPaying, setDeliveryPaying] = useState(false);
+    // A delivery order's confirmed address, once the address step hands over to the payment page
+    // (owner, 19 Oct 2026: delivery pays on the same page as pickup). Null while the address step
+    // is still on screen.
+    const [deliveryPayment, setDeliveryPayment] =
+        useState<{ address: CustomerAddress; availability: DeliveryAvailability } | null>(null);
 
     const deliveryBasket = useMemo(() => toDeliveryBasket(cart.cartItems), [cart.cartItems]);
     const basketKey = basketSignature(deliveryBasket);
@@ -166,6 +179,7 @@ export default function HomePageModals({
         if (pending === null) return;
         if (deliverySubmittingRef.current) return;
         deliverySubmittingRef.current = true;
+        setDeliveryPaying(true);
         try {
             const result = await payForDelivery({
                 method,
@@ -180,6 +194,7 @@ export default function HomePageModals({
             });
 
             checkout.setPendingDeliveryOrder(null);
+            setDeliveryPayment(null);
             cart.setCartItems([]);
             checkout.setOrderType("Pick Up");
 
@@ -188,6 +203,7 @@ export default function HomePageModals({
             // an order nothing will ever settle — and they would never reach the payment page at
             // all. The stub has no page to send them to, so it keeps the confirmation path.
             if (!result.stub && result.redirectUrl) {
+                markPageLeaving();
                 window.location.assign(result.redirectUrl);
                 return;
             }
@@ -203,7 +219,13 @@ export default function HomePageModals({
             setDeliveryNotice(error instanceof Error ? error.message : String(error));
         } finally {
             deliverySubmittingRef.current = false;
+            setDeliveryPaying(false);
         }
+    }
+
+    function closeDeliveryCheckout(): void {
+        setDeliveryPayment(null);
+        checkout.setPendingDeliveryOrder(null);
     }
 
     async function handleDeliveryTypeChange(value: string): Promise<void> {
@@ -272,8 +294,24 @@ export default function HomePageModals({
         cart.setDetroitComboPopupOpen(true);
     }
 
+    const pickupFulfilment: Fulfilment = {
+        title: t("cart:pickupFrom"),
+        name: pickupBranch ? branchDisplayName(pickupBranch, i18n.language) : "",
+        detail: pickupBranch?.address?.trim() ?? "",
+    };
+
+    function deliveryFulfilment(address: CustomerAddress): Fulfilment {
+        const line = formatAddressLine(address);
+        return {
+            title: t("delivery.deliverTo"),
+            name: address.label ?? t("delivery.unlabelledAddress"),
+            detail: line === "" ? t("delivery.pinOnlyAddress") : line,
+        };
+    }
+
+    // The kiosk keeps the phone-shaped popups and cart at every width: its screen is fixed and portrait.
     return (
-        <>
+        <DesktopLayoutAllowedContext.Provider value={!isKiosk}>
             {cart.pizzaPopupOpen && (
                 <PizzaPopup
                     open={cart.pizzaPopupOpen}
@@ -446,32 +484,63 @@ export default function HomePageModals({
                     unavailableMessage={checkout.unavailableMessage}
                     onCloseUnavailablePopup={() => { checkout.setUnavailablePopupOpen(false); checkout.setUnavailableMessage(null); }}
                     paymentMethod={checkout.paymentMethod}
-                    onPaymentChange={checkout.setPaymentMethod}
                     orderType={checkout.orderType}
                     onDeliveryTypeChange={handleDeliveryTypeChange}
                     isKiosk={isKiosk}
-                    pickupBranch={pickupBranch}
-                    // The picker opens ON TOP of the still-open cart rather than replacing it, so
-                    // closing or confirming it lands the customer back in the cart, not the menu.
+                />
+            )}
+
+            {/* After the cart (and a guest's sign-in): every method, and one Pay. */}
+            {checkout.paymentPageOpen && (
+                <CheckoutPaymentPage
+                    open
+                    onBack={() => {
+                        checkout.setPaymentPageOpen(false);
+                        cart.setCartOpen(true);
+                    }}
+                    items={cart.cartItems}
+                    menuData={menuData}
+                    total={cart.totalPrice}
+                    fulfilment={pickupFulfilment}
+                    // The branch picker moved here from the cart (owner, 19 Oct 2026). It opens ON
+                    // TOP of the still-open page, so closing or confirming it lands the customer
+                    // back on it; every method then files the order at the newly chosen branch.
                     onChangeBranch={branchSwitch.openPicker}
-                    applePay={applePay}
-                    cardPayment={cardPayment}
+                    busy={checkout.checkoutLoading}
+                    payment={{ kind: "pickup", applePay, cardPayment, onPayWithTender: checkout.payWithTender }}
                 />
             )}
 
             <DeliveryCheckoutDrawer
-                open={checkout.pendingDeliveryOrder !== null}
+                open={checkout.pendingDeliveryOrder !== null && deliveryPayment === null}
                 items={cart.cartItems}
-                onClose={() => checkout.setPendingDeliveryOrder(null)}
-                onConfirm={(address, availability, method) => {
-                    void handleDeliveryConfirm(address, availability, method);
-                }}
+                onClose={closeDeliveryCheckout}
+                onConfirm={(address, availability) => setDeliveryPayment({ address, availability })}
                 onUnavailable={(availability) => {
                     keetaContextRef.current = { stage: "ADDRESS", reason: availability.reason };
-                    checkout.setPendingDeliveryOrder(null);
+                    closeDeliveryCheckout();
                     setKeetaOpen(true);
                 }}
             />
+
+            {/* Delivery's payment page, after the address: what EazyPay's hosted page takes. */}
+            {checkout.pendingDeliveryOrder !== null && deliveryPayment !== null && (
+                <CheckoutPaymentPage
+                    open
+                    onBack={() => setDeliveryPayment(null)}
+                    items={cart.cartItems}
+                    menuData={menuData}
+                    total={cart.totalPrice}
+                    fulfilment={deliveryFulfilment(deliveryPayment.address)}
+                    busy={deliveryPaying}
+                    payment={{
+                        kind: "delivery",
+                        onPayDelivery: (method) => {
+                            void handleDeliveryConfirm(deliveryPayment.address, deliveryPayment.availability, method);
+                        },
+                    }}
+                />
+            )}
 
             <Snackbar
                 open={deliveryNotice !== null}
@@ -495,7 +564,7 @@ export default function HomePageModals({
                     branches={availableBranches.map(b => ({ ...b, id: String(b.id) }))}
                     onClose={() => checkout.setPhonePopupOpen(false)}
                     onSave={(tel: string, customerName: string, branchId: string) => {
-                        checkout.handleCheckout(cart.cartItems, tel, customerName, checkout.orderType, checkout.paymentMethod, "", branchId, true);
+                        checkout.continueWithDetails(tel, customerName, branchId);
                     }}
                     phoneNumber={checkout.customerPrefill?.phone ?? phone.toString()}
                     customerName={checkout.customerPrefill?.name ?? username}
@@ -639,8 +708,12 @@ export default function HomePageModals({
                 session={checkout.walletSession}
                 onFinished={(completed) => {
                     const reference = checkout.walletSession?.reference ?? null;
+                    const confirming = reference != null && completed;
+                    // Before the session is cleared: with the cart already empty, a closed QR is
+                    // all it takes for the page to look idle during the confirm.
+                    if (confirming) markPageLeaving();
                     checkout.setWalletSession(null);
-                    if (reference != null && completed) {
+                    if (confirming) {
                         // Ask our own server what actually happened, then show the result page — the
                         // widget's callback is advisory and never decides an outcome.
                         void confirmBenefitPayPayment(reference)
@@ -651,6 +724,6 @@ export default function HomePageModals({
                 onClose={() => checkout.setWalletSession(null)}
             />
 
-        </>
+        </DesktopLayoutAllowedContext.Provider>
     );
 }

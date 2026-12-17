@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Stack, Tooltip } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { TABLE_BIN_SX, TABLE_HEADER_CELL_SX } from "../../_shared/components/tableChrome";
 
 const BRAND = "#E44B4C";
 
@@ -62,21 +63,13 @@ export const numericInputSx = {
 } as const;
 
 /** One look for every delete bin in the table — invoice-level and line-level alike. */
-export const binSx = { color: "text.disabled", "&:hover": { color: "error.main" } } as const;
+export const binSx = TABLE_BIN_SX;
 
 /**
  * Moved in verbatim from `PurchaseTablePopup.tsx` (Phase 1). Shared by the invoice strip and the
  * inline per-group product header — this file is now the single home for header chrome.
  */
-export const headerCellSx = {
-    fontWeight: 700,
-    color: "text.secondary",
-    whiteSpace: "nowrap",
-    fontSize: "0.75rem",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    bgcolor: "#f7f6f2",
-} as const;
+export const headerCellSx = TABLE_HEADER_CELL_SX;
 
 /**
  * The inline product header rendered under each expanded invoice's strip. Same type treatment as

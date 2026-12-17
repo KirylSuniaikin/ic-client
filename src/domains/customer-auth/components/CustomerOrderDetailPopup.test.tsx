@@ -1,6 +1,8 @@
 import { jest, describe, it, expect, beforeEach, beforeAll, afterEach } from "@jest/globals";
 import React, { useState } from "react";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import { layerOf } from "../../cart/components/cartLayout.testutil";
+import { dialogRoots, hasDrawer } from "./accountDialogs.testutil";
 
 // CustomerOrderDetailPopup renders its copy via useTranslation — initialize the real
 // i18n instance so keys resolve to English under the default language (also gives the
@@ -50,6 +52,8 @@ import { CustomerAuthUiProvider, useCustomerAuthUi } from "../context/CustomerAu
 import * as courierTracking from "../../order-status/hooks/useCourierTracking";
 import * as trackingMap from "../../order-status/components/CourierTrackingMap";
 import { CustomerOrderDetailPopup } from "./CustomerOrderDetailPopup";
+import { clearMatchMedia, stubMatchMedia } from "../../../shared/hooks/stubMatchMedia.testutil";
+import { emotionRulesFor } from "../../management/couriers/components/emotionRules.testutil";
 import type { CustomerOrderDetail, MenuLocalizationCatalog } from "../types";
 import type { OrderTrackingResponse } from "../../order-status/types";
 
@@ -1132,6 +1136,36 @@ describe("CustomerOrderDetailPopup — courier tracking", () => {
 
             expect(screen.queryByText("Ali is on the way")).toBeNull();
             expect(screen.getByText("Sara is on the way")).toBeTruthy();
+        });
+    });
+
+    describe("on PC", () => {
+        afterEach(() => {
+            clearMatchMedia();
+        });
+
+        // The profile is the PC cart's centred dialog now, so the detail it opens is a centred dialog
+        // too: a narrower card of the same height, on the drawer layer it always had.
+        it("is a centred dialog of the profile dialog's height whose close button calls onClose", async () => {
+            stubMatchMedia(true);
+            mockRefreshCustomerToken.mockResolvedValueOnce({ accessToken: "detail-token", isNewAccount: false });
+            mockFetchOrderDetail.mockResolvedValueOnce(detail());
+
+            const { onClose } = await renderPopup();
+            await screen.findByText("Order ID #88");
+
+            expect(hasDrawer()).toBe(false);
+            const rules = emotionRulesFor(screen.getByRole("dialog"));
+            expect(rules).toContain("width:min(440px, 92vw)");
+            expect(rules).toContain("height:min(680px, 90vh)");
+            expect(rules).toContain("border-radius:24px");
+            expect(rules).not.toContain("left:auto");
+            expect(layerOf(dialogRoots()[0])).toBe(1200);
+
+            fireEvent.click(screen.getByLabelText("Close"));
+
+            expect(onClose).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(screen.queryByText("Order ID #88")).toBeNull());
         });
     });
 });

@@ -4,6 +4,8 @@ export interface AccountingCategoryTO {
     id: number;
     name: string;
     type: AccountingType;
+    // Null = unclassified. Only OPEX and CAPEX are filterable in the report popup.
+    pnlClass: string | null;
 }
 
 export interface AccountingEntryTO {
@@ -87,7 +89,8 @@ export interface UpdateEntryPayload {
 
 export interface CreateAccountingReportPayload {
     branchId: string;
-    title: string;
+    /** Ignored by the server, which names every new report. */
+    title?: string;
     entries: CreateEntryPayload[];
 }
 

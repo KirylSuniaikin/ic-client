@@ -1,6 +1,6 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { UseScheduleResult } from "../hooks/useSchedule";
 import type { WorkingHoursSchedule, DaySchedule } from "../../../../shared/api/management";
 import EditScheduleDialog from "./EditScheduleDialog";
@@ -93,5 +93,99 @@ describe("EditScheduleDialog", () => {
             )
         );
         expect(anyShiftHas2400).toBe(false);
+    });
+
+    it("closes the day when its last shift is deleted", () => {
+        const localSchedule = fullSchedule({
+            Monday: { isOpen: true, shifts: [["09:00", "17:00"]] },
+        });
+        const setLocalSchedule = jest.fn<void, [WorkingHoursSchedule]>();
+        render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(localSchedule, setLocalSchedule)} />);
+
+        fireEvent.click(screen.getByRole("button", { name: /delete shift/i }));
+
+        expect(setLocalSchedule).toHaveBeenCalledWith({
+            ...localSchedule,
+            Monday: { isOpen: false, shifts: [] },
+        });
+    });
+
+    it("keeps the day open when other shifts remain", () => {
+        const localSchedule = fullSchedule({
+            Monday: { isOpen: true, shifts: [["09:00", "13:00"], ["17:00", "23:00"]] },
+        });
+        const setLocalSchedule = jest.fn<void, [WorkingHoursSchedule]>();
+        render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(localSchedule, setLocalSchedule)} />);
+
+        fireEvent.click(screen.getAllByRole("button", { name: /delete shift/i })[0]);
+
+        expect(setLocalSchedule).toHaveBeenCalledWith({
+            ...localSchedule,
+            Monday: { isOpen: true, shifts: [["17:00", "23:00"]] },
+        });
+    });
+
+    it("shows a day saved as open with no shifts as closed, and opening it adds the default shift", () => {
+        const localSchedule = fullSchedule({ Monday: { isOpen: true, shifts: [] } });
+        const setLocalSchedule = jest.fn<void, [WorkingHoursSchedule]>();
+        render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(localSchedule, setLocalSchedule)} />);
+
+        // Day rows render Sunday..Saturday in order; Monday is index 1.
+        const monday = screen.getAllByRole("switch")[1];
+        expect((monday as HTMLInputElement).checked).toBe(false);
+        fireEvent.click(monday);
+
+        expect(setLocalSchedule).toHaveBeenCalledWith({
+            ...localSchedule,
+            Monday: { isOpen: true, shifts: [["12:00", "23:59"]] },
+        });
+    });
+
+    describe("layout", () => {
+        const week = (): WorkingHoursSchedule => fullSchedule({
+            Sunday: { isOpen: true, shifts: [["09:00", "21:00"]] },
+            Tuesday: { isOpen: true, shifts: [["10:00", "14:00"], ["17:00", "23:00"]] },
+        });
+
+        function setPhoneWidth(isPhone: boolean): void {
+            Object.defineProperty(window, "matchMedia", {
+                configurable: true,
+                writable: true,
+                value: (query: string) => ({
+                    matches: isPhone && query.includes("max-width"),
+                    media: query,
+                    onchange: null,
+                    addListener: () => {},
+                    removeListener: () => {},
+                    addEventListener: () => {},
+                    removeEventListener: () => {},
+                    dispatchEvent: () => false,
+                }),
+            });
+        }
+
+        afterEach(() => {
+            delete window.matchMedia;
+        });
+
+        it("on a PC shows every day as one row with all its shifts and no expanding", () => {
+            setPhoneWidth(false);
+
+            render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(week(), jest.fn())} />);
+
+            expect(screen.queryByRole("button", { name: /expand|collapse/i })).toBeNull();
+            expect(screen.getAllByLabelText("Start time")).toHaveLength(3);
+            expect(within(screen.getByTestId("schedule-day-Monday")).getByText("Closed")).toBeTruthy();
+            expect(within(screen.getByTestId("schedule-day-Tuesday")).getAllByLabelText("End time")).toHaveLength(2);
+        });
+
+        it("on a phone keeps the collapsible day sections", () => {
+            setPhoneWidth(true);
+
+            render(<EditScheduleDialog open={true} onClose={jest.fn()} scheduleHook={scheduleHookResult(week(), jest.fn())} />);
+
+            expect(screen.queryByTestId("schedule-day-Monday")).toBeNull();
+            expect(screen.getAllByRole("button", { name: "Collapse" })).toHaveLength(2);
+        });
     });
 });

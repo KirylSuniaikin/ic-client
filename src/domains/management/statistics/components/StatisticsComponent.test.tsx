@@ -19,7 +19,9 @@ jest.mock("./tabs/DeliveryTab", () => ({ DeliveryTab: () => null }));
 jest.mock("./PrepPlanTable", () => ({ __esModule: true, default: () => null }));
 jest.mock("./DoughUsageTable", () => ({ DoughUsageTable: () => null }));
 jest.mock("../../consumption/components/ConsumptionStatistics", () => ({ ConsumptionStatistics: () => null }));
-jest.mock("./VatReportCard", () => ({ VatReportCard: () => null }));
+jest.mock("../../consumption/components/VendorSpendCard", () => ({ VendorSpendCard: () => null }));
+jest.mock("./VatReportCard", () => ({ VatReportCard: () => <div data-testid="vat-report-card"/> }));
+jest.mock("./ReportsExportCard", () => ({ ReportsExportCard: () => <div data-testid="reports-export-card"/> }));
 jest.mock("./ProductsTable", () => ({ ProductsTable: () => <div data-testid="products-table"/> }));
 jest.mock("../../shift/components/StaffSummaryContent", () => ({ StaffSummaryContent: () => null }));
 jest.mock("./business/BusinessTab", () => ({ __esModule: true, default: () => null }));
@@ -30,10 +32,15 @@ jest.mock("./PricingCostCardsSection", () => ({
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/public.ts. useStatistics
 // runs for real here (not mocked), so the branch-switch -> refetch wiring is genuine.
 jest.mock("../../../../shared/api/public");
+// Dough usage has its own endpoint (management.ts) and is awaited first on every refresh, so it
+// must resolve here or the get_statistics call the branch-switch test watches is never reached.
+jest.mock("../../../../shared/api/management");
 
 import { fetchStatistics } from "../../../../shared/api/public";
+import { fetchDoughUsage } from "../../../../shared/api/management";
 
 const mockFetchStatistics = jest.mocked(fetchStatistics);
+const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
 
 const branchA: IBranch = { id: "a", externalId: "ext-a", branchNo: 1, branchName: "Branch A", locale: "en", latitude: null, longitude: null };
 const branchB: IBranch = { id: "b", externalId: "ext-b", branchNo: 2, branchName: "Branch B", locale: "en", latitude: null, longitude: null };
@@ -62,7 +69,7 @@ const emptyStats = {
 } as unknown as StatsResponse;
 
 async function switchTab(name: string): Promise<void> {
-    await userEvent.click(screen.getByRole("button", { name }));
+    await userEvent.click(screen.getByRole("tab", { name }));
 }
 
 function renderWithTwoBranches(): ReturnType<typeof render> {
@@ -92,7 +99,7 @@ describe("StatisticsComponent", () => {
         it("offers the Business tab to an OWNER", () => {
             renderAs(StaffRoles.OWNER);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeTruthy();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeTruthy();
         });
 
         it("hides the Business tab from a SUPER_MANAGER, who sees every other tab", () => {
@@ -100,20 +107,20 @@ describe("StatisticsComponent", () => {
             // what proves the gate is OWNER-only rather than just "not a cook".
             renderAs(StaffRoles.SUPER_MANAGER);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
-            expect(screen.queryByRole("button", { name: "Performance" })).toBeTruthy();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Dashboard" })).toBeTruthy();
         });
 
         it("hides the Business tab from a MANAGER", () => {
             renderAs(StaffRoles.MANAGER);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
         });
 
         it("hides the Business tab from a COOK", () => {
             renderAs(StaffRoles.COOK);
 
-            expect(screen.queryByRole("button", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
         });
 
         it("shows no branch control and no date-range button on Business", async () => {
@@ -160,6 +167,7 @@ describe("StatisticsComponent", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFetchStatistics.mockResolvedValue(emptyStats);
+        mockFetchDoughUsage.mockResolvedValue([]);
     });
 
     describe("per-tab branch control mode (>= 2 branches in scope)", () => {
@@ -243,7 +251,7 @@ describe("StatisticsComponent", () => {
                 </ManagementBranchScopeProvider>
             );
 
-            expect(screen.getByRole("button", { name: "Delivery" })).toBeTruthy();
+            expect(screen.getByRole("tab", { name: "Delivery" })).toBeTruthy();
         });
 
         it("hides it from a role that cannot read the delivery endpoints", () => {
@@ -253,8 +261,8 @@ describe("StatisticsComponent", () => {
                 </ManagementBranchScopeProvider>
             );
 
-            expect(screen.queryByRole("button", { name: "Delivery" })).toBeNull();
-            expect(screen.queryByRole("button", { name: "Performance" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Delivery" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Dashboard" })).toBeNull();
         });
     });
 
@@ -269,6 +277,18 @@ describe("StatisticsComponent", () => {
 
             await switchTab("Reports");
             expect(screen.queryByRole("combobox")).toBeNull();
+        });
+    });
+
+    describe("Reports tab", () => {
+        it("renders the export card before the VAT report card", async () => {
+            renderWithTwoBranches();
+
+            await switchTab("Reports");
+
+            const exportCard = screen.getByTestId("reports-export-card");
+            const vatCard = screen.getByTestId("vat-report-card");
+            expect(exportCard.compareDocumentPosition(vatCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         });
     });
 

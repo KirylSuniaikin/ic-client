@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Drawer, Box, Typography, Button } from '@mui/material';
+import { Box, Typography, Button } from '@mui/material';
 import PlaceRoundedIcon from '@mui/icons-material/PlaceRounded';
 import CreditCardRoundedIcon from '@mui/icons-material/CreditCardRounded';
 import { formatAddressLine } from '../types';
@@ -8,8 +8,9 @@ import type { CustomerAddress } from '../types';
 import type { CartItem } from '../../menu/types';
 import {
     BRAND_RED, PRIMARY_BUTTON_SX, SECTION_CARD_SX, SECTION_LABEL_SX, SHEET_PAPER_SX, SUBTLE_BUTTON_SX,
-    SheetHandle,
+    SHEET_DESKTOP, SheetCloseButton, SheetHandle,
 } from './sheetStyles';
+import { CustomerSheet } from '../../../shared/components/CustomerSheet';
 
 /**
  * "One last check" (DELIVERY_SPEC.md §1.6) — the confirm sheet between Place order and payment.
@@ -22,8 +23,11 @@ export interface OneLastCheckDrawerProps {
     open: boolean;
     address: CustomerAddress | null;
     items: CartItem[];
-    /** Rendered as-is. Delivery is online-only (§1.1), so this is whatever the provider will charge. */
-    paymentLabel: string;
+    /**
+     * Rendered as-is. Delivery is online-only (§1.1), so this is whatever the provider will charge.
+     * Absent when the method is chosen after this sheet, on the payment page (owner, 19 Oct 2026).
+     */
+    paymentLabel?: string;
     onEdit: () => void;
     onConfirm: () => void;
     onClose: () => void;
@@ -50,9 +54,10 @@ export function OneLastCheckDrawer({
     const hasDiscount = Number(discount) > 0;
 
     return (
-        <Drawer anchor="bottom" open={open} onClose={onClose} PaperProps={{ sx: SHEET_PAPER_SX }}>
+        <CustomerSheet open={open} onClose={onClose} desktop={SHEET_DESKTOP} PaperProps={{ sx: SHEET_PAPER_SX }}>
             <Box sx={{ p: 3, pb: 4, overflowY: 'auto' }}>
                 <SheetHandle />
+                <SheetCloseButton onClose={onClose} />
 
                 <Typography variant="h6" sx={{ fontWeight: 700, textAlign: 'center', mb: 2 }}>
                     {t('delivery.lastCheckTitle')}
@@ -107,21 +112,23 @@ export function OneLastCheckDrawer({
                     </Box>
                 </Box>
 
-                <Box sx={{ ...SECTION_CARD_SX, display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
-                    <CreditCardRoundedIcon sx={{ fontSize: 20, color: BRAND_RED, flexShrink: 0 }} />
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#3b352c' }}>
-                            {t('delivery.payingWith')}
-                        </Typography>
-                        <Typography variant="body2" sx={{ color: '#8a807a' }}>{paymentLabel}</Typography>
+                {paymentLabel !== undefined && (
+                    <Box sx={{ ...SECTION_CARD_SX, display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+                        <CreditCardRoundedIcon sx={{ fontSize: 20, color: BRAND_RED, flexShrink: 0 }} />
+                        <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#3b352c' }}>
+                                {t('delivery.payingWith')}
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: '#8a807a' }}>{paymentLabel}</Typography>
+                        </Box>
                     </Box>
-                </Box>
+                )}
 
                 <Button
                     variant="contained"
                     onClick={onConfirm}
                     disabled={address === null}
-                    sx={{ ...PRIMARY_BUTTON_SX, mb: 1 }}
+                    sx={{ ...PRIMARY_BUTTON_SX, mb: 1, ...(paymentLabel === undefined ? { mt: 1.5 } : {}) }}
                 >
                     {t('delivery.looksGood')}
                 </Button>
@@ -129,6 +136,6 @@ export function OneLastCheckDrawer({
                     {t('delivery.editOrder')}
                 </Button>
             </Box>
-        </Drawer>
+        </CustomerSheet>
     );
 }

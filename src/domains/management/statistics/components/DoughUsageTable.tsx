@@ -1,11 +1,13 @@
 import React, {useMemo} from "react";
-import {Box, Typography} from "@mui/material";
 import {DataGrid, GridColDef} from "@mui/x-data-grid";
 import {
     GRAMS_BY_TYPE,
     makeTotalsDynamic,
 } from "../../dough/mappers/doughMapper";
 import dayjs from "dayjs";
+import {Typography} from "@mui/material";
+import CollapsibleCard from "./business/CollapsibleCard";
+import {formatStockAmount} from "../../../../shared/utils/unitFormat";
 import {DoughUsageRow, DoughUsageTO} from "../types";
 
 type Props = {
@@ -15,8 +17,11 @@ type Props = {
 export function DoughUsageTable({rows}: Props) {
     const dateKeys = useMemo(() => {
         if (!rows || rows.length === 0) return [];
+        // Only days some dough was used: an all-zero day is just a column of dashes.
+        const used = new Set(rows.flatMap(r => r.history.filter(h => (h.quantity ?? 0) > 0).map(h => h.date)));
         return rows[0].history
             .map(h => h.date)
+            .filter(date => used.has(date))
             .sort((a, b) => a.localeCompare(b));
     }, [rows]);
 
@@ -69,7 +74,7 @@ export function DoughUsageTable({rows}: Props) {
 
             return (
                 <span>
-                    {count} <span style={{ opacity: 0.6, fontSize: "0.85em" }}>({grams}g, {pct}%)</span>
+                    {count} <span style={{ opacity: 0.6, fontSize: "0.85em" }}>({formatStockAmount(grams, "GRAMS", 2)}, {pct}%)</span>
                 </span>
             );
         };
@@ -91,18 +96,18 @@ export function DoughUsageTable({rows}: Props) {
             filterable: false,
             renderCell: (p) =>
                 p.row.isTotal
-                    ? <b>{(p.value as number)?.toFixed(0) ?? 0} g</b>
+                    ? <b>{formatStockAmount((p.value as number) ?? 0, "GRAMS", 2)}</b>
                     : renderQtyCell(dateStr)(p),
         })),
     ], [dateKeys, totalsByDate]);
 
     return (
-        <Box sx={{ borderRadius: 3, width: '100%', boxShadow: 3, bgcolor: 'background.paper' }}>
-            <Box sx={{ p: 2 }}>
-                <Typography variant="h6" component="div">
-                    <b>Dough Usage</b>
+        <CollapsibleCard title="Dough Usage">
+            {dateKeys.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" data-testid="dough-usage-empty" sx={{py: 1}}>
+                    No dough used yet.
                 </Typography>
-            </Box>
+            ) : (
             <DataGrid
                 rows={dataWithTotal}
                 getRowId={(r) => r.doughType}
@@ -116,6 +121,7 @@ export function DoughUsageTable({rows}: Props) {
                     "& .MuiDataGrid-row:hover": { backgroundColor: "action.hover" },
                 }}
             />
-        </Box>
+            )}
+        </CollapsibleCard>
     );
 }

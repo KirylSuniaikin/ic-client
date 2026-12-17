@@ -12,6 +12,7 @@ import { useCardCheckout } from "../domains/order/hooks/useCardCheckout";
 import { useCustomerAuthUi } from "../domains/customer-auth/context/CustomerAuthUiProvider";
 import { useActiveOrderIsland } from "../domains/customer-auth/hooks/useActiveOrderIsland";
 import { ActiveOrderIslandPill } from "../domains/customer-auth/components/ActiveOrderIslandPill";
+import { InAppBrowserNotice } from "../domains/customer-auth/components/InAppBrowserNotice";
 import { usePixelTracking } from "../domains/order/hooks/usePixelTracking";
 import PizzaLoader from "../domains/order-status/components/animations/PizzaLoader";
 import { MenuLoadErrorPage } from "../domains/menu/components/MenuLoadErrorPage";
@@ -20,7 +21,9 @@ import { FaqSection, FAQ_SECTION_VISIBLE } from "../shared/components/FaqSection
 import HomePageModals from "./HomePageModals";
 import HeroSection from "./HeroSection";
 import { useScrolledAboveViewport } from "../shared/hooks/useScrolledAboveViewport";
+import { useTapGuard } from "../shared/hooks/useTapGuard";
 import { useImagePreloader } from "../shared/hooks/useImagePreloader";
+import { useStaleBundleReload } from "../shared/hooks/useStaleBundleReload";
 import { groupItemsByCategory, groupAvailableItemsByName, collectPreloadUrls } from "../shared/utils/menuUtils";
 import { isWithinWorkingHours } from "../domains/schedule/utils/isWithinWorkingHours";
 import { TextButton } from "../shared/components/typography";
@@ -79,7 +82,7 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
     // instance so they aren't localized to the customer's stored Arabic preference.
     const tr = isAdmin ? enI18n.t : t;
 
-    const { isAnyCustomerAuthPopupOpen, setMenuLocalizationData } = useCustomerAuthUi();
+    const { isAnyCustomerAuthPopupOpen, setMenuLocalizationData, isReviewPromptOpen } = useCustomerAuthUi();
     const activeOrderIsland = useActiveOrderIsland();
 
     const menu = useMenuData({ userParam, recommendedIds, giftId, isKiosk, isEditMode, searchParams, setSearchParams, isAdmin, adminBranchId });
@@ -131,9 +134,12 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
     });
     checkoutRef.current = checkout;
 
+    // Card and Apple Pay are chosen on the payment page after the cart, so their eligibility is
+    // fetched while either is open: a guest signs in with the cart already closed.
+    const checkoutOpen = cart.cartOpen || checkout.paymentPageOpen;
     const applePay = useApplePayCheckout({
         isAdmin, isKiosk,
-        cartOpen: cart.cartOpen, cartItems: cart.cartItems, orderType: checkout.orderType,
+        cartOpen: checkoutOpen, cartItems: cart.cartItems, orderType: checkout.orderType,
         setCartItems: cart.setCartItems, setCartOpen: cart.setCartOpen,
         setPaymentMethod: checkout.setPaymentMethod, setOrderType: checkout.setOrderType,
         refreshMenu: menu.refreshMenu,
@@ -144,7 +150,7 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
 
     const cardPayment = useCardCheckout({
         isAdmin, isKiosk,
-        cartOpen: cart.cartOpen, cartItems: cart.cartItems, orderType: checkout.orderType,
+        cartOpen: checkoutOpen, cartItems: cart.cartItems, orderType: checkout.orderType,
         setCartItems: cart.setCartItems, setCartOpen: cart.setCartOpen,
         setPaymentMethod: checkout.setPaymentMethod, setOrderType: checkout.setOrderType,
         refreshMenu: menu.refreshMenu,
@@ -185,6 +191,9 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
     // hide it so the menu gets the full screen; it reappears when scrolled back up.
     const heroScrolledAway = useScrolledAboveViewport(menuTopRef);
 
+    // The cart pill floats over the scrolling menu, right where a thumb starts a scroll.
+    const guardTap = useTapGuard();
+
     useEffect(() => {
         if (menu.pendingInitialItems.length > 0) cart.handleAddToCart(menu.pendingInitialItems, true);
     }, [menu.pendingInitialItems]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -199,6 +208,12 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
     useEffect(() => {
         if (cart.cartItems.length === 0) cart.setCartOpen(false);
     }, [cart.cartItems]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // The payment page belongs to a cart being paid for: it goes once the cart is emptied (the
+    // order went through) or opened again (Back, an item gone unavailable, a dismissed reminder).
+    useEffect(() => {
+        if (cart.cartItems.length === 0 || cart.cartOpen) checkout.setPaymentPageOpen(false);
+    }, [cart.cartItems.length, cart.cartOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Grouping is computed above the loader gate (not after it, where it is consumed) because the
     // preloader needs the photo URLs while the loader is still up. Both helpers are pure.
@@ -247,6 +262,62 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
         </>
     );
 
+    /**
+     * Every popup, sheet and overlay this page can put on screen.
+     *
+     * The cart pill below is `position: fixed` at zIndex 9999 while MUI's Drawer sits at 1200, so
+     * anything missing from this list gets the pill painted across it — usually straight over the
+     * buttons at the bottom of a sheet. That is exactly how the branch-switch warning lost its
+     * Confirm/Cancel, and why this is one list rather than a condition repeated per consumer.
+     *
+     * Transient toasts (ErrorSnackbar, the delivery notice) are deliberately absent: they sit at
+     * the top, auto-dismiss, and hiding the pill for them would make it flicker.
+     */
+    const openOverlays: boolean[] = [
+        cart.pizzaPopupOpen,
+        cart.comboPopupOpen,
+        cart.genericPopupOpen,
+        cart.pizzaComboPopupOpen,
+        cart.detroitComboPopupOpen,
+        cart.baguettePizzaPopupOpen,
+        cart.cartOpen,
+        checkout.paymentPageOpen,
+        cart.closedPopup,
+        cart.upsellPopupOpen,
+        checkout.phonePopupOpen,
+        checkout.adminOrderDetailsPopUp,
+        checkout.unavailablePopupOpen,
+        checkout.isCrossSellOpen,
+        checkout.pickUpReminder,
+        checkout.showOrderConfirmed,
+        // DeliveryCheckoutDrawer, plus the address picker and confirm sheet it opens.
+        checkout.pendingDeliveryOrder !== null,
+        keetaOpen,
+        isAnyCustomerAuthPopupOpen,
+        kiosk.isSheetOpen,
+        menu.customerBranchGateOpen,
+        Boolean(menu.branchSelector),
+        branchSwitch.pickerOpen,
+        branchSwitch.warningOpen,
+    ];
+
+    const noPopupOpen = !openOverlays.some(Boolean);
+
+    // A reload drops the in-memory cart and aborts whatever payment step is in flight, so a newer
+    // build is only picked up on a bare customer menu. Staff POS and the kiosk never reload on their
+    // own. Beyond the overlay list: the payment drawers and Apple Pay stay busy while a charge is
+    // pending, the BenefitPay QR opens only after the cart has already been emptied, and the review
+    // ask is mounted at the app root. The full-page gateway redirects look safe from here; they
+    // mark the page as leaving, which the hook honours.
+    const staleBundleReloadSafe =
+        !isAdmin && !isKiosk && noPopupOpen && !isReviewPromptOpen &&
+        cart.cartItems.length === 0 &&
+        !checkout.checkoutLoading &&
+        checkout.walletSession === null &&
+        !cardPayment.drawerOpen && !cardPayment.busy &&
+        !applePay.busy && !applePay.reminderOpen;
+    useStaleBundleReload(staleBundleReloadSafe);
+
     if (menu.loading || checkout.checkoutLoading || !menuImagesReady) return <>{seoHead}<PizzaLoader /></>;
     if (menu.error) {
         return (
@@ -286,53 +357,14 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
         }
     }
 
-    /**
-     * Every popup, sheet and overlay this page can put on screen.
-     *
-     * The cart pill below is `position: fixed` at zIndex 9999 while MUI's Drawer sits at 1200, so
-     * anything missing from this list gets the pill painted across it — usually straight over the
-     * buttons at the bottom of a sheet. That is exactly how the branch-switch warning lost its
-     * Confirm/Cancel, and why this is one list rather than a condition repeated per consumer.
-     *
-     * Transient toasts (ErrorSnackbar, the delivery notice) are deliberately absent: they sit at
-     * the top, auto-dismiss, and hiding the pill for them would make it flicker.
-     */
-    const openOverlays: boolean[] = [
-        cart.pizzaPopupOpen,
-        cart.comboPopupOpen,
-        cart.genericPopupOpen,
-        cart.pizzaComboPopupOpen,
-        cart.detroitComboPopupOpen,
-        cart.baguettePizzaPopupOpen,
-        cart.cartOpen,
-        cart.closedPopup,
-        cart.upsellPopupOpen,
-        checkout.phonePopupOpen,
-        checkout.adminOrderDetailsPopUp,
-        checkout.unavailablePopupOpen,
-        checkout.isCrossSellOpen,
-        checkout.pickUpReminder,
-        checkout.showOrderConfirmed,
-        // DeliveryCheckoutDrawer, plus the address picker and confirm sheet it opens.
-        checkout.pendingDeliveryOrder !== null,
-        keetaOpen,
-        isAnyCustomerAuthPopupOpen,
-        kiosk.isSheetOpen,
-        menu.customerBranchGateOpen,
-        Boolean(menu.branchSelector),
-        branchSwitch.pickerOpen,
-        branchSwitch.warningOpen,
-    ];
-
-    const noPopupOpen = !openOverlays.some(Boolean);
-
     // Kept as its own name because ScrollHintArrow reads it; the two are now exact complements.
     const anyPopupOpen = !noPopupOpen;
 
     // When a customer has an active order the homepage top area collapses to just the
     // Live-Activity card — the branch header + account/language cluster are hidden so the
     // card stands alone (like the iOS Dynamic Island reference).
-    const showActiveOrderCard = noPopupOpen && activeOrderIsland.isVisible && activeOrderIsland.activeOrder !== null;
+    const hasActiveOrder = activeOrderIsland.isVisible && activeOrderIsland.activeOrder !== null;
+    const showActiveOrderCard = noPopupOpen && hasActiveOrder;
 
     // Staff ordering (admin mode) is English-only and must not invert when an Arabic preference
     // is stored in localStorage; the customer-facing flow stays language-dependent (RTL for Arabic).
@@ -352,6 +384,10 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
                     onClick={activeOrderIsland.handleClick}
                 />
             )}
+            {/* Storefront only. Gated on the active order itself rather than on the card being
+                shown: the card floats over this spot, and following its popup-driven toggling would
+                shift the page under every sheet. */}
+            {!isAdmin && !isKiosk && !hasActiveOrder && <InAppBrowserNotice />}
             {!isAdmin && <HeroSection isKiosk={isKiosk} branches={menu.availableBranches} workingHours={menu.workingHours} hideTopBar={showActiveOrderCard} onAdminGesture={handleRepairGesture} onBranchClick={branchSwitch.openPicker} />}
             <Box ref={menuTopRef} />
             <MenuSections
@@ -391,7 +427,7 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
                 setKeetaOpen={setKeetaOpen}
             />
             {cart.cartItems.length > 0 && noPopupOpen && (
-                <Box onClick={handleOpenCart} sx={{ position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)", width: "70vw", maxWidth: 400, zIndex: 9999, px: 3, py: 2, display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: 999, backdropFilter: "blur(8px)", backgroundColor: "rgba(255, 255, 255, 0.7)", boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)", cursor: "pointer", "&:hover": { backgroundColor: "rgba(255, 255, 255, 0.8)" } }}>
+                <Box onClick={guardTap(handleOpenCart)} sx={{ position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)", width: "70vw", maxWidth: 400, zIndex: 9999, px: 3, py: 2, display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: 999, backdropFilter: "blur(8px)", backgroundColor: "rgba(255, 255, 255, 0.7)", boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)", cursor: "pointer", "&:hover": { backgroundColor: "rgba(255, 255, 255, 0.8)" } }}>
                     {cart.totalPrice !== "0.00" && <Box sx={{ flexGrow: 1, textAlign: "center" }}><TextButton sx={{ fontWeight: 600, color: "#000", fontSize: "1.1rem" }}>{cart.totalPrice} {tr("common:currency")}</TextButton></Box>}
                     <Badge badgeContent={cart.cartItems.length} color="error" sx={{ "& .MuiBadge-badge": { fontSize: "12px", height: "22px", minWidth: "22px", backgroundColor: brandRed, color: "white", top: 2, right: 2 } }}>
                         <ShoppingCartIcon sx={{ color: brandRed, fontSize: 32 }} />

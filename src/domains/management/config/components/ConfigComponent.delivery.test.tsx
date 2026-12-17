@@ -76,7 +76,7 @@ function renderConfig(role: StaffRoles = StaffRoles.SUPER_MANAGER, branches: IBr
 
 async function openDeliveryTab(): Promise<void> {
     await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
-    await userEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Delivery" }));
 }
 
 beforeEach(() => {
@@ -168,7 +168,7 @@ describe("ConfigComponent — the delivery configuration surface", () => {
         renderConfig(StaffRoles.COOK);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Schedule" })).toBeNull();
         expect(screen.queryByText("DeliverySwitchProbe")).toBeNull();
     });
 

@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from "react";
 import {
     Alert,
     Box,
+    Button,
     CircularProgress,
     IconButton,
     Paper,
@@ -17,19 +18,23 @@ import {
     Typography,
 } from "@mui/material";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import TelegramIcon from "@mui/icons-material/Telegram";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 // First `Capacitor` import anywhere in src/ — used only to hide the salary-slip download on the
 // Android WebView build, where a <a download> on a blob: URL is a silent no-op (no
 // DownloadListener on the host Activity) rather than a visible failure.
 import {Capacitor} from "@capacitor/core";
 import dayjs from "dayjs";
-import {downloadSalarySlip, getMonthlyShiftReport, getSalarySlipPreview} from "../../../../shared/api/management";
+import {downloadReportExport, downloadSalarySlip, getMonthlyShiftReport, getSalarySlipPreview, resendSalarySlip, resendSalarySlips} from "../../../../shared/api/management";
+import type {SalarySlipResendResult} from "../../../../shared/api/management";
+import CardDownloadButton from "../../_shared/components/CardDownloadButton";
+import SalarySlipResendResultDialog from "./SalarySlipResendResultDialog";
 import SalarySlipPopup from "./SalarySlipPopup";
 import ShiftDateRangeFields from "./ShiftDateRangeFields";
 import type {SalarySlipForm, ShiftDateRange} from "../types";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {shortStaffName, staffDisplayName} from "../../../../shared/utils/staffName";
-import {StaffRoles} from "../../../auth/types";
+import {isManagerRole, StaffRoles} from "../../../auth/types";
 import type {MonthlyShiftReport} from "../types";
 
 type Props = {
@@ -53,6 +58,8 @@ const overtimePillSx = {
 };
 
 const COLUMN_HEADERS = ["Staff", "Role", "Total Hrs", "Penalty Hrs", "Total(Basic Salary + Allowance + OT)"];
+// Not part of the total: what the staff member ate from stock (STAFF_FOOD write-offs), at cost.
+const STAFF_FOOD_HEADER = "Staff food";
 
 const DATE_RANGE_HINT = "Hours are summed by each shift's own date across all of this branch's shift reports, "
     + "so a single report card's total won't match. An overnight shift counts on the day it started. "
@@ -78,6 +85,9 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
     // Only the latest preview request may touch the popup: one still in flight when the popup
     // closes (or its dates change again) would otherwise land in whichever slip is open next.
     const slipRequestRef = useRef(0);
+    // Manual Telegram resend: "all" while the batch runs, a staff id while a single row runs.
+    const [resending, setResending] = useState<"all" | number | null>(null);
+    const [resendResults, setResendResults] = useState<SalarySlipResendResult[] | null>(null);
     const [snackbarOpen, setSnackbarOpen] = useState(false);
     const [snackbarMessage, setSnackbarMessage] = useState("");
 
@@ -86,6 +96,17 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
     // download silently does nothing, so the action is hidden there too rather than appearing
     // to work.
     const showSlipColumn = role === StaffRoles.OWNER && !Capacitor.isNativePlatform();
+    // Resend only asks the backend to deliver to the employee's own Telegram -- no blob download,
+    // so it also works on the native build, and managers may use it (the backend pins them to
+    // their own branch).
+    const showResend = role === StaffRoles.OWNER || role === StaffRoles.SUPER_MANAGER || role === StaffRoles.MANAGER;
+    const showActionsColumn = showSlipColumn || showResend;
+    // Staff food is a write-off cost, not pay, so it follows the write-off money rule (MANAGER and
+    // above) rather than the OWNER-only salary redaction.
+    const showStaffFoodColumn = isManagerRole(role);
+    // Same audience as Statistics -> Reports: the export endpoint refuses anyone below MANAGER.
+    const showMonthExport = isManagerRole(role) && /^\d{4}-\d{2}$/.test(yearMonth);
+    const columnCount = COLUMN_HEADERS.length + (showStaffFoodColumn ? 1 : 0) + (showActionsColumn ? 1 : 0);
 
     function slipErrorMessage(e: unknown): string {
         return e instanceof Error && e.message.endsWith("409")
@@ -144,6 +165,27 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
         }
     }
 
+    // Telegram answers per employee, so the owner always gets a result popup -- also when the whole
+    // request fails (network/403), which is reported as one failed entry rather than a snackbar.
+    async function handleResend(target: "all" | {staffId: number; label: string}): Promise<void> {
+        setResending(target === "all" ? "all" : target.staffId);
+        try {
+            const results = target === "all"
+                ? await resendSalarySlips(yearMonth, branchId)
+                : [await resendSalarySlip(target.staffId, yearMonth)];
+            setResendResults(results);
+        } catch (e: unknown) {
+            setResendResults([{
+                staffId: target === "all" ? 0 : target.staffId,
+                employeeName: target === "all" ? "All employees" : target.label,
+                status: "FAILED",
+                message: slipErrorMessage(e),
+            }]);
+        } finally {
+            setResending(null);
+        }
+    }
+
     useEffect(() => {
         let alive = true;
         (async () => {
@@ -186,6 +228,12 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                     variant="outlined"
                     sx={{"& .MuiOutlinedInput-root": {borderRadius: 2}}}
                 />
+                {showMonthExport && (
+                    <CardDownloadButton
+                        cardName="shifts report"
+                        onDownload={() => downloadReportExport(branchId, yearMonth, ["SHIFTS"])}
+                    />
+                )}
                 <ShiftDateRangeFields
                     value={range ?? reportWindow}
                     onChange={setRange}
@@ -206,6 +254,22 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                         sx={{fontSize: 18, color: "text.disabled", cursor: "pointer"}}
                     />
                 </Tooltip>
+                {showResend && (
+                    <Tooltip title="Resend this month's salary slips to every employee's Telegram (e.g. if Telegram was down)">
+                        <span>
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={resending === "all" ? <CircularProgress size={14}/> : <TelegramIcon fontSize="small"/>}
+                                disabled={resending !== null}
+                                onClick={() => void handleResend("all")}
+                                sx={{borderRadius: 2, textTransform: "none", ml: "auto"}}
+                            >
+                                Resend all to Telegram
+                            </Button>
+                        </span>
+                    </Tooltip>
+                )}
             </Stack>
 
             {error && <Alert severity="error" sx={{mb: 2}}>{error}</Alert>}
@@ -231,7 +295,10 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                                 {COLUMN_HEADERS.map((header) => (
                                     <TableCell key={header} sx={{fontWeight: "bold", color: "text.secondary"}}>{header}</TableCell>
                                 ))}
-                                {showSlipColumn && (
+                                {showStaffFoodColumn && (
+                                    <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}>{STAFF_FOOD_HEADER}</TableCell>
+                                )}
+                                {showActionsColumn && (
                                     <TableCell sx={{fontWeight: "bold", color: "text.secondary"}}/>
                                 )}
                             </TableRow>
@@ -349,9 +416,46 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                                             </Box>
                                         </TableCell>
 
+                                        {/* Staff food -- an older backend omits the field */}
+                                        {showStaffFoodColumn && (
+                                            <TableCell data-testid="staff-food-cell">
+                                                <Box sx={{
+                                                    backgroundColor: pillSx.bg,
+                                                    color: pillSx.text,
+                                                    py: 0.5,
+                                                    px: 1.5,
+                                                    borderRadius: 2,
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    fontWeight: "bold",
+                                                    fontSize: "0.9rem",
+                                                }}>
+                                                    {s.staffFoodCost != null ? s.staffFoodCost.toFixed(3) : "—"}
+                                                </Box>
+                                            </TableCell>
+                                        )}
+
                                         {/* Salary slip */}
-                                        {showSlipColumn && (
-                                            <TableCell sx={{width: 40, pr: 1}}>
+                                        {showActionsColumn && (
+                                            <TableCell sx={{width: 80, pr: 1, whiteSpace: "nowrap"}}>
+                                                {showResend && (
+                                                <Tooltip title="Resend salary slip to this employee's Telegram">
+                                                    <span>
+                                                        <IconButton
+                                                            size="small"
+                                                            aria-label="Resend salary slip to Telegram"
+                                                            disabled={resending !== null}
+                                                            onClick={() => void handleResend({staffId: s.staffId, label: shortStaffName(staffDisplayName(s))})}
+                                                            sx={{color: "rgba(0,0,0,0.3)", "&:hover": {color: "#229ED9"}}}
+                                                        >
+                                                            {resending === s.staffId
+                                                                ? <CircularProgress size={16}/>
+                                                                : <TelegramIcon fontSize="small"/>}
+                                                        </IconButton>
+                                                    </span>
+                                                </Tooltip>
+                                                )}
+                                                {showSlipColumn && (
                                                 <Tooltip title="Check and download salary slip">
                                                     <span>
                                                         <IconButton
@@ -365,6 +469,7 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                                                         </IconButton>
                                                     </span>
                                                 </Tooltip>
+                                                )}
                                             </TableCell>
                                         )}
                                     </TableRow>
@@ -374,7 +479,7 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                             {rows.length === 0 && (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={COLUMN_HEADERS.length + (showSlipColumn ? 1 : 0)}
+                                        colSpan={columnCount}
                                         align="center"
                                         sx={{py: 3, color: "text.secondary"}}
                                     >
@@ -401,6 +506,11 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
                     if (slipStaffId !== null) void handleOpenSlip(slipStaffId, slipLabel, r);
                 }}
                 onClose={handleCloseSlip}
+            />
+
+            <SalarySlipResendResultDialog
+                results={resendResults}
+                onClose={() => setResendResults(null)}
             />
 
             <ErrorSnackbar

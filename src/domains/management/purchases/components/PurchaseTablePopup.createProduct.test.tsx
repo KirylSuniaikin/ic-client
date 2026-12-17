@@ -78,7 +78,7 @@ function optionNames(): string[] {
 async function fillAndSubmitCreateForm(): Promise<void> {
     fireEvent.change(await screen.findByLabelText("Target price"), { target: { value: "1.5" } });
     fireEvent.mouseDown(within(screen.getByTestId("create-product-unit")).getByRole("combobox"));
-    fireEvent.click(screen.getByRole("option", { name: "g" }));
+    fireEvent.click(screen.getByRole("option", { name: "kg" }));
     fireEvent.click(screen.getByTestId("create-product-submit"));
 }
 

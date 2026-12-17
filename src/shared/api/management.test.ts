@@ -30,6 +30,7 @@ import {
     generateTelegramConnectToken,
     fetchDeliveryEstimateAccuracy,
     fetchDeliverySkipReasonStats,
+    fetchDoughUsage,
     fetchDeliveryZoneStats,
     fetchTimeToCourierStats,
     fetchDeliveryQualityStats,
@@ -177,6 +178,20 @@ describe("fetchAllBranches", () => {
 
         const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
         expect(url).toContain("fetch_branches");
+    });
+
+    it("asks for inactive branches too, which the storefront's list leaves out", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify([]), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await fetchAllBranches();
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toMatch(/\/branch\/fetch_branches\?includeInactive=true$/);
     });
 
     it("returns an array of branches on 200", async () => {
@@ -1260,6 +1275,47 @@ describe.each([
     });
 });
 
+// ── fetchDoughUsage ──────────────────────────────────────────────────────────
+
+describe("fetchDoughUsage", () => {
+    it("asks the dough-usage endpoint, never get_statistics, with the dates and joined branches", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify([]), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await fetchDoughUsage("2026-08-01", "2026-08-30", "b1,b2");
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/stats/dough-usage?");
+        expect(url).not.toContain("get_statistics");
+        expect(url).toContain("start_date=2026-08-01");
+        expect(url).toContain("finish_date=2026-08-30");
+        expect(url).toContain("branchId=b1,b2");
+        expect(init.method).toBe("GET");
+    });
+
+    it("returns the parsed rows on a 200", async () => {
+        const rows = [{ doughType: "S Dough", history: [{ date: "2026-08-29", quantity: 7 }] }];
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify(rows), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await expect(fetchDoughUsage("2026-08-01", "2026-08-30", "b1")).resolves.toEqual(rows);
+    });
+
+    it("throws on a non-2xx so the hook can clear the table", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("", { status: 403 }));
+
+        await expect(fetchDoughUsage("2026-08-01", "2026-08-30", "b1")).rejects.toThrow("HTTP 403");
+    });
+});
+
 // ── fetchDeliveryEstimateAccuracy ─────────────────────────────────────────────
 
 describe("fetchDeliveryEstimateAccuracy", () => {
@@ -1829,5 +1885,91 @@ describe("saveLineAliases", () => {
     it("throws on a non-OK response", async () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
         await expect(saveLineAliases([])).rejects.toThrow("Response: 500");
+    });
+});
+
+describe("downloadReportExport", () => {
+    it("GETs the export URL with one repeated reports param per type and returns the header filename", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="nov-26-reports.zip"' },
+        }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "ACCOUNTING"]);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/reports/export?branchId=b1&month=2026-11&reports=SHIFTS&reports=ACCOUNTING");
+        expect(init.method).toBe("GET");
+        expect(result.filename).toBe("nov-26-reports.zip");
+        expect(result.blob).toBeInstanceOf(Blob);
+    });
+
+    it("falls back to the single-report CSV name when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("csv", { status: 200 }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"]);
+
+        expect(result.filename).toBe("nov-26-shifts.csv");
+    });
+
+    it("falls back to the ZIP name for two or more reports when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "PURCHASE"]);
+
+        expect(result.filename).toBe("nov-26-reports.zip");
+    });
+
+    it("throws the server message on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Business stats are owner-only" }, 403));
+
+        await expect(discipline.downloadReportExport("b1", "2026-11", ["BUSINESS_STATS"]))
+            .rejects.toThrow("Business stats are owner-only");
+    });
+
+    it("throws HTTP <status> on a bodiless 500", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"])).rejects.toThrow("HTTP 500");
+    });
+});
+
+describe("downloadBusinessSheet", () => {
+    it("GETs the export URL with one repeated sections param per tab and returns the header filename", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="Oct-26_Nov-26-pnl.xlsx"' },
+        }));
+
+        const result = await discipline.downloadBusinessSheet("2026-10", "2026-11", ["PNL", "KPI"]);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-10&to=2026-11&sections=PNL&sections=KPI");
+        expect(init.method).toBe("GET");
+        expect(result.filename).toBe("Oct-26_Nov-26-pnl.xlsx");
+        expect(result.blob).toBeInstanceOf(Blob);
+    });
+
+    it("sends no sections param for the full report and falls back to a default name without the header", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadBusinessSheet("2026-11", "2026-11");
+
+        const [calledUrl] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-11&to=2026-11");
+        expect(result.filename).toBe("business-report.xlsx");
+    });
+
+    it("throws the server message on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Business stats are owner-only" }, 403));
+
+        await expect(discipline.downloadBusinessSheet("2026-11", "2026-11", ["PNL"]))
+            .rejects.toThrow("Business stats are owner-only");
+    });
+
+    it("throws HTTP <status> on a bodiless 500", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(discipline.downloadBusinessSheet("2026-11", "2026-11")).rejects.toThrow("HTTP 500");
     });
 });

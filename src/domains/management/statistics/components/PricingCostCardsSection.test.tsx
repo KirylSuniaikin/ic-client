@@ -98,7 +98,7 @@ describe("PricingCostCardsSection", () => {
             render(<PricingCostCardsSection/>);
             await openBatches();
 
-            expect(await screen.findByText(/yields 4854 grams/)).toBeTruthy();
+            expect(await screen.findByText(/yields 4\.854 kg/)).toBeTruthy();
             expect(await screen.findByText(/0\.117 per kg/)).toBeTruthy();
         });
 

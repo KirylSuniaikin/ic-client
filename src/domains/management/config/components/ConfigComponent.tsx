@@ -1,11 +1,12 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useEffect, useState} from "react";
-import {Box, Typography, Switch, Button, ToggleButton, ToggleButtonGroup, Dialog, DialogTitle, DialogContent, DialogActions, Divider} from "@mui/material";
+import {Box, Typography, Switch, Button, Dialog, DialogTitle, DialogContent, DialogActions, Divider} from "@mui/material";
 import {StompSubscription} from "@stomp/stompjs";
 import { LoadingIndicator } from "../../../../shared/components/LoadingIndicator";
 import {fetchBaseAppInfo, updateAvailability} from "../../../../shared/api/public";
 import {connectSocket, socket} from "../../../../shared/api/socket";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
+import {SectionTabs} from "../../_shared/components/SectionTabs";
 import type { MenuItem } from "../../../menu/types";
 import type { AvailabilityChange } from "../../../order/types";
 import {isDoughAlert} from "../../dough/types";
@@ -308,48 +309,24 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
             {/* Toggle between Menu and Schedule tabs — only visible to MANAGER/city-level roles */}
             {showScheduleToggle && (
                 <Box sx={{
-                    px: 1, pt: 2, pb: 1,
+                    px: 2, pt: 1, pb: 1,
                     flexShrink: 0,
                     backgroundColor: "#fbfaf6",
                     overflowX: 'auto',
                     whiteSpace: 'nowrap'
                 }}>
-                    <ToggleButtonGroup
-                        exclusive
+                    <SectionTabs<ConfigTab>
                         value={activeTab}
-                        // MUI types ToggleButtonGroup's onChange value as `any`; the buttons only
-                        // emit a ConfigTab, so we narrow it back at this boundary.
-                        onChange={(_, v) => v && setActiveTab(v as ConfigTab)}
-                        size="small"
-                        sx={{
-                            columnGap: 1,
-                            '& .MuiToggleButtonGroup-grouped': {
-                                border: '1px solid #e0e0e0',
-                                borderRadius: 999,
-                                margin: 0,
-                                '&:not(:first-of-type)': {
-                                    marginLeft: 0,
-                                    borderLeft: '1px solid #e0e0e0',
-                                },
-                            },
-                            '& .MuiToggleButton-root': {
-                                textTransform: 'none',
-                                px: 2,
-                            },
-                            '& .MuiToggleButton-root.Mui-selected': {
-                                backgroundColor: '#E44B4C',
-                                color: '#fff',
-                                borderColor: '#E44B4C',
-                                '&:hover': {backgroundColor: '#d23c3d', borderColor: '#d23c3d'},
-                            },
-                        }}
-                    >
-                        <ToggleButton value="Menu">Menu</ToggleButton>
-                        <ToggleButton value="Schedule">Schedule</ToggleButton>
-                        <ToggleButton value="Delivery">Delivery</ToggleButton>
-                        {hasCityAccess(role) && <ToggleButton value="Penalties">Penalties</ToggleButton>}
-                        {role === StaffRoles.OWNER && <ToggleButton value="Payroll">Payroll</ToggleButton>}
-                    </ToggleButtonGroup>
+                        onChange={setActiveTab}
+                        ariaLabel="Config sections"
+                        options={[
+                            { value: "Menu", label: "Menu" },
+                            { value: "Schedule", label: "Schedule" },
+                            { value: "Delivery", label: "Delivery" },
+                            { value: "Penalties", label: "Penalties", visible: hasCityAccess(role) },
+                            { value: "Payroll", label: "Payroll", visible: role === StaffRoles.OWNER },
+                        ]}
+                    />
                 </Box>
             )}
 

@@ -19,6 +19,7 @@ function makeHandlers(): AdminNavHandlers {
         onCourierDispatcherOpen: jest.fn(),
         onBlacklistopen: jest.fn(),
     onAccountManagerOpen: jest.fn(),
+    onWriteOffsOpen: jest.fn(),
     onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };

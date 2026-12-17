@@ -1,4 +1,4 @@
-import { jest, describe, it, expect, beforeEach, beforeAll, afterAll } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, beforeAll, afterAll, afterEach } from "@jest/globals";
 import React from "react";
 import { act, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import dayjs from "dayjs";
@@ -15,6 +15,7 @@ import {
 import { ShiftTablePopup } from "./ShiftTablePopup";
 import type { IBranch } from "../../inventory/types";
 import type { BaseShiftResponse, ShiftEntryTO, ShiftReportTO, StaffOption } from "../types";
+import { openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 const mockGetStaff = jest.mocked(getStaffByBranch);
 const mockGetReport = jest.mocked(getShiftReport);
@@ -201,11 +202,11 @@ describe("ShiftTablePopup", () => {
             expect(saveButton().disabled).toBe(false);
         });
 
-        it("puts a row added with Add at the top and scrolls it into view", async () => {
+        it("puts a row added with the + button at the top and scrolls it into view", async () => {
             renderPopup();
             await findRows(5);
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add shift" }));
 
             expect(rowOrder()).toEqual([
                 [dayjs().format("YYYY-MM-DD"), ""],
@@ -232,6 +233,119 @@ describe("ShiftTablePopup", () => {
                 ["2026-09-02", "12:00"],
                 ["2026-09-30", "10:00"],
             ]);
+        });
+    });
+
+    describe("filter bar on a PC", () => {
+        it("shows the search, a Person pill and the count, and no total in the top bar", async () => {
+            renderPopup();
+            await findRows(5);
+
+            expect(screen.getByRole("textbox", { name: "Search name" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Filter by Person" })).toBeTruthy();
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("5 of 5");
+            expect(screen.queryByTestId("table-total")).toBeNull();
+        });
+
+        it("narrows to the picked person and clears back to everyone", async () => {
+            renderPopup();
+            await findRows(5);
+
+            fireEvent.click(screen.getByRole("button", { name: "Filter by Person" }));
+            fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "zara.manager" }));
+            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+            expect(staffOrder()).toEqual(["zara.manager", "zara.manager", "zara.manager"]);
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("3 of 5");
+
+            fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+            await findRows(5);
+        });
+
+        it("searches by name", async () => {
+            renderPopup();
+            await findRows(5);
+
+            fireEvent.change(screen.getByRole("textbox", { name: "Search name" }), { target: { value: "RILEY" } });
+
+            expect(staffOrder()).toEqual(["riley.cook", "riley.cook"]);
+            expect(screen.getByTestId("table-filter-count").textContent).toBe("2 of 5");
+        });
+
+        it("sorts by a column header: first direction, the other, then back to the report's order", async () => {
+            renderPopup();
+            await findRows(5);
+            const header = (): HTMLElement => screen.getByTestId("shift-header-hours");
+
+            fireEvent.click(header());
+            expect(bodyRows().map(r => within(r).getByText(/h$|—/).textContent)).toEqual(["8.000 h", "7.500 h", "6.000 h", "4.000 h", "—"]);
+            fireEvent.click(header());
+            expect(bodyRows().map(r => within(r).getByText(/h$|—/).textContent)).toEqual(["4.000 h", "6.000 h", "7.500 h", "8.000 h", "—"]);
+            fireEvent.click(header());
+            expect(rowOrder()[0]).toEqual(["2026-09-03", "17:00"]);
+        });
+
+        it("keeps a just-added row in view while a person filter is on, and saves every row", async () => {
+            mockEditReport.mockResolvedValue(SAVED);
+            renderPopup();
+            await findRows(5);
+            fireEvent.change(screen.getByRole("textbox", { name: "Search name" }), { target: { value: "zara" } });
+            await findRows(3);
+
+            fireEvent.click(screen.getByRole("button", { name: "Add shift" }));
+            await findRows(4);
+            pickStaff(bodyRows()[0], "zara.manager");
+            fireEvent.click(saveButton());
+
+            await waitFor(() => expect(mockEditReport).toHaveBeenCalledTimes(1));
+            expect(mockEditReport.mock.calls[0][0].shifts).toHaveLength(6);
+        });
+    });
+
+    describe("on a phone", () => {
+        beforeEach(() => {
+            Object.defineProperty(window, "matchMedia", {
+                writable: true,
+                configurable: true,
+                value: (query: string) => ({
+                    matches: true,
+                    media: query,
+                    onchange: null,
+                    addListener: (): void => {},
+                    removeListener: (): void => {},
+                    addEventListener: (): void => {},
+                    removeEventListener: (): void => {},
+                    dispatchEvent: (): boolean => false,
+                }),
+            });
+        });
+
+        afterEach(() => {
+            Reflect.deleteProperty(window, "matchMedia");
+        });
+
+        it("moves the filters into a Filter & sort sheet and sorts from it", async () => {
+            renderPopup();
+            await findRows(5);
+
+            expect(screen.queryByRole("button", { name: "Filter by Person" })).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
+            openSheetList("Sort by");
+            pickSheetOption("Oldest first");
+            fireEvent.click(screen.getByRole("button", { name: "Show 5 rows" }));
+            await waitFor(() => expect(sheetOverviewShown()).toBe(false));
+
+            expect(rowOrder()[0]).toEqual(["2026-09-01", "10:00"]);
+        });
+
+        it("keeps the title to one line and adds from the floating + button", async () => {
+            renderPopup();
+            await findRows(5);
+
+            expect(screen.getByRole("heading", { name: "sep-26-bh-adliya" }).classList.contains("MuiTypography-noWrap")).toBe(true);
+            const fab = screen.getByRole("button", { name: "Add shift" });
+            expect(fab.classList.contains("MuiFab-root")).toBe(true);
+            expect(fab.closest("header")).toBeNull();
         });
     });
 
@@ -293,6 +407,19 @@ describe("ShiftTablePopup", () => {
             expect(mockGetReport).not.toHaveBeenCalled();
         });
 
+        it("does not compose a title for a new report: the server names it on create", async () => {
+            mockCreateReport.mockImplementation(() => new Promise(() => {}));
+            renderPopup({ mode: "new", shiftReportId: undefined });
+            await findRows(1);
+            expect(screen.getByText("New shift report")).toBeTruthy();
+            pickStaff(bodyRows()[0], "riley.cook");
+
+            fireEvent.click(saveButton());
+
+            expect(mockCreateReport).toHaveBeenCalledTimes(1);
+            expect(mockCreateReport.mock.calls[0][0]).not.toHaveProperty("title");
+        });
+
         // A failed load leaves the table empty, and an edit replaces the report's shifts wholesale:
         // saving it would erase every shift in the report.
         it("keeps Save disabled when the report fails to load", async () => {
@@ -331,7 +458,7 @@ describe("ShiftTablePopup", () => {
             mockEditReport.mockResolvedValue(SAVED);
             renderPopup();
             await findRows(5);
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add shift" }));
             const added = bodyRows()[0];
             pickStaff(added, "riley.cook");
             fireEvent.change(timeInputs(added)[0], { target: { value: "08:00" } });

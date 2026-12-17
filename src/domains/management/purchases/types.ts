@@ -81,7 +81,8 @@ export type PurchaseInvoiceRequest = {
 }
 
 export type CreatePurchasePayload = {
-    title: string;
+    /** Ignored by the server on create, which names every new report. */
+    title?: string;
     finalPrice: number;
     userId: number;
     purchaseDate: string;

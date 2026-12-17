@@ -20,6 +20,7 @@ import {
     Box,
     Button,
     ButtonGroup,
+    IconButton,
     Dialog,
     Paper,
     Stack,
@@ -29,13 +30,16 @@ import {
     TableContainer,
     TableRow,
     Typography,
+    useMediaQuery,
 } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import UnfoldLessIcon from "@mui/icons-material/UnfoldLess";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import { TableFilterBar, TableTotal } from "../../_shared/components/TableFilterBar";
+import theme from "../../../../shared/utils/theme";
 import dayjs from "dayjs";
 import {
     createPurchaseReport,
@@ -62,6 +66,7 @@ import { normalizeDecimal } from "../../../../shared/utils/decimalUtils";
 import { NumericField } from "./PurchaseTableRow";
 import { PurchaseInvoiceGroup } from "./PurchaseInvoiceGroup";
 import { PRODUCT_COLUMN_COUNT } from "./cellChrome";
+import { TABLE_CONTAINER_SX } from "../../_shared/components/tableChrome";
 import Decimal from "decimal.js-light";
 import { InfiniteScrollSentinel } from "../../../../shared/components/InfiniteScrollSentinel";
 import { useIncrementalList } from "../../../../shared/hooks/useIncrementalList";
@@ -120,6 +125,31 @@ const toolbarGroupSx = {
     // default leaves a grey remnant against a brand-coloured border.
     "& .MuiButtonGroup-grouped:not(:last-of-type)": { borderRightColor: `${BRAND}33` },
 } as const;
+
+/** The phone's Sort by choices: every order the Date and Unpaid buttons can put the invoices in. */
+const PURCHASE_SORTS: ReadonlyArray<{ value: string; label: string; sort: PurchaseSort }> = [
+    { value: "invoiceDate:desc", label: "Newest first", sort: { key: "invoiceDate", dir: "desc" } },
+    { value: "invoiceDate:asc", label: "Oldest first", sort: { key: "invoiceDate", dir: "asc" } },
+    { value: "unpaid:asc", label: "Unpaid first", sort: { key: "unpaid", dir: "asc" } },
+    { value: "unpaid:desc", label: "Paid first", sort: { key: "unpaid", dir: "desc" } },
+];
+
+/** Does an invoice match the search (a product on it, or its vendor) and the picked vendors? */
+function invoiceMatches(
+    invoice: PurchaseInvoiceRow,
+    query: string,
+    vendorFilter: ReadonlyArray<string>,
+    productById: Map<number, ProductTO>,
+): boolean {
+    if (vendorFilter.length > 0 && !vendorFilter.includes(invoice.vendorName ?? "")) return false;
+    const q = query.trim().toLowerCase();
+    if (q === "") return true;
+    if ((invoice.vendorName ?? "").toLowerCase().includes(q)) return true;
+    return invoice.lines.some(l => {
+        const name = l.productId == null ? "" : productById.get(l.productId)?.name ?? "";
+        return name.toLowerCase().includes(q);
+    });
+}
 
 /**
  * Sorting now lives in a toolbar `ButtonGroup` rather than on a column header, since Date/Vendor
@@ -192,6 +222,17 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     const [duplicates, setDuplicates] = useState<DuplicateInvoiceTO[] | null>(null);
     // True once any invoice came from a receipt photo, whether prefilled on open or added from inside.
     const aiFilled = invoices.some(inv => inv.ai);
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
+    // The filter bar: a product/vendor search and the Vendor pill. They only narrow what is shown;
+    // save still sends every invoice.
+    const [search, setSearch] = useState<string>("");
+    const [vendorFilter, setVendorFilter] = useState<string[]>([]);
+    // Ids of the invoices the filter hides, worked out when the filter changes and not on every
+    // edit, so an invoice being typed into (or a new one, with no vendor yet) never vanishes
+    // mid-edit. Null while nothing is filtered.
+    const [hiddenIds, setHiddenIds] = useState<Set<string> | null>(null);
+    const invoicesRef = useRef<PurchaseInvoiceRow[]>([]);
+    invoicesRef.current = invoices;
 
     useEffect(() => {
         if (!open) {
@@ -211,7 +252,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 setAdmin(adminResponse)
 
                 if (mode === "new") {
-                    setTitle(`${dayjs().format("MMM-YY")}-BH-${adminResponse.userName}`.toLowerCase());
+                    // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
+                    setTitle("");
                     setReportDate(dayjs().format("YYYY-MM-DD"));
                     if (prefill && prefill.invoices.length > 0) {
                         setInvoices(buildPrefilledInvoices(prefill.invoices, prefill.photo, ps.filter(p => p.isPurchasable === true), vs));
@@ -317,6 +359,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     }, []);
 
     const expandAll = useCallback(() => setCollapsed(new Set()), []);
+    // The phone's one toggle: opens everything while every invoice is shut, otherwise shuts them all.
+    const allCollapsed = invoices.length > 0 && invoices.every(inv => collapsed.has(inv.id));
 
     // Collapsed, a report is ~40 strip rows and needs no help. Expand All turns that into ~280
     // rows of selects and numeric inputs, which is the cliff. Windowing the INVOICE list bounds
@@ -325,13 +369,35 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     //
     // Keyed on the sort as well as the report: changing the order is a new order, and leaving the
     // window 200 rows deep into the old one would show an arbitrary slice of the new.
+    useEffect(() => {
+        if (search.trim() === "" && vendorFilter.length === 0) {
+            setHiddenIds(null);
+            return;
+        }
+        setHiddenIds(new Set(invoicesRef.current
+            .filter(inv => !invoiceMatches(inv, search, vendorFilter, productById))
+            .map(inv => inv.id)));
+    }, [search, vendorFilter, productById]);
+
+    const shownInvoices = useMemo(
+        () => hiddenIds === null ? invoices : invoices.filter(inv => !hiddenIds.has(inv.id)),
+        [invoices, hiddenIds],
+    );
+    // The vendors the report's invoices are from: what the Vendor pill can narrow to.
+    const vendorOptions = useMemo(
+        () => Array.from(new Set(invoices.map(inv => inv.vendorName ?? "").filter(name => name !== "")))
+            .sort((a, b) => a.localeCompare(b))
+            .map(name => ({ value: name, label: name })),
+        [invoices],
+    );
+
     const {
         visible: visibleInvoices,
         hasMore: hasMoreInvoices,
         sentinelRef,
-    } = useIncrementalList(invoices, {
+    } = useIncrementalList(shownInvoices, {
         pageSize: 20,
-        resetKey: `${purchaseId ?? "new"}-${sort ? `${sort.key}-${sort.dir}` : "none"}`,
+        resetKey: `${purchaseId ?? "new"}-${sort ? `${sort.key}-${sort.dir}` : "none"}-${search}-${vendorFilter.join("|")}`,
     });
 
     const addLine = useCallback((invoiceId: string) => {
@@ -438,13 +504,17 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
 
     // Sorting reorders the invoices once, on tap. It is not a data change, so it must not mark
     // the report dirty — nobody should be asked to save because they re-ordered the view.
+    const sortBy = useCallback((key: PurchaseSortKey, dir: SortDir) => {
+        setSort({ key, dir });
+        setInvoices(prev => sortPurchaseInvoices(prev, key, dir));
+    }, []);
+
     const applySort = useCallback((key: PurchaseSortKey) => {
         const dir: SortDir = sort?.key === key
             ? (sort.dir === "asc" ? "desc" : "asc")
             : DEFAULT_SORT_DIR[key];
-        setSort({ key, dir });
-        setInvoices(prev => sortPurchaseInvoices(prev, key, dir));
-    }, [sort]);
+        sortBy(key, dir);
+    }, [sort, sortBy]);
 
     const total = useMemo(
         () =>
@@ -570,7 +640,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
             const payloadInvoices = invoices.map(toPayloadInvoice);
 
             const base: CreatePurchasePayload = {
-                title,
+                ...(mode === "new" ? {} : { title }),
                 finalPrice: Number(total),
                 userId: admin.id,
                 branchNo: branch.branchNo,
@@ -591,6 +661,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 // form is no longer dirty either way. A failed photo must never present itself as
                 // a failed save.
                 onSaved?.(saved.report);
+                setTitle(saved.report.title);
                 setDirty(false);
 
                 if (failedPhotos > 0) {
@@ -619,36 +690,16 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     return (
         <Dialog fullScreen open={open} onClose={onClose} PaperProps={{ sx: { bgcolor: "background.default" } }}>
             <ManagementTopBar
-                title={title}
+                title={title || "New purchase report"}
                 onBack={onClose}
                 actions={
                     <>
-                        {/* Total is data, not an action — it used to sit inline with two identical
-                            red buttons, so the bar read as three things of equal weight. */}
-                        <Box sx={{ textAlign: "right", mr: 1 }}>
-                            <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1 }}>
-                                Total
-                            </Typography>
-                            <Typography sx={{ fontWeight: 800, fontVariantNumeric: "tabular-nums", lineHeight: 1.3 }}>
-                                {total}
-                            </Typography>
+                        {/* The whole report's total, whatever the filter shows: it is what saves.
+                            A phone shows the bare figure, so the title keeps some room. */}
+                        <Box sx={{ mr: 1 }}>
+                            <TableTotal amount={Number(total)} hideLabel={isPhone} />
                         </Box>
-                        <Button
-                            variant="outlined"
-                            startIcon={<AddIcon />}
-                            data-testid="add-invoice"
-                            onClick={capture.open}
-                            sx={{
-                                borderRadius: 4,
-                                textTransform: "none",
-                                fontWeight: 700,
-                                color: BRAND,
-                                borderColor: BRAND,
-                                "&:hover": { borderColor: BRAND, bgcolor: `${BRAND}14` },
-                            }}
-                        >
-                            Add
-                        </Button>
+                        <AddButton ariaLabel="Add invoice" testId="add-invoice" onClick={capture.open} />
                         <Button
                             variant="contained"
                             disableElevation
@@ -668,7 +719,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 }
             />
 
-            <Box sx={{ p: 2, height: "calc(100vh - 72px)", overflow: "auto", overscrollBehavior: "contain" }}>
+            <Box sx={{ p: 2, pb: ADD_FAB_CLEARANCE, height: "calc(100vh - 72px)", overflow: "auto", overscrollBehavior: "contain" }}>
                 {loading ? (
                     <Typography color="text.secondary">Loading…</Typography>
                 ) : error ? (
@@ -687,10 +738,41 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                 {hint}
                             </Alert>
                         )}
+                        <TableFilterBar
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder="Search product or vendor"
+                            filters={[{ key: "vendor", label: "Vendor", multiple: true, values: vendorFilter, options: vendorOptions }]}
+                            onFilterChange={() => undefined}
+                            onMultiFilterChange={(_, values) => setVendorFilter(values)}
+                            shown={shownInvoices.length}
+                            total={invoices.length}
+                            sort={{
+                                value: sort ? `${sort.key}:${sort.dir}` : "",
+                                choices: PURCHASE_SORTS,
+                                onChange: value => {
+                                    const picked = PURCHASE_SORTS.find(c => c.value === value);
+                                    if (picked) sortBy(picked.sort.key, picked.sort.dir);
+                                },
+                            }}
+                            onClear={() => { setSearch(""); setVendorFilter([]); }}
+                            phoneAction={
+                                <IconButton
+                                    data-testid="toggle-all"
+                                    aria-label={allCollapsed ? "Expand all invoices" : "Collapse all invoices"}
+                                    onClick={allCollapsed ? expandAll : collapseAll}
+                                    sx={{ flex: "none", color: BRAND, border: `1px solid ${BRAND}55`, width: 34, height: 34 }}
+                                >
+                                    {allCollapsed ? <UnfoldMoreIcon fontSize="small" /> : <UnfoldLessIcon fontSize="small" />}
+                                </IconButton>
+                            }
+                        />
                         {/* Date/Vendor are no longer columns — each invoice carries its own inline
                             header now — so their sort affordance lives here instead, beside the
                             collapse controls. */}
-                        <Stack
+                        {/* On a phone the order is picked in the Filter & sort sheet and the expand
+                            toggle sits on the filter bar's row, so this toolbar is PC only. */}
+                        {!isPhone && <Stack
                             data-testid="purchase-toolbar"
                             direction="row"
                             alignItems="center"
@@ -712,27 +794,22 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                     onClick={collapseAll}
                                     startIcon={<UnfoldLessIcon />}
                                 >
-                                    Collapse all
+                                    Collapse
                                 </Button>
                                 <Button
                                     data-testid="expand-all"
                                     onClick={expandAll}
                                     startIcon={<UnfoldMoreIcon />}
                                 >
-                                    Expand all
+                                    Expand
                                 </Button>
                             </ButtonGroup>
-                        </Stack>
+                        </Stack>}
 
                         <TableContainer
                             component={Paper}
                             elevation={0}
-                            sx={{
-                                borderRadius: 4,
-                                overflowX: "auto",
-                                WebkitOverflowScrolling: "touch",
-                                border: "1px solid rgba(0,0,0,0.08)",
-                            }}
+                            sx={TABLE_CONTAINER_SX}
                         >
                             <Table size="small" aria-label="purchases" sx={{ minWidth: 860 }}>
                                 <TableBody>
@@ -758,10 +835,17 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                         />
                                     ))}
 
+                                    {invoices.length > 0 && shownInvoices.length === 0 && (
+                                        <TableRow data-testid="purchase-no-match">
+                                            <TableCell colSpan={PRODUCT_COLUMN_COUNT} align="center" sx={{ py: 3, color: "text.secondary" }}>
+                                                No invoices match the filters
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
                                     {invoices.length === 0 && (
                                         <TableRow>
                                             <TableCell colSpan={PRODUCT_COLUMN_COUNT} align="center" sx={{ py: 3, color: "text.secondary" }}>
-                                                No invoices yet — use Add to create one
+                                                No invoices yet — tap + to add one
                                             </TableCell>
                                         </TableRow>
                                     )}
@@ -777,6 +861,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                     </Stack>
                 )}
             </Box>
+
+            <AddFab ariaLabel="Add invoice" testId="add-invoice" onClick={capture.open} />
 
             {canCreateProducts && (
                 <CreateProductSheet

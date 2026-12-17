@@ -53,28 +53,28 @@ describe("ConfigComponent Penalties tab", () => {
         renderConfig(role);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.getByRole("button", { name: "Penalties" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Penalties" })).toBeTruthy();
     });
 
     it("hides the Penalties button for MANAGER but keeps Menu and Schedule", async () => {
         renderConfig(StaffRoles.MANAGER);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Penalties" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Schedule" })).toBeTruthy();
+        expect(screen.queryByRole("tab", { name: "Penalties" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Menu" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Schedule" })).toBeTruthy();
     });
 
     it("renders PenaltiesView without props and removes the Menu body, then restores it", async () => {
         renderConfig(StaffRoles.SUPER_MANAGER);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        await userEvent.click(screen.getByRole("button", { name: "Penalties" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Penalties" }));
 
         expect(screen.getByTestId("penalties-view").getAttribute("data-props")).toBe("");
         expect(screen.queryByText("Menu Availability")).toBeNull();
 
-        await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Menu" }));
 
         expect(screen.getByText("Menu Availability")).toBeTruthy();
         expect(screen.queryByTestId("penalties-view")).toBeNull();
@@ -84,37 +84,37 @@ describe("ConfigComponent Penalties tab", () => {
         renderConfig(StaffRoles.OWNER);
         await waitFor(() => expect(branchSelector()).toBeTruthy());
 
-        await userEvent.click(screen.getByRole("button", { name: "Penalties" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Penalties" }));
         expect(branchSelector()).toBeNull();
 
-        await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Schedule" }));
         expect(branchSelector()).toBeTruthy();
 
-        await userEvent.click(screen.getByRole("button", { name: "Penalties" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Penalties" }));
         expect(branchSelector()).toBeNull();
 
-        await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Menu" }));
         await waitFor(() => expect(branchSelector()).toBeTruthy());
     });
 
     it("shows the Payroll button to OWNER only", async () => {
         renderConfig(StaffRoles.OWNER);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
-        expect(screen.getByRole("button", { name: "Payroll" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Payroll" })).toBeTruthy();
     });
 
     it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("hides the Payroll button for %s", async (role) => {
         renderConfig(role);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Payroll" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Payroll" })).toBeNull();
     });
 
     it("renders PayrollView and hides the branch selector on the Payroll tab", async () => {
         renderConfig(StaffRoles.OWNER);
         await waitFor(() => expect(branchSelector()).toBeTruthy());
 
-        await userEvent.click(screen.getByRole("button", { name: "Payroll" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Payroll" }));
 
         expect(screen.getByTestId("payroll-view")).toBeTruthy();
         expect(screen.queryByText("Menu Availability")).toBeNull();

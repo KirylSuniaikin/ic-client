@@ -1,10 +1,11 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import React from "react";
-import { render } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 
 import "../../../../../shared/i18n";
 
 import { DetroitComboPopup } from "./DetroitComboPopup";
+import { clearMatchMedia, stubMatchMedia } from "../../../../../shared/hooks/stubMatchMedia.testutil";
 import type { CartItem, ComboItem, Group, MenuItem } from "../../../types";
 
 function makeMenuItem(overrides: Partial<MenuItem> = {}): MenuItem {
@@ -77,5 +78,50 @@ describe("DetroitComboPopup — edit mode with missing combo items", () => {
         expect(text).toContain("Fanta");
         expect(text).toContain("Garlic");
         expect(text).not.toContain("Pepperoni Brick");
+    });
+});
+
+describe("DetroitComboPopup — PC layout", () => {
+    afterEach(() => {
+        clearMatchMedia();
+    });
+
+    it("still pre-selects the edited brick, drink and sauce in the PC dialog", () => {
+        stubMatchMedia(true);
+        renderEdit(makeEditItem([
+            makeComboItem("Cheese Brick", "Brick Pizzas"),
+            makeComboItem("Fanta", "Beverages"),
+            makeComboItem("Garlic", "Sauces"),
+        ]));
+
+        expect(screen.getByTestId("item-popup-dialog")).toBeTruthy();
+        const text = document.body.textContent ?? "";
+        expect(text).toContain("Cheese Brick");
+        expect(text).toContain("Fanta");
+        expect(text).toContain("Garlic");
+        expect(text).not.toContain("Pepperoni Brick");
+    });
+});
+
+describe("DetroitComboPopup — text-only mode (staff order edit)", () => {
+    it("renders no pictures for the combo, its brick, drink and sauce, nor in the Change picker", () => {
+        render(
+            <DetroitComboPopup
+                open
+                hidePhoto
+                onClose={jest.fn()}
+                combo={[{ ...COMBO[0], photo: "/detroit.png" }]}
+                bricks={[{ name: "Brick Pizzas", items: [{ ...BRICK, photo: "/brick.png" }, BRICK_2] }]}
+                drinks={[{ name: "Beverages", items: [{ ...DRINK, photo: "/cola.png" }, DRINK_2] }]}
+                sauces={[{ name: "Sauces", items: [{ ...SAUCE, photo: "/ranch.png" }, SAUCE_2] }]}
+                onAddToCart={jest.fn()}
+            />
+        );
+        expect(document.body.querySelectorAll("img")).toHaveLength(0);
+
+        fireEvent.click(screen.getAllByRole("button", { name: "Change" })[0]);
+
+        expect(screen.getAllByText("Cheese Brick").length).toBeGreaterThan(0);
+        expect(document.body.querySelectorAll("img")).toHaveLength(0);
     });
 });

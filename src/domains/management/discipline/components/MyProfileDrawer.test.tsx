@@ -39,7 +39,28 @@ beforeEach(() => {
 
 afterEach(() => {
     jest.restoreAllMocks();
+    // A leftover stub would flip every later test in this file to the other breakpoint.
+    Reflect.deleteProperty(window, "matchMedia");
 });
+
+// jsdom implements no `matchMedia`, so MUI's `useMediaQuery` falls back to false — i.e. desktop —
+// unless a test installs one. Same convention as ResponsiveSheet.test.tsx.
+function stubMatchMedia(matches: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+            matches,
+            media: query,
+            onchange: null,
+            addListener: (): void => {},
+            removeListener: (): void => {},
+            addEventListener: (): void => {},
+            removeEventListener: (): void => {},
+            dispatchEvent: (): boolean => false,
+        }),
+    });
+}
 
 describe("MyProfileDrawer", () => {
     it("fetches nothing while closed", () => {
@@ -171,5 +192,34 @@ describe("MyProfileDrawer", () => {
         await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Work down"));
         expect(screen.queryByTestId("last-month-work-card")).toBeNull();
         expect(screen.getByText("Active violations")).toBeTruthy();
+    });
+
+    describe("presentation", () => {
+        beforeEach(() => {
+            mockMine.mockReturnValue(new Promise(() => undefined));
+            mockWork.mockReturnValue(new Promise(() => undefined));
+        });
+
+        it("opens as a centred dialog on a wide screen", () => {
+            stubMatchMedia(false);
+            renderDrawer();
+
+            const dialog = document.querySelector<HTMLElement>(".MuiDialog-root");
+            expect(document.querySelector(".MuiDrawer-root")).toBeNull();
+            if (dialog === null) throw new Error("expected a dialog");
+            expect(within(dialog).getByTestId("my-profile-drawer")).toBeTruthy();
+            expect(within(dialog).getByText("Casey")).toBeTruthy();
+        });
+
+        it("opens as a bottom sheet on a phone", () => {
+            stubMatchMedia(true);
+            renderDrawer();
+
+            const drawer = document.querySelector<HTMLElement>(".MuiDrawer-root");
+            expect(document.querySelector(".MuiDialog-root")).toBeNull();
+            expect(document.querySelector(".MuiDrawer-paperAnchorBottom")).toBeTruthy();
+            if (drawer === null) throw new Error("expected a bottom drawer");
+            expect(within(drawer).getByTestId("my-profile-drawer")).toBeTruthy();
+        });
     });
 });

@@ -7,6 +7,7 @@ import {
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import type {ComponentCost, MenuCostCardsResponse, MenuItemCostCard} from "../../types";
 import {formatBd} from "./businessFormat";
+import {formatStockAmount, formatStockUnit, toStockUnitCost} from "../../../../../shared/utils/unitFormat";
 import {BRAND_RED} from "../../../../../shared/utils/theme";
 import {StatSkeleton} from "../performance/statPlaceholders";
 
@@ -83,7 +84,7 @@ export default function MenuCostCardsCard(
                         <TableRow>
                             <TableCell sx={{fontWeight: 'bold'}}>Ingredient</TableCell>
                             <TableCell align="right" sx={{fontWeight: 'bold'}}>Amount</TableCell>
-                            <TableCell align="right" sx={{fontWeight: 'bold'}}>Unit cost</TableCell>
+                            <TableCell align="right" sx={{fontWeight: 'bold'}}>Unit cost (BD)</TableCell>
                             <TableCell align="right" sx={{fontWeight: 'bold'}}>Cost</TableCell>
                             <TableCell sx={{fontWeight: 'bold'}}>Source</TableCell>
                         </TableRow>
@@ -92,8 +93,10 @@ export default function MenuCostCardsCard(
                         {card.lines.map(line => (
                             <TableRow key={line.componentId}>
                                 <TableCell>{line.componentName}</TableCell>
-                                <TableCell align="right">{line.amount} {line.unit?.toLowerCase()}</TableCell>
-                                <TableCell align="right">{line.unitCost}</TableCell>
+                                <TableCell align="right">{formatStockAmount(line.amount, line.unit)}</TableCell>
+                                <TableCell align="right">
+                                    {formatBd(toStockUnitCost(line.unitCost, line.unit))} / {formatStockUnit(line.unit)}
+                                </TableCell>
                                 <TableCell align="right">{formatBd(line.lineCost)}</TableCell>
                                 <TableCell>
                                     <Chip
@@ -146,7 +149,7 @@ export default function MenuCostCardsCard(
                     <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: '100%'}}>
                         <Typography fontWeight="bold">{c.name}</Typography>
                         {c.batchYield !== null && (
-                            <Chip size="small" label={`yields ${c.batchYield} ${c.unit?.toLowerCase() ?? ""}`}
+                            <Chip size="small" label={`yields ${formatStockAmount(c.batchYield, c.unit)}`}
                                   sx={{backgroundColor: '#f1eae4'}}/>
                         )}
                         {c.ingredients.some(l => l.lineCost === 0) && (
