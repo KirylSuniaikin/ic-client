@@ -105,7 +105,7 @@ describe("ItemEditor: Channels & prices", () => {
             expect(within(card).getByTestId(`menu-item-price-${key}`)).toBeTruthy();
             expect(within(card).getByTestId(`menu-item-keeta-${key}`)).toBeTruthy();
         }
-        expect(within(card).getByText("Our price is what the website, app, POS and kiosk charge.")).toBeTruthy();
+        expect(within(card).queryByText("Our price is what the website, app, POS and kiosk charge.")).toBeNull();
         const keeta = within(card).getByTestId("menu-item-channel-keeta");
         expect(within(keeta).getByRole("heading", { level: 3, name: "Keeta" })).toBeTruthy();
         expect(within(keeta).getByTestId("menu-item-on-keeta")).toBeTruthy();

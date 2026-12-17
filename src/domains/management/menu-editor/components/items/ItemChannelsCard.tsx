@@ -119,9 +119,6 @@ export function ItemChannelsCard({ form, selling, keetaProducts, onEditKeetaProd
                     );
                 })}
             </Box>
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 1 }}>
-                {t("item.channels.ownCaption")}
-            </Typography>
 
             <Box
                 data-testid="menu-item-channel-keeta"

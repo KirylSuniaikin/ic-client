@@ -295,7 +295,6 @@
     },
     "channels": {
       "title": "Channels & prices",
-      "ownCaption": "Our price is what the website, app, POS and kiosk charge.",
       "sizeName": "Size name on {{channel}}",
       "sizeNameNone": "No size name",
       "editSizeName": "Edit size name, {{size}}",
