@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, beforeAll, afterAll } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { PurchaseTablePopup } from "./PurchaseTablePopup";
 import {
     createPurchaseReport,
@@ -151,6 +151,13 @@ describe("PurchaseTablePopup prefilled from a receipt", () => {
         fireEvent.click(screen.getByText("Save"));
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(createPurchaseReport).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets the reviewer close the AI banner", async () => {
+        renderPopup([extracted()]);
+        await screen.findByTestId("ai-banner");
+        fireEvent.click(within(screen.getByTestId("ai-banner")).getByRole("button"));
+        expect(screen.queryByTestId("ai-banner")).toBeNull();
     });
 
     it("manual entry after a failed read: no AI banner, photo pinned to the first invoice, no duplicate check", async () => {

@@ -222,6 +222,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     const [duplicates, setDuplicates] = useState<DuplicateInvoiceTO[] | null>(null);
     // True once any invoice came from a receipt photo, whether prefilled on open or added from inside.
     const aiFilled = invoices.some(inv => inv.ai);
+    // The reviewer can close the banner once they have checked the lines; the per-line marks stay.
+    const [bannerDismissed, setBannerDismissed] = useState(false);
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     // The filter bar: a product/vendor search and the Vendor pill. They only narrow what is shown;
     // save still sends every invoice.
@@ -728,8 +730,13 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                     </Box>
                 ) : (
                     <Stack gap={1.5}>
-                        {aiFilled && (
-                            <Alert severity="info" data-testid="ai-banner" sx={{ borderRadius: 3 }}>
+                        {aiFilled && !bannerDismissed && (
+                            <Alert
+                                severity="info"
+                                data-testid="ai-banner"
+                                onClose={() => setBannerDismissed(true)}
+                                sx={{ borderRadius: 3 }}
+                            >
                                 AI-filled — check highlighted fields
                             </Alert>
                         )}
