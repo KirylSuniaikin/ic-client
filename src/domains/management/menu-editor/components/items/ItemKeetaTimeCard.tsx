@@ -1,8 +1,13 @@
 import * as React from "react";
-import { useState } from "react";
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import { useId, useState } from "react";
+import { Alert, Box, Button, ButtonBase, CircularProgress, IconButton, Typography } from "@mui/material";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { useTranslation } from "react-i18next";
-import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import type { TFunction } from "i18next";
+import { FOLD_TOGGLE_SX } from "../../../_shared/components/FoldableCard";
+import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import type { KeetaAvailableTimeTO } from "../../../keeta/types";
 import type { UseKeetaSellingTimeResult } from "../../hooks/useKeetaSellingTime";
 import type { MenuItemGroupTO } from "../../types";
@@ -22,33 +27,55 @@ interface ItemKeetaTimeCardProps {
 
 /**
  * When Keeta sells the item, inside the Channels & prices card: read when the editor opens it, and set from its own
- * sheet with its own Save, so it never rides on, or waits for, the item's Save.
+ * sheet with its own Save, so it never rides on, or waits for, the item's Save. Folded by default to one summary
+ * line; the heading row opens it, and its pencil opens the sheet either way.
  */
 export function ItemKeetaTimeCard({ group, disabled, selling }: ItemKeetaTimeCardProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
+    const bodyId = useId();
     const [sheetOpen, setSheetOpen] = useState(false);
+    const [expanded, setExpanded] = useState(false);
     const { status, value } = selling;
     const hasProduct = value !== null && value.productIds.length > 0;
     const canEdit = !disabled && status === "ready" && hasProduct;
+    const title = t("item.keetaTime.title");
 
     return (
         <Box data-testid={TEST_ID}>
-            <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.9rem", color: ADMIN_TEXT, mb: 0.5 }}>
-                {t("item.keetaTime.title")}
-            </Typography>
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }}>
-                {t("item.keetaTime.hint")}
-            </Typography>
-            <CardBody group={group} selling={selling} />
-            <Button
-                variant="outlined"
-                onClick={() => setSheetOpen(true)}
-                disabled={!canEdit}
-                sx={{ ...ADMIN_PILL_BUTTON_SX, mt: 1.5 }}
-                data-testid={`${TEST_ID}-edit`}
-            >
-                {t("common.edit")}
-            </Button>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+                <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.9rem", color: ADMIN_TEXT, minWidth: 0 }}>
+                    <ButtonBase
+                        onClick={() => setExpanded(open => !open)}
+                        focusRipple
+                        aria-expanded={expanded}
+                        aria-controls={bodyId}
+                        data-testid={`${TEST_ID}-toggle`}
+                        sx={FOLD_TOGGLE_SX}
+                    >
+                        <span>{title}</span>
+                        <ExpandMoreRoundedIcon
+                            fontSize="small"
+                            sx={{ color: ADMIN_TEXT_MUTED, transform: expanded ? "rotate(180deg)" : "none", transition: "transform 150ms" }}
+                        />
+                    </ButtonBase>
+                </Typography>
+                {/* Beside the heading, not in it: the icon's "About <title>" name would join the heading's text. */}
+                <Box sx={{ display: "flex", flexGrow: 1 }} data-testid={`${TEST_ID}-info`}>
+                    <InfoHint text={t("item.keetaTime.hint")} label={title} />
+                </Box>
+                <IconButton
+                    onClick={() => setSheetOpen(true)}
+                    disabled={!canEdit}
+                    aria-label={t("item.keetaTime.editAria")}
+                    sx={{ width: 44, height: 44, my: -0.75 }}
+                    data-testid={`${TEST_ID}-edit`}
+                >
+                    <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+            </Box>
+            <Box id={bodyId} data-testid={`${TEST_ID}-body`}>
+                {expanded ? <CardBody group={group} selling={selling} /> : <FoldedBody group={group} selling={selling} />}
+            </Box>
             {group !== null && (
                 <KeetaSellingTimeSheet
                     open={sheetOpen}
@@ -60,6 +87,27 @@ export function ItemKeetaTimeCard({ group, disabled, selling }: ItemKeetaTimeCar
             )}
         </Box>
     );
+}
+
+/** Folded: one summary line once the time is read; until then, or without a product, what the open card would say. */
+function FoldedBody({ group, selling }: { group: MenuItemGroupTO | null; selling: UseKeetaSellingTimeResult }): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const { status, value } = selling;
+    if (group === null || status !== "ready" || value === null || value.productIds.length === 0) {
+        return <CardBody group={group} selling={selling} />;
+    }
+    return (
+        <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid={`${TEST_ID}-folded`}>
+            {summaryLine(value.availableTime, t)}
+        </Typography>
+    );
+}
+
+function summaryLine(value: KeetaAvailableTimeTO | null, t: TFunction<"menuAdmin">): string {
+    if (value === null || value.code === 0) return t("item.keetaTime.allDay");
+    if (value.code === 2) return t("item.keetaTime.summaryRanges");
+    const days = value.values.filter(periods => periods.trim() !== "").length;
+    return days === 1 ? t("item.keetaTime.summaryCustomOne") : t("item.keetaTime.summaryCustom", { days });
 }
 
 function NoProductHint(): React.JSX.Element {

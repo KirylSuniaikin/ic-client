@@ -9,11 +9,16 @@ import type { MenuNotice } from "../context/MenuNoticeContext";
 import { KeetaApiError } from "../../keeta/types";
 import type { KeetaAvailableTimeTO, KeetaItemAvailableTimeTO } from "../../keeta/types";
 import { makeItemAvailableTime } from "../../keeta/keetaCatalogFixtures.testutil";
+import type { WorkingHoursSchedule } from "../../../../shared/api/management";
+import { EMPTY_WEEK } from "../utils/keetaSellingTime";
 
 const WEEKLY: KeetaAvailableTimeTO = { code: 1, values: ["09:00-17:00", "", "", "", "", "", ""] };
 const RANGES: KeetaAvailableTimeTO = { code: 2, available: [{ startTimestamp: 1, endTimestamp: 2 }] };
 
-function setup(stored: KeetaAvailableTimeTO | null) {
+/** The branch's working hours: open Monday 12:00 to 24:00, every other day closed. */
+const WORKING_HOURS: WorkingHoursSchedule = { ...EMPTY_WEEK, Monday: { isOpen: true, shifts: [["12:00", "24:00"]] } };
+
+function setup(stored: KeetaAvailableTimeTO | null, initialPrefill: WorkingHoursSchedule | null = null) {
     const save = jest.fn<Promise<KeetaItemAvailableTimeTO>, [KeetaAvailableTimeTO | null]>(async availableTime =>
         makeItemAvailableTime({ availableTime })
     );
@@ -22,7 +27,10 @@ function setup(stored: KeetaAvailableTimeTO | null) {
     // A .ts file, so no JSX.
     const wrapper = ({ children }: { children: React.ReactNode }): React.ReactElement =>
         React.createElement(MenuNoticeContext.Provider, { value: notify }, children);
-    const view = renderHook(() => useKeetaSellingTimeForm({ stored, itemName: "Pepperoni", save, onDone }), { wrapper });
+    const view = renderHook(
+        ({ prefill }: { prefill: WorkingHoursSchedule | null }) => useKeetaSellingTimeForm({ stored, itemName: "Pepperoni", save, prefill, onDone }),
+        { wrapper, initialProps: { prefill: initialPrefill } }
+    );
     return { ...view, save, onDone, notify };
 }
 
@@ -54,6 +62,61 @@ describe("useKeetaSellingTimeForm", () => {
 
         expect(result.current.mode).toBe("all");
         expect(result.current.week.Monday).toEqual({ isOpen: false, shifts: [] });
+    });
+
+    it("starts custom hours from the branch's working hours when nothing is stored, and sends them as Keeta's week", async () => {
+        const { result, save } = setup(null, WORKING_HOURS);
+
+        expect(result.current.mode).toBe("all");
+        act(() => result.current.setMode("weekly"));
+        expect(result.current.week).toEqual(WORKING_HOURS);
+
+        await act(async () => result.current.submit());
+
+        expect(save).toHaveBeenCalledWith({ code: 1, values: ["12:00-23:59", "", "", "", "", "", ""] });
+    });
+
+    it("takes working hours that arrive after it opened", () => {
+        const { result, rerender } = setup(null);
+
+        rerender({ prefill: WORKING_HOURS });
+
+        expect(result.current.week).toEqual(WORKING_HOURS);
+    });
+
+    it("starts a stored date range's replacement from the working hours too", () => {
+        const { result } = setup(RANGES, WORKING_HOURS);
+
+        expect(result.current.week).toEqual(WORKING_HOURS);
+    });
+
+    it("keeps a stored week over the working hours", () => {
+        const { result } = setup(WEEKLY, WORKING_HOURS);
+
+        expect(result.current.week.Monday).toEqual({ isOpen: true, shifts: [["09:00", "17:00"]] });
+        expect(result.current.week.Tuesday).toEqual({ isOpen: false, shifts: [] });
+    });
+
+    it("never overwrites a week the owner has started editing", () => {
+        const { result, rerender } = setup(null);
+        act(() => {
+            result.current.setMode("weekly");
+            result.current.setDayOpen("Friday", true);
+        });
+
+        rerender({ prefill: WORKING_HOURS });
+
+        expect(result.current.week.Friday.isOpen).toBe(true);
+        expect(result.current.week.Monday).toEqual({ isOpen: false, shifts: [] });
+    });
+
+    it("still sends null for the default whatever the working hours", async () => {
+        const { result, save } = setup(WEEKLY, WORKING_HOURS);
+        act(() => result.current.setMode("all"));
+
+        await act(async () => result.current.submit());
+
+        expect(save).toHaveBeenCalledWith(null);
     });
 
     it("words an end before its start with the day, sends nothing and stays open", async () => {

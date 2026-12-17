@@ -15,10 +15,12 @@ import {
 import type { TimeRange } from "../../../../../shared/api/management";
 import type { KeetaAvailableTimeTO, KeetaTimeRangeTO } from "../../../keeta/types";
 import type { UseKeetaSellingTimeResult } from "../../hooks/useKeetaSellingTime";
+import { useBranchWorkingHours } from "../../hooks/useBranchWorkingHours";
 import { useKeetaSellingTimeForm } from "../../hooks/useKeetaSellingTimeForm";
 import type { UseKeetaSellingTimeFormResult } from "../../hooks/useKeetaSellingTimeForm";
 import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS, formatBahrainStamp, isPeriodTime } from "../../utils/keetaSellingTime";
 import type { ScheduleDay } from "../../utils/keetaSellingTime";
+import { useManagementBranchScope } from "../../../_shared/context/ManagementBranchScope";
 import { ItemSwitchRow } from "./ItemSwitchRow";
 import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
@@ -55,7 +57,11 @@ interface SellingTimeFormProps {
 
 function SellingTimeForm({ stored, itemName, save, onDone }: SellingTimeFormProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    const form = useKeetaSellingTimeForm({ stored, itemName, save, onDone });
+    // Keeta sells by default whenever the store is open, so custom hours start from the working hours of the branch
+    // chosen in the top bar. Read only while the sheet is open (it mounts this body per opening).
+    const { homeBranch } = useManagementBranchScope();
+    const prefill = useBranchWorkingHours(homeBranch?.id ?? null);
+    const form = useKeetaSellingTimeForm({ stored, itemName, save, prefill, onDone });
     const { mode, submitting } = form;
 
     return (
