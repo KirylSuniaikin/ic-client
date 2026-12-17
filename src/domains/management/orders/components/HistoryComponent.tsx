@@ -34,10 +34,10 @@ const searchLegend = (
             <b>8 digits</b> — internal order id — e.g. <b>10004523</b>
         </Typography>
         <Typography variant="caption" component="div" sx={{mb: 0.5}}>
-            <b>11+ digits</b> — telephone no, with country code — e.g. <b>97311111111</b>
+            <b>11–14 digits, or + and the number</b> — telephone no, with country code — e.g. <b>97311111111</b>
         </Typography>
         <Typography variant="caption" component="div" sx={{mb: 0.5}}>
-            <b>16 digits</b> — full external id — e.g. <b>1234567890123456</b>
+            <b>15–16 digits</b> — full Keeta/Jahez order id — e.g. <b>756823555555859</b>
         </Typography>
         <Typography variant="caption" component="div">
             <b>anything else</b> — customer name — e.g. <b>Ahmed</b>
@@ -283,7 +283,8 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
                             order={order}
                             onReadyClick={() => setOrders(prevState => prevState.filter(prev => prev.id !== order.id))}
                             isHistory={true}
-                            onDeleteClick={() => {handleDeleteClick(order)}}/>
+                            onDeleteClick={() => {handleDeleteClick(order)}}
+                            onKeetaCancelled={cancelled => setOrders(prev => prev.filter((prevOrder: Order) => prevOrder.id !== cancelled.id))}/>
                     ))}
                 </Box>
             )}

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { IBranch } from "../../inventory/types";
 import { FormControl, InputLabel, MenuItem, Select } from "@mui/material";
+import { ADMIN_TOPBAR_CONTROL_FONT_WEIGHT, ADMIN_TOPBAR_CONTROL_RADIUS } from "./adminStyles";
 
 type Props = {
     branches: IBranch[];
@@ -22,8 +23,8 @@ export function BranchSelectorComponent({ branches, selectedBranch, onBranchChan
                 }}
                 label="Branch"
                 sx={{
-                    borderRadius: "9999px",
-                    fontWeight: 500,
+                    borderRadius: ADMIN_TOPBAR_CONTROL_RADIUS,
+                    fontWeight: ADMIN_TOPBAR_CONTROL_FONT_WEIGHT,
                 }}
             >
                 {branches.map((b) => (

@@ -59,6 +59,10 @@ function renderModals(writeOffsOpen: boolean, selectedBranch: IBranch | null, on
             onAccountManagerClose={jest.fn<void, []>()}
             writeOffsOpen={writeOffsOpen}
             onWriteOffsClose={onWriteOffsClose}
+            menuEditorOpen={false}
+            onMenuEditorClose={jest.fn<void, []>()}
+            aggregatorsOpen={false}
+            onAggregatorsClose={jest.fn<void, []>()}
             role={StaffRoles.COOK}
         />
     );

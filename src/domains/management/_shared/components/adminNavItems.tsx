@@ -14,6 +14,8 @@ import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlin
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
+import RestaurantMenuOutlinedIcon from "@mui/icons-material/RestaurantMenuOutlined";
+import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import { StaffRoles, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
@@ -46,6 +48,10 @@ export type AdminNavHandlers = {
     onAccountManagerOpen: () => void;
     /** POS write-offs: items that left stock without being sold. */
     onWriteOffsOpen: () => void;
+    /** The owner's Menu screen: items, extras & drizzles and ingredients. */
+    onMenuEditorOpen: () => void;
+    /** The owner's Aggregators screen: Keeta's status, menu check/send and sync history. */
+    onAggregatorsOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -121,6 +127,16 @@ export function buildAdminNavSections(
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},
     ];
 
+    // OWNER only, mirroring the backend gate on /api/keeta/admin/** -- SUPER_MANAGER shares the
+    // manager item set above and would only be 403'd. It bypasses filterByRole for that reason: the
+    // allowlist there is "manager and up", which is wider than this row.
+    const ownerOnly: AdminNavItem[] = role === StaffRoles.OWNER
+        ? [
+            {label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen},
+            {label: "Aggregators", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen},
+        ]
+        : [];
+
     const filterByRole = (items: AdminNavItem[]): AdminNavItem[] =>
         items.filter(item => visibleLabels.has(item.label));
 
@@ -129,6 +145,6 @@ export function buildAdminNavSections(
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},
-        {title: "Management", items: filterByRole(management)},
+        {title: "Management", items: [...filterByRole(management), ...ownerOnly]},
     ];
 }

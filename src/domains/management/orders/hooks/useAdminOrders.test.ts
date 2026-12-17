@@ -291,6 +291,18 @@ describe("useAdminOrders — forward-only status guard", () => {
         expect(view.result.current.orders[0].status).toBe("Out for delivery");
     });
 
+    it("takes a Keeta order off the board when Keeta reports it delivered without a pick-up", async () => {
+        mockGetAllActiveOrders.mockResolvedValue([{ ...orderWith(7, "Ready"), order_type: "Keeta" }, orderWith(8, "Ready")]);
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        act(() => sendStatus(7, "Delivered"));
+
+        expect(view.result.current.orders.map(order => String(order.id))).toEqual(["8"]);
+    });
+
     it("applies 'Delivered' over 'Out for delivery'", async () => {
         const view = await boardWith("Out for delivery");
 
@@ -439,6 +451,124 @@ describe("useAdminOrders — auto-print", () => {
 
         expect(mockPrintOrder).toHaveBeenCalledTimes(1);
         expect(mockPrintOrder).toHaveBeenCalledWith(order);
+    });
+});
+
+// An Open-API Keeta order has its own panel and its own sound on every tab. When the accepted order reaches
+// this board with the normal create frame, the board still adds and prints the card, but its old alert
+// (the ExternalOrderAlert popup and a looping sound) would ring a second time for an order already handled.
+describe("useAdminOrders — the board's alert for an order the Keeta feed knows", () => {
+    const stopSound = jest.fn<void, []>();
+    const NEW_ORDER_TOPIC = "/topic/branch-1/orders";
+    const mockPublish = jest.mocked(socket.publish);
+    let handlers: Record<string, (msg: IMessage) => void>;
+
+    // Minimal Order shape; only id/order_type matter to the /orders handler.
+    const orderWith = (id: number): Order => ({ id, order_type: "Keeta" } as unknown as Order);
+
+    const sendOrder = (order: Order): void => {
+        handlers[NEW_ORDER_TOPIC]({ body: JSON.stringify(order) } as unknown as IMessage);
+    };
+
+    beforeEach(() => {
+        handlers = {};
+        localStorage.clear();
+        mockConnectSocket.mockImplementation((onConnect: () => void) => {
+            onConnect();
+            return jest.fn<void, []>();
+        });
+        mockSubscribe.mockImplementation((destination: string, cb: (msg: IMessage) => void) => {
+            handlers[destination] = cb;
+            return makeSub(destination);
+        });
+        mockGetBaseAdminInfo.mockResolvedValue(undefined);
+        mockGetAllActiveOrders.mockResolvedValue([]);
+        mockPrintOrder.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        localStorage.clear();
+        jest.clearAllMocks();
+    });
+
+    async function renderBoard(
+        isKeetaOpenApiOrder?: (orderId: string) => boolean
+    ): Promise<RenderHookResult<UseAdminOrdersResult, unknown>> {
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, isKeetaOpenApiOrder));
+        });
+        return view;
+    }
+
+    it("adds the card, prints it and acks it, but raises no alert, for an order the predicate names", async () => {
+        const isKeetaOrder = jest.fn((orderId: string) => orderId === "1");
+        const view = await renderBoard(isKeetaOrder);
+        const order = orderWith(1);
+
+        act(() => sendOrder(order));
+
+        expect(view.result.current.orders).toHaveLength(1);
+        expect(mockPrintOrder).toHaveBeenCalledWith(order);
+        expect(mockPublish).toHaveBeenCalledWith({ destination: "/app/orders/ack", body: JSON.stringify({ orderId: 1 }) });
+        expect(view.result.current.alertOrder).toBeNull();
+        expect(isKeetaOrder).toHaveBeenCalledWith("1");
+    });
+
+    it("raises the alert for an order the predicate does not name", async () => {
+        const view = await renderBoard(orderId => orderId === "1");
+        const order = orderWith(2);
+
+        act(() => sendOrder(order));
+
+        expect(view.result.current.orders).toHaveLength(1);
+        expect(view.result.current.alertOrder).toEqual(order);
+    });
+
+    it("raises the alert for every order when no predicate is given, as it always did", async () => {
+        const view = await renderBoard();
+        const order = orderWith(1);
+
+        act(() => sendOrder(order));
+
+        expect(view.result.current.alertOrder).toEqual(order);
+    });
+
+    it("uses the predicate of the latest render, not the one it was first given", async () => {
+        let isKeetaOrder = (_orderId: string): boolean => false;
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, isKeetaOrder));
+        });
+        isKeetaOrder = (orderId: string): boolean => orderId === "1";
+        view.rerender();
+
+        act(() => sendOrder(orderWith(1)));
+        act(() => sendOrder(orderWith(2)));
+
+        expect(view.result.current.alertOrder).toEqual(orderWith(2));
+    });
+
+    it("leaves the suppression list as it handled it, and raises no alert, for a suppressed order the predicate names", async () => {
+        localStorage.setItem("suppressSoundIds", JSON.stringify(["1", "9"]));
+        const view = await renderBoard(orderId => orderId === "1");
+
+        act(() => sendOrder(orderWith(1)));
+
+        expect(JSON.parse(localStorage.getItem("suppressSoundIds") ?? "[]")).toEqual(["9"]);
+        expect(view.result.current.alertOrder).toBeNull();
+        expect(view.result.current.orders).toHaveLength(1);
+    });
+
+    it("does not ask the predicate about an order that is already on the board", async () => {
+        mockGetAllActiveOrders.mockResolvedValue([orderWith(1)]);
+        const isKeetaOrder = jest.fn((_orderId: string) => false);
+        const view = await renderBoard(isKeetaOrder);
+
+        act(() => sendOrder(orderWith(1)));
+
+        expect(isKeetaOrder).not.toHaveBeenCalled();
+        expect(view.result.current.alertOrder).toBeNull();
     });
 });
 

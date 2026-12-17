@@ -50,6 +50,14 @@ describe("ErrorSnackbar", () => {
         });
     });
 
+    describe("severity", () => {
+        it("renders a warning Alert for the warning severity", () => {
+            render(<ErrorSnackbar open={true} message="Heads up" severity="warning" handleClose={jest.fn()} />);
+
+            expect(screen.getByText("Heads up").closest(".MuiAlert-root")?.className).toContain("MuiAlert-filledWarning");
+        });
+    });
+
     describe("duration prop — autoHideDuration", () => {
         it("calls handleClose after 4000ms when duration is omitted (default 4000)", () => {
             jest.useFakeTimers();

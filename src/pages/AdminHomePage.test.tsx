@@ -10,6 +10,9 @@ import type { UseDoughResult } from "../domains/management/dough/hooks/useDough"
 import type { UseOrderActionsResult } from "../domains/management/orders/hooks/useOrderActions";
 import type { AdminBranchInitResult } from "../domains/management/_shared/hooks/useBranchSelection";
 import type { AuthContextType } from "../domains/auth/types";
+import type { KeetaOrderFeed } from "../domains/management/keeta/orders/types";
+import { INERT_KEETA_ORDER_FEED, useKeetaOrderFeedContext } from "../domains/management/keeta/orders/KeetaOrderFeedContext";
+import { makeKeetaOrderFeed } from "../domains/management/keeta/orders/keetaOrderFixtures.testutil";
 
 // AdminHomePage is a thin shell composing many domain components and hooks (per
 // ic-client/.claude/CLAUDE.md, pages are thin shells). This test mocks every child
@@ -25,9 +28,11 @@ import type { AuthContextType } from "../domains/auth/types";
 
 // Stands in for the nav drawer rows that are the only way into these surfaces now that neither
 // is a tab. `activeTab` is echoed out so the switch's direction can be asserted.
-function mockAdminTopbar({ onAccountManagerOpen, onWriteOffsOpen, activeTab, onSwitchSurface, onGoToMenu }: {
+function mockAdminTopbar({ onAccountManagerOpen, onWriteOffsOpen, onMenuEditorOpen, onAggregatorsOpen, activeTab, onSwitchSurface, onGoToMenu }: {
     onAccountManagerOpen: () => void;
     onWriteOffsOpen: () => void;
+    onMenuEditorOpen: () => void;
+    onAggregatorsOpen: () => void;
     activeTab: string;
     onSwitchSurface: () => void;
     onGoToMenu: () => void;
@@ -37,6 +42,8 @@ function mockAdminTopbar({ onAccountManagerOpen, onWriteOffsOpen, activeTab, onS
             <button data-testid="topbar-new-order" onClick={onGoToMenu}>New Order</button>
             <button data-testid="topbar-open-account-manager" onClick={onAccountManagerOpen}>Account Manager</button>
             <button data-testid="topbar-open-write-offs" onClick={onWriteOffsOpen}>Spoilage</button>
+            <button data-testid="topbar-open-menu-editor" onClick={onMenuEditorOpen}>Menu</button>
+            <button data-testid="topbar-open-keeta" onClick={onAggregatorsOpen}>Keeta</button>
             <button data-testid="topbar-switch-surface" onClick={onSwitchSurface}>Switch surface</button>
         </div>
     );
@@ -54,11 +61,15 @@ function mockHistoryComponent(): JSX.Element {
 // Stub AdminPageModals so this file can assert AdminHomePage's own wiring -- whether the
 // Account Manager surface is open, and what role reaches it -- without rendering any of the
 // full-screen management surfaces it hosts. Each of those has its own test file.
-function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, writeOffsOpen, onWriteOffsClose, role }: {
+function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, writeOffsOpen, onWriteOffsClose, menuEditorOpen, onMenuEditorClose, aggregatorsOpen, onAggregatorsClose, role }: {
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
     writeOffsOpen: boolean;
     onWriteOffsClose: () => void;
+    menuEditorOpen: boolean;
+    onMenuEditorClose: () => void;
+    aggregatorsOpen: boolean;
+    onAggregatorsClose: () => void;
     role: StaffRoles | null;
 }): JSX.Element {
     return (
@@ -66,10 +77,14 @@ function mockAdminPageModals({ accountManagerOpen, onAccountManagerClose, writeO
             data-testid="admin-page-modals"
             data-account-manager-open={String(accountManagerOpen)}
             data-write-offs-open={String(writeOffsOpen)}
+            data-menu-editor-open={String(menuEditorOpen)}
+            data-aggregators-open={String(aggregatorsOpen)}
             data-role={role ?? ""}
         >
             <button data-testid="close-account-manager" onClick={onAccountManagerClose}>close</button>
             <button data-testid="close-write-offs" onClick={onWriteOffsClose}>close spoilage entries</button>
+            <button data-testid="close-menu-editor" onClick={onMenuEditorClose}>close menu</button>
+            <button data-testid="close-keeta" onClick={onAggregatorsClose}>close keeta</button>
         </div>
     );
 }
@@ -99,6 +114,17 @@ function mockTaskBoardScreen({ role, autoOpenCardId, autoOpenAssigneeId, onAutoO
     );
 }
 
+// Stand in for the two entry shells of the Keeta Open-API orders. The intake stub also reads the feed
+// context, so the test can see what AdminHomePage provides to the components under it.
+function MockKeetaOrderIntake(): JSX.Element {
+    const feed = useKeetaOrderFeedContext();
+    return <div data-testid="keeta-order-intake" data-enabled={String(feed.enabled)} />;
+}
+
+function MockKeetaOrderNotices(): JSX.Element {
+    return <div data-testid="keeta-order-notices" />;
+}
+
 // Factoryless jest.mock() calls below (auto-mocked named/default exports) rather than a
 // factory returning `{ useX: jest.fn() }` -- this file imports `jest` as a value from
 // "@jest/globals" (per ic-client/.claude/CLAUDE.md: no @types/jest installed), which shadows
@@ -115,6 +141,8 @@ jest.mock("lottie-react", () => ({
 }));
 jest.mock("../domains/auth/context/AuthProvider");
 jest.mock("../domains/management/orders/hooks/useAdminOrders");
+// Factoryless: the feed has its own tests; here it is only asked for, with the branch it was given.
+jest.mock("../domains/management/keeta/orders/hooks/useKeetaOrderFeed");
 jest.mock("../domains/management/dough/hooks/useDough");
 jest.mock("../domains/management/orders/hooks/useOrderActions");
 jest.mock("../domains/management/_shared/hooks/useBranchSelection");
@@ -171,9 +199,16 @@ jest.mock("../domains/management/tasks/components/TaskBoardScreen", () => ({
     __esModule: true,
     default: mockTaskBoardScreen,
 }));
+jest.mock("../domains/management/keeta/orders/intake/KeetaOrderIntake", () => ({
+    KeetaOrderIntake: MockKeetaOrderIntake,
+}));
+jest.mock("../domains/management/keeta/notices/KeetaOrderNotices", () => ({
+    KeetaOrderNotices: MockKeetaOrderNotices,
+}));
 
 import { useAuth } from "../domains/auth/context/AuthProvider";
 import { useAdminOrders } from "../domains/management/orders/hooks/useAdminOrders";
+import { useKeetaOrderFeed } from "../domains/management/keeta/orders/hooks/useKeetaOrderFeed";
 import { useDough } from "../domains/management/dough/hooks/useDough";
 import { useOrderActions } from "../domains/management/orders/hooks/useOrderActions";
 import { useAdminBranchInit } from "../domains/management/_shared/hooks/useBranchSelection";
@@ -182,6 +217,7 @@ import AdminHomePage from "./AdminHomePage";
 
 const mockUseAuth = jest.mocked(useAuth);
 const mockUseAdminOrders = jest.mocked(useAdminOrders);
+const mockUseKeetaOrderFeed = jest.mocked(useKeetaOrderFeed);
 const mockUseDough = jest.mocked(useDough);
 const mockUseOrderActions = jest.mocked(useOrderActions);
 const mockUseAdminBranchInit = jest.mocked(useAdminBranchInit);
@@ -265,8 +301,13 @@ function branchInitValue(): AdminBranchInitResult {
     };
 }
 
-function renderAdminHomePage(role: StaffRoles | null, initialPath = "/admin"): RenderResult {
+function renderAdminHomePage(
+    role: StaffRoles | null,
+    initialPath = "/admin",
+    keetaFeed: KeetaOrderFeed = INERT_KEETA_ORDER_FEED
+): RenderResult {
     mockUseAuth.mockReturnValue(authValue(role));
+    mockUseKeetaOrderFeed.mockReturnValue(keetaFeed);
     mockUseAdminOrders.mockReturnValue(adminOrdersValue());
     mockUseDough.mockReturnValue(doughValue());
     mockUseOrderActions.mockReturnValue(orderActionsValue());
@@ -311,7 +352,7 @@ describe("AdminHomePage REVIEWER role", () => {
     it("calls useAdminOrders with enabled=false when role is REVIEWER", () => {
         renderAdminHomePage(StaffRoles.REVIEWER);
 
-        expect(mockUseAdminOrders).toHaveBeenCalledWith("branch-1", expect.any(Function), false);
+        expect(mockUseAdminOrders).toHaveBeenCalledWith("branch-1", expect.any(Function), false, expect.any(Function));
     });
 
     // A MANAGER now lands on the board, so the order desk's subscriptions start torn down and are
@@ -320,7 +361,7 @@ describe("AdminHomePage REVIEWER role", () => {
     it("keeps useAdminOrders disabled while a MANAGER is on the board tab", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
-        expect(mockUseAdminOrders).toHaveBeenCalledWith("branch-1", expect.any(Function), false);
+        expect(mockUseAdminOrders).toHaveBeenCalledWith("branch-1", expect.any(Function), false, expect.any(Function));
         expect(screen.queryByTestId("history-component")).toBeNull();
     });
 
@@ -329,13 +370,13 @@ describe("AdminHomePage REVIEWER role", () => {
 
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, expect.any(Function));
     });
 
     it("keeps useAdminOrders enabled for a non-manager, who has no board to switch to", () => {
         renderAdminHomePage(StaffRoles.COOK);
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, expect.any(Function));
     });
 });
 
@@ -436,6 +477,90 @@ describe("AdminHomePage board tab gating", () => {
     });
 });
 
+// The Keeta Open-API orders are read once, here, so they reach staff on every tab: the order desk's own
+// subscriptions live only on the orders tab, and a manager lands on the board.
+describe("AdminHomePage Keeta Open-API orders", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("follows the selected branch on the board tab, where a manager lands", () => {
+        renderAdminHomePage(StaffRoles.MANAGER);
+
+        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+    });
+
+    it("follows the selected branch on the orders tab too", () => {
+        renderAdminHomePage(StaffRoles.MANAGER);
+
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
+        expect(screen.queryByTestId("task-board-panel")).toBeNull();
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+    });
+
+    it("follows the selected branch for a role that never leaves the order desk", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+    });
+
+    // Keeta's open/closed state moved to a pill in the top bar (KeetaStorePills).
+    it("puts no Keeta store banner above the orders", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        expect(screen.queryByTestId("keeta-store-banner")).toBeNull();
+    });
+
+    it("follows no branch for a REVIEWER, whom the endpoint denies", () => {
+        renderAdminHomePage(StaffRoles.REVIEWER);
+
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith(null);
+    });
+
+    it("asks for the feed before it renders the order desk's hook, and hands that hook the feed's predicate", () => {
+        const feed = makeKeetaOrderFeed();
+
+        renderAdminHomePage(StaffRoles.COOK, "/admin", feed);
+
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, feed.isOpenApiOrder);
+        expect(mockUseKeetaOrderFeed.mock.invocationCallOrder[0]).toBeLessThan(mockUseAdminOrders.mock.invocationCallOrder[0]);
+    });
+
+    it("renders both entry shells on the board tab and on the orders tab", () => {
+        renderAdminHomePage(StaffRoles.MANAGER);
+
+        expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
+        expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
+        expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
+        expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
+    });
+
+    it("renders both entry shells while the history, a full-screen surface, is on screen", () => {
+        renderAdminHomePage(StaffRoles.REVIEWER);
+
+        expect(screen.getByTestId("history-component")).toBeTruthy();
+        expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
+        expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
+    });
+
+    it("provides the feed to what it renders, through the feed context", () => {
+        renderAdminHomePage(StaffRoles.COOK, "/admin", makeKeetaOrderFeed({ enabled: true }));
+
+        expect(screen.getByTestId("keeta-order-intake").getAttribute("data-enabled")).toBe("true");
+    });
+
+    it("provides the inert feed when the integration is not known to be on", () => {
+        renderAdminHomePage(StaffRoles.COOK);
+
+        expect(screen.getByTestId("keeta-order-intake").getAttribute("data-enabled")).toBe("null");
+    });
+});
+
 // Account Manager left the tab strip for the nav drawer's Management section, where it opens as
 // a full-screen surface alongside Inventory and Accounting. AdminHomePage's own job shrank to
 // holding the open flag and handing it, with the caller's role, to AdminPageModals -- which is
@@ -481,11 +606,11 @@ describe("AdminHomePage Account Manager surface", () => {
     it("leaves the order desk subscribed while the roster is open", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, expect.any(Function));
 
         fireEvent.click(screen.getByTestId("topbar-open-account-manager"));
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, expect.any(Function));
     });
 
     it("no longer offers a staff tab in the strip", () => {
@@ -523,6 +648,62 @@ describe("AdminHomePage Spoilage surface", () => {
         fireEvent.click(screen.getByTestId("close-write-offs"));
 
         expect(screen.getByTestId("admin-page-modals").getAttribute("data-write-offs-open")).toBe("false");
+    });
+});
+
+// The owner's Aggregators screen opens the same way: a nav action sets the flag, and AdminPageModals gets it
+// with the caller's role -- the OWNER-only gate on actually mounting the screen lives there (see
+// AdminPageModals.aggregators.test.tsx), so these assert only the wiring.
+describe("AdminHomePage Aggregators surface", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("keeps Aggregators closed until something opens it", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-aggregators-open")).toBe("false");
+    });
+
+    it("opens it from the nav action and passes the caller's role through", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByTestId("topbar-open-keeta"));
+
+        const modals = screen.getByTestId("admin-page-modals");
+        expect(modals.getAttribute("data-aggregators-open")).toBe("true");
+        expect(modals.getAttribute("data-role")).toBe(StaffRoles.OWNER);
+    });
+
+    it("closes it again from onAggregatorsClose", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByTestId("topbar-open-keeta"));
+        fireEvent.click(screen.getByTestId("close-keeta"));
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-aggregators-open")).toBe("false");
+    });
+});
+
+describe("AdminHomePage Menu surface", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("keeps the Menu screen closed until something opens it", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-menu-editor-open")).toBe("false");
+    });
+
+    it("opens it from the nav action and closes it from onMenuEditorClose", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByTestId("topbar-open-menu-editor"));
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-menu-editor-open")).toBe("true");
+
+        fireEvent.click(screen.getByTestId("close-menu-editor"));
+        expect(screen.getByTestId("admin-page-modals").getAttribute("data-menu-editor-open")).toBe("false");
     });
 });
 

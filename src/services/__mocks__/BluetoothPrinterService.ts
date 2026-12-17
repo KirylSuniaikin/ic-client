@@ -8,4 +8,6 @@ const BluetoothPrinterService = {
     init: jest.fn<Promise<void>, []>().mockResolvedValue(undefined),
 };
 
+export const loadKeetaReceiptFees = jest.fn<Promise<null>, [unknown]>().mockResolvedValue(null);
+
 export default BluetoothPrinterService;

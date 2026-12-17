@@ -1,13 +1,15 @@
-import { describe, it, expect } from "@jest/globals";
-import type { MenuItem, Group } from "../../domains/menu/types";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
+import type { MenuItem, Group, PublicMenuCategory } from "../../domains/menu/types";
 import {
     groupItemsByName,
     groupAvailableItemsByName,
-    groupItemsByCategory,
     pickDefaultItem,
     collectPreloadUrls,
+    buildMenuSections,
+    readSnapshotCategories,
+    DEFAULT_CATEGORY_ORDER,
 } from "./menuUtils";
-import type { CategoryGroups } from "./menuUtils";
+import type { MenuSectionModel } from "./menuUtils";
 
 // GroupWithMeta matches the internal MenuGroup shape returned at runtime,
 // which is a superset of Group (cast in the source via `as Group[]`).
@@ -165,89 +167,174 @@ describe("groupAvailableItemsByName", () => {
     });
 });
 
-describe("groupItemsByCategory", () => {
-    const makeGroup = (
-        name: string,
-        category: string,
-        is_best_seller = false
-    ): GroupWithMeta => ({
-        name,
-        category,
-        is_best_seller,
-        isAvailable: true,
-        items: [],
+const makeGroup = (
+    name: string,
+    category: string,
+    is_best_seller = false,
+    photo = "",
+): GroupWithMeta => ({
+    name,
+    category,
+    is_best_seller,
+    isAvailable: true,
+    items: [{ ...makeItem(1, name, category, true, is_best_seller), photo }],
+});
+
+const category = (id: number, name: string, overrides: Partial<PublicMenuCategory> = {}): PublicMenuCategory => ({
+    id, name, name_ar: null, built_in: true, sizes: "ONE", removable_shown: false, ...overrides,
+});
+
+/** Today's 8 as the snapshot lists them, in the default order. */
+const BUILT_IN_LIST: PublicMenuCategory[] = DEFAULT_CATEGORY_ORDER.map((name, index) => category(index + 1, name));
+
+/** Each section as "Best Sellers" or its category name, with its group names. */
+function outline(sections: MenuSectionModel[]): [string, string[]][] {
+    return sections.map(section => [
+        section.kind === "bestsellers" ? "Best Sellers" : section.name,
+        section.groups.map(group => group.name),
+    ]);
+}
+
+/** One group per built-in category, plus best sellers in Pizzas and Brick Pizzas. */
+const ALL_BUILT_IN: GroupWithMeta[] = [
+    makeGroup("Iftar Box", "Ramadan"),
+    makeGroup("Pepperoni Baguette", "Baguette Pizzas"),
+    makeGroup("BBQ Brick", "Brick Pizzas", true),
+    makeGroup("Pizza Combo", "Combo Deals"),
+    makeGroup("Pepperoni", "Pizzas", true),
+    makeGroup("Wedges", "Sides"),
+    makeGroup("Ranch", "Sauces"),
+    makeGroup("Water", "Beverages"),
+];
+
+const TODAY_WITH_RAMADAN: [string, string[]][] = [
+    ["Ramadan", ["Iftar Box"]],
+    ["Best Sellers", ["BBQ Brick", "Pepperoni"]],
+    ["Baguette Pizzas", ["Pepperoni Baguette"]],
+    ["Brick Pizzas", ["BBQ Brick"]],
+    ["Combo Deals", ["Pizza Combo"]],
+    ["Pizzas", ["Pepperoni"]],
+    ["Sides", ["Wedges"]],
+    ["Sauces", ["Ranch"]],
+    ["Beverages", ["Water"]],
+];
+
+describe("buildMenuSections", () => {
+    let warn: ReturnType<typeof jest.spyOn>;
+
+    beforeEach(() => {
+        warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     });
 
-    it("puts best-seller-flagged groups in bestsellers", () => {
-        const groups = [
-            makeGroup("Margherita", "Pizzas", true),
-            makeGroup("Pepperoni", "Pizzas", false),
-        ];
-
-        const result = groupItemsByCategory(groups);
-
-        expect(result.bestsellers).toHaveLength(1);
-        expect(result.bestsellers[0].name).toBe("Margherita");
+    afterEach(() => {
+        warn.mockRestore();
     });
 
-    it("puts Pizzas category into result.pizzas", () => {
-        const result = groupItemsByCategory([makeGroup("Pepperoni", "Pizzas")]);
+    describe.each([
+        ["the snapshot lists the default 8", BUILT_IN_LIST],
+        ["the snapshot has no list", null],
+    ])("when %s", (_label, categories) => {
+        it("reproduces today's order, Best Sellers 2nd while Ramadan has items", () => {
+            expect(outline(buildMenuSections(ALL_BUILT_IN, categories))).toEqual(TODAY_WITH_RAMADAN);
+        });
 
-        expect(result.pizzas).toHaveLength(1);
+        it("puts Best Sellers 1st when Ramadan has no items", () => {
+            const withoutRamadan = ALL_BUILT_IN.filter(group => group.category !== "Ramadan");
+
+            expect(outline(buildMenuSections(withoutRamadan, categories))).toEqual(TODAY_WITH_RAMADAN.slice(1));
+        });
     });
 
-    it("puts Combo Deals category into result.combos", () => {
-        const result = groupItemsByCategory([makeGroup("Family Deal", "Combo Deals")]);
+    it("puts Best Sellers right after the owner's first category", () => {
+        const ownerOrder = [category(5, "Pizzas"), ...BUILT_IN_LIST.filter(entry => entry.name !== "Pizzas")];
 
-        expect(result.combos).toHaveLength(1);
+        const names = outline(buildMenuSections(ALL_BUILT_IN, ownerOrder)).map(([name]) => name);
+
+        expect(names.slice(0, 3)).toEqual(["Pizzas", "Best Sellers", "Ramadan"]);
     });
 
-    it("puts Brick Pizzas category into result.brickPizzas", () => {
-        const result = groupItemsByCategory([makeGroup("Detroit", "Brick Pizzas")]);
+    it("renders a custom category where the list puts it, carrying its snapshot entry", () => {
+        const wraps = category(9, "Wraps", { built_in: false, sizes: "SML", removable_shown: true });
+        const list = [...BUILT_IN_LIST.slice(0, 5), wraps, ...BUILT_IN_LIST.slice(5)];
 
-        expect(result.brickPizzas).toHaveLength(1);
+        const sections = buildMenuSections([...ALL_BUILT_IN, makeGroup("Chicken Wrap", "Wraps")], list);
+
+        expect(outline(sections).map(([name]) => name)).toEqual([
+            "Ramadan", "Best Sellers", "Baguette Pizzas", "Brick Pizzas", "Combo Deals", "Pizzas", "Wraps",
+            "Sides", "Sauces", "Beverages",
+        ]);
+        const wrapsSection = sections.find(section => section.kind === "category" && section.name === "Wraps");
+        expect(wrapsSection?.kind === "category" && wrapsSection.category).toEqual(wraps);
     });
 
-    it("puts Baguette Pizzas category into result.pizzaBaguettes", () => {
-        const result = groupItemsByCategory([makeGroup("Baguette", "Baguette Pizzas")]);
+    it("gives an unlisted category no section while a list is present, but keeps its best seller", () => {
+        const sections = buildMenuSections([...ALL_BUILT_IN, makeGroup("Old Bowl", "Bowls", true)], BUILT_IN_LIST);
 
-        expect(result.pizzaBaguettes).toHaveLength(1);
+        expect(outline(sections).map(([name]) => name)).not.toContain("Bowls");
+        expect(outline(sections)[1]).toEqual(["Best Sellers", ["BBQ Brick", "Pepperoni", "Old Bowl"]]);
     });
 
-    it("puts Beverages category into result.beverages", () => {
-        const result = groupItemsByCategory([makeGroup("Water", "Beverages")]);
+    it("appends an unknown category under its raw name when there is no list", () => {
+        const sections = buildMenuSections(
+            [makeGroup("Chicken Wrap", "Wraps"), ...ALL_BUILT_IN, makeGroup("Poke", "Bowls"), makeGroup("Veggie Wrap", "Wraps")],
+            null,
+        );
 
-        expect(result.beverages).toHaveLength(1);
+        expect(outline(sections).slice(-2)).toEqual([["Wraps", ["Chicken Wrap", "Veggie Wrap"]], ["Bowls", ["Poke"]]]);
+        const appended = sections[sections.length - 1];
+        expect(appended.kind === "category" && appended.category).toBeNull();
     });
 
-    it("puts Sides category into result.sides", () => {
-        const result = groupItemsByCategory([makeGroup("Fries", "Sides")]);
-
-        expect(result.sides).toHaveLength(1);
+    it("treats an empty list like no list", () => {
+        expect(outline(buildMenuSections(ALL_BUILT_IN, []))).toEqual(TODAY_WITH_RAMADAN);
     });
 
-    it("puts Sauces category into result.sauces", () => {
-        const result = groupItemsByCategory([makeGroup("Ketchup", "Sauces")]);
+    it("drops empty sections", () => {
+        expect(outline(buildMenuSections([makeGroup("Water", "Beverages")], BUILT_IN_LIST))).toEqual([
+            ["Beverages", ["Water"]],
+        ]);
+    });
+});
 
-        expect(result.sauces).toHaveLength(1);
+describe("readSnapshotCategories", () => {
+    let warn: ReturnType<typeof jest.spyOn>;
+
+    beforeEach(() => {
+        warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     });
 
-    it("returns empty arrays for all categories when input is empty", () => {
-        const result = groupItemsByCategory([]);
-
-        expect(result.pizzas).toHaveLength(0);
-        expect(result.combos).toHaveLength(0);
-        expect(result.bestsellers).toHaveLength(0);
-        expect(result.sides).toHaveLength(0);
+    afterEach(() => {
+        warn.mockRestore();
     });
 
-    it("a bestseller group also appears in its own category array", () => {
-        const groups = [makeGroup("Margherita", "Pizzas", true)];
+    it("returns null when the field is absent or not an array", () => {
+        expect(readSnapshotCategories(undefined)).toBeNull();
+        expect(readSnapshotCategories({ id: 1, name: "Pizzas" })).toBeNull();
+        expect(readSnapshotCategories("Pizzas")).toBeNull();
+    });
 
-        const result = groupItemsByCategory(groups);
+    it("keeps well-formed entries in order", () => {
+        const wraps = category(9, "Wraps", { name_ar: "لفائف", built_in: false, sizes: "SML", removable_shown: true });
 
-        expect(result.bestsellers).toHaveLength(1);
-        expect(result.pizzas).toHaveLength(1);
+        expect(readSnapshotCategories([BUILT_IN_LIST[0], wraps])).toEqual([BUILT_IN_LIST[0], wraps]);
+    });
+
+    it("drops an entry without a numeric id or a string name, and warns", () => {
+        const result = readSnapshotCategories([
+            { id: "9", name: "Wraps" },
+            { id: 10 },
+            null,
+            BUILT_IN_LIST[0],
+        ]);
+
+        expect(result).toEqual([BUILT_IN_LIST[0]]);
+        expect(warn).toHaveBeenCalledTimes(3);
+    });
+
+    it("gives the other fields their cautious values when they are the wrong type", () => {
+        expect(readSnapshotCategories([{ id: 9, name: "Wraps", name_ar: 5, built_in: "no", sizes: "XL" }])).toEqual([
+            { id: 9, name: "Wraps", name_ar: null, built_in: true, sizes: "ONE", removable_shown: false },
+        ]);
     });
 });
 
@@ -269,58 +356,48 @@ describe("pickDefaultItem", () => {
 });
 
 describe("collectPreloadUrls", () => {
-    const emptyCategories: CategoryGroups = {
-        bestsellers: [], brickPizzas: [], combos: [], pizzas: [],
-        sides: [], beverages: [], sauces: [], ramadan: [], pizzaBaguettes: [],
-    };
-
-    const groupWithPhoto = (name: string, photo: string): Group =>
-        ({ name, items: [{ ...makeItem(1, name, "Pizzas", true), photo }] } as Group);
-
     it("returns [] when there is no menu yet", () => {
-        expect(collectPreloadUrls(emptyCategories, 6)).toEqual([]);
+        expect(collectPreloadUrls(buildMenuSections([], null), 6)).toEqual([]);
     });
 
-    it("walks sections in the order MenuSections renders them", () => {
-        const urls = collectPreloadUrls({
-            ...emptyCategories,
-            // Deliberately out of render order in the object; the output must not be.
-            pizzas: [groupWithPhoto("Pepperoni", "/p.webp")],
-            ramadan: [groupWithPhoto("Iftar Box", "/r.webp")],
-            bestsellers: [groupWithPhoto("Margherita", "/b.webp")],
-        }, 6);
+    it("follows the sections' order, owner order and Best Sellers included", () => {
+        const ownerOrder = [category(9, "Wraps", { built_in: false }), category(5, "Pizzas"), category(1, "Ramadan")];
+        const groups = [
+            makeGroup("Iftar Box", "Ramadan", false, "/r.webp"),
+            makeGroup("Pepperoni", "Pizzas", false, "/p.webp"),
+            makeGroup("Margherita", "Pizzas", true, "/b.webp"),
+            makeGroup("Chicken Wrap", "Wraps", false, "/w.webp"),
+        ];
 
-        expect(urls).toEqual(["/r.webp", "/b.webp", "/p.webp"]);
+        const urls = collectPreloadUrls(buildMenuSections(groups, ownerOrder), 6);
+
+        // Wraps, then Best Sellers (Margherita), then Pizzas (Margherita already queued), then Ramadan.
+        expect(urls).toEqual(["/w.webp", "/b.webp", "/p.webp", "/r.webp"]);
     });
 
     it("stops at the limit", () => {
-        const urls = collectPreloadUrls({
-            ...emptyCategories,
-            pizzas: [
-                groupWithPhoto("A", "/a.webp"),
-                groupWithPhoto("B", "/b.webp"),
-                groupWithPhoto("C", "/c.webp"),
-            ],
-        }, 2);
+        const sections = buildMenuSections([
+            makeGroup("A", "Pizzas", false, "/a.webp"),
+            makeGroup("B", "Pizzas", false, "/b.webp"),
+            makeGroup("C", "Pizzas", false, "/c.webp"),
+        ], null);
 
-        expect(urls).toEqual(["/a.webp", "/b.webp"]);
+        expect(collectPreloadUrls(sections, 2)).toEqual(["/a.webp", "/b.webp"]);
     });
 
     it("does not spend a slot on a photo already queued", () => {
-        // A bestseller is listed both in `bestsellers` and in its own category.
-        const shared = groupWithPhoto("Margherita", "/m.webp");
+        // A bestseller is listed both in Best Sellers and in its own category.
+        const sections = buildMenuSections([makeGroup("Margherita", "Pizzas", true, "/m.webp")], null);
 
-        const urls = collectPreloadUrls({ ...emptyCategories, bestsellers: [shared], pizzas: [shared] }, 6);
-
-        expect(urls).toEqual(["/m.webp"]);
+        expect(collectPreloadUrls(sections, 6)).toEqual(["/m.webp"]);
     });
 
     it("skips items with no photo", () => {
-        const urls = collectPreloadUrls({
-            ...emptyCategories,
-            pizzas: [groupWithPhoto("A", ""), groupWithPhoto("B", "/b.webp")],
-        }, 6);
+        const sections = buildMenuSections([
+            makeGroup("A", "Pizzas", false, ""),
+            makeGroup("B", "Pizzas", false, "/b.webp"),
+        ], null);
 
-        expect(urls).toEqual(["/b.webp"]);
+        expect(collectPreloadUrls(sections, 6)).toEqual(["/b.webp"]);
     });
 });
