@@ -1,10 +1,10 @@
 import * as React from "react";
 import { useState } from "react";
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
 import type { AdminSegmentOption } from "../../../_shared/components/AdminSegmentedControl";
-import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import { GroupList } from "../../../keeta/components/modifiers/GroupList";
 import { ProductList } from "../../../keeta/components/modifiers/ProductList";
 import { KeetaStatusProvider } from "../../../keeta/context/KeetaStatusContext";
@@ -51,19 +51,22 @@ function ModifiersContent({ addons }: { addons: UseAddonsResult }): React.JSX.El
     return (
         <Box data-testid="menu-modifiers" sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
             {/* Full width up to a cap: a phone shares its width between the three segments instead of squeezing one. */}
-            <Box sx={{ maxWidth: 520 }}>
-                <AdminSegmentedControl
-                    options={options}
-                    value={panel}
-                    onChange={choose}
-                    ariaLabel={t("modifiers.ariaLabel")}
-                    fullWidth
-                    testId="menu-modifiers-tabs"
-                />
+            {/* The explanation sits behind an ⓘ beside the tabs: as a paragraph it pushed the list down on a phone. */}
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
+                <Box sx={{ flex: 1, maxWidth: 520, minWidth: 0 }}>
+                    <AdminSegmentedControl
+                        options={options}
+                        value={panel}
+                        onChange={choose}
+                        ariaLabel={t("modifiers.ariaLabel")}
+                        fullWidth
+                        testId="menu-modifiers-tabs"
+                    />
+                </Box>
+                <Box data-testid="menu-modifiers-hint" sx={{ display: "flex", flex: "none" }}>
+                    <InfoHint text={t("modifiers.hint")} label={t("sections.modifiers")} />
+                </Box>
             </Box>
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-modifiers-hint">
-                {t("modifiers.hint")}
-            </Typography>
             <Box hidden={panel !== "addons"} data-testid="menu-modifiers-panel-addons">
                 <AddonsSection addons={addons} />
             </Box>

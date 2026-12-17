@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 import { fetchExtras, fetchToppings } from "../../../../../shared/api/menuAdmin";
 import { fetchKeetaCategories, fetchKeetaGroups, fetchKeetaProducts, fetchKeetaStatuses } from "../../../../../shared/api/keeta";
@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 
 describe("MenuModifiersSection", () => {
-    it("offers Extras & drizzles, Choice groups and Items, with Extras & drizzles chosen and the hint under them", async () => {
+    it("offers Extras & drizzles, Choice groups and Items, with Extras & drizzles chosen and the hint behind an ⓘ", async () => {
         renderSection();
 
         const tabs = screen.getByTestId("menu-modifiers-tabs");
@@ -46,9 +46,10 @@ describe("MenuModifiersSection", () => {
         expect(screen.getByTestId("menu-modifiers-tab-groups").textContent).toBe("Choice groups");
         expect(screen.getByTestId("menu-modifiers-tab-products").textContent).toBe("Items");
         expect(screen.getByTestId("menu-modifiers-tab-addons").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByTestId("menu-modifiers-hint").textContent).toBe(
-            "Extras, drizzles, removals and combos are offered on every channel. Choice groups you add yourself are on Keeta only for now. Changes reach the delivery channels at the next Sync to channels."
-        );
+        const hint = "Extras, drizzles, removals and combos are offered on every channel. Choice groups you add yourself are on Keeta only for now. Changes reach the delivery channels at the next Sync to channels.";
+        expect(screen.queryByText(hint)).toBeNull();
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifiers-hint")).getByRole("img", { name: "About Modifiers" }));
+        expect(await screen.findByText(hint)).toBeTruthy();
         expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
     });
 
