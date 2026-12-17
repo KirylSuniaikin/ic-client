@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { RenderResult } from "@testing-library/react";
 
 import { KeetaCard } from "./KeetaCard";
@@ -123,7 +123,7 @@ describe("KeetaCard: the fold it remembers", () => {
 });
 
 describe("KeetaCard: what it hands to the shared card", () => {
-    it("passes its title, subtitle, count, actions and children on", () => {
+    it("passes its title, subtitle (as the ⓘ beside the title), count, actions and children on", async () => {
         render(
             <KeetaCard
                 title="Categories"
@@ -139,7 +139,9 @@ describe("KeetaCard: what it hands to the shared card", () => {
 
         expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Categories (6)");
         expect(screen.getByTestId("card-count").textContent).toBe("(6)");
-        expect(screen.getByText("Pick one")).toBeTruthy();
+        expect(screen.queryByText("Pick one")).toBeNull();
+        fireEvent.mouseOver(within(screen.getByTestId("card-info")).getByRole("img", { name: "About Categories" }));
+        expect(await screen.findByText("Pick one")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
         expect(screen.getByText("Rows")).toBeTruthy();
     });

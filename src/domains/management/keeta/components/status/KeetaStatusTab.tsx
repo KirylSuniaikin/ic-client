@@ -57,7 +57,7 @@ export function KeetaStatusTab({ status, keeta, menu }: KeetaStatusTabProps): Re
             <KeetaSyncHistory shops={status.shops} />
             <FoldableCard
                 title={t("channel.technical")}
-                subtitle={t("channel.technicalHint")}
+                info={t("channel.technicalHint")}
                 memoryKey="keetaAdmin.section.technical"
                 defaultExpanded={false}
                 lazy

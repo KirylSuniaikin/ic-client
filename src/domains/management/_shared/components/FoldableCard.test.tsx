@@ -595,6 +595,53 @@ describe("FoldableCard: without a memory key", () => {
     });
 });
 
+describe("FoldableCard: the info", () => {
+    it("puts the explanation behind an ⓘ right after the heading, outside it, and shows it on hover", async () => {
+        renderCard({ subtitle: undefined, info: "Why this card" });
+
+        const icon = screen.getByRole("img", { name: "About Categories" });
+        const heading = headingOf(toggle());
+        expect(heading.contains(icon)).toBe(false);
+        expect(heading.nextElementSibling?.contains(icon)).toBe(true);
+        expect(heading.textContent).toBe("Categories");
+        expect(screen.queryByText("Why this card")).toBeNull();
+
+        await userEvent.hover(icon);
+
+        expect(await screen.findByText("Why this card")).toBeTruthy();
+    });
+
+    it("does not fold the card when the ⓘ is clicked", () => {
+        renderCard({ info: "Why this card" });
+
+        fireEvent.click(screen.getByRole("img", { name: "About Categories" }));
+
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+        expect(body().hidden).toBe(false);
+        expect(window.localStorage.getItem("test.section.categories")).toBeNull();
+    });
+
+    it("sits beside the title of a plain card too, and keeps the subtitle where it was", () => {
+        render(
+            <FoldableCard title="Shops" subtitle="Linked shops" info="Why shops" testId="plain">
+                rows
+            </FoldableCard>
+        );
+
+        const heading = screen.getByRole("heading", { level: 2 });
+        expect(heading.nextElementSibling).toBe(screen.getByTestId("plain-info"));
+        expect(within(screen.getByTestId("plain-info")).getByRole("img", { name: "About Shops" })).toBeTruthy();
+        expect(screen.getByText("Linked shops")).toBeTruthy();
+    });
+
+    it("renders no ⓘ without info", () => {
+        renderCard();
+
+        expect(screen.queryByRole("img", { name: "About Categories" })).toBeNull();
+        expect(screen.queryByTestId("card-info")).toBeNull();
+    });
+});
+
 describe("FoldableCard: test ids", () => {
     it("adds none of its own when the card has no test id", () => {
         const { container } = render(

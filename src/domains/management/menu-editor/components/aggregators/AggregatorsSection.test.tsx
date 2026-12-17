@@ -144,14 +144,13 @@ describe("AggregatorsSection: reading the stores", () => {
         expect((await screen.findByTestId("menu-aggregators-error")).classList.contains(alertClasses.colorError)).toBe(true);
     });
 
-    it("shows the empty text, and no caption, when no store is linked", async () => {
+    it("shows the empty text when no store is linked", async () => {
         mockFetchAggregators.mockResolvedValue(makeAggregators({ shops: [] }));
 
         render(<AggregatorsSection />);
 
         expect(await screen.findByTestId("menu-aggregators-empty")).toBeTruthy();
         expect(textOf("menu-aggregators-empty")).toBe("No Keeta store is linked yet. Link one to a branch under Channels → Keeta → Shops.");
-        expect(screen.queryByTestId("menu-aggregators-caption")).toBeNull();
         expect(screen.queryByTestId("menu-aggregators-loading")).toBeNull();
     });
 
@@ -165,10 +164,12 @@ describe("AggregatorsSection: reading the stores", () => {
         expect(rows.map(row => row.getAttribute("data-testid"))).toEqual(["menu-aggregators-shop-202", "menu-aggregators-shop-101"]);
     });
 
-    it("shows the caption word for word under the stores", async () => {
+    // The sentence moved into the ⓘ of the Menu on Keeta card (KeetaAggregatorTab).
+    it("shows no caption under the stores", async () => {
         await renderLoaded();
 
-        expect(textOf("menu-aggregators-caption")).toBe("Keeta's answer appears under Sync history.");
+        expect(screen.queryByTestId("menu-aggregators-caption")).toBeNull();
+        expect(screen.queryByText("Keeta's answer appears under Sync history.")).toBeNull();
     });
 });
 
@@ -267,7 +268,6 @@ describe("AggregatorsSection: a store's row", () => {
             expect(buttonOf(`menu-aggregators-send-${shopId}`).disabled).toBe(false);
         }
         expect(screen.queryAllByTestId(/^menu-aggregators-check-\d+$/)).toHaveLength(0);
-        expect(screen.getAllByTestId("menu-aggregators-caption")).toHaveLength(1);
     });
 });
 

@@ -15,11 +15,12 @@ import { KeetaStatusTab } from "./status/KeetaStatusTab";
  */
 export function KeetaAggregatorTab(): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
+    const { t: tMenu } = useTranslation("menuAdmin");
     const keeta = useKeetaStatus();
     const { status } = keeta;
 
     const menu = (
-        <KeetaCard title={t("channel.menuTitle")} subtitle={t("channel.menuHint")} testId="keeta-channel-menu">
+        <KeetaCard title={t("channel.menuTitle")} subtitle={`${t("channel.menuHint")} ${tMenu("aggregators.caption")}`} testId="keeta-channel-menu">
             <AggregatorsSection />
         </KeetaCard>
     );

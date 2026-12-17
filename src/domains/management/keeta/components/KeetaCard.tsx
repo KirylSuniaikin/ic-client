@@ -8,6 +8,7 @@ export type KeetaSectionKey = "syncHistory";
 
 interface KeetaCardProps {
     title: string;
+    /** The card's explanation, behind an ⓘ beside the title. */
     subtitle?: string;
     actions?: React.ReactNode;
     testId?: string;
@@ -28,7 +29,7 @@ export function KeetaCard({ title, subtitle, actions, testId, sectionKey, count,
     return (
         <FoldableCard
             title={title}
-            subtitle={subtitle}
+            info={subtitle}
             actions={actions}
             testId={testId}
             memoryKey={sectionKey === undefined ? undefined : `${STORAGE_PREFIX}${sectionKey}`}

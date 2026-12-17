@@ -70,6 +70,31 @@ describe("KeetaAggregatorTab", () => {
         expect(mockAggregators).toHaveBeenCalledTimes(1);
     });
 
+    it("puts the menu card's explanation, with where Keeta's answer appears, behind the ⓘ beside its title", async () => {
+        renderScreen();
+
+        const card = await screen.findByTestId("keeta-channel-menu");
+        const hint =
+            "When each store was last synced and what is live on Keeta. Sync to channels on the Menu screen sends to every store at once. Keeta's answer appears under Sync history.";
+        expect(screen.queryByText(hint)).toBeNull();
+        expect(within(card).queryByTestId("menu-aggregators-caption")).toBeNull();
+        fireEvent.mouseOver(within(card).getByRole("img", { name: "About Menu on Keeta" }));
+        expect(await screen.findByText(hint)).toBeTruthy();
+    });
+
+    it("puts the technical card's explanation behind the ⓘ beside its title, and the ⓘ does not open it", async () => {
+        renderScreen();
+
+        const card = await screen.findByTestId("keeta-technical");
+        const hint = "Authorization, connection test and webhooks. Rarely needed.";
+        expect(screen.queryByText(hint)).toBeNull();
+        const icon = within(card).getByRole("img", { name: "About Technical" });
+        fireEvent.click(icon);
+        expect(screen.getByTestId("keeta-technical-toggle").getAttribute("aria-expanded")).toBe("false");
+        fireEvent.mouseOver(icon);
+        expect(await screen.findByText(hint)).toBeTruthy();
+    });
+
     it("no longer holds the modifiers: they moved to Menu → Modifiers", async () => {
         renderScreen();
         await screen.findByTestId("keeta-status-tab");
