@@ -12,7 +12,6 @@ import {
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
-import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { TimeRange } from "../../../../../shared/api/management";
 import type { KeetaAvailableTimeTO, KeetaTimeRangeTO } from "../../../keeta/types";
 import type { UseKeetaSellingTimeResult } from "../../hooks/useKeetaSellingTime";
@@ -21,6 +20,7 @@ import type { UseKeetaSellingTimeFormResult } from "../../hooks/useKeetaSellingT
 import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS, formatBahrainStamp, isPeriodTime } from "../../utils/keetaSellingTime";
 import type { ScheduleDay } from "../../utils/keetaSellingTime";
 import { ItemSwitchRow } from "./ItemSwitchRow";
+import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
 const TEST_ID = "menu-item-keeta-time";
 
@@ -206,7 +206,7 @@ function PeriodRow({ day, dayKey, dayName, index, shift, form }: PeriodRowProps)
                 onChange={event => form.setPeriodTime(day, index, false, event.target.value)}
                 error={startInvalid}
                 disabled={submitting}
-                sx={{ width: 104, ...ROUNDED_FIELD_SX }}
+                sx={{ width: 104, ...ROUNDED_SMALL_FIELD_SX }}
                 inputProps={{
                     inputMode: "numeric",
                     "aria-label": t("item.keetaTime.startLabel", { day: dayName }),
@@ -223,7 +223,7 @@ function PeriodRow({ day, dayKey, dayName, index, shift, form }: PeriodRowProps)
                 onChange={event => form.setPeriodTime(day, index, true, event.target.value)}
                 error={endInvalid}
                 disabled={submitting}
-                sx={{ width: 104, ...ROUNDED_FIELD_SX }}
+                sx={{ width: 104, ...ROUNDED_SMALL_FIELD_SX }}
                 inputProps={{
                     inputMode: "numeric",
                     "aria-label": t("item.keetaTime.endLabel", { day: dayName }),

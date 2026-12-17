@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useManagementBranchScope } from "../../../_shared/context/ManagementBranchScope";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
@@ -21,6 +20,7 @@ import type { CategoryRule } from "../../utils/menuRules";
 import { categoryLabel } from "./categoryLabel";
 import { ItemEditor } from "./ItemEditor";
 import { ItemRow } from "./ItemRow";
+import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
 /** "all", or the id of the category whose items are listed: an id, so the chip stays chosen through a rename. */
 type ChipChoice = "all" | number;
@@ -200,7 +200,7 @@ export function ItemsSection({ items, categories }: ItemsSectionProps): React.JS
                     value={search}
                     onChange={event => setSearch(event.target.value)}
                     placeholder={t("items.search")}
-                    sx={{ flexGrow: 1, minWidth: 180, ...ROUNDED_FIELD_SX }}
+                    sx={{ flexGrow: 1, minWidth: 180, ...ROUNDED_SMALL_FIELD_SX }}
                     inputProps={{ "aria-label": t("items.search"), "data-testid": "menu-items-search" }}
                 />
                 {/* A wider gap than before: the old switch carried its own padding, the admin switch does not. */}

@@ -17,6 +17,7 @@ import type { MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
 import { BUILT_IN_CATEGORIES, makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
 import { clearMatchMedia, stubMatchMedia } from "../../../../../shared/hooks/stubMatchMedia.testutil";
+import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/management");
@@ -110,6 +111,18 @@ describe("ItemEditor: Channels & prices", () => {
         expect(within(keeta).getByTestId("menu-item-on-keeta")).toBeTruthy();
         expect(within(keeta).getByTestId("menu-item-keeta-time")).toBeTruthy();
         expect(within(keeta).getByTestId("menu-item-keeta-size-names")).toBeTruthy();
+    });
+
+    // MUI 7.3.4 emits the small input's 1px top padding after the outlined 8.5px, which floated the figures to the
+    // top of the pill: every price field puts the 8.5px back.
+    it("pads every price field's figure 8.5px from the top, our price and each channel's", async () => {
+        await renderLoaded();
+
+        for (const key of ["S", "M", "L"]) {
+            for (const testId of [`menu-item-price-${key}`, `menu-item-keeta-${key}`]) {
+                expect(smallInputPaddingTop(screen.getByTestId(testId))).toBe("8.5px");
+            }
+        }
     });
 
     it("lists each size's Keeta size name, reading each Keeta product of the item once", async () => {

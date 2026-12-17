@@ -3,7 +3,6 @@ import { Alert, Box, Button, CircularProgress, Divider, TextField, Typography } 
 import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { KeetaProductTO } from "../../../keeta/types";
 import type { UseItemFormResult } from "../../hooks/useItemForm";
 import type { UseItemKeetaProductsResult } from "../../hooks/useItemKeetaProducts";
@@ -15,6 +14,7 @@ import { OUR_PRICE_DECIMALS } from "../../utils/menuRules";
 import type { MoneyError } from "../../utils/menuRules";
 import { ItemKeetaTimeCard } from "./ItemKeetaTimeCard";
 import { ItemSwitchRow } from "./ItemSwitchRow";
+import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
 /**
  * A delivery channel's price column. Keeta is the only one; a second channel (Talabat) adds an entry here, a
@@ -88,7 +88,7 @@ export function ItemChannelsCard({ form, selling, keetaProducts, onEditKeetaProd
                                 error={priceText !== undefined}
                                 helperText={priceText}
                                 disabled={locked}
-                                sx={ROUNDED_FIELD_SX}
+                                sx={ROUNDED_SMALL_FIELD_SX}
                                 inputProps={{
                                     inputMode: "decimal",
                                     "aria-label": t("item.priceLabel", { size: sizeName }),
@@ -106,7 +106,7 @@ export function ItemChannelsCard({ form, selling, keetaProducts, onEditKeetaProd
                                         error={channelText !== undefined}
                                         helperText={channelText}
                                         disabled={locked}
-                                        sx={ROUNDED_FIELD_SX}
+                                        sx={ROUNDED_SMALL_FIELD_SX}
                                         inputProps={{
                                             inputMode: "decimal",
                                             "aria-label": t(channel.labelKey, { size: sizeName }),

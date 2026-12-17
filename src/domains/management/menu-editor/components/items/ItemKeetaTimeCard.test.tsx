@@ -14,6 +14,7 @@ import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testu
 import type { MenuItemGroupTO } from "../../types";
 import { makeGroup } from "../../menuEditorFixtures.testutil";
 import { clearMatchMedia, stubMatchMedia } from "../../../../../shared/hooks/stubMatchMedia.testutil";
+import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -208,6 +209,18 @@ describe("ItemKeetaTimeCard: saving from the sheet", () => {
         expect(mockSet).toHaveBeenCalledWith(10, { code: 1, values: ["", "12:00-23:59", "", "", "", "", ""] });
         expect(textOf(`${P}-day-tue`)).toBe("Tuesday12:00-23:59");
         expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Keeta selling time of Pepperoni", warnings: [] });
+    });
+
+    // MUI 7.3.4's small-input 1px top padding put the times at the top of the pill.
+    it("pads a weekday's start and end times 8.5px from the top", async () => {
+        await renderReady();
+        await openSheet();
+
+        click(`${P}-mode-weekly`);
+        click(`${P}-switch-tue`);
+
+        expect(smallInputPaddingTop(input(`${P}-tue-0-start`))).toBe("8.5px");
+        expect(smallInputPaddingTop(input(`${P}-tue-0-end`))).toBe("8.5px");
     });
 
     it("opens a weekday when its row's label is clicked", async () => {

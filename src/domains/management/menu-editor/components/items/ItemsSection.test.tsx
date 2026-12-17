@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import "../../../../../shared/i18n";
 
 import { ItemsSection } from "./ItemsSection";
+import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 import { useMenuCategories } from "../../hooks/useMenuCategories";
 import { useMenuItems } from "../../hooks/useMenuItems";
 import { IngredientStoreProvider, useIngredientStore } from "../../context/IngredientStoreContext";
@@ -244,6 +245,13 @@ describe("ItemsSection: reading", () => {
 
         expect(screen.getByTestId("menu-items-loading")).toBeTruthy();
         expect(screen.queryByTestId("menu-items-empty")).toBeNull();
+    });
+
+    // MUI 7.3.4's small-input 1px top padding put the typed text at the top of the pill.
+    it("pads the search box's text 8.5px from the top", async () => {
+        await renderLoaded();
+
+        expect(smallInputPaddingTop(screen.getByTestId("menu-items-search"))).toBe("8.5px");
     });
 
     it("says so when there are no items", async () => {

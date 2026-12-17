@@ -21,6 +21,7 @@ import { RECIPE_AMOUNT_DECIMALS, cleanName } from "../../utils/menuRules";
 import type { CategoryRule, SizeKey } from "../../utils/menuRules";
 import { amountProblem } from "../../utils/recipeDraft";
 import type { RecipeDraft, RecipeRow, RecipeRowError } from "../../utils/recipeDraft";
+import { SMALL_STANDARD_INPUT_CENTRED_SX } from "../menuFieldSx";
 
 interface RecipeGridProps {
     recipe: RecipeDraft;
@@ -65,9 +66,10 @@ const NARROW_CAPTION_SX = {
 } satisfies SxProps<Theme>;
 
 const AMOUNT_WIDTH = 64;
-const AMOUNT_INPUT_SX = { "& input": { textAlign: "right" } } satisfies SxProps<Theme>;
+const AMOUNT_INPUT_SX = { ...SMALL_STANDARD_INPUT_CENTRED_SX, "& input": { textAlign: "right" } } satisfies SxProps<Theme>;
 // DecimalCellInput spreads its `sx` into an object, so this is one plain object and not a list of styles.
 const INVALID_AMOUNT_INPUT_SX = {
+    ...SMALL_STANDARD_INPUT_CENTRED_SX,
     "& input": { textAlign: "right", color: "error.main" },
     "& .MuiInput-underline:before": { borderBottomColor: "error.main" },
     "& .MuiInput-underline:after": { borderBottomColor: "error.main" },
