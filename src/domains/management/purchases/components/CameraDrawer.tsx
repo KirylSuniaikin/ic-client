@@ -3,7 +3,7 @@ import { Box, Button, Dialog, Drawer, IconButton, Menu, MenuItem, Typography } f
 import ArrowBackIosNewRoundedIcon from "@mui/icons-material/ArrowBackIosNewRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import { logger } from "../../../../shared/utils/logger";
-import { useIsPhone } from "./FlowSheet";
+import { PURCHASE_DRAWER_Z, useIsPhone } from "./FlowSheet";
 
 type Props = {
     open: boolean;
@@ -173,6 +173,8 @@ export function CameraDrawer({ open, onClose, onCapture }: Props) {
                 anchor="bottom"
                 open={open}
                 onClose={onClose}
+                // Above the full-screen purchase page (a Dialog, z 1300); a Drawer defaults to 1200 and would open behind it.
+                sx={{ zIndex: PURCHASE_DRAWER_Z }}
                 PaperProps={{
                     "aria-label": "Camera",
                     "data-testid": "camera-drawer",

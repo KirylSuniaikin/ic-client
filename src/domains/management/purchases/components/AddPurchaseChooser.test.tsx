@@ -25,6 +25,12 @@ describe("AddPurchaseChooser on a phone", () => {
         expect(p.onManual).toHaveBeenCalled();
     });
 
+    it("sits above the full-screen purchase page (a Dialog at z 1300), or it opens hidden behind it", () => {
+        setup();
+        const modal = screen.getByTestId("add-purchase-chooser").closest(".MuiModal-root") as HTMLElement;
+        expect(Number(window.getComputedStyle(modal).zIndex)).toBeGreaterThan(1300);
+    });
+
     it("hands a picked file on and ignores an empty pick", () => {
         const p = setup();
         const input = screen.getByTestId("chooser-file-input") as HTMLInputElement;
