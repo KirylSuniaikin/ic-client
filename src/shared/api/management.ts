@@ -16,15 +16,19 @@ import type {
     BasePurchaseResponse,
     CreatePurchasePayload,
     CreateVendorRequest,
+    DuplicateInvoiceQuery,
+    DuplicateInvoiceTO,
     EditPurchasePayload,
+    ExtractInvoicesResponse,
     InvoiceImageMetaTO,
+    LineAliasRequest,
     PurchaseTO,
     SavePurchaseResponse,
     SetPurchaseInvoicePaidPayload,
     UnpaidInvoicesResponse,
     VendorTO
 } from '../../domains/management/purchases/types';
-import { DuplicateVendorNameError } from '../../domains/management/purchases/types';
+import { DuplicateVendorNameError, ReceiptAiUnavailableError, ReceiptUnreadableError } from '../../domains/management/purchases/types';
 import type { ConsumptionReportTO } from '../../domains/management/consumption/types';
 import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
@@ -343,6 +347,59 @@ export async function uploadPurchaseInvoiceImage(invoiceId: number, file: Blob):
         // Safe to retry: the endpoint is an upsert keyed by invoice id.
         { retryDelaysMs: DEFAULT_RETRY_DELAYS_MS }
     );
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+/**
+ * Sends the compressed receipt photo to the AI extractor. Not retried by authFetch (POST): the
+ * caller owns "Try again" so it can reuse the same blob. 422 -> ReceiptUnreadableError, any 5xx or
+ * network failure -> ReceiptAiUnavailableError.
+ */
+export async function extractPurchaseInvoices(file: Blob, signal?: AbortSignal): Promise<ExtractInvoicesResponse> {
+    const formData = new FormData();
+    formData.append("file", file, "receipt.jpg");
+    let res: Response;
+    try {
+        res = await authFetch(BASE_URL + `/purchase_invoice_extract`, { method: "POST", body: formData, signal });
+    } catch (e) {
+        if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) throw e;
+        if (e instanceof Error && e.message === "Unauthorized") throw e;
+        throw new ReceiptAiUnavailableError();
+    }
+    if (res.status === 422) throw new ReceiptUnreadableError(await readCodeMessage(res));
+    if (res.status >= 500) throw new ReceiptAiUnavailableError(await readCodeMessage(res));
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+async function readCodeMessage(res: Response): Promise<string | undefined> {
+    try {
+        const body = await res.json();
+        return typeof body?.message === "string" ? body.message : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Best-effort memory of receipt text -> product per vendor. Upsert; 204 on success. */
+export async function saveLineAliases(aliases: LineAliasRequest[]): Promise<void> {
+    const res = await authFetch(BASE_URL + `/purchase_line_aliases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(aliases),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+export async function fetchPurchaseInvoiceDuplicates(q: DuplicateInvoiceQuery): Promise<DuplicateInvoiceTO[]> {
+    const params = new URLSearchParams({
+        branchId: q.branchId,
+        vendorName: q.vendorName,
+        invoiceDate: q.invoiceDate,
+        total: String(q.total),
+    });
+    const res = await authFetch(BASE_URL + `/purchase_invoice_duplicates?${params.toString()}`, { method: "GET" });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
     return res.json();
 }

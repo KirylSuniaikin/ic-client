@@ -1,6 +1,8 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useCallback, useEffect, useMemo, useState} from "react";
-import {BasePurchaseResponse} from "../types";
+import {BasePurchaseResponse, PrefilledPurchase} from "../types";
+import {useReceiptCapture} from "../receiptAi/useReceiptCapture";
+import {ReceiptCaptureFlow} from "./ReceiptCaptureFlow";
 import {getReports, getUser} from "../../../../shared/api/management";
 import {IBranch, IUser} from "../../inventory/types";
 import {
@@ -50,7 +52,18 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
         open: boolean;
         mode: "new" | "edit";
         purchaseId?: number;
+        prefill?: PrefilledPurchase;
     }>({open: false, mode: "new"});
+
+    // "Add" starts the photo flow; its two exits open the one editor, prefilled or with only the photo pinned.
+    const capture = useReceiptCapture({
+        onPrefill: (prefill) => setPurchasePopup({open: true, mode: "new", prefill}),
+        onManual: (photo) => setPurchasePopup({
+            open: true,
+            mode: "new",
+            prefill: photo ? {invoices: [], photo} : undefined,
+        }),
+    });
 
     // Windows the loaded list; the outstanding banner and the report count below still read the
     // FULL list, which is exactly why this pages the view and not the request.
@@ -144,10 +157,11 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                         <Button
                             variant="contained"
                             disableElevation
-                            onClick={handleCreatePurchaseClick}
+                            onClick={capture.open}
+                            data-testid="add-purchase"
                             sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND }}
                         >
-                            New Report
+                            Add
                         </Button>
                     }
                 />
@@ -166,7 +180,7 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                     )}
 
                     {/* What the whole invoice level exists to answer — "what do we still owe" — gets
-                        the top of the screen and a real number, not a chip competing with New Report
+                        the top of the screen and a real number, not a chip competing with Add
                         for space in the toolbar. Nothing is rendered at zero. */}
                     {unpaidSummary.count > 0 && (
                         <Paper
@@ -252,7 +266,7 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                             <ReceiptLongRoundedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
                             <Typography color="text.secondary">No purchase reports yet</Typography>
                             <Button
-                                onClick={handleCreatePurchaseClick}
+                                onClick={capture.open}
                                 sx={{ textTransform: "none", fontWeight: 700, color: BRAND }}
                             >
                                 Create the first one
@@ -275,6 +289,8 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                 </Container>
             </Dialog>
 
+            <ReceiptCaptureFlow capture={capture} onManualEntry={handleCreatePurchaseClick} />
+
             <UnpaidInvoicesDrawer
                 open={unpaidDrawerOpen}
                 branchId={branch.id.toString()}
@@ -292,9 +308,12 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
 
             {purchasePopup.open && (
                 <PurchaseTablePopup
+                    key={`${purchasePopup.mode}-${purchasePopup.purchaseId ?? "new"}`}
                     open={purchasePopup.open}
                     mode={purchasePopup.mode}
                     purchaseId={purchasePopup?.purchaseId}
+                    prefill={purchasePopup.prefill}
+                    onOpenExisting={(reportId) => handleEditClick(reportId)}
                     userId={admin ? admin.id : adminId}
                     branch={branch}
                     onClose={handleCloseClick}

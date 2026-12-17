@@ -10,10 +10,13 @@ import {
     PurchaseSort,
     PurchaseSortKey,
     PurchaseTO,
+    DuplicateInvoiceTO,
+    PrefilledPurchase,
     SortDir,
     VendorTO,
 } from "../types";
 import {
+    Alert,
     Box,
     Button,
     ButtonGroup,
@@ -39,9 +42,11 @@ import {
     deletePurchaseInvoiceImage,
     editPurchaseReport,
     fetchProducts,
+    fetchPurchaseInvoiceDuplicates,
     fetchVendors,
     getPurchaseReport,
     getUser,
+    saveLineAliases,
     uploadPurchaseInvoiceImage,
 } from "../../../../shared/api/management";
 import type { SavePurchaseResponse } from "../types";
@@ -64,6 +69,10 @@ import { useAuth } from "../../../auth/context/AuthProvider";
 import { isManagerRole } from "../../../auth/types";
 import CreateProductSheet from "../../_shared/components/CreateProductSheet";
 import CreateVendorSheet from "../../_shared/components/CreateVendorSheet";
+import { buildPrefilledInvoices } from "../receiptAi/prefill";
+import { DuplicateInvoiceDialog } from "./DuplicateInvoiceDialog";
+import { ReceiptCaptureFlow } from "./ReceiptCaptureFlow";
+import { useReceiptCapture } from "../receiptAi/useReceiptCapture";
 
 /** The line whose product dropdown asked for a new product, and the name typed there. */
 type CreateProductTarget = { invoiceId: string; lineId: string; name: string };
@@ -79,6 +88,13 @@ type Props = {
     branch: IBranch;
     onClose: () => void;
     onSaved?: (report: BasePurchaseResponse) => void;
+    /**
+     * Review mode for a receipt photo: the extracted invoices fill the editor (new mode only). With
+     * no invoices it only pins the photo to the first, empty invoice (manual entry after a failure).
+     */
+    prefill?: PrefilledPurchase;
+    /** "Open existing" in the duplicate warning: open that saved report instead. */
+    onOpenExisting?: (reportId: number) => void;
 }
 
 const BRAND = "#E44B4C";
@@ -136,7 +152,7 @@ function SortButton({
     );
 }
 
-export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onSaved, userId}: Props) {
+export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onSaved, userId, prefill, onOpenExisting}: Props) {
     // Creating a product is MANAGER / SUPER_MANAGER / OWNER only, like POST /api/products. getUser()
     // below returns no role, so the caller's own comes from the token.
     const { role } = useAuth();
@@ -171,6 +187,11 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     // opens fully collapsed and is scanned as ~40 rows; a freshly added invoice starts expanded
     // because it has to be filled in.
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+    // Review of AI-read invoices: what blocked the save, and the saved invoices that look the same.
+    const [hint, setHint] = useState<string | null>(null);
+    const [duplicates, setDuplicates] = useState<DuplicateInvoiceTO[] | null>(null);
+    // True once any invoice came from a receipt photo, whether prefilled on open or added from inside.
+    const aiFilled = invoices.some(inv => inv.ai);
 
     useEffect(() => {
         if (!open) {
@@ -192,9 +213,16 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 if (mode === "new") {
                     setTitle(`${dayjs().format("MMM-YY")}-BH-${adminResponse.userName}`.toLowerCase());
                     setReportDate(dayjs().format("YYYY-MM-DD"));
-                    setInvoices([mkEmptyInvoice()]);
+                    if (prefill && prefill.invoices.length > 0) {
+                        setInvoices(buildPrefilledInvoices(prefill.invoices, prefill.photo, ps.filter(p => p.isPurchasable === true), vs));
+                        setDirty(true);
+                    } else {
+                        // Manual entry after a failed read: the photo is still pinned, so it is not lost.
+                        const first = mkEmptyInvoice();
+                        setInvoices([prefill ? { ...first, pendingImage: prefill.photo } : first]);
+                        setDirty(!!prefill);
+                    }
                     isDataLoadedRef.current = true
-                    setDirty(false);
                 } else {
                     if (!purchaseId) throw new Error("purchaseId is required for edit");
                     const rep: PurchaseTO = await getPurchaseReport({id: purchaseId});
@@ -258,6 +286,20 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
         setInvoices(prev => [mkEmptyInvoice(), ...prev]);
         setDirty(true);
     }, []);
+
+    // Photo flow from inside the report: results are added in front of the rows already there
+    // (like a manual Add) and nothing existing is touched, so unsaved edits survive.
+    const capture = useReceiptCapture({
+        onPrefill: (p) => {
+            const rows = buildPrefilledInvoices(p.invoices, p.photo, products, vendors);
+            setInvoices(prev => [...rows, ...prev]);
+            setDirty(true);
+        },
+        onManual: (photo) => {
+            setInvoices(prev => [{ ...mkEmptyInvoice(), pendingImage: photo }, ...prev]);
+            setDirty(true);
+        },
+    });
 
     const toggleCollapse = useCallback((invoiceId: string) => {
         setCollapsed(prev => {
@@ -452,21 +494,77 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
         return failed.length;
     };
 
-    const handleSave = async () => {
+    /** Saved invoices matching any of ours. A failing lookup must never block saving. */
+    const findDuplicates = async (): Promise<DuplicateInvoiceTO[]> => {
+        const found: DuplicateInvoiceTO[] = [];
+        for (const inv of invoices.filter(i => i.ai)) {
+            try {
+                const sum = inv.lines.reduce((acc, l) => acc.add(toDecimal(l.finalPrice)), new Decimal(0));
+                const matches = await fetchPurchaseInvoiceDuplicates({
+                    branchId: branch.id,
+                    vendorName: String(inv.vendorName ?? "").trim(),
+                    invoiceDate: inv.invoiceDate,
+                    total: Number(sum.toFixed(3)),
+                });
+                found.push(...matches);
+            } catch (e) {
+                logger.warn(e instanceof Error ? e.message : "duplicate check failed");
+            }
+        }
+        return found;
+    };
+
+    /**
+     * Teaches the server which catalog product each printed receipt line meant, for the vendor it
+     * was saved under. Confirmed AI proposals are sent too; only lines that came from an existing
+     * alias are skipped (already remembered). Best effort: the report is saved either way.
+     */
+    const rememberAliases = async (): Promise<void> => {
+        try {
+            const aliases = invoices.filter(inv => inv.ai).flatMap(inv => {
+                const vendorName = String(inv.vendorName ?? "").trim();
+                if (vendorName === "") return [];
+                return inv.lines
+                    .filter(l => l.productId != null && !!l.printedName
+                        && !(l.matchSource === "alias" && l.productId === l.proposedProductId))
+                    .map(l => ({ vendorName, printedName: l.printedName as string, productId: l.productId as number }));
+            });
+            if (aliases.length > 0) await saveLineAliases(aliases);
+        } catch (e) {
+            logger.warn(e instanceof Error ? e.message : "saving line aliases failed");
+        }
+    };
+
+    const handleSave = async (opts?: { skipDuplicateCheck?: boolean }) => {
         try {
             setSaving(true);
             setError(null);
+            setHint(null);
 
             const invalidMap = validateInvoices(invoices);
             setInvalid(invalidMap);
 
             if (invalidMap.size > 0) {
                 logger.error("[save] validation failed, blocking save");
+                if (aiFilled) {
+                    const unresolved = invoices.flatMap(i => i.lines).filter(l => l.productId == null && l.extractedName).length;
+                    setHint(unresolved > 0
+                        ? `${unresolved} line${unresolved === 1 ? " has" : "s have"} no product yet. Pick a product or create one for each highlighted line.`
+                        : "Some highlighted fields still need a value before this can be saved.");
+                }
                 return;
             }
 
             if (invoices.length === 0 || invoices.every(inv => inv.lines.length === 0)) {
                 throw new Error("Nothing to save: add at least one invoice with one product.");
+            }
+
+            if (aiFilled && !opts?.skipDuplicateCheck) {
+                const dups = await findDuplicates();
+                if (dups.length > 0) {
+                    setDuplicates(dups);
+                    return;
+                }
             }
 
             const payloadInvoices = invoices.map(toPayloadInvoice);
@@ -484,6 +582,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 const saved = mode === "new"
                     ? await createPurchaseReport(base)
                     : await editPurchaseReport({ id: purchaseId!, ...base } as EditPurchasePayload);
+
+                await rememberAliases();
 
                 const failedPhotos = await syncInvoiceImages(saved);
 
@@ -537,7 +637,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                             variant="outlined"
                             startIcon={<AddIcon />}
                             data-testid="add-invoice"
-                            onClick={addInvoice}
+                            onClick={capture.open}
                             sx={{
                                 borderRadius: 4,
                                 textTransform: "none",
@@ -560,7 +660,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                 textTransform: "none",
                                 fontWeight: 700,
                             }}
-                            onClick={handleSave}
+                            onClick={() => handleSave()}
                         >
                             {saving ? "Saving..." : "Save"}
                         </Button>
@@ -577,6 +677,16 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                     </Box>
                 ) : (
                     <Stack gap={1.5}>
+                        {aiFilled && (
+                            <Alert severity="info" data-testid="ai-banner" sx={{ borderRadius: 3 }}>
+                                AI-filled — check highlighted fields
+                            </Alert>
+                        )}
+                        {hint && (
+                            <Alert severity="warning" data-testid="ai-save-hint" sx={{ borderRadius: 3 }}>
+                                {hint}
+                            </Alert>
+                        )}
                         {/* Date/Vendor are no longer columns — each invoice carries its own inline
                             header now — so their sort affordance lives here instead, beside the
                             collapse controls. */}
@@ -651,7 +761,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                     {invoices.length === 0 && (
                                         <TableRow>
                                             <TableCell colSpan={PRODUCT_COLUMN_COUNT} align="center" sx={{ py: 3, color: "text.secondary" }}>
-                                                No invoices yet — use Add invoice to create one
+                                                No invoices yet — use Add to create one
                                             </TableCell>
                                         </TableRow>
                                     )}
@@ -680,6 +790,20 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                     onClose={() => setCreateProductTarget(null)}
                 />
             )}
+
+            <ReceiptCaptureFlow capture={capture} onManualEntry={addInvoice} />
+
+            <DuplicateInvoiceDialog
+                open={duplicates !== null}
+                duplicates={duplicates ?? []}
+                onCancel={() => setDuplicates(null)}
+                onSaveAnyway={() => { setDuplicates(null); void handleSave({ skipDuplicateCheck: true }); }}
+                onOpenExisting={(reportId) => {
+                    setDuplicates(null);
+                    if (onOpenExisting) onOpenExisting(reportId);
+                    else onClose();
+                }}
+            />
 
             {canCreateVendors && (
                 <CreateVendorSheet

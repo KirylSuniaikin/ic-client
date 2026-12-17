@@ -27,6 +27,7 @@ import { ProductTO } from "../../inventory/types";
 import { toDecimal } from "../mappers/purchaseMapper";
 import { NumericField, PurchaseTableRow } from "./PurchaseTableRow";
 import { InvoiceImageField } from "./InvoiceImageField";
+import { AiInvoiceHints } from "./AiInvoiceHints";
 import { cleanVendorName, normalizeVendorName } from "../../_shared/utils/productName";
 import { BRAND_RED } from "../../../../shared/utils/theme";
 import {
@@ -268,6 +269,8 @@ function PurchaseInvoiceGroupInner({
                             fullWidth
                         />
                     </Box>
+
+                    <AiInvoiceHints invoice={invoice} onRequestCreateVendor={onRequestCreateVendor} />
 
                     <Stack direction="row" alignItems="center" gap={0.5}>
                         <Checkbox

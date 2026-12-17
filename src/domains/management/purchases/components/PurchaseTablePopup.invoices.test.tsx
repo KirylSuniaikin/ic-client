@@ -130,6 +130,7 @@ describe("PurchaseTablePopup nested invoices", () => {
         expect(invoiceIdsInOrder()).toEqual(["inv-1", "inv-0"]);
 
         fireEvent.click(screen.getByTestId("add-invoice"));
+        fireEvent.click(await screen.findByTestId("chooser-manual"));
 
         await waitFor(() => expect(invoiceIdsInOrder()).toHaveLength(3));
 

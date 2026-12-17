@@ -176,6 +176,7 @@ describe("PurchaseTablePopup — adding a vendor from the invoice's vendor dropd
 
             // The new invoice is the only one left reading "Select Vendor".
             fireEvent.click(screen.getByTestId("add-invoice"));
+        fireEvent.click(await screen.findByTestId("chooser-manual"));
             await typeIntoVendor("fresh");
 
             await screen.findByRole("listbox");
