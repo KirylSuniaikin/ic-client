@@ -1,6 +1,8 @@
 import React from "react";
 import { Box, Dialog, Drawer, useMediaQuery, useTheme } from "@mui/material";
 
+/** Same layer the Unpaid drawer uses: over the purchase page and its dialogs. */
+export const PURCHASE_DRAWER_Z = 1350;
 export const BRAND = "#E44B4C";
 export const PAGE_BG = "#fbfaf6";
 
@@ -27,6 +29,8 @@ export function FlowSheet({ open, onClose, children, testId, ariaLabel }: Props)
                 anchor="bottom"
                 open={open}
                 onClose={onClose}
+                // Above the full-screen purchase page (a Dialog, z 1300); a Drawer defaults to 1200 and would open behind it.
+                sx={{ zIndex: PURCHASE_DRAWER_Z }}
                 PaperProps={{
                     "aria-label": ariaLabel,
                     "data-testid": testId,
