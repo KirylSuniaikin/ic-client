@@ -22,6 +22,11 @@ export function extrasCost(names: string[], extras: ExtraIngr[], size: string | 
     }, 0);
 }
 
+/** A catalog row priced 0 (or with no price, which the backend also treats as 0) is shown as FREE, not "+0". */
+export function isFreePrice(price: unknown): boolean {
+    return !Number(price);
+}
+
 /** The drizzle catalog is not size-scoped — one row per name. */
 export function toppingsCost(names: string[], toppings: Topping[]): number {
     return names.reduce((sum, name) => {

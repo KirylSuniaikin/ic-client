@@ -247,3 +247,50 @@ describe("PizzaPopupContent — text-only mode (staff order edit)", () => {
         expect(emotionRulesFor(card)).not.toContain("width:140px");
     });
 });
+
+describe("PizzaPopupContent — extra ingredient price label", () => {
+    it("shows FREE instead of +0 for an extra priced 0, e.g. Crispy Crust", async () => {
+        renderPopup([makeExtra({ id: 9, name: "Crispy Crust", price: 0 })]);
+
+        const card = (await screen.findByText("Crispy Crust")).parentElement as HTMLElement;
+        expect(card.textContent).toContain("FREE");
+        expect(card.textContent).not.toContain("+0");
+    });
+
+    it("keeps the +price label for a paid extra", async () => {
+        renderPopup([makeExtra()]);
+
+        const card = (await screen.findByText("Mushroom")).parentElement as HTMLElement;
+        expect(card.textContent).toContain("+0.5");
+        expect(card.textContent).not.toContain("FREE");
+    });
+
+    it("adds a free extra as a normal ADD customization without changing the price", async () => {
+        const { onAddToCart } = renderPopup([makeExtra({ id: 9, name: "Crispy Crust", price: 0 })]);
+
+        fireEvent.click(await screen.findByText("Crispy Crust"));
+        clickAdd();
+
+        const [products] = onAddToCart.mock.calls[0];
+        expect(products[0].amount).toBe(3);
+        expect(products[0].customizations).toEqual([
+            { action: "ADD", extraIngrId: 9, quantity: 1, name: "Crispy Crust" },
+        ]);
+    });
+});
+
+describe("PizzaPopupContent — NEW extras", () => {
+    it("lists a NEW extra before the others and badges it", async () => {
+        renderPopup([
+            makeExtra(),
+            makeExtra({ id: 9, name: "Crispy Crust", price: 0, is_new: true }),
+        ]);
+
+        await screen.findByText("Crispy Crust");
+        const names = screen.getAllByText(/^(Mushroom|Crispy Crust)$/).map(el => el.textContent);
+        expect(names).toEqual(["Crispy Crust", "Mushroom"]);
+        const badges = screen.getAllByTestId("new-badge");
+        expect(badges).toHaveLength(1);
+        expect(screen.getByText("Crispy Crust").parentElement?.contains(badges[0])).toBe(true);
+    });
+});
