@@ -7,6 +7,7 @@ import ShoppingCartOutlinedIcon from "@mui/icons-material/ShoppingCartOutlined";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import StackedLineChartIcon from "@mui/icons-material/StackedLineChart";
+import BusinessCenterOutlinedIcon from "@mui/icons-material/BusinessCenterOutlined";
 import SettingsIcon from "@mui/icons-material/Settings";
 import PersonOffIcon from "@mui/icons-material/PersonOff";
 import TwoWheelerOutlinedIcon from "@mui/icons-material/TwoWheelerOutlined";
@@ -35,7 +36,10 @@ export type AdminNavHandlers = {
     onShiftManagementPageOpen: () => void;
     onOpenHistory: () => void;
     onOpenConfig: () => void;
+    /** Opens Analytics: the dashboard, delivery, consumption, pricing, reports and shifts. */
     onOpenStatistics: () => void;
+    /** Opens Business, the owner's money-by-month screen. Optional so older callers keep working. */
+    onOpenBusiness?: () => void;
     onManagementPageOpen: () => void;
     onPurchaseOpen: () => void;
     onCashRegisterOpen: () => void;
@@ -72,11 +76,11 @@ export function buildAdminNavSections(
     const visibleLabels: Set<string> = isReviewer
         ? new Set(["Order History"])
         : isCook
-            ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Spoilage"])
+            ? new Set(["New Order", "Shifts", "Order History", "Config", "Analytics", "Spoilage"])
             : isSupervisor
-                ? new Set(["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Spoilage"])
+                ? new Set(["New Order", "Shifts", "Order History", "Config", "Analytics", "Cash Register", "Spoilage"])
                 : new Set([
-                    "New Order", "Shifts", "Order History", "Statistics", "Config",
+                    "New Order", "Shifts", "Order History", "Analytics", "Config",
                     "Inventory", "Spoilage", "Purchase", "Cash Register", "Accounting", "Blacklist",
                     // Manager-and-up only, matching the backend gate on /api/staff/**. A COOK or
                     // SUPERVISOR reaching it would only be 403'd.
@@ -87,6 +91,8 @@ export function buildAdminNavSections(
     // Write-offs are for COOK and above (DECISIONS Q1), and the backend 403s a null role on
     // /api/write-offs/** -- a null role otherwise falls through to the manager set above.
     if (role === null) visibleLabels.delete("Spoilage");
+    // Business is the consolidated company P&L: owner only, the same gate as /api/business-stats.
+    if (role === StaffRoles.OWNER) visibleLabels.add("Business");
 
     // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. The
     // board is manager-and-up only, which is the same gate AdminHomePage puts on rendering it --
@@ -115,7 +121,8 @@ export function buildAdminNavSections(
     const management: AdminNavItem[] = [
         {label: "Inventory", icon: <Inventory2OutlinedIcon fontSize="small"/>, onClick: handlers.onManagementPageOpen},
         {label: "Spoilage", icon: <DeleteSweepRoundedIcon fontSize="small"/>, onClick: handlers.onWriteOffsOpen},
-        {label: "Statistics", icon: <StackedLineChartIcon fontSize="small"/>, onClick: handlers.onOpenStatistics},
+        {label: "Business", icon: <BusinessCenterOutlinedIcon fontSize="small"/>, onClick: handlers.onOpenBusiness ?? handlers.onOpenStatistics},
+        {label: "Analytics", icon: <StackedLineChartIcon fontSize="small"/>, onClick: handlers.onOpenStatistics},
         {label: "Config", icon: <SettingsIcon fontSize="small"/>, onClick: handlers.onOpenConfig},
         {label: "Blacklist", icon: <PersonOffIcon fontSize="small"/>, onClick: handlers.onBlacklistopen},
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},

@@ -39,7 +39,7 @@ describe("buildAdminNavSections", () => {
 
         expect(labelsOf(sections).sort()).toEqual(
             [
-                "New Order", "Shifts", "Order History", "Statistics", "Config",
+                "New Order", "Shifts", "Order History", "Analytics", "Config",
                 "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
                 "Account Manager", "Task Board",
                 // The dispatcher board (DELIVERY_SPEC.md §4), manager-and-up like Account
@@ -69,7 +69,7 @@ describe("buildAdminNavSections", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
         expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Spoilage"].sort()
+            ["New Order", "Shifts", "Order History", "Config", "Analytics", "Spoilage"].sort()
         );
     });
 
@@ -77,7 +77,7 @@ describe("buildAdminNavSections", () => {
         const sections = buildAdminNavSections(StaffRoles.SUPERVISOR, makeHandlers());
 
         expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Spoilage"].sort()
+            ["New Order", "Shifts", "Order History", "Config", "Analytics", "Cash Register", "Spoilage"].sort()
         );
     });
 
@@ -222,4 +222,20 @@ describe("buildAdminNavSections", () => {
 
         expect(handlers.onPurchaseOpen).toHaveBeenCalledTimes(1);
     });
+
+    it("offers Business to an OWNER only, opened by its own handler", () => {
+        const handlers = { ...makeHandlers(), onOpenBusiness: jest.fn() };
+
+        const owner = buildAdminNavSections(StaffRoles.OWNER, handlers);
+        expect(labelsOf(owner)).toContain("Business");
+        expect(labelsOf(owner)).toContain("Analytics");
+        owner.flatMap(s => s.items).find(i => i.label === "Business")?.onClick();
+        expect(handlers.onOpenBusiness).toHaveBeenCalledTimes(1);
+        expect(handlers.onOpenStatistics).not.toHaveBeenCalled();
+
+        for (const role of [StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null]) {
+            expect(labelsOf(buildAdminNavSections(role, handlers))).not.toContain("Business");
+        }
+    });
+
 });

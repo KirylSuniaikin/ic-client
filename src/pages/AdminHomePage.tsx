@@ -141,7 +141,8 @@ function AdminHomePage(): JSX.Element {
             <PaymentPopup open={ui.paymentDialogOpen} onClose={() => ui.setPaymentDialogOpen(false)} order={ui.selectedOrder} onPaymentSuccess={handlePaymentSuccess} />
             {(!ui.isHistoryOpen || isReviewer) && !ui.isConfigOpen && !ui.isStatisticsOpen && !ui.managementPageOpen && selectedBranch && (
                 <AdminTopbar
-                    onOpenHistory={() => ui.setIsHistoryOpen(true)} onOpenStatistics={() => ui.setIsStatisticsOpen(true)}
+                    onOpenHistory={() => ui.setIsHistoryOpen(true)} onOpenStatistics={() => { ui.setStatisticsSection("analytics"); ui.setIsStatisticsOpen(true); }}
+                    onOpenBusiness={() => { ui.setStatisticsSection("business"); ui.setIsStatisticsOpen(true); }}
                     onOpenConfig={() => ui.setIsConfigOpen(true)} onGoToMenu={() => setNewOrderOpen(true)}
                     branchId={String(selectedBranch.id)} workloadLevel={workloadLevel} onWorkloadChange={setWorkloadLevel}
                     adminId={userId ?? 0} onPurchaseOpen={() => ui.setPurchasePopupOpen(true)} onManagementPageOpen={() => ui.setManagementPageOpen(true)}
@@ -188,7 +189,7 @@ function AdminHomePage(): JSX.Element {
             )}
             {(ui.isHistoryOpen || isReviewer) && branchForComponents && <HistoryComponent selectedBranch={branchForComponents} onClose={() => ui.setIsHistoryOpen(false)} />}
             {ui.isConfigOpen && branchForComponents && <ConfigComponent isOpen={ui.isConfigOpen} onClose={() => ui.setIsConfigOpen(false)} selectedBranch={branchForComponents} role={role} />}
-            {ui.isStatisticsOpen && selectedBranch && <StatisticsComponent onClose={() => ui.setIsStatisticsOpen(false)} branchId={String(selectedBranch.id)} role={role} />}
+            {ui.isStatisticsOpen && selectedBranch && <StatisticsComponent key={ui.statisticsSection} section={ui.statisticsSection} onClose={() => ui.setIsStatisticsOpen(false)} branchId={String(selectedBranch.id)} role={role} />}
             <AdminPageModals selectedBranch={selectedBranch} userId={userId ?? null} username={username ?? null}
                 purchasePopupOpen={ui.purchasePopupOpen} onPurchaseClose={() => ui.setPurchasePopupOpen(false)}
                 blacklistOpen={ui.blacklistOpen} onBlacklistClose={() => ui.setBlacklistOpen(false)}

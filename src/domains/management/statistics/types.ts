@@ -268,6 +268,28 @@ export type BusinessStatsResponse = {
     writeOffs: WriteOffReport;
 };
 
+// Mirrors backend BranchMonthsResponse (GET /api/business-stats/branches): the Business overview.
+export type BranchMonthCell = {
+    period: string;          // yyyy-MM
+    orders: number;
+    grossRevenue: number;
+    spoilage: number;        // at cost
+};
+
+export type BranchMonthsRow = {
+    branchId: string | null; // null: orders that belong to no branch
+    branchName: string;
+    months: BranchMonthCell[];   // same order as BranchMonthsResponse.months
+    previous: BranchMonthCell;   // the month before the first requested one
+};
+
+export type BranchMonthsResponse = {
+    months: string[];
+    previousMonth: string;
+    branches: BranchMonthsRow[];
+    allTime: { orders: number; grossRevenue: number; since: string | null };
+};
+
 // Mirrors backend WriteOffMonthTO.ReasonTotal.
 export type WriteOffReasonTotal = {
     reason: WriteOffReason;

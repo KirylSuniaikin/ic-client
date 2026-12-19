@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Order } from '../../../order/types';
 import {useAuth} from "../../../auth/context/AuthProvider";
 import {isManagerRole} from "../../../auth/types";
+import type {StatsSection} from "../../statistics/components/StatisticsComponent";
 
 export type AdminTabKey = 'orders' | 'board';
 
@@ -9,6 +10,8 @@ export type AdminUIState = {
     isHistoryOpen: boolean; setIsHistoryOpen: (v: boolean) => void;
     isConfigOpen: boolean; setIsConfigOpen: (v: boolean) => void;
     isStatisticsOpen: boolean; setIsStatisticsOpen: (v: boolean) => void;
+    /** Which of the two statistics screens is open: Analytics, or the owner's Business. */
+    statisticsSection: StatsSection; setStatisticsSection: (v: StatsSection) => void;
     shiftPopupOpen: boolean; setShiftPopupOpen: (v: boolean) => void;
     cashPopupOpen: boolean; setCashPopupOpen: (v: boolean) => void;
     cashWarning: string | null; setCashWarning: (v: string | null) => void;
@@ -32,6 +35,7 @@ export function useAdminUIState(): AdminUIState {
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [isConfigOpen, setIsConfigOpen] = useState(false);
     const [isStatisticsOpen, setIsStatisticsOpen] = useState(false);
+    const [statisticsSection, setStatisticsSection] = useState<StatsSection>("analytics");
     const [shiftPopupOpen, setShiftPopupOpen] = useState(false);
     const [cashPopupOpen, setCashPopupOpen] = useState(false);
     const [cashWarning, setCashWarning] = useState<string | null>(null);
@@ -52,6 +56,7 @@ export function useAdminUIState(): AdminUIState {
         isHistoryOpen, setIsHistoryOpen,
         isConfigOpen, setIsConfigOpen,
         isStatisticsOpen, setIsStatisticsOpen,
+        statisticsSection, setStatisticsSection,
         shiftPopupOpen, setShiftPopupOpen,
         cashPopupOpen, setCashPopupOpen,
         cashWarning, setCashWarning,
