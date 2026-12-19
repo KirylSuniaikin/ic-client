@@ -16,7 +16,12 @@ import {
     fetchToppings,
     pushKeeta,
 } from "../../../../shared/api/menuAdmin";
+import * as keetaApi from "../../../../shared/api/keeta";
+import * as managementApi from "../../../../shared/api/management";
 import { fetchProducts } from "../../../../shared/api/management";
+import { fetchItemModifiers, fetchModifierGroup, fetchModifierGroups, fetchModifierTargets } from "../../../../shared/api/modifierGroups";
+import { CONVERTED_GROUPS, makeItemModifiers, makeModifierGroup, makeModifierOption, makeModifierTargets } from "../modifierGroupFixtures.testutil";
+import { setPhone } from "../../purchases/components/testMedia";
 import type { IBranch } from "../../inventory/types";
 import {
     BUILT_IN_CATEGORIES,
@@ -42,6 +47,7 @@ function shopOf(target: KeetaSyncTarget): number | null {
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/keeta");
+jest.mock("../../../../shared/api/modifierGroups");
 
 const mockFetchMenuItems = jest.mocked(fetchMenuItems);
 const mockFetchExtras = jest.mocked(fetchExtras);
@@ -315,5 +321,90 @@ describe("MenuEditorScreen: Sync to channels", () => {
         expect(mockDryRun).toHaveBeenCalledTimes(1);
         expect(mockPush).not.toHaveBeenCalled();
         expect(screen.getByTestId("menu-sync-confirm")).toBeTruthy();
+    });
+});
+
+describe("MenuEditorScreen: a manager (modifiersOnly)", () => {
+    function callsTo(module: object): number {
+        return Object.values(module).reduce<number>(
+            (total, member) => (jest.isMockFunction(member) ? total + member.mock.calls.length : total),
+            0
+        );
+    }
+
+    function renderManager(): void {
+        render(
+            <ManagementBranchScopeProvider branches={[BRANCH]} homeBranch={BRANCH}>
+                <MenuEditorScreen open onClose={() => undefined} modifiersOnly />
+            </ManagementBranchScopeProvider>
+        );
+    }
+
+    beforeEach(() => {
+        jest.mocked(fetchModifierGroups).mockResolvedValue([...CONVERTED_GROUPS]);
+    });
+
+    it.each([true, false])("shows only an expanded Modifiers section, with no Sync button or channel strip (phone: %s)", async phone => {
+        setPhone(phone);
+        renderManager();
+
+        await screen.findByTestId("menu-modifier-groups");
+        expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Modifiers"]);
+        expect(screen.queryByTestId("menu-section-modifiers-toggle")).toBeNull();
+        expect(screen.queryByTestId("menu-sync-channels")).toBeNull();
+        expect(screen.queryByTestId("menu-channel-chip-keeta")).toBeNull();
+        expect(screen.queryByTestId("menu-modifiers-tabs")).toBeNull();
+        expect(screen.queryByTestId("menu-section-categories")).toBeNull();
+        expect(screen.queryByTestId("menu-section-items")).toBeNull();
+        expect(screen.queryByTestId("menu-section-ingredients")).toBeNull();
+    });
+
+    it("makes no call to the menuAdmin, keeta or management modules, and reads the groups once", async () => {
+        renderManager();
+
+        await screen.findByTestId(`modifier-group-row-${CONVERTED_GROUPS[0].id}`);
+
+        expect(menuAdminCalls()).toBe(0);
+        expect(callsTo(keetaApi)).toBe(0);
+        expect(callsTo(managementApi)).toBe(0);
+        expect(jest.mocked(fetchModifierGroups)).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(fetchModifierGroups)).toHaveBeenCalledWith(false);
+    });
+
+    it("opens the group sheet from a row", async () => {
+        jest.mocked(fetchModifierGroup).mockResolvedValue(makeModifierGroup({ id: CONVERTED_GROUPS[0].id }));
+        jest.mocked(fetchModifierTargets).mockResolvedValue(makeModifierTargets());
+        renderManager();
+
+        fireEvent.click(await screen.findByTestId(`modifier-group-open-${CONVERTED_GROUPS[0].id}`));
+
+        expect(await screen.findByTestId("menu-modifier-group-sheet")).toBeTruthy();
+    });
+
+    it("opens the option sheet from an option row inside the group sheet", async () => {
+        const group = CONVERTED_GROUPS[0];
+        jest.mocked(fetchModifierGroup).mockResolvedValue(makeModifierGroup({ ...group, options: [makeModifierOption({ id: 901, groupId: group.id })] }));
+        jest.mocked(fetchModifierTargets).mockResolvedValue(makeModifierTargets());
+        renderManager();
+
+        fireEvent.click(await screen.findByTestId(`modifier-group-open-${group.id}`));
+        fireEvent.click(await screen.findByTestId("modifier-group-option-open-901"));
+
+        expect(await screen.findByTestId("menu-modifier-option-sheet")).toBeTruthy();
+    });
+
+    it("opens the Items picker, and picking an item opens the item sheet, with still no owner call", async () => {
+        jest.mocked(fetchModifierTargets).mockResolvedValue(makeModifierTargets());
+        jest.mocked(fetchItemModifiers).mockResolvedValue(makeItemModifiers());
+        renderManager();
+
+        fireEvent.click(await screen.findByTestId("menu-modifier-groups-items"));
+        expect(await screen.findByTestId("menu-modifier-items-picker")).toBeTruthy();
+        fireEvent.click(await screen.findByTestId("menu-modifier-items-row-10"));
+
+        expect(await screen.findByTestId("menu-item-modifier-groups-sheet")).toBeTruthy();
+        expect(menuAdminCalls()).toBe(0);
+        expect(callsTo(keetaApi)).toBe(0);
+        expect(callsTo(managementApi)).toBe(0);
     });
 });

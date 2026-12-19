@@ -12,6 +12,7 @@ import type { CategoryRenameRequest, CategoryTO } from "../types";
 import { CategoriesSection } from "./categories/CategoriesSection";
 import { IngredientsSection } from "./ingredients/IngredientsSection";
 import { ItemsSection } from "./items/ItemsSection";
+import { ManagerModifiersSection } from "./modifiers/ManagerModifiersSection";
 import { MenuModifiersSection } from "./modifiers/MenuModifiersSection";
 
 /**
@@ -20,11 +21,24 @@ import { MenuModifiersSection } from "./modifiers/MenuModifiersSection";
  * loads only once it is first opened, so a closed section costs no request. What a card counts is read here, above
  * the lazy cards, because a lazy card's children cannot render the card's own count.
  */
-export function MenuEditorSections(): React.JSX.Element {
+export function MenuEditorSections({ modifiersOnly = false }: { modifiersOnly?: boolean }): React.JSX.Element {
+    if (modifiersOnly) return <ManagerSections />;
     return (
         <IngredientStoreProvider>
             <Sections />
         </IngredientStoreProvider>
+    );
+}
+
+/** A manager's screen: Modifiers alone, always open. Categories, items and ingredients are owner endpoints, so none of their hooks mount. */
+function ManagerSections(): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    return (
+        <Box data-testid="menu-editor-sections" sx={{ display: "grid", gap: 2 }}>
+            <FoldableCard title={t("sections.modifiers")} testId="menu-section-modifiers">
+                <ManagerModifiersSection />
+            </FoldableCard>
+        </Box>
     );
 }
 

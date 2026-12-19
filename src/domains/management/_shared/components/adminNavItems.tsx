@@ -48,7 +48,7 @@ export type AdminNavHandlers = {
     onAccountManagerOpen: () => void;
     /** POS write-offs: items that left stock without being sold. */
     onWriteOffsOpen: () => void;
-    /** The owner's Menu screen: items, extras & drizzles and ingredients. */
+    /** The Menu screen: the owner gets every section, a manager only Modifiers. */
     onMenuEditorOpen: () => void;
     /** The owner's Channels screen: Keeta's stores, hours, menu sync state, history and technical settings. */
     onAggregatorsOpen: () => void;
@@ -127,15 +127,18 @@ export function buildAdminNavSections(
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},
     ];
 
-    // OWNER only, mirroring the backend gate on /api/keeta/admin/** -- SUPER_MANAGER shares the
-    // manager item set above and would only be 403'd. It bypasses filterByRole for that reason: the
-    // allowlist there is "manager and up", which is wider than this row.
-    const ownerOnly: AdminNavItem[] = role === StaffRoles.OWNER
-        ? [
-            {label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen},
-            {label: "Channels", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen},
-        ]
-        : [];
+    // Menu is manager-and-up (a manager sees only its Modifiers section, which the screen decides).
+    // Channels stays OWNER only, mirroring the backend gate on /api/keeta/admin/** -- SUPER_MANAGER
+    // shares the manager item set above and would only be 403'd. Both bypass filterByRole: the
+    // allowlist there is wider than these rows.
+    const menuAndChannels: AdminNavItem[] = [
+        ...(isManagerRole(role)
+            ? [{label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen}]
+            : []),
+        ...(role === StaffRoles.OWNER
+            ? [{label: "Channels", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen}]
+            : []),
+    ];
 
     const filterByRole = (items: AdminNavItem[]): AdminNavItem[] =>
         items.filter(item => visibleLabels.has(item.label));
@@ -145,6 +148,6 @@ export function buildAdminNavSections(
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},
-        {title: "Management", items: [...filterByRole(management), ...ownerOnly]},
+        {title: "Management", items: [...filterByRole(management), ...menuAndChannels]},
     ];
 }

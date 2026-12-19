@@ -406,10 +406,27 @@ describe("AdminTopbar — Channels nav row", () => {
             openMenu();
 
             expect(screen.queryByText("Channels")).toBeNull();
-            expect(screen.queryByText("Menu")).toBeNull();
             expect(screen.queryByText("Keeta")).toBeNull();
         }
     );
+
+    it.each([StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        "shows no Menu row in the nav drawer for role %s",
+        role => {
+            renderTopbar(role);
+            openMenu();
+
+            expect(screen.queryByText("Menu")).toBeNull();
+        }
+    );
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows the Menu row but not Channels to role %s", role => {
+        renderTopbar(role);
+        openMenu();
+
+        expect(screen.getByText("Menu")).toBeTruthy();
+        expect(screen.queryByText("Channels")).toBeNull();
+    });
 });
 
 // Keeta's open/closed state is a small pill per shop in the bar, from md up (KeetaStorePills has its own tests).

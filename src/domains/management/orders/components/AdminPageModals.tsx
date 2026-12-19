@@ -13,7 +13,7 @@ import AccountManagerScreen from '../../staff/components/AccountManagerScreen';
 import { WriteOffsScreen } from '../../writeoffs/components/WriteOffsScreen';
 import { MenuEditorScreen } from '../../menu-editor/components/MenuEditorScreen';
 import { AggregatorsScreen } from '../../aggregators/components/AggregatorsScreen';
-import { StaffRoles } from '../../../auth/types';
+import { StaffRoles, isManagerRole } from '../../../auth/types';
 
 type Props = {
     selectedBranch: IBranch | null;
@@ -102,11 +102,11 @@ export function AdminPageModals({
                 <WriteOffsScreen open={writeOffsOpen} onClose={onWriteOffsClose} branch={selectedBranch} role={role} />
             )}
 
-            {/* OWNER only, like the /api/admin/menu/** gate behind it: the flag alone is not enough, so a
-                stale open flag after a role change can never mount the screen. Its writes follow the
-                branch scope the provider holds. */}
-            {menuEditorOpen && role === StaffRoles.OWNER && (
-                <MenuEditorScreen open={menuEditorOpen} onClose={onMenuEditorClose} />
+            {/* Manager and up: the flag alone is not enough, so a stale open flag after a role change can
+                never mount the screen. Only the OWNER gets the sections behind /api/admin/menu/**; everyone
+                else gets the Modifiers section alone. Its writes follow the branch scope the provider holds. */}
+            {menuEditorOpen && isManagerRole(role) && (
+                <MenuEditorScreen open={menuEditorOpen} onClose={onMenuEditorClose} modifiersOnly={role !== StaffRoles.OWNER} />
             )}
 
             {/* OWNER only, like the /api/keeta/admin/** gate behind it: the flag alone is not enough,

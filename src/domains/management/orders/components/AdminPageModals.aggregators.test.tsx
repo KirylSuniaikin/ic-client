@@ -125,7 +125,8 @@ describe("AdminPageModals Menu screen", () => {
         expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    // Managers get the screen too now (modifiers only): see AdminPageModals.menuEditor.test.tsx.
+    it.each([StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "mounts nothing for role %s even when the flag is open",
         role => {
             renderModals(false, role, undefined, true);

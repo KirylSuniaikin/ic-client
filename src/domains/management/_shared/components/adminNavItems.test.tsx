@@ -43,7 +43,7 @@ describe("buildAdminNavSections", () => {
             [
                 "New Order", "Shifts", "Order History", "Statistics", "Config",
                 "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
-                "Account Manager", "Task Board",
+                "Account Manager", "Task Board", "Menu",
                 // The dispatcher board (DELIVERY_SPEC.md §4), manager-and-up like Account
                 // Manager and behind the same class of backend gate.
                 "Delivery",
@@ -63,7 +63,7 @@ describe("buildAdminNavSections", () => {
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
         expect(labelsOf(sections).sort()).toEqual(
-            managerLabels.filter(l => l !== "Task Board" && l !== "Spoilage").sort()
+            managerLabels.filter(l => l !== "Task Board" && l !== "Spoilage" && l !== "Menu").sort()
         );
     });
 
@@ -199,15 +199,29 @@ describe("buildAdminNavSections", () => {
             expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()))).not.toContain("Keeta");
         });
 
-        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Menu and Channels", () => {
+        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Channels", () => {
             const owner = labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()));
             const superManager = labelsOf(buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers()));
 
-            expect(owner.filter(label => label !== "Channels" && label !== "Menu").sort()).toEqual(superManager.sort());
+            expect(owner.filter(label => label !== "Channels").sort()).toEqual(superManager.sort());
         });
     });
 
+    // A manager sees only the Modifiers section of the screen (the screen decides that); the nav row itself is
+    // manager-and-up. SUPER_MANAGER is asserted explicitly, as it shares every other manager row.
     describe("Menu", () => {
+        it.each([StaffRoles.OWNER, StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows Menu to role %s", role => {
+            const management = buildAdminNavSections(role, makeHandlers()).find(s => s.title === "Management");
+
+            expect(management?.items.map(item => item.label)).toContain("Menu");
+        });
+
+        it("puts Menu before Channels, after the other Management rows", () => {
+            const labels = buildAdminNavSections(StaffRoles.OWNER, makeHandlers()).find(s => s.title === "Management")?.items.map(item => item.label) ?? [];
+
+            expect(labels.slice(-2)).toEqual(["Menu", "Channels"]);
+        });
+
         it("puts Menu right before Channels in the Management section for an OWNER", () => {
             const management = buildAdminNavSections(StaffRoles.OWNER, makeHandlers()).find(s => s.title === "Management");
             const labels = management?.items.map(item => item.label) ?? [];
@@ -226,7 +240,7 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onMenuEditorOpen).toHaveBeenCalledTimes(1);
         });
 
-        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        it.each([StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
             "hides Menu from role %s",
             role => {
                 expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Menu");

@@ -806,3 +806,28 @@ describe("MenuEditorSections: the item editor's recipe and cost", () => {
         expect(mockFetchIngredients).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("MenuEditorSections: modifiersOnly", () => {
+    it("renders one plain, expanded Modifiers card and no other section", async () => {
+        render(<MenuEditorSections modifiersOnly />);
+
+        await screen.findByTestId("menu-modifier-groups");
+        expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Modifiers"]);
+        expect(screen.getByTestId("menu-section-modifiers")).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-modifiers-toggle")).toBeNull();
+        expect(screen.queryByTestId("menu-section-categories")).toBeNull();
+        expect(screen.queryByTestId("menu-section-items")).toBeNull();
+        expect(screen.queryByTestId("menu-section-ingredients")).toBeNull();
+    });
+
+    it("mounts none of the owner hooks: no menuAdmin call at all", async () => {
+        render(<MenuEditorSections modifiersOnly />);
+
+        await screen.findByTestId("menu-modifier-groups");
+
+        expect(menuAdminCalls()).toBe(0);
+        expect(mockFetchCategories).not.toHaveBeenCalled();
+        expect(mockFetchMenuItems).not.toHaveBeenCalled();
+        expect(mockFetchIngredients).not.toHaveBeenCalled();
+    });
+});

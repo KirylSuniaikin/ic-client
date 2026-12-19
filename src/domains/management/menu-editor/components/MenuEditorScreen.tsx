@@ -10,13 +10,15 @@ import { MenuEditorSections } from "./MenuEditorSections";
 interface MenuEditorScreenProps {
     open: boolean;
     onClose: () => void;
+    /** A manager's view: only the Modifiers section, and no call to an owner-only endpoint. */
+    modifiersOnly?: boolean;
 }
 
 /**
- * The owner's Menu screen: everything we sell (categories, items, modifiers, ingredients), and the one Sync to
- * channels button that sends it to every delivery channel. OWNER-only is decided by whoever mounts this.
+ * The Menu screen: for the owner everything we sell (categories, items, modifiers, ingredients) and the one Sync to
+ * channels button; with `modifiersOnly` just the Modifiers section. Who gets which is decided by whoever mounts this.
  */
-export function MenuEditorScreen({ open, onClose }: MenuEditorScreenProps): React.JSX.Element {
+export function MenuEditorScreen({ open, onClose, modifiersOnly = false }: MenuEditorScreenProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
 
     return (
@@ -28,9 +30,23 @@ export function MenuEditorScreen({ open, onClose }: MenuEditorScreenProps): Reac
             data-testid="menu-editor-screen"
         >
             <MenuNoticeProvider>
-                <MenuEditorBody onClose={onClose} title={t("screens.menu")} />
+                {modifiersOnly
+                    ? <ManagerMenuBody onClose={onClose} title={t("screens.menu")} />
+                    : <MenuEditorBody onClose={onClose} title={t("screens.menu")} />}
             </MenuNoticeProvider>
         </Dialog>
+    );
+}
+
+/** A manager's body: no channel sync (it reads owner-only endpoints), only the Modifiers section. */
+function ManagerMenuBody({ onClose, title }: { onClose: () => void; title: string }): React.JSX.Element {
+    return (
+        <>
+            <ManagementTopBar title={title} onBack={onClose} />
+            <Box sx={{ maxWidth: 1000, width: "100%", mx: "auto", px: { xs: 1.5, sm: 3 }, py: { xs: 1.5, sm: 2.5 }, boxSizing: "border-box" }}>
+                <MenuEditorSections modifiersOnly />
+            </Box>
+        </>
     );
 }
 
