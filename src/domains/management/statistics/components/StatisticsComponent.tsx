@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {Box, Button, CircularProgress} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {SectionTabs} from "../../_shared/components/SectionTabs";
@@ -12,9 +12,15 @@ import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import {StaffSummaryContent} from "../../shift/components/StaffSummaryContent";
 import PrepPlanTable from "./PrepPlanTable";
 import BusinessTab from "./business/BusinessTab";
+import type {BusinessView} from "./business/BusinessTab";
 import PricingCostCardsSection from "./PricingCostCardsSection";
 import MonthRangePickerPopover from "./business/MonthRangePickerPopover";
 import {useBusinessStats} from "../hooks/useBusinessStats";
+import {useBranchMonths} from "../hooks/useBranchMonths";
+import BranchMonthsOverview from "./business/BranchMonthsOverview";
+import {metricDef} from "../utils/branchMonthsMath";
+import type {OverviewMetric} from "../utils/branchMonthsMath";
+import {format} from "date-fns";
 import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
 import {PerformanceTab} from "./tabs/PerformanceTab";
 import {DeliveryTab} from "./tabs/DeliveryTab";
@@ -38,6 +44,21 @@ interface StatisticsComponentProps {
 }
 
 type StatsMode = "Performance" | "Business" | "Delivery" | "Consumption" | "Pricing" | "Reports" | "Shifts";
+
+/** Business opens on six months: comparing one figure across months is the point of its overview. */
+const BUSINESS_MONTHS_BACK = 5;
+
+/** The Business tab's own sections: the overview, then one per part of the full report. */
+type BusinessSection = "overview" | BusinessView;
+const BUSINESS_SECTIONS: { value: BusinessSection; label: string }[] = [
+    { value: "overview", label: "Overview" },
+    { value: "keyMetrics", label: "Key metrics" },
+    { value: "pnl", label: "Profit & loss" },
+    { value: "expenses", label: "Expenses" },
+    { value: "foodCost", label: "Food cost" },
+    { value: "spoilage", label: "Spoilage" },
+    { value: "channels", label: "Channels & fees" },
+];
 
 export default function StatisticsComponent({onClose, branchId, role}: StatisticsComponentProps): JSX.Element {
     // StatisticsComponent only receives a raw branchId string (not the full IBranch the
@@ -100,9 +121,26 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     const [dateRangeAnchorEl, setDateRangeAnchorEl] = useState<HTMLElement | null>(null);
     const [monthRangeAnchorEl, setMonthRangeAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Fetches on mount rather than on tab selection: the tab strip is cheap to switch and a
-    // report that reloads every time the owner glances away is worse than one extra request.
-    const businessStats = useBusinessStats();
+    // The Business tab loads nothing until it is first opened, and its overview comes from its own
+    // small endpoint. The full report (pivot, profit statement, stock reconciliation for every
+    // month of the range) waits until a section that reads it is opened, or the overview is asked
+    // for a figure only the profit statement has. Once loaded, each stays loaded.
+    const [businessSection, setBusinessSection] = useState<BusinessSection>("overview");
+    const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>("revenue");
+    const [businessOpened, setBusinessOpened] = useState<boolean>(false);
+    const [reportWanted, setReportWanted] = useState<boolean>(false);
+    const onBusiness = mode === "Business" && canSeeBusiness;
+    const needsReport = onBusiness
+        && (businessSection !== "overview" || !metricDef(overviewMetric).perBranch);
+    useEffect(() => {
+        if (onBusiness) setBusinessOpened(true);
+        if (needsReport) setReportWanted(true);
+    }, [onBusiness, needsReport]);
+    const loadsBusiness = canSeeBusiness && (businessOpened || onBusiness);
+    const loadsReport = canSeeBusiness && (reportWanted || needsReport);
+    const businessStats = useBusinessStats({enabled: loadsReport, monthsBack: BUSINESS_MONTHS_BACK});
+    const branchMonths = useBranchMonths(
+        format(businessStats.range.from, "yyyy-MM"), format(businessStats.range.to, "yyyy-MM"), loadsBusiness);
     const refreshBusinessStats = businessStats.refresh;
 
     // products.unit is a costing input (the per-gram / per-ml division of a batch ingredient's
@@ -113,8 +151,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         if (changed.unit === undefined) return;
         setCostCardsRefreshKey(k => k + 1);
         // OWNER only, as with onCostSaved: the Business Stats endpoint 403s everyone else.
-        if (role === StaffRoles.OWNER) void refreshBusinessStats();
-    }, [role, refreshBusinessStats]);
+        if (loadsReport) void refreshBusinessStats();
+    }, [loadsReport, refreshBusinessStats]);
 
     const joinedConsumptionBranchIds = multiScope.selected.map(b => b.id).join(",");
     // Vendor spend is business-wide by request: every branch, whatever the branch selector says.
@@ -162,7 +200,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
 
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden'}}>
-            {loading && (
+            {(loading || (mode === "Business" && (businessStats.loading || branchMonths.loading))) && (
                 <Box sx={{position: 'fixed', top: 64, right: 16, zIndex: 1500}}>
                     <CircularProgress size={24}/>
                 </Box>
@@ -307,10 +345,36 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             sellStats={sellStats}
                         />
                     )}
-                    {mode === "Business" && canSeeBusiness && (
+                    {onBusiness && (
+                        <Box sx={{mb: 1.5}}>
+                            <SectionTabs<BusinessSection>
+                                value={businessSection}
+                                onChange={setBusinessSection}
+                                ariaLabel="Business sections"
+                                options={BUSINESS_SECTIONS}
+                            />
+                        </Box>
+                    )}
+                    {onBusiness && businessSection === "overview" && (
+                        <BranchMonthsOverview
+                            data={branchMonths.data}
+                            loading={branchMonths.loading}
+                            failed={branchMonths.failed}
+                            metric={overviewMetric}
+                            onMetricChange={setOverviewMetric}
+                            profitAndLoss={businessStats.data?.profitAndLoss ?? null}
+                            profitAndLossLoading={businessStats.loading || !businessStats.loaded}
+                        />
+                    )}
+                    {onBusiness && businessSection !== "overview" && (
                         <BusinessTab
+                            // Keyed by section so each opens fresh rather than inheriting the last
+                            // one's collapsed state.
+                            key={businessSection}
+                            view={businessSection}
                             data={businessStats.data}
-                            loading={businessStats.loading}
+                            // Until the first answer the report is still on its way, not missing.
+                            loading={businessStats.loading || !businessStats.loaded}
                             onRefresh={businessStats.refresh}
                             channelSaving={businessStats.channelSaving}
                             channelErrors={businessStats.channelErrors}
@@ -353,7 +417,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             {canSeeCostCards && (
                                 <Box sx={{mt: 1}}>
                                     <PricingCostCardsSection
-                                        onCostSaved={role === StaffRoles.OWNER ? businessStats.refresh : undefined}
+                                        onCostSaved={loadsReport ? businessStats.refresh : undefined}
                                         refreshKey={costCardsRefreshKey}
                                     />
                                 </Box>
