@@ -9,6 +9,7 @@ import * as React from "react";
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import {useAuth} from "../domains/auth/context/AuthProvider";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
+import { setAuthToken } from "../shared/auth/authToken";
 const brandRed = "#E44B4C";
 const brandRedHover = "#CC4344";
 const brandGray = "#f3f3f3";
@@ -53,7 +54,7 @@ export function AuthPage() {
 
             login(data.token)
 
-            localStorage.setItem("jwt_token", data.token);
+            setAuthToken(data.token);
 
             navigate({ pathname: fromPathname, search: fromSearch }, {replace: true});
         } catch (e) {

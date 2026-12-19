@@ -3,6 +3,7 @@ import {createContext, useContext, useEffect, useState} from "react";
 import {jwtDecode} from "jwt-decode";
 import {AuthContextType, MyTokenPayload, StaffRoles} from "../types";
 import {getCurrentStaff} from "../../../shared/api/management";
+import {clearAuthToken, getAuthToken, setAuthToken} from "../../../shared/auth/authToken";
 
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
@@ -16,7 +17,7 @@ export function AuthProvider ({ children }:{children:React.ReactNode}) {
     const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
 
     useEffect(() => {
-        const token = localStorage.getItem('jwt_token');
+        const token = getAuthToken();
         if (token) {
             try {
                 const decoded = jwtDecode<MyTokenPayload>(token);
@@ -43,7 +44,7 @@ export function AuthProvider ({ children }:{children:React.ReactNode}) {
                 // out -- callers fall back to the username.
                 void refreshIdentityFromServer();
             } catch (error) {
-                localStorage.removeItem('jwt_token');
+                clearAuthToken();
                 setBranchId(null);
                 setRole(null);
                 setUsername(null);
@@ -70,7 +71,7 @@ export function AuthProvider ({ children }:{children:React.ReactNode}) {
     }
 
     const logout = () => {
-        localStorage.removeItem('jwt_token');
+        clearAuthToken();
         setBranchId(null);
         setUsername(null);
         setFullName(null);
@@ -80,7 +81,7 @@ export function AuthProvider ({ children }:{children:React.ReactNode}) {
     };
 
     const login = (token: string) => {
-        localStorage.setItem("jwt_token", token);
+        setAuthToken(token);
 
         const decoded = jwtDecode<MyTokenPayload>(token);
 

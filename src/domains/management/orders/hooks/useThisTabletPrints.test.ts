@@ -11,6 +11,12 @@ afterEach(() => {
 });
 
 describe("useThisTabletPrints", () => {
+    it("defaults to ON when nothing is stored", () => {
+        const { result } = renderHook(() => useThisTabletPrints());
+
+        expect(result.current[0]).toBe(true);
+    });
+
     it("starts from the stored value", () => {
         window.localStorage.setItem(THIS_TABLET_PRINTS_STORAGE_KEY, "false");
 

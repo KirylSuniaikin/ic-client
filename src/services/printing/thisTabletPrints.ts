@@ -1,4 +1,3 @@
-import { isKitchenShell } from "../../shared/platform/kitchenShell";
 import { logger } from "../../shared/utils/logger";
 
 export const THIS_TABLET_PRINTS_STORAGE_KEY: string = "ic_this_tablet_prints";
@@ -7,11 +6,9 @@ export type ThisTabletPrintsListener = (enabled: boolean) => void;
 
 const listeners = new Set<ThisTabletPrintsListener>();
 
-// Only the bundled Kitchen shell defaults to OFF: web and the legacy live-URL APK keep printing
-// exactly as before until someone stores an explicit choice.
-function defaultValue(): boolean {
-    return !isKitchenShell();
-}
+// Default is ON everywhere: the first tablet to connect holds the single SPP link, so no further
+// coordination is needed. A stored "true"/"false" wins.
+const DEFAULT_THIS_TABLET_PRINTS: boolean = true;
 
 export function getThisTabletPrints(): boolean {
     try {
@@ -21,7 +18,7 @@ export function getThisTabletPrints(): boolean {
     } catch (e) {
         logger.warn("Could not read the 'this tablet prints' setting, using the default:", e);
     }
-    return defaultValue();
+    return DEFAULT_THIS_TABLET_PRINTS;
 }
 
 export function setThisTabletPrints(enabled: boolean): void {

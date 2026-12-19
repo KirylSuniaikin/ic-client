@@ -1,9 +1,9 @@
-// Secure-storage gap (task F6): jwt_token lives in localStorage (AuthProvider, AuthPage, client.ts)
-// and no secure-storage/preferences plugin is installed, so a rooted or ADB-accessible tablet
-// exposes the token. Partly mitigated by workstation JWTs having no `exp`, which means they need
-// server-side revocation. The owner could later approve a Capacitor secure-storage plugin (e.g.
-// `capacitor-secure-storage-plugin`). No dependency is added here.
+// Inside the Kitchen shell the staff JWT is held in secure storage through shared/auth/authToken.ts;
+// web and the legacy live-URL APK still use localStorage.
+// Residual risk: the token lives in JS memory while the app runs. Workstation JWTs have no `exp`,
+// so they still need server-side revocation.
 import React, { useEffect } from "react";
+import { clearAuthToken } from "../../../shared/auth/authToken";
 import { useAuth } from "../../auth/context/AuthProvider";
 import { isKitchenShell } from "../../../shared/platform/kitchenShell";
 import { isKitchenAllowedRole } from "../kitchenRole";
@@ -23,7 +23,7 @@ function ActiveGates({ children }: KitchenShellGatesProps): React.JSX.Element {
     useEffect(() => {
         if (roleBlocked) {
             // Must hold even if the screen is never dismissed, so a reload cannot resume the session.
-            localStorage.removeItem("jwt_token");
+            clearAuthToken();
         }
     }, [roleBlocked]);
 

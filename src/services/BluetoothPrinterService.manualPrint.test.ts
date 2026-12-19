@@ -177,16 +177,17 @@ describe("printOrderManually — this tablet prints", () => {
 
 describe("connect() while the setting is flipped OFF mid-connection", () => {
     it("disconnects on completion and does not treat the link as connected", async () => {
+        // Turning the setting ON starts a connect on its own; hold that one in flight.
+        mockBehaviour.holdConnect = true;
         setThisTabletPrints(true);
         await flush();
-        mockBehaviour.holdConnect = true;
-        const connecting = bluetoothPrinterService.connect();
+        expect(mockPending.connect).toHaveLength(1);
         setThisTabletPrints(false);
         await flush();
         mockCalls.length = 0;
 
         mockPending.connect.splice(0).forEach((done) => done());
-        await connecting;
+        await flush();
 
         expect(mockCalls).toEqual(["disconnect"]);
         mockBehaviour.holdConnect = false;

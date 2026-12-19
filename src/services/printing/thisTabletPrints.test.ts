@@ -27,29 +27,29 @@ describe("getThisTabletPrints — default", () => {
         expect(getThisTabletPrints()).toBe(true);
     });
 
-    it("is OFF in the Kitchen shell", () => {
+    it("is ON in the Kitchen shell too: the first tablet to connect prints", () => {
         mockIsKitchenShell = true;
-        expect(getThisTabletPrints()).toBe(false);
+        expect(getThisTabletPrints()).toBe(true);
     });
 });
 
 describe("getThisTabletPrints — stored value", () => {
-    it("a stored 'true' wins over the Kitchen-shell default", () => {
+    it("a stored 'true' wins in the Kitchen shell", () => {
         mockIsKitchenShell = true;
         window.localStorage.setItem(THIS_TABLET_PRINTS_STORAGE_KEY, "true");
         expect(getThisTabletPrints()).toBe(true);
     });
 
-    it("a stored 'false' wins over the web default", () => {
+    it.each([false, true])("a stored 'false' wins (Kitchen shell: %s)", (inShell) => {
+        mockIsKitchenShell = inShell;
         window.localStorage.setItem(THIS_TABLET_PRINTS_STORAGE_KEY, "false");
         expect(getThisTabletPrints()).toBe(false);
     });
 
-    it("treats a malformed value as absent", () => {
+    it.each([false, true])("treats a malformed value as absent, so ON (Kitchen shell: %s)", (inShell) => {
+        mockIsKitchenShell = inShell;
         window.localStorage.setItem(THIS_TABLET_PRINTS_STORAGE_KEY, "yes");
         expect(getThisTabletPrints()).toBe(true);
-        mockIsKitchenShell = true;
-        expect(getThisTabletPrints()).toBe(false);
     });
 
     it("falls back to the default and warns when localStorage throws on read", () => {

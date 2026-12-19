@@ -4,6 +4,7 @@ import type { Order } from '../domains/order/types';
 import { buildTicketLines, resolveKitchenNote } from '../domains/menu/utils/orderLines';
 import { splitGrossVat } from '../shared/utils/decimalUtils';
 import { getThisTabletPrints, subscribeThisTabletPrints } from './printing/thisTabletPrints';
+import { CONNECT_TIMEOUT_MS, MONITOR_HEALTHY_INTERVAL_MS, nextMonitorDelayMs } from './printing/reconnectBackoff';
 
 function formatExternalId(id: string | number | null | undefined): string {
     if (!id) return "—";
@@ -41,8 +42,14 @@ export function splitTicketTotals(amountPaid: number): { net: string; vat: strin
 class BluetoothPrinterService {
     private mac: string = '2C:12:09:96:A3:96';
     private isConnected: boolean = false;
-    private monitorTimer?: ReturnType<typeof setInterval>;
+    private monitorTimer?: ReturnType<typeof setTimeout>;
     private manualPrintsInFlight: number = 0;
+    // Failed connect attempts in a row; drives the monitor backoff and the once-per-streak log.
+    private consecutiveFailures: number = 0;
+    // The single in-flight native connect, shared by every caller.
+    private connecting?: Promise<boolean>;
+    // Bumped on stop/restart so a tick that was already running never reschedules.
+    private monitorGeneration: number = 0;
 
     // AdminHomePage calls init/connect/startConnectionMonitor on every tablet and cannot be
     // changed, so this singleton is the only seam that keeps a non-printing tablet from opening
@@ -50,7 +57,7 @@ class BluetoothPrinterService {
     constructor() {
         subscribeThisTabletPrints((enabled) => {
             if (enabled) {
-                void this.startPrinting();
+                this.startPrinting().catch((e) => logger.warn("Starting the printer failed:", e));
             } else {
                 this.stopPrinting();
             }
@@ -58,16 +65,15 @@ class BluetoothPrinterService {
     }
 
     private async startPrinting(): Promise<void> {
+        // An explicit opt-in retries immediately instead of waiting out an old backoff.
+        this.consecutiveFailures = 0;
         await this.init();
         await this.connect();
         this.startConnectionMonitor();
     }
 
     private stopPrinting(): void {
-        if (this.monitorTimer) {
-            clearInterval(this.monitorTimer);
-            this.monitorTimer = undefined;
-        }
+        this.clearMonitor();
         this.releaseLink();
     }
 
@@ -123,42 +129,91 @@ class BluetoothPrinterService {
             logger.debug("Bluetooth connect skipped: this tablet does not print");
             return;
         }
-        await this.openConnection();
+        await this.ensureConnected();
     }
 
     // connect() minus the setting gate, so a manual one-off print can open the link while OFF.
-    private async openConnection(): Promise<void> {
+    // Never rejects: a busy, switched-off or out-of-range printer is an expected state.
+    private ensureConnected(): Promise<boolean> {
+        if (this.isConnected) return Promise.resolve(true);
+        if (this.connecting) return this.connecting;
+        if (!this.isNativeBridgeAvailable()) {
+            logger.debug("Bluetooth connect skipped: cordova bridge not available");
+            return Promise.resolve(false);
+        }
         logger.debug(`🔹 Connecting to ${this.mac}...`);
-        try {
-            if (!this.isNativeBridgeAvailable()) {
-                throw new Error("cordova bridge not available");
+        const attempt = this.attemptConnection();
+        this.connecting = attempt;
+        // Cleared here rather than inside the attempt: a plugin that calls back synchronously
+        // would otherwise settle before this assignment and leave a stale promise behind.
+        void attempt.then(() => {
+            if (this.connecting === attempt) this.connecting = undefined;
+        });
+        return attempt;
+    }
+
+    private attemptConnection(): Promise<boolean> {
+        return new Promise<boolean>((resolve) => {
+            let settled = false;
+            const settle = (ok: boolean): void => {
+                settled = true;
+                clearTimeout(timer);
+                resolve(ok);
+            };
+            const timer = setTimeout(() => {
+                if (settled) return;
+                this.recordFailure(new Error(`connect timed out after ${CONNECT_TIMEOUT_MS} ms`));
+                settle(false);
+            }, CONNECT_TIMEOUT_MS);
+
+            const onSuccess = (): void => {
+                // The setting can be flipped OFF while the connect is in flight; without this
+                // re-check the link would be left open on a non-printing tablet. A manual print
+                // connects on purpose while OFF, hence the counter. Also covers a success that
+                // arrives after the timeout.
+                if (!getThisTabletPrints() && this.manualPrintsInFlight === 0) {
+                    logger.debug("Connected, but this tablet no longer prints — disconnecting");
+                    this.releaseLink();
+                    if (!settled) settle(false);
+                    return;
+                }
+                this.recordSuccess();
+                if (!settled) settle(true);
+            };
+            const onFailure = (err: unknown): void => {
+                if (settled) return;
+                this.recordFailure(err);
+                settle(false);
+            };
+
+            try {
+                BluetoothSerial.connect(this.mac, onSuccess, onFailure);
+            } catch (e) {
+                onFailure(e);
             }
-            await new Promise<void>((resolve, reject) => {
-                BluetoothSerial.connect(
-                    this.mac,
-                    () => {
-                        // The setting can be flipped OFF while the connect is in flight; without
-                        // this re-check the link would be left open on a non-printing tablet.
-                        // A manual print connects on purpose while OFF, hence the counter.
-                        if (!getThisTabletPrints() && this.manualPrintsInFlight === 0) {
-                            logger.debug("Connected, but this tablet no longer prints — disconnecting");
-                            this.releaseLink();
-                            resolve();
-                            return;
-                        }
-                        this.isConnected = true;
-                        logger.debug("✅ Connected to printer via SPP");
-                        resolve();
-                    },
-                    (err) => {
-                        logger.error("❌ Connection failed:", err);
-                        this.isConnected = false;
-                        reject(err);
-                    }
-                );
-            });
-        } catch (e) {
-            logger.error("Connection error:", e);
+        });
+    }
+
+    private recordSuccess(): void {
+        this.isConnected = true;
+        if (this.consecutiveFailures > 0) {
+            logger.info("🖨️ Printer reconnected");
+        } else {
+            logger.debug("✅ Connected to printer via SPP");
+        }
+        this.consecutiveFailures = 0;
+    }
+
+    private recordFailure(err: unknown): void {
+        this.isConnected = false;
+        this.consecutiveFailures += 1;
+        if (this.consecutiveFailures === 1) {
+            logger.warn(
+                "🖨️ Printer unavailable (in use by another tablet, switched off or out of range). Will keep retrying quietly.",
+                err
+            );
+        } else {
+            logger.debug("Printer still unavailable:", err);
         }
     }
 
@@ -212,29 +267,67 @@ class BluetoothPrinterService {
         return result;
     }
 
-    startConnectionMonitor(intervalMs: number = 60000): void {
+    // intervalMs is the healthy cadence; after failures the delay follows the reconnect backoff.
+    startConnectionMonitor(intervalMs: number = MONITOR_HEALTHY_INTERVAL_MS): void {
         if (!getThisTabletPrints()) {
             logger.debug("Connection monitor skipped: this tablet does not print");
             return;
         }
-        if (this.monitorTimer) clearInterval(this.monitorTimer);
+        this.clearMonitor();
+        this.scheduleMonitor(this.monitorGeneration, intervalMs);
+    }
 
-        this.monitorTimer = setInterval(() => {
-            if (!this.isNativeBridgeAvailable()) {
-                return;
-            }
-            BluetoothSerial.isConnected(
-                () => logger.debug("✅ Still connected"),
-                async () => {
-                    logger.warn("🔴 Lost connection, reconnecting...");
-                    try {
-                        await this.connect();
-                    } catch (e) {
-                        logger.error("❌ Reconnect failed:", e);
-                    }
+    private clearMonitor(): void {
+        if (this.monitorTimer) {
+            clearTimeout(this.monitorTimer);
+            this.monitorTimer = undefined;
+        }
+        this.monitorGeneration += 1;
+    }
+
+    private scheduleMonitor(generation: number, intervalMs: number): void {
+        this.monitorTimer = setTimeout(() => {
+            void this.runMonitorTick(generation, intervalMs);
+        }, nextMonitorDelayMs(this.consecutiveFailures, intervalMs));
+    }
+
+    // Never rejects, and reschedules only if the monitor was not stopped or restarted meanwhile.
+    private async runMonitorTick(generation: number, intervalMs: number): Promise<void> {
+        try {
+            if (this.isNativeBridgeAvailable()) {
+                const connected = await this.probeConnection();
+                if (generation !== this.monitorGeneration) return;
+                if (connected) {
+                    this.isConnected = true;
+                    this.consecutiveFailures = 0;
+                } else {
+                    this.isConnected = false;
+                    await this.ensureConnected();
                 }
-            );
-        }, intervalMs);
+            }
+        } catch (e) {
+            logger.warn("Printer monitor tick failed:", e);
+        }
+        if (generation === this.monitorGeneration) {
+            this.scheduleMonitor(generation, intervalMs);
+        }
+    }
+
+    private probeConnection(): Promise<boolean> {
+        return new Promise<boolean>((resolve) => {
+            // A probe the bridge never answers must not freeze the monitor.
+            const timer = setTimeout(() => resolve(false), CONNECT_TIMEOUT_MS);
+            const done = (ok: boolean): void => {
+                clearTimeout(timer);
+                resolve(ok);
+            };
+            try {
+                BluetoothSerial.isConnected(() => done(true), () => done(false));
+            } catch (e) {
+                logger.warn("Printer connection probe failed:", e);
+                done(false);
+            }
+        });
     }
 
     async printVatReport(text: string): Promise<boolean> {
@@ -242,14 +335,9 @@ class BluetoothPrinterService {
             logger.warn("⚠️ Print skipped: this tablet is not the printing tablet");
             return false;
         }
-        if (!this.isConnected) {
-            logger.warn("⚠️ Printer not connected — trying to reconnect...");
-            try {
-                await this.connect();
-            } catch (e) {
-                logger.error("❌ Reconnect before print failed", e);
-                return false;
-            }
+        if (!(await this.ensureConnected())) {
+            logger.warn("⚠️ Print skipped: printer unavailable");
+            return false;
         }
 
         try {
@@ -300,15 +388,10 @@ class BluetoothPrinterService {
     }
 
     private async writeOrder(order: Order): Promise<boolean> {
-        if (!this.isConnected) {
-            logger.warn("⚠️ Printer not connected — trying to reconnect...");
-            try {
-                // The callers already decided this print may go ahead, so skip connect()'s gate.
-                await this.openConnection();
-            } catch (e) {
-                logger.error("❌ Reconnect before print failed", e);
-                return false;
-            }
+        // The callers already decided this print may go ahead, so skip connect()'s gate.
+        if (!(await this.ensureConnected())) {
+            logger.warn("⚠️ Print skipped: printer unavailable");
+            return false;
         }
 
         const ESC = "\x1B";

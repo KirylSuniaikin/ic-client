@@ -67,6 +67,13 @@ async function flush(): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
+// For tests on fake timers, where flush()'s setTimeout would never fire.
+async function flushMicrotasks(): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+        await Promise.resolve();
+    }
+}
+
 beforeEach(() => {
     mockCalls.length = 0;
     window.cordova = {};
@@ -75,6 +82,7 @@ beforeEach(() => {
 afterEach(() => {
     // Stops any monitor timer a flip to ON started.
     setThisTabletPrints(false);
+    jest.useRealTimers();
     window.localStorage.removeItem(THIS_TABLET_PRINTS_STORAGE_KEY);
     window.cordova = undefined;
 });
@@ -142,14 +150,20 @@ describe("BluetoothPrinterService — flipping the setting", () => {
     it("flip to ON runs init, connect and starts the monitor", async () => {
         setThisTabletPrints(false);
         mockCalls.length = 0;
-        const intervalSpy = jest.spyOn(global, "setInterval");
+        jest.useFakeTimers();
 
         setThisTabletPrints(true);
-        await flush();
+        await flushMicrotasks();
 
         expect(mockCalls).toEqual(["enable", "connect"]);
-        expect(intervalSpy).toHaveBeenCalledTimes(1);
-        intervalSpy.mockRestore();
+        expect(jest.getTimerCount()).toBe(1);
+
+        mockCalls.length = 0;
+        jest.advanceTimersByTime(60_000);
+        await flushMicrotasks();
+
+        expect(mockCalls).toEqual(["isConnected"]);
+        expect(jest.getTimerCount()).toBe(1);
     });
 
     it("flip to OFF stops the monitor and disconnects", async () => {
@@ -164,14 +178,19 @@ describe("BluetoothPrinterService — flipping the setting", () => {
     });
 
     it("after a flip to OFF the monitor no longer polls", async () => {
-        const clearSpy = jest.spyOn(global, "clearInterval");
+        jest.useFakeTimers();
         setThisTabletPrints(true);
-        await flush();
+        await flushMicrotasks();
+        expect(jest.getTimerCount()).toBe(1);
 
         setThisTabletPrints(false);
+        await flushMicrotasks();
+        mockCalls.length = 0;
+        jest.advanceTimersByTime(10 * 60_000);
+        await flushMicrotasks();
 
-        expect(clearSpy).toHaveBeenCalledTimes(1);
-        clearSpy.mockRestore();
+        expect(jest.getTimerCount()).toBe(0);
+        expect(mockCalls).not.toContain("isConnected");
     });
 
     it("flip to OFF without a native bridge makes no plugin call", async () => {

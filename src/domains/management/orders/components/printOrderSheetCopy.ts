@@ -2,8 +2,8 @@
 export const PRINT_ORDER_SHEET_COPY = {
     title: "Print order",
     switchLabel: "This tablet prints",
-    explanation: "Turn on only for the tablet connected to the printer. Orders print here automatically while it is on.",
+    explanation: "The first tablet to connect to the printer prints new orders automatically. Turn this off on tablets that should never print.",
     printButton: "Print this order",
     printing: "Printing…",
-    failed: "Could not print. Check the printer is on and in range, then try again.",
+    failed: "Could not print. The printer may be in use by another tablet, switched off or out of range. Check it, then try again.",
 } as const;

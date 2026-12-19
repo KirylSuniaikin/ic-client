@@ -499,6 +499,18 @@ describe("useAdminOrders — auto-print follows 'this tablet prints'", () => {
 
         expect(mockPrintOrder).toHaveBeenCalledTimes(1);
     });
+
+    it.each([NEW_ORDER_TOPIC, ORDER_UPDATES_TOPIC])("prints an order arriving on %s when nothing is stored (default ON)", async (topic) => {
+        await act(async () => {
+            renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        act(() => {
+            handlers[topic]({ body: JSON.stringify(order) } as unknown as IMessage);
+        });
+
+        expect(mockPrintOrder).toHaveBeenCalledTimes(1);
+    });
 });
 
 /**

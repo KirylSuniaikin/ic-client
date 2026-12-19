@@ -68,6 +68,20 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
+describe("PRINT_ORDER_SHEET_COPY", () => {
+    it("tells staff the first connected tablet prints and the failure line covers busy/out of range", () => {
+        expect(PRINT_ORDER_SHEET_COPY.explanation).toBe(
+            "The first tablet to connect to the printer prints new orders automatically. Turn this off on tablets that should never print."
+        );
+        expect(PRINT_ORDER_SHEET_COPY.explanation).toContain("first tablet");
+        expect(PRINT_ORDER_SHEET_COPY.failed).toBe(
+            "Could not print. The printer may be in use by another tablet, switched off or out of range. Check it, then try again."
+        );
+        expect(PRINT_ORDER_SHEET_COPY.failed).toContain("another tablet");
+        expect(PRINT_ORDER_SHEET_COPY.failed).toContain("out of range");
+    });
+});
+
 describe("PrintOrderSheet", () => {
     it("renders the title, order number, switch label, explanation and print button", () => {
         render(<PrintOrderSheet open order={makeOrder()} onClose={jest.fn()} />);

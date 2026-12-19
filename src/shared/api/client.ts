@@ -1,6 +1,7 @@
 import { logger } from "../utils/logger";
 import { applyClientPlatform } from "./clientPlatform";
 import { reportClientError } from "./telemetry";
+import { clearAuthToken, getAuthToken } from "../auth/authToken";
 // Served from a host under the storefront's own domain (a CNAME to Render) rather than
 // *.onrender.com: that is what makes the customer refresh cookie first-party, so it is
 // shared by the apex and www and no longer dropped by Safari's third-party cookie block.
@@ -160,7 +161,7 @@ export async function authFetch(
     headersWithoutAuth: RequestInit,
     options?: AuthFetchOptions
 ): Promise<Response> {
-    const token = localStorage.getItem("jwt_token");
+    const token = getAuthToken();
 
     const headers = new Headers(headersWithoutAuth?.headers);
 
@@ -190,7 +191,7 @@ export async function authFetch(
     if (response.status === 401) {
         logger.warn("Unauthorized");
         if (!options?.skipAuthRedirectOn401) {
-            localStorage.removeItem("jwt_token");
+            clearAuthToken();
             window.location.href = "/auth";
         }
         return Promise.reject(new Error("Unauthorized"));
