@@ -11,6 +11,7 @@ import { describeError } from "../../../_shared/utils/requestText";
 import type { UseModifierGroupsResult } from "../../hooks/useModifierGroups";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
 import { ModifierGroupRow } from "./ModifierGroupRow";
+import { ModifierGroupSheet } from "./ModifierGroupSheet";
 
 /** Which row opened the group sheet; the row outlives `open`, so the sheet keeps its content while it fades out. */
 interface GroupSheetState {
@@ -26,7 +27,6 @@ const getGroupId = (group: ModifierGroupSummaryTO): number => group.id;
 export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult }): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { ensureLoaded, status, includeArchived, groups, reorder } = list;
-    // Nothing renders the sheet yet; the state is the hand-over point for it.
     const [sheet, setSheet] = useState<GroupSheetState>({ open: false, groupId: null });
     const [actionError, setActionError] = useState<string | null>(null);
     // A reorder is possible only while the list is the live one, so the list locks (and the handles
@@ -118,6 +118,13 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
                     />
                 ))}
             </Box>
+
+            <ModifierGroupSheet
+                open={sheet.open}
+                groupId={sheet.groupId}
+                list={list}
+                onClose={() => setSheet(prev => ({ ...prev, open: false }))}
+            />
         </Box>
     );
 }

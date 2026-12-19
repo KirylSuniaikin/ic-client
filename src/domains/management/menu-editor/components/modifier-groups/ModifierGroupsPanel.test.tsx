@@ -3,10 +3,22 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
-import { fetchModifierGroups, reorderModifierGroups } from "../../../../../shared/api/modifierGroups";
+import {
+    createModifierGroup,
+    fetchModifierGroup,
+    fetchModifierGroups,
+    fetchModifierTargets,
+    reorderModifierGroups,
+} from "../../../../../shared/api/modifierGroups";
 import { MenuAdminApiError } from "../../types";
 import { useModifierGroups } from "../../hooks/useModifierGroups";
-import { CONVERTED_GROUPS, makeAttachment, makeModifierGroupSummary } from "../../modifierGroupFixtures.testutil";
+import {
+    CONVERTED_GROUPS,
+    makeAttachment,
+    makeModifierGroup,
+    makeModifierGroupSummary,
+    makeModifierTargets,
+} from "../../modifierGroupFixtures.testutil";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
 import { ModifierGroupsPanel } from "./ModifierGroupsPanel";
@@ -17,6 +29,9 @@ installPointerEvents();
 
 const mockFetch = jest.mocked(fetchModifierGroups);
 const mockReorder = jest.mocked(reorderModifierGroups);
+const mockFetchGroup = jest.mocked(fetchModifierGroup);
+const mockTargets = jest.mocked(fetchModifierTargets);
+const mockCreate = jest.mocked(createModifierGroup);
 
 const [DOUGH, GARLIC, EXTRAS, DRIZZLES, REMOVE] = CONVERTED_GROUPS;
 const OLD = makeModifierGroupSummary({ id: 9, name: "Old sauces", priority: 90, archived: true });
@@ -53,6 +68,12 @@ function textOf(testId: string): string {
 
 function rowIds(): string[] {
     return screen.getAllByTestId(/^modifier-group-open-/).map(row => row.getAttribute("data-testid")?.replace("modifier-group-open-", "") ?? "");
+}
+
+async function nameValue(): Promise<string> {
+    const field = await screen.findByTestId("menu-modifier-group-name");
+    if (!(field instanceof HTMLInputElement)) throw new Error("the name field is not an input");
+    return field.value;
 }
 
 function handleOf(id: number): HTMLButtonElement {
@@ -224,26 +245,48 @@ describe("ModifierGroupsPanel: reordering", () => {
 });
 
 describe("ModifierGroupsPanel: opening", () => {
-    it("records the row clicked as the group to open", async () => {
+    beforeEach(() => {
+        mockFetchGroup.mockImplementation(async (id: number) => makeModifierGroup({ ...(CONVERTED_GROUPS.find(group => group.id === id) ?? EXTRAS), options: [], warnings: [] }));
+        mockTargets.mockResolvedValue(makeModifierTargets());
+    });
+
+    it("opens the sheet on the row clicked and reads that group", async () => {
         await renderLoaded();
         const root = screen.getByTestId("menu-modifier-groups");
         expect(root.getAttribute("data-sheet-open")).toBe("false");
+        expect(screen.queryByTestId("menu-modifier-group-sheet")).toBeNull();
 
         fireEvent.click(screen.getByTestId("modifier-group-open-3"));
 
         expect(root.getAttribute("data-sheet-open")).toBe("true");
         expect(root.getAttribute("data-sheet-group")).toBe("3");
+        expect(await nameValue()).toBe("Extras");
+        expect(mockFetchGroup).toHaveBeenCalledWith(3);
     });
 
-    it("records New group as an open sheet with no group", async () => {
+    it("opens New group as an empty sheet, without reading a group", async () => {
         await renderLoaded();
         const root = screen.getByTestId("menu-modifier-groups");
 
-        fireEvent.click(screen.getByTestId("modifier-group-open-3"));
         fireEvent.click(screen.getByTestId("menu-modifier-groups-add"));
 
         expect(screen.getByTestId("menu-modifier-groups-add").textContent).toBe("New group");
         expect(root.getAttribute("data-sheet-open")).toBe("true");
         expect(root.getAttribute("data-sheet-group")).toBe("");
+        expect(await nameValue()).toBe("");
+        expect(mockFetchGroup).not.toHaveBeenCalled();
+    });
+
+    it("adds a created group to the list when the sheet saves it", async () => {
+        mockCreate.mockResolvedValue(makeModifierGroup({ id: 77, name: "Toppings", priority: 99, options: [], warnings: [] }));
+        await renderLoaded();
+
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-add"));
+        fireEvent.change(await screen.findByTestId("menu-modifier-group-name"), { target: { value: "Toppings" } });
+        fireEvent.click(screen.getByTestId("menu-modifier-group-save"));
+
+        await screen.findByTestId("modifier-group-row-77");
+        expect(rowIds()).toEqual(["1", "2", "3", "4", "5", "77"]);
+        await waitFor(() => expect(screen.getByTestId("menu-modifier-groups").getAttribute("data-sheet-open")).toBe("false"));
     });
 });

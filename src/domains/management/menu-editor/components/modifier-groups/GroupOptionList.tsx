@@ -1,0 +1,131 @@
+import * as React from "react";
+import { useState } from "react";
+import { Alert, Box, Button, Chip, Typography } from "@mui/material";
+import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import { useTranslation } from "react-i18next";
+import { DragHandle } from "../../../_shared/components/DragHandle";
+import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { useSortableList } from "../../../_shared/hooks/useSortableList";
+import { describeError } from "../../../_shared/utils/requestText";
+import { formatBd } from "../../../statistics/components/business/businessFormat";
+import type { ModifierOptionTO, PriceTO } from "../../modifierGroupTypes";
+
+interface GroupOptionListProps {
+    /** Live options in position order, then archived ones. */
+    options: readonly ModifierOptionTO[];
+    /** A REMOVE group: its options come from recipes, so the list gives way to a note. */
+    removeGroup: boolean;
+    /** The group's options are locked: no adding and no reordering. */
+    locked: boolean;
+    /** The sheet is read-only (archived) or saving. */
+    disabled: boolean;
+    /** Rejects with the refusal; the list is put back and the refusal shown. */
+    onReorder: (ids: number[]) => Promise<void>;
+}
+
+// Outside the component so the sortable list gets the same function on every render.
+const getOptionId = (option: ModifierOptionTO): number => option.id;
+
+/** "0.500", or "S 0.300 · M 0.400 · L 0.500" for a price per size. */
+export function priceSummary(prices: readonly PriceTO[]): string {
+    const sized = prices.filter(price => price.size !== null);
+    if (sized.length === 0) return formatBd(prices[0]?.price);
+    return sized.map(price => `${price.size} ${formatBd(price.price)}`).join(" · ");
+}
+
+/** The options of a group: live ones in order (drag to reorder), then archived ones. Opening and adding wait for the option sheet. */
+export function GroupOptionList({ options, removeGroup, locked, disabled, onReorder }: GroupOptionListProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const [actionError, setActionError] = useState<string | null>(null);
+    const live = options.filter(option => !option.archived);
+    const archived = options.filter(option => option.archived);
+    const order = useSortableList({
+        items: live,
+        getId: getOptionId,
+        onReorder: ids => {
+            setActionError(null);
+            return onReorder(ids);
+        },
+        onError: failure => setActionError(describeError(failure, t("common.requestFailed"))),
+        disabled: locked || disabled,
+    });
+
+    const row = (option: ModifierOptionTO, handle: React.ReactNode, rowRef?: (element: HTMLElement | null) => void): React.JSX.Element => (
+        <Box
+            key={option.id}
+            ref={rowRef}
+            data-testid={`modifier-group-option-${option.id}`}
+            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1, pr: 0.5, minWidth: 0 }}
+        >
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, wordBreak: "break-word" }}>{option.name}</Typography>
+                {option.nameAr && (
+                    <Typography variant="body2" dir="rtl" sx={{ color: ADMIN_TEXT_MUTED, textAlign: "left", wordBreak: "break-word" }}>
+                        {option.nameAr}
+                    </Typography>
+                )}
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, wordBreak: "break-word" }} data-testid={`modifier-group-option-price-${option.id}`}>
+                    {priceSummary(option.prices)}
+                </Typography>
+                {(option.isDefault || option.archived) && (
+                    <Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
+                        {option.isDefault && <Chip size="small" label={t("modifierGroups.sheet.defaultChip")} data-testid={`modifier-group-option-default-${option.id}`} />}
+                        {option.archived && (
+                            <Chip size="small" variant="outlined" label={t("common.archived")} data-testid={`modifier-group-option-archived-${option.id}`} />
+                        )}
+                    </Box>
+                )}
+            </Box>
+            {handle}
+        </Box>
+    );
+
+    return (
+        <Box data-testid="modifier-group-options">
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 0.75 }}>
+                <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, flexGrow: 1 }}>{t("modifierGroups.sheet.options")}</Typography>
+                {!removeGroup && !locked && !disabled && (
+                    // Inert until the option sheet is mounted.
+                    <Button size="small" startIcon={<AddRoundedIcon />} disabled sx={ADMIN_PILL_BUTTON_SX} data-testid="modifier-group-add-option">
+                        {t("modifierGroups.sheet.addOption")}
+                    </Button>
+                )}
+            </Box>
+
+            {removeGroup ? (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="modifier-group-options-remove-note">
+                    {t("modifierGroups.sheet.removeOptionsNote")}
+                </Typography>
+            ) : (
+                <>
+                    {actionError !== null && (
+                        <Alert severity="error" sx={{ mb: 1 }} data-testid="modifier-group-options-error">
+                            {actionError}
+                        </Alert>
+                    )}
+                    {options.length === 0 && (
+                        <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="modifier-group-options-empty">
+                            {t("modifierGroups.sheet.noOptions")}
+                        </Typography>
+                    )}
+                    <Box sx={{ display: "grid", gap: 0.75 }}>
+                        {order.items.map(option =>
+                            row(
+                                option,
+                                locked ? null : (
+                                    <DragHandle
+                                        {...order.handleProps(option.id)}
+                                        ariaLabel={t("common.dragHandle", { name: option.name })}
+                                        testId={`modifier-group-option-handle-${option.id}`}
+                                    />
+                                ),
+                                order.rowRef(option.id)
+                            )
+                        )}
+                        {archived.map(option => row(option, null))}
+                    </Box>
+                </>
+            )}
+        </Box>
+    );
+}

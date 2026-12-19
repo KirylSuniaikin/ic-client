@@ -959,3 +959,75 @@ describe("i18n menuAdmin namespace: the Group sheet strings, part 1", () => {
         }
     });
 });
+
+// The English the Group sheet asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W3B_ENGLISH = {
+    modifierGroups: {
+        sheet: {
+            addTitle: "Add group",
+            editTitle: "Edit group",
+            name: "Name",
+            nameAr: "Name (Arabic)",
+            loadFailed: "Could not load the group: {{error}}",
+            noLimit: "No limit",
+            pricingOne: "One price",
+            pricingPerSize: "Price per size",
+            addCategory: "Add category",
+            addItem: "Add item",
+            removeAttachment: "Remove {{name}}",
+            noOptions: "No options yet.",
+            defaultChip: "Default",
+            archiveMessage: "Archive “{{name}}”? It stops applying where it is attached. You can restore it later.",
+        },
+        warn: { title: "Save these changes?", confirm: "Save anyway", back: "Go back" },
+        validation: { sizeNeeded: "Keep at least one size." },
+    },
+};
+
+const MODIFIER_GROUPS_W3B_WORDING_FILES = [
+    "components/modifier-groups/ModifierGroupSheet.tsx",
+    "components/modifier-groups/GroupAppliesToField.tsx",
+    "components/modifier-groups/GroupOptionList.tsx",
+    "hooks/useModifierGroupForm.ts",
+];
+
+// Keys the sheet builds at run time (a template literal or a variable), which the file scan cannot see.
+const MODIFIER_GROUPS_W3B_BUILT_KEYS = [
+    "modifierGroups.locked.system",
+    "modifierGroups.locked.legacy",
+    "modifierGroups.locked.remove",
+    "modifierGroups.validation.minNeeded",
+    "modifierGroups.validation.maxBelowMin",
+    "modifierGroups.validation.maxBelowOne",
+    "modifierGroups.validation.perOptionBelowOne",
+    "modifierGroups.validation.perOptionAboveMax",
+    "modifierGroups.validation.sizeNeeded",
+];
+
+describe("i18n menuAdmin namespace: the Group sheet strings, part 2", () => {
+    it("ships the English strings the Group sheet's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W3B_ENGLISH);
+    });
+
+    it("interpolates the group name and the error in both languages", () => {
+        expect(i18n.t("modifierGroups.sheet.removeAttachment", { ns: "menuAdmin", lng: "en", name: "Drinks" })).toBe("Remove Drinks");
+        expect(i18n.t("modifierGroups.sheet.removeAttachment", { ns: "menuAdmin", lng: "ar", name: "Drinks" })).toContain("Drinks");
+        expect(i18n.t("modifierGroups.sheet.archiveMessage", { ns: "menuAdmin", lng: "ar", name: "Sauces" })).toContain("Sauces");
+        expect(i18n.t("modifierGroups.sheet.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W3B_BUILT_KEYS)("words the sheet's key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(MODIFIER_GROUPS_W3B_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
