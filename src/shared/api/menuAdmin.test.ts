@@ -735,7 +735,7 @@ describe("menuAdmin api: fetchAggregators refusals", () => {
 });
 
 describe("hasErrorCode", () => {
-    it("names the eight codes the contract lists", () => {
+    it("names the ten codes the contract lists", () => {
         expect([...MENU_ADMIN_ERROR_CODES]).toEqual([
             "NAME_TAKEN",
             "NAME_LOCKED",
@@ -745,6 +745,8 @@ describe("hasErrorCode", () => {
             "STALE_LIST",
             "PHOTO_HOSTING_OFF",
             "INVALID",
+            "BUILT_IN",
+            "TRANSLATE_FAILED",
         ]);
     });
 

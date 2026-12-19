@@ -3,7 +3,10 @@ import { authFetch, BASE_URL } from "./client";
 import {
     fetchStaffAddonAvailability,
     fetchStaffKeetaOptions,
+    fetchStaffOptionGroups,
+    previewStaffOptionAvailability,
     saveStaffAddonAvailability,
+    saveStaffOptionAvailability,
     setStaffKeetaOptionEnabled,
 } from "./staffModifiers";
 import { KeetaApiError } from "../../domains/management/keeta/types";
@@ -12,6 +15,8 @@ import {
     makeStaffAddonResult,
     makeStaffAddons,
     makeStaffKeetaGroups,
+    makeStaffOptionGroups,
+    makeStaffOptionResult,
 } from "../../domains/management/config/modifierAvailabilityFixtures.testutil";
 
 // Uses the manual mock at __mocks__/client.ts, like keeta.test.ts and menuAdmin.test.ts.
@@ -94,6 +99,56 @@ describe("staff addon availability", () => {
         const error = await caught(fetchStaffAddonAvailability());
 
         expect(error).toMatchObject({ message: "Access Denied", status: 403 });
+    });
+});
+
+describe("staff option availability", () => {
+    const request = { branchId: "b 1", allBranches: false, options: [{ optionId: 31, available: false }] };
+
+    it("GETs the option groups of a branch with the id URL-encoded", async () => {
+        const groups = makeStaffOptionGroups();
+        mockAuthFetch.mockResolvedValue(json(groups));
+
+        await expect(fetchStaffOptionGroups("b 1")).resolves.toEqual(groups);
+
+        expect(calledUrl()).toBe(`${BASE}/options?branchId=b%201`);
+        expect(calledInit().method).toBe("GET");
+    });
+
+    it.each([
+        ["saves", saveStaffOptionAvailability, `${BASE}/options`],
+        ["previews", previewStaffOptionAvailability, `${BASE}/options?dryRun=true`],
+    ])("%s with a JSON PUT and returns the result", async (_label, call, url) => {
+        const result = makeStaffOptionResult();
+        mockAuthFetch.mockResolvedValue(json(result));
+
+        await expect(call(request)).resolves.toEqual(result);
+
+        expect(calledUrl()).toBe(url);
+        expect(calledInit().method).toBe("PUT");
+        expect(new Headers(calledInit().headers).get("Content-Type")).toBe("application/json");
+        expect(sentBody()).toEqual(request);
+    });
+
+    it.each([
+        [404, "The option 9 was not found"],
+        [409, "The option 'Cheese' is archived"],
+        [422, "Send at least one option"],
+    ])("throws a %i refusal as a KeetaApiError carrying message and status", async (status, message) => {
+        mockAuthFetch.mockResolvedValue(json({ message }, status));
+
+        const error = await caught(saveStaffOptionAvailability(request));
+
+        expect(error).toBeInstanceOf(KeetaApiError);
+        expect(error).toMatchObject({ message, status });
+    });
+
+    it("throws a failed read as a KeetaApiError", async () => {
+        mockAuthFetch.mockResolvedValue(json({ message: "Forbidden" }, 403));
+
+        const error = await caught(fetchStaffOptionGroups("b"));
+
+        expect(error).toMatchObject({ message: "Forbidden", status: 403 });
     });
 });
 

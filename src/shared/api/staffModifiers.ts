@@ -9,6 +9,9 @@ import type {
     StaffAddonAvailabilityResultTO,
     StaffAddonAvailabilityTO,
     StaffKeetaOptionGroupTO,
+    StaffOptionAvailabilityRequest,
+    StaffOptionAvailabilityResultTO,
+    StaffOptionGroupTO,
 } from "../../domains/management/config/modifierAvailabilityTypes";
 
 const BASE = `${BASE_URL}/modifier-availability`;
@@ -20,6 +23,29 @@ export function fetchStaffAddonAvailability(): Promise<StaffAddonAvailabilityTO>
 /** One transaction for the whole batch; 404, 409 and 422 refusals are thrown with the server's message. */
 export function saveStaffAddonAvailability(request: StaffAddonAvailabilityRequest): Promise<StaffAddonAvailabilityResultTO> {
     return requestJson<StaffAddonAvailabilityResultTO>(`${BASE}/addons`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+    });
+}
+
+/** Live, enabled groups with their options as switched at one branch. */
+export function fetchStaffOptionGroups(branchId: string): Promise<StaffOptionGroupTO[]> {
+    return requestJson<StaffOptionGroupTO[]>(`${BASE}/options?branchId=${encodeURIComponent(branchId)}`, { method: "GET" });
+}
+
+/** One transaction; 400, 404, 409 and 422 refusals are thrown with the server's message. */
+export function saveStaffOptionAvailability(request: StaffOptionAvailabilityRequest): Promise<StaffOptionAvailabilityResultTO> {
+    return requestJson<StaffOptionAvailabilityResultTO>(`${BASE}/options`, {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+    });
+}
+
+/** Validates and answers the warnings; writes nothing (`requiredGroups` is empty). */
+export function previewStaffOptionAvailability(request: StaffOptionAvailabilityRequest): Promise<StaffOptionAvailabilityResultTO> {
+    return requestJson<StaffOptionAvailabilityResultTO>(`${BASE}/options?dryRun=true`, {
         method: "PUT",
         headers: JSON_HEADERS,
         body: JSON.stringify(request),

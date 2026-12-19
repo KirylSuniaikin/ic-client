@@ -72,7 +72,7 @@ function parseSuccess<T>(text: string, status: number): T {
     }
 }
 
-async function requestJson<T>(url: string, init: RequestInit): Promise<T> {
+export async function requestJson<T>(url: string, init: RequestInit): Promise<T> {
     const res = await authFetch(url, init);
     const text = await res.text();
     if (!res.ok) throw toApiError(res.status, parseJson(text));
@@ -104,7 +104,7 @@ async function requestVoid(url: string, init: RequestInit): Promise<void> {
     throw toApiError(res.status, parseJson(await res.text()));
 }
 
-function jsonBody(method: "POST" | "PUT", body: unknown): RequestInit {
+export function jsonBody(method: "POST" | "PUT", body: unknown): RequestInit {
     return { method, headers: JSON_HEADERS, body: JSON.stringify(body) };
 }
 

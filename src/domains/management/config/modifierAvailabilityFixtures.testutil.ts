@@ -5,6 +5,8 @@ import type {
     StaffExtraTO,
     StaffKeetaOptionGroupTO,
     StaffKeetaOptionTO,
+    StaffOptionAvailabilityResultTO,
+    StaffOptionGroupTO,
 } from "./modifierAvailabilityTypes";
 
 /** Builders for the staff modifier tests; `.testutil.ts` keeps CRA's testMatch from collecting it. */
@@ -27,6 +29,24 @@ export function makeStaffAddons(overrides: Partial<StaffAddonAvailabilityTO> = {
 
 export function makeStaffAddonResult(overrides: Partial<StaffAddonAvailabilityResultTO> = {}): StaffAddonAvailabilityResultTO {
     return { ...makeStaffAddons(), requiredGroups: [], ...overrides };
+}
+
+export function makeStaffOptionGroups(): StaffOptionGroupTO[] {
+    return [
+        {
+            groupId: 3,
+            groupName: "Extras",
+            options: [
+                { optionId: 31, name: "Extra cheese", available: true },
+                { optionId: 32, name: "Mushrooms", available: false },
+            ],
+        },
+        { groupId: 4, groupName: "Drizzles", options: [{ optionId: 41, name: "Ranch", available: true }] },
+    ];
+}
+
+export function makeStaffOptionResult(overrides: Partial<StaffOptionAvailabilityResultTO> = {}): StaffOptionAvailabilityResultTO {
+    return { groups: makeStaffOptionGroups(), warnings: [], requiredGroups: [], ...overrides };
 }
 
 export function makeStaffKeetaOption(overrides: Partial<StaffKeetaOptionTO> = {}): StaffKeetaOptionTO {

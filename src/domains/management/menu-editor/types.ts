@@ -378,6 +378,8 @@ export const MENU_ADMIN_ERROR_CODES = [
     "STALE_LIST",
     "PHOTO_HOSTING_OFF",
     "INVALID",
+    "BUILT_IN",
+    "TRANSLATE_FAILED",
 ] as const;
 export type MenuAdminErrorCode = (typeof MENU_ADMIN_ERROR_CODES)[number];
 
