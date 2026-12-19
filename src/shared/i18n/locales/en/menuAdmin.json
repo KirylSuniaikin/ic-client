@@ -551,6 +551,32 @@
     "chip": {
       "keetaOnly": "Keeta only",
       "off": "Off"
+    },
+    "option": {
+      "addTitle": "Add option",
+      "editTitle": "Edit option",
+      "name": "Name",
+      "nameAr": "Name (Arabic)",
+      "photo": "Photo",
+      "isNew": "Show a NEW badge",
+      "isDefault": "Selected by default",
+      "prices": "Prices and offering",
+      "priceSingle": "Price",
+      "sizeHeading": "Size",
+      "priceHeading": "Our price (BD)",
+      "keetaHeading": "Keeta price (BD)",
+      "offeredHeading": "Offered",
+      "priceLabel": "Our price, {{size}}",
+      "keetaLabel": "Keeta price, {{size}}",
+      "offeredLabel": "Offered, {{size}}",
+      "archiveTitle": "Archive option?",
+      "archiveMessage": "Archive “{{name}}”? It is no longer offered in its group. You can restore it later.",
+      "restoreTitle": "Restore option?",
+      "restoreMessage": "Restore “{{name}}”? It comes back to its group and is offered again.",
+      "validation": {
+        "sizeNeeded": "Offer at least one size.",
+        "defaultsAboveMax": "That would be more defaults than the group allows."
+      }
     }
   },
   "channels": {

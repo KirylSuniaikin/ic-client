@@ -1,6 +1,6 @@
 import * as React from "react";
-import { useState } from "react";
-import { Alert, Box, Button, Chip, Typography } from "@mui/material";
+import { useMemo, useState } from "react";
+import { Alert, Box, Button, ButtonBase, Chip, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import { useTranslation } from "react-i18next";
 import { DragHandle } from "../../../_shared/components/DragHandle";
@@ -8,19 +8,30 @@ import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } fr
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
-import type { ModifierOptionTO, PriceTO } from "../../modifierGroupTypes";
+import type { ModifierGroupSummaryTO, ModifierOptionTO, PriceTO } from "../../modifierGroupTypes";
+import type { OptionGroupContext } from "../../utils/modifierOptionDraft";
+import { ModifierOptionSheet } from "./ModifierOptionSheet";
 
 interface GroupOptionListProps {
     /** Live options in position order, then archived ones. */
     options: readonly ModifierOptionTO[];
-    /** A REMOVE group: its options come from recipes, so the list gives way to a note. */
-    removeGroup: boolean;
-    /** The group's options are locked: no adding and no reordering. */
-    locked: boolean;
+    /**
+     * The open group. A REMOVE group's options come from recipes, so its list gives way to a note; locked options
+     * mean no adding and no reordering, and the option sheet then edits the names only.
+     */
+    group: Pick<ModifierGroupSummaryTO, "id" | "kind" | "pricing" | "max" | "locked">;
     /** The sheet is read-only (archived) or saving. */
     disabled: boolean;
     /** Rejects with the refusal; the list is put back and the refusal shown. */
     onReorder: (ids: number[]) => Promise<void>;
+    /** The option sheet wrote an option (create, update, archive or restore). */
+    onOptionSaved: (option: ModifierOptionTO) => void;
+}
+
+interface OptionSheetState {
+    open: boolean;
+    /** null: a new option. */
+    optionId: number | null;
 }
 
 // Outside the component so the sortable list gets the same function on every render.
@@ -33,10 +44,22 @@ export function priceSummary(prices: readonly PriceTO[]): string {
     return sized.map(price => `${price.size} ${formatBd(price.price)}`).join(" · ");
 }
 
-/** The options of a group: live ones in order (drag to reorder), then archived ones. Opening and adding wait for the option sheet. */
-export function GroupOptionList({ options, removeGroup, locked, disabled, onReorder }: GroupOptionListProps): React.JSX.Element {
+/** The options of a group: live ones in order (drag to reorder), then archived ones. A row, or Add option, opens the option sheet. */
+export function GroupOptionList({ options, group, disabled, onReorder, onOptionSaved }: GroupOptionListProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
+    const removeGroup = group.kind === "REMOVE";
+    const locked = group.locked.options;
     const [actionError, setActionError] = useState<string | null>(null);
+    const [sheet, setSheet] = useState<OptionSheetState>({ open: false, optionId: null });
+    const sheetOption = sheet.optionId === null ? null : options.find(option => option.id === sheet.optionId) ?? null;
+    const otherDefaults = options.filter(option => !option.archived && option.isDefault && option.id !== sheet.optionId).length;
+    const context = useMemo<OptionGroupContext>(
+        () => ({ pricing: group.pricing, max: group.max, otherDefaults, locked: group.locked, kind: group.kind }),
+        [group.pricing, group.max, otherDefaults, group.locked, group.kind]
+    );
+    const openSheet = (optionId: number | null): void => setSheet({ open: true, optionId });
+    // Keeps optionId, so the sheet does not flip to "Add option" while it slides away.
+    const closeSheet = (): void => setSheet(prev => ({ ...prev, open: false }));
     const live = options.filter(option => !option.archived);
     const archived = options.filter(option => option.archived);
     const order = useSortableList({
@@ -57,7 +80,14 @@ export function GroupOptionList({ options, removeGroup, locked, disabled, onReor
             data-testid={`modifier-group-option-${option.id}`}
             sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1, pr: 0.5, minWidth: 0 }}
         >
-            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <ButtonBase
+                component="div"
+                onClick={() => openSheet(option.id)}
+                disabled={disabled}
+                focusRipple
+                data-testid={`modifier-group-option-open-${option.id}`}
+                sx={{ flexGrow: 1, minWidth: 0, display: "block", textAlign: "left", borderRadius: 2, p: 0.5 }}
+            >
                 <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, wordBreak: "break-word" }}>{option.name}</Typography>
                 {option.nameAr && (
                     <Typography variant="body2" dir="rtl" sx={{ color: ADMIN_TEXT_MUTED, textAlign: "left", wordBreak: "break-word" }}>
@@ -75,7 +105,7 @@ export function GroupOptionList({ options, removeGroup, locked, disabled, onReor
                         )}
                     </Box>
                 )}
-            </Box>
+            </ButtonBase>
             {handle}
         </Box>
     );
@@ -85,8 +115,7 @@ export function GroupOptionList({ options, removeGroup, locked, disabled, onReor
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 0.75 }}>
                 <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, flexGrow: 1 }}>{t("modifierGroups.sheet.options")}</Typography>
                 {!removeGroup && !locked && !disabled && (
-                    // Inert until the option sheet is mounted.
-                    <Button size="small" startIcon={<AddRoundedIcon />} disabled sx={ADMIN_PILL_BUTTON_SX} data-testid="modifier-group-add-option">
+                    <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => openSheet(null)} sx={ADMIN_PILL_BUTTON_SX} data-testid="modifier-group-add-option">
                         {t("modifierGroups.sheet.addOption")}
                     </Button>
                 )}
@@ -124,6 +153,14 @@ export function GroupOptionList({ options, removeGroup, locked, disabled, onReor
                         )}
                         {archived.map(option => row(option, null))}
                     </Box>
+                    <ModifierOptionSheet
+                        open={sheet.open}
+                        groupId={group.id}
+                        option={sheetOption}
+                        context={context}
+                        onSaved={onOptionSaved}
+                        onClose={closeSheet}
+                    />
                 </>
             )}
         </Box>

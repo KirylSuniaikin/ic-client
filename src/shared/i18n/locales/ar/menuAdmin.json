@@ -551,6 +551,32 @@
     "chip": {
       "keetaOnly": "كيتا فقط",
       "off": "متوقفة"
+    },
+    "option": {
+      "addTitle": "إضافة خيار",
+      "editTitle": "تعديل الخيار",
+      "name": "الاسم",
+      "nameAr": "الاسم (بالعربية)",
+      "photo": "الصورة",
+      "isNew": "عرض شارة جديد",
+      "isDefault": "محدد افتراضياً",
+      "prices": "الأسعار والعرض",
+      "priceSingle": "السعر",
+      "sizeHeading": "الحجم",
+      "priceHeading": "سعرنا (د.ب)",
+      "keetaHeading": "سعر كيتا (د.ب)",
+      "offeredHeading": "معروض",
+      "priceLabel": "سعرنا، {{size}}",
+      "keetaLabel": "سعر كيتا، {{size}}",
+      "offeredLabel": "معروض، {{size}}",
+      "archiveTitle": "أرشفة الخيار؟",
+      "archiveMessage": "أرشفة «{{name}}»؟ لن يُعرض بعد الآن في مجموعته. يمكنك استعادته لاحقاً.",
+      "restoreTitle": "استعادة الخيار؟",
+      "restoreMessage": "استعادة «{{name}}»؟ سيعود إلى مجموعته ويُعرض من جديد.",
+      "validation": {
+        "sizeNeeded": "اعرض حجماً واحداً على الأقل.",
+        "defaultsAboveMax": "هذا يتجاوز عدد الخيارات الافتراضية التي تسمح بها المجموعة."
+      }
     }
   },
   "channels": {

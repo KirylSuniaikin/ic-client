@@ -1031,3 +1031,47 @@ describe("i18n menuAdmin namespace: the Group sheet strings, part 2", () => {
         }
     });
 });
+
+// The English the Option sheet asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W4A_ENGLISH = {
+    modifierGroups: {
+        option: {
+            addTitle: "Add option",
+            editTitle: "Edit option",
+            isNew: "Show a NEW badge",
+            isDefault: "Selected by default",
+            priceSingle: "Price",
+            archiveMessage: "Archive “{{name}}”? It is no longer offered in its group. You can restore it later.",
+            validation: { sizeNeeded: "Offer at least one size.", defaultsAboveMax: "That would be more defaults than the group allows." },
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W4A_WORDING_FILES = [
+    "components/modifier-groups/ModifierOptionSheet.tsx",
+    "components/modifier-groups/OptionPriceFields.tsx",
+    "hooks/useModifierOptionForm.ts",
+];
+
+describe("i18n menuAdmin namespace: the Option sheet strings", () => {
+    it("ships the English strings the Option sheet's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W4A_ENGLISH);
+    });
+
+    it("interpolates the option name and the size in both languages", () => {
+        expect(i18n.t("modifierGroups.option.archiveMessage", { ns: "menuAdmin", lng: "ar", name: "Ranch" })).toContain("Ranch");
+        expect(i18n.t("modifierGroups.option.restoreMessage", { ns: "menuAdmin", lng: "ar", name: "Ranch" })).toContain("Ranch");
+        expect(i18n.t("modifierGroups.option.priceLabel", { ns: "menuAdmin", lng: "en", size: "M" })).toBe("Our price, M");
+        expect(i18n.t("modifierGroups.option.keetaLabel", { ns: "menuAdmin", lng: "ar", size: "M" })).toContain("M");
+        expect(i18n.t("modifierGroups.option.offeredLabel", { ns: "menuAdmin", lng: "ar", size: "M" })).toContain("M");
+    });
+
+    it.each(MODIFIER_GROUPS_W4A_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

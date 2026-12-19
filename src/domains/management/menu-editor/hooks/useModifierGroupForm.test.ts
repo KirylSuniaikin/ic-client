@@ -428,3 +428,39 @@ describe("useModifierGroupForm: reordering the options", () => {
         expect(result.current.reorderPending).toBe(false);
     });
 });
+
+describe("useModifierGroupForm: adopting an option the option sheet wrote", () => {
+    it("adds a new option last and patches the panel's option count", async () => {
+        const { result, patch } = setup(60);
+        await waitFor(() => expect(result.current.status).toBe("ready"));
+        const added = makeModifierOption({ id: 603, name: "Garlic", position: 30 });
+
+        act(() => result.current.adoptOption(added));
+
+        expect(result.current.options.map(option => option.id)).toEqual([601, 602, 603, 609]);
+        expect(patch).toHaveBeenCalledWith(expect.objectContaining({ id: 60, optionCount: 3 }));
+        expect(result.current.group?.optionCount).toBe(3);
+    });
+
+    it("replaces an updated option in place, keeping the unsaved draft", async () => {
+        const { result, patch } = setup(60);
+        await waitFor(() => expect(result.current.status).toBe("ready"));
+        act(() => result.current.setText("name", "Typed"));
+
+        act(() => result.current.adoptOption({ ...RANCH, name: "Ranch 2" }));
+
+        expect(result.current.options.find(option => option.id === 601)?.name).toBe("Ranch 2");
+        expect(result.current.draft.name).toBe("Typed");
+        expect(patch).toHaveBeenCalledWith(expect.objectContaining({ optionCount: 2 }));
+    });
+
+    it("moves an archived option behind the live ones and lowers the count", async () => {
+        const { result, patch } = setup(60);
+        await waitFor(() => expect(result.current.status).toBe("ready"));
+
+        act(() => result.current.adoptOption({ ...RANCH, archived: true }));
+
+        expect(result.current.options.map(option => option.id)).toEqual([602, 601, 609]);
+        expect(patch).toHaveBeenCalledWith(expect.objectContaining({ optionCount: 1 }));
+    });
+});

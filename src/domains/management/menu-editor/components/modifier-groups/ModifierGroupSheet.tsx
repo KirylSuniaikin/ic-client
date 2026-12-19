@@ -348,10 +348,10 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                         <Box sx={{ mb: 2 }}>
                             <GroupOptionList
                                 options={form.options}
-                                removeGroup={group.kind === "REMOVE"}
-                                locked={group.locked.options}
+                                group={group}
                                 disabled={locked}
                                 onReorder={form.reorderOptions}
+                                onOptionSaved={form.adoptOption}
                             />
                         </Box>
                     )}

@@ -57,6 +57,8 @@ export interface UseModifierGroupFormResult {
     options: ModifierOptionTO[];
     /** Rejects with the refusal (the list then shows it); STALE_LIST also reads the group again. */
     reorderOptions: (ids: number[]) => Promise<void>;
+    /** The option sheet saved, archived or restored an option: put the answer in the list and the panel's count. */
+    adoptOption: (option: ModifierOptionTO) => void;
     submitting: boolean;
     /** An option reorder is in flight: saving, archiving and restoring wait for it. */
     reorderPending: boolean;
@@ -257,6 +259,16 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
         [groupId]
     );
 
+    // The option sheet's write: the list and the panel's count follow it without a second read.
+    const adoptOption = (saved: ModifierOptionTO): void => {
+        const next = liveFirst([...options.filter(option => option.id !== saved.id), saved]);
+        setOptions(next);
+        if (group === null) return;
+        const optionCount = next.filter(option => !option.archived).length;
+        setGroup({ ...group, optionCount });
+        list.patch({ ...summaryOf(group), optionCount });
+    };
+
     const finish = (saved: ModifierGroupTO, kind: "created" | "saved" | "archived" | "restored"): void => {
         list.patch(summaryOf(saved));
         notify({ kind, name: saved.name, warnings: saved.warnings.map(warning => warning.message) });
@@ -382,6 +394,7 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
         readOnly,
         options,
         reorderOptions,
+        adoptOption,
         submitting,
         reorderPending,
         error,
