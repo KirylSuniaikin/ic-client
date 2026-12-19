@@ -33,6 +33,7 @@ import { RecipeGrid } from "../recipe/RecipeGrid";
 import { ItemBasicsCard } from "./ItemBasicsCard";
 import { ItemBranchesCard } from "./ItemBranchesCard";
 import { ItemChannelsCard } from "./ItemChannelsCard";
+import { ItemModifiersSheet } from "../modifier-groups/ItemModifiersSheet";
 import { ItemModifiersCard } from "./ItemModifiersCard";
 
 interface ItemEditorProps {
@@ -284,6 +285,7 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
     const keetaGroups = useKeetaGroupList();
     const keetaProductList = useKeetaProductList();
     const [linksSheet, setLinksSheet] = useState<{ open: boolean; product: KeetaProductTO | null }>({ open: false, product: null });
+    const [groupsSheetOpen, setGroupsSheetOpen] = useState(false);
     const hasKeetaProducts = keetaProducts.products.length > 0;
     const { ensureLoaded: ensureGroupsLoaded } = keetaGroups;
     useEffect(() => {
@@ -325,6 +327,8 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                         groups={keetaGroups.groups}
                         disabled={locked}
                         onEdit={editKeetaProduct}
+                        onEditGroups={() => setGroupsSheetOpen(true)}
+                        canEditGroups={group !== null}
                     />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField
@@ -402,6 +406,10 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                 groups={keetaGroups}
                 onClose={closeLinksSheet}
             />
+            {/* Mounted only while open, so the editor makes no modifier-group request until the owner asks. */}
+            {groupsSheetOpen && group !== null && (
+                <ItemModifiersSheet open itemGroupId={group.groupId} onClose={() => setGroupsSheetOpen(false)} />
+            )}
         </>
     );
 }

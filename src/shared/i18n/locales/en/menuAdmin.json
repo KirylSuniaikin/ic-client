@@ -311,7 +311,10 @@
       "none": "No choice group",
       "edit": "Edit, {{size}}",
       "keetaOnly": "Keeta only",
-      "noProduct": "Choice groups can be set once the item has a Keeta product, which is made from the saved item."
+      "noProduct": "Choice groups can be set once the item has a Keeta product, which is made from the saved item.",
+      "ourChannels": "Our channels",
+      "editGroups": "Edit modifier groups",
+      "saveFirst": "Save the item first, then its modifier groups can be edited."
     }
   },
   "recipe": {
@@ -620,6 +623,15 @@
         "maxBelowOne": "Enter a whole number, 1 or more.",
         "priceNeeded": "Enter a price for every size that is offered."
       }
+    },
+    "itemsPicker": {
+      "button": "Items",
+      "title": "Modifiers by item",
+      "search": "Search items",
+      "empty": "No items match.",
+      "loadFailed": "Could not load the items: {{error}}",
+      "customised": "Customised",
+      "groupCount": "Groups: {{n}}"
     }
   },
   "channels": {

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import "../../../../../shared/i18n";
 
 import { ItemEditor } from "./ItemEditor";
+import { ItemModifiersSheet } from "../modifier-groups/ItemModifiersSheet";
 import type { ItemWriteKind } from "../../hooks/useItemForm";
 import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
 import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
@@ -47,6 +48,8 @@ jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/management");
 // The Keeta selling time card reads its value when an existing item opens.
 jest.mock("../../../../../shared/api/keeta");
+// The sheet has its own tests; here only the entry is checked.
+jest.mock("../modifier-groups/ItemModifiersSheet");
 
 const mockFetchItem = jest.mocked(fetchMenuItem);
 const mockCreate = jest.mocked(createMenuItem);
@@ -258,6 +261,15 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 const GROUPS = [PEPPERONI, LOCKED, ARCHIVED, COMBO, SIDES, WRAP];
 
 beforeEach(() => {
+    jest.mocked(ItemModifiersSheet).mockImplementation(({ open, itemGroupId, onClose }) =>
+        open ? (
+            <div data-testid="stub-item-modifier-groups" data-item={itemGroupId}>
+                <button type="button" data-testid="stub-item-modifier-groups-close" onClick={onClose} />
+            </div>
+        ) : (
+            <></>
+        ),
+    );
     window.localStorage.clear();
     mockFetchItem.mockImplementation(async groupId => GROUPS.find(group => group.groupId === groupId) ?? PEPPERONI);
     mockCreate.mockResolvedValue(CREATED);
@@ -2384,5 +2396,27 @@ describe("ItemEditor: a warning in the cost", () => {
         await waitFor(() => expect(screen.queryByTestId("menu-ingredient-sheet")).toBeNull());
         expect(mockUpdateIngredient).not.toHaveBeenCalled();
         expect(screen.getAllByTestId(/^menu-recipe-row-\d+$/)).toHaveLength(2);
+    });
+});
+
+describe("ItemEditor: modifier groups sheet", () => {
+    it("opens the sheet for the item's group from Edit modifier groups, and closing returns to the editor", async () => {
+        await renderLoaded(10);
+        expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
+
+        click("menu-item-modifiers-edit-groups");
+
+        expect(screen.getByTestId("stub-item-modifier-groups").getAttribute("data-item")).toBe("10");
+        click("stub-item-modifier-groups-close");
+        await waitFor(() => expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull());
+        expect(screen.getByTestId("menu-item-name")).toBeTruthy();
+    });
+
+    it("shows the save-first line instead of the button for a new item, and never mounts the sheet", () => {
+        renderEditor();
+
+        expect(screen.queryByTestId("menu-item-modifiers-edit-groups")).toBeNull();
+        expect(screen.getByTestId("menu-item-modifiers-save-first").textContent).toBe("Save the item first, then its modifier groups can be edited.");
+        expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
     });
 });

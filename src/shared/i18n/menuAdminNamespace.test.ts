@@ -1168,3 +1168,51 @@ describe("i18n menuAdmin namespace: the Option sheet's recipe and branch strings
         }
     });
 });
+
+// The English the Items picker and the item editor's entry assert, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W5B_ENGLISH = {
+    modifierGroups: {
+        itemsPicker: {
+            button: "Items",
+            title: "Modifiers by item",
+            search: "Search items",
+            empty: "No items match.",
+            customised: "Customised",
+            groupCount: "Groups: {{n}}",
+        },
+    },
+    item: {
+        modifiers: {
+            ourChannels: "Our channels",
+            editGroups: "Edit modifier groups",
+            saveFirst: "Save the item first, then its modifier groups can be edited.",
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W5B_WORDING_FILES = [
+    "components/modifier-groups/ItemsPicker.tsx",
+    "components/modifier-groups/ModifierGroupsPanel.tsx",
+    "components/items/ItemModifiersCard.tsx",
+];
+
+describe("i18n menuAdmin namespace: the Items picker and the item editor's entry strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W5B_ENGLISH);
+    });
+
+    it("interpolates the group count and the load error in both languages", () => {
+        expect(i18n.t("modifierGroups.itemsPicker.groupCount", { ns: "menuAdmin", lng: "en", n: 5 })).toBe("Groups: 5");
+        expect(i18n.t("modifierGroups.itemsPicker.groupCount", { ns: "menuAdmin", lng: "ar", n: 5 })).toContain("5");
+        expect(i18n.t("modifierGroups.itemsPicker.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W5B_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

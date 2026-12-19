@@ -5,11 +5,14 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { DragHandle } from "../../../_shared/components/DragHandle";
-import { ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import type { UseModifierGroupsResult } from "../../hooks/useModifierGroups";
+import { useModifierTargets } from "../../hooks/useModifierTargets";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
+import { ItemModifiersSheet } from "./ItemModifiersSheet";
+import { ItemsPicker } from "./ItemsPicker";
 import { ModifierGroupRow } from "./ModifierGroupRow";
 import { ModifierGroupSheet } from "./ModifierGroupSheet";
 
@@ -29,6 +32,11 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
     const { ensureLoaded, status, includeArchived, groups, reorder } = list;
     const [sheet, setSheet] = useState<GroupSheetState>({ open: false, groupId: null });
     const [actionError, setActionError] = useState<string | null>(null);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    // The item whose sheet is open (or fading out); null until one was picked.
+    const [itemSheet, setItemSheet] = useState<{ open: boolean; itemGroupId: number | null }>({ open: false, itemGroupId: null });
+    const targets = useModifierTargets();
+    const { ensureLoaded: ensureTargetsLoaded, reload: reloadTargets } = targets;
     // A reorder is possible only while the list is the live one, so the list locks (and the handles
     // disappear) while archived rows are shown.
     const order = useSortableList({
@@ -59,6 +67,17 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
                     />
                     <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>{t("common.showArchived")}</Typography>
                 </Box>
+                <Button
+                    variant="outlined"
+                    onClick={() => {
+                        ensureTargetsLoaded();
+                        setPickerOpen(true);
+                    }}
+                    sx={ADMIN_PILL_BUTTON_SX}
+                    data-testid="menu-modifier-groups-items"
+                >
+                    {t("modifierGroups.itemsPicker.button")}
+                </Button>
                 <Button
                     variant="contained"
                     disableElevation
@@ -118,6 +137,25 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
                     />
                 ))}
             </Box>
+
+            <ItemsPicker
+                open={pickerOpen}
+                targets={targets}
+                onClose={() => setPickerOpen(false)}
+                onPick={itemGroupId => {
+                    setPickerOpen(false);
+                    setItemSheet({ open: true, itemGroupId });
+                }}
+            />
+            {itemSheet.itemGroupId !== null && (
+                <ItemModifiersSheet
+                    open={itemSheet.open}
+                    itemGroupId={itemSheet.itemGroupId}
+                    onClose={() => setItemSheet(prev => ({ ...prev, open: false }))}
+                    // So the picker's "Customised" mark follows the save.
+                    onSaved={() => void reloadTargets()}
+                />
+            )}
 
             <ModifierGroupSheet
                 open={sheet.open}

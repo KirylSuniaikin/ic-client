@@ -10,20 +10,29 @@ import {
     fetchModifierTargets,
     reorderModifierGroups,
 } from "../../../../../shared/api/modifierGroups";
+import * as menuAdminApi from "../../../../../shared/api/menuAdmin";
+import * as keetaApi from "../../../../../shared/api/keeta";
 import { MenuAdminApiError } from "../../types";
 import { useModifierGroups } from "../../hooks/useModifierGroups";
 import {
     CONVERTED_GROUPS,
     makeAttachment,
     makeModifierGroup,
+    makeItemModifiers,
     makeModifierGroupSummary,
     makeModifierTargets,
 } from "../../modifierGroupFixtures.testutil";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
+import { setPhone } from "../../../purchases/components/testMedia";
+import { ItemModifiersSheet } from "./ItemModifiersSheet";
 import { ModifierGroupsPanel } from "./ModifierGroupsPanel";
 
 jest.mock("../../../../../shared/api/modifierGroups");
+jest.mock("../../../../../shared/api/menuAdmin");
+jest.mock("../../../../../shared/api/keeta");
+// The item sheet has its own tests; here only the hand-off is checked.
+jest.mock("./ItemModifiersSheet");
 
 installPointerEvents();
 
@@ -93,6 +102,15 @@ const BOXES = {
 const PRESS_Y = 25;
 
 beforeEach(() => {
+    jest.mocked(ItemModifiersSheet).mockImplementation(({ open, itemGroupId, onSaved }) =>
+        open ? (
+            <div data-testid="stub-item-sheet" data-item={itemGroupId}>
+                <button type="button" data-testid="stub-item-sheet-save" onClick={() => onSaved?.(makeItemModifiers({ itemGroupId }))} />
+            </div>
+        ) : (
+            <></>
+        ),
+    );
     mockFetch.mockImplementation(async (includeArchived: boolean) => (includeArchived ? [...CONVERTED_GROUPS, OLD] : [...CONVERTED_GROUPS]));
     stubPointerCapture();
     mockBoxes(BOXES);
@@ -288,5 +306,90 @@ describe("ModifierGroupsPanel: opening", () => {
         await screen.findByTestId("modifier-group-row-77");
         expect(rowIds()).toEqual(["1", "2", "3", "4", "5", "77"]);
         await waitFor(() => expect(screen.getByTestId("menu-modifier-groups").getAttribute("data-sheet-open")).toBe("false"));
+    });
+});
+
+describe("ModifierGroupsPanel: the Items picker", () => {
+    function pickerRows(): string[] {
+        return screen.queryAllByTestId(/^menu-modifier-items-row-/).map(row => row.getAttribute("data-testid")?.replace("menu-modifier-items-row-", "") ?? "");
+    }
+
+    it("reads the targets only when the picker opens, once, StrictMode included", async () => {
+        mockTargets.mockResolvedValue(makeModifierTargets());
+        await renderLoaded(true);
+        expect(mockTargets).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        await screen.findByTestId("menu-modifier-items-row-10");
+        fireEvent.click(screen.getByTestId("menu-modifier-items-row-10"));
+        await waitFor(() => expect(screen.queryByTestId("menu-modifier-items-picker")).toBeNull());
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        await screen.findByTestId("menu-modifier-items-row-10");
+
+        expect(mockTargets).toHaveBeenCalledTimes(1);
+    });
+
+    it("lists the items and marks the customised one", async () => {
+        mockTargets.mockResolvedValue(makeModifierTargets());
+        await renderLoaded();
+
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        await screen.findByTestId("menu-modifier-items-row-10");
+
+        expect(pickerRows()).toEqual(["10", "11", "20"]);
+        expect(screen.getByTestId("menu-modifier-items-customised-11")).toBeTruthy();
+        expect(screen.queryByTestId("menu-modifier-items-customised-10")).toBeNull();
+    });
+
+    it("closes the picker and opens the item sheet for the picked item", async () => {
+        mockTargets.mockResolvedValue(makeModifierTargets());
+        await renderLoaded();
+        expect(screen.queryByTestId("stub-item-sheet")).toBeNull();
+
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        fireEvent.click(await screen.findByTestId("menu-modifier-items-row-20"));
+
+        expect(screen.getByTestId("stub-item-sheet").getAttribute("data-item")).toBe("20");
+        await waitFor(() => expect(screen.queryByTestId("menu-modifier-items-picker")).toBeNull());
+    });
+
+    it("reads the targets again after a save, so the Customised mark follows", async () => {
+        mockTargets.mockResolvedValueOnce(makeModifierTargets());
+        await renderLoaded();
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        fireEvent.click(await screen.findByTestId("menu-modifier-items-row-10"));
+        const marked = makeModifierTargets();
+        mockTargets.mockResolvedValueOnce({ ...marked, items: marked.items.map(item => (item.itemGroupId === 10 ? { ...item, overridden: true } : item)) });
+
+        fireEvent.click(screen.getByTestId("stub-item-sheet-save"));
+        await waitFor(() => expect(mockTargets).toHaveBeenCalledTimes(2));
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+
+        expect(await screen.findByTestId("menu-modifier-items-customised-10")).toBeTruthy();
+    });
+
+    it("makes no call to the owner-only menuAdmin or keeta modules, so a manager can use it", async () => {
+        mockTargets.mockResolvedValue(makeModifierTargets());
+        await renderLoaded();
+
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        fireEvent.click(await screen.findByTestId("menu-modifier-items-row-10"));
+
+        const calls = [...Object.values(menuAdminApi), ...Object.values(keetaApi)]
+            .filter(jest.isMockFunction)
+            .reduce((total, mock) => total + mock.mock.calls.length, 0);
+        expect(calls).toBe(0);
+    });
+
+    it.each([
+        ["a phone", true],
+        ["a desktop", false],
+    ])("shows the Items button beside Add on %s", async (_label, phone) => {
+        setPhone(phone);
+        await renderLoaded();
+
+        expect(screen.getByTestId("menu-modifier-groups-items").textContent).toBe("Items");
+        expect(screen.getByTestId("menu-modifier-groups-add")).toBeTruthy();
+        setPhone(false);
     });
 });

@@ -18,6 +18,11 @@ import type { MenuCategory, NameError } from "./menuRules";
 /** The server refuses a group on a combo for now (422), so the picker never offers the category or its items. */
 const COMBO_CATEGORY = "Combo Deals" satisfies MenuCategory;
 
+/** Whether a category name is the built-in Combo Deals, which takes no modifier group. */
+export function isComboCategory(name: string): boolean {
+    return name === COMBO_CATEGORY;
+}
+
 /** What a confirm sheet on a group asks about. */
 export type GroupAction = "archive" | "restore";
 
