@@ -1216,3 +1216,43 @@ describe("i18n menuAdmin namespace: the Items picker and the item editor's entry
         }
     });
 });
+
+// The English the per-branch Config Modifiers block asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_AVAILABILITY_W7_ENGLISH = {
+    modifierAvailability: {
+        allBranches: "Applies to all branches",
+        appliesToBranch: "Applies to {{branch}}",
+        allBranchesSwitch: "All branches",
+        confirmTitle: "Save these changes?",
+        confirmSave: "Save anyway",
+        confirmBack: "Go back",
+        previewFailed: "Could not check the changes, nothing was saved: {{error}}",
+    },
+};
+
+const MODIFIER_AVAILABILITY_W7_WORDING_FILES = [
+    "../config/components/ModifiersAvailabilitySection.tsx",
+    "../config/components/ConfigComponent.tsx",
+    "../config/hooks/useModifierAvailability.ts",
+];
+
+describe("i18n menuAdmin namespace: the per-branch Config Modifiers strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_AVAILABILITY_W7_ENGLISH);
+    });
+
+    it("interpolates the branch and the error in both languages", () => {
+        expect(i18n.t("modifierAvailability.appliesToBranch", { ns: "menuAdmin", lng: "en", branch: "Al Hidd" })).toBe("Applies to Al Hidd");
+        expect(i18n.t("modifierAvailability.appliesToBranch", { ns: "menuAdmin", lng: "ar", branch: "Al Hidd" })).toContain("Al Hidd");
+        expect(i18n.t("modifierAvailability.previewFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_AVAILABILITY_W7_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file).filter(key => key.startsWith("modifierAvailability."));
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

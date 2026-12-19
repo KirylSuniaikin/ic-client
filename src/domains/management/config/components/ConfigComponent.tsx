@@ -27,6 +27,8 @@ import type {ModifierNotice} from "../modifierAvailabilityTypes";
 import {ModifiersAvailabilitySection, countModifierRows} from "./ModifiersAvailabilitySection";
 import {FoldableCard} from "../../_shared/components/FoldableCard";
 import {ModifierSaveNotices} from "./ModifierSaveNotices";
+import {ConfirmSheet} from "../../_shared/components/ConfirmSheet";
+import {useDryRunConfirm} from "../../menu-editor/hooks/useDryRunConfirm";
 
 interface ConfigComponentProps {
     isOpen: boolean;
@@ -71,8 +73,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     const loadSequence = useRef(0);
     const {t} = useTranslation("menuAdmin");
     // Modifier state lives here, not in its section: the whole screen is swapped for the loading indicator
-    // on a branch switch, and staged modifier changes must survive that (the data is global).
-    const modifiers = useModifierAvailability();
+    // on a branch switch, and staged modifier changes must survive that (the hook reloads its rows by branch id).
+    const modifiers = useModifierAvailability(scopedBranch.id);
+    const saveConfirm = useDryRunConfirm<boolean>();
     const [isSaving, setIsSaving] = useState(false);
     const [saveNotices, setSaveNotices] = useState<ModifierNotice[]>([]);
     // No count until the lists have loaded, and none after a failed load: a false "(0)" would read as "nothing to switch".
@@ -283,32 +286,43 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
 
     // Items first, then the modifiers; the screen closes only when every step was clean. A failed item
     // save stops the modifiers so a half-applied Save is never reported as done.
+    const saveAll = async (): Promise<boolean> => {
+        const itemFailure = await saveItems();
+        if (itemFailure !== null) {
+            setSaveNotices([itemFailure]);
+            return false;
+        }
+        const result = await modifiers.save();
+        setSaveNotices(result.notices);
+        if (result.ok) onClose();
+        return result.ok;
+    };
+
+    // The dry run goes first and nothing, items included, is written until a warning is confirmed.
     const handleSave = async (): Promise<void> => {
         if (isSaving) return;
         setIsSaving(true);
         setSaveNotices([]);
         try {
-            const itemFailure = await saveItems();
-            if (itemFailure !== null) {
-                setSaveNotices([itemFailure]);
-                return;
-            }
-            const result = await modifiers.save();
-            setSaveNotices(result.notices);
-            if (result.ok) onClose();
+            await saveConfirm.run(async () => ({warnings: await modifiers.preview()}), saveAll);
+            // A failed preview or a refused confirm writes nothing; a failed commit has already reported itself.
         } finally {
             setIsSaving(false);
         }
     };
 
-    const handleToggleExtra = (id: number): void => {
-        setSaveNotices([]);
-        modifiers.toggleExtra(id);
-    };
+    useEffect(() => {
+        if (saveConfirm.error === null) return;
+        setSaveNotices([{
+            id: "preview",
+            severity: "error",
+            text: t("modifierAvailability.previewFailed", {error: saveConfirm.error}),
+        }]);
+    }, [saveConfirm.error, t]);
 
-    const handleToggleDrizzle = (id: number): void => {
+    const handleToggleOption = (id: number): void => {
         setSaveNotices([]);
-        modifiers.toggleDrizzle(id);
+        modifiers.toggleOption(id);
     };
 
     const handleToggleKeetaOption = (id: number): void => {
@@ -493,13 +507,14 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                         <Box sx={{ mt: 2 }}>
                             <FoldableCard title={t("modifierAvailability.heading")} foldable defaultExpanded={false} count={modifierRowCount} testId="config-modifiers-fold">
                                 <ModifiersAvailabilitySection
-                                    extras={modifiers.extras}
-                                    drizzles={modifiers.drizzles}
+                                    optionGroups={modifiers.optionGroups}
                                     keetaGroups={modifiers.keetaGroups}
+                                    branchName={scopedBranch.branchName}
+                                    allBranches={modifiers.allBranches}
                                     loadError={modifiers.loadError}
                                     disabled={isSaving}
-                                    onToggleExtra={handleToggleExtra}
-                                    onToggleDrizzle={handleToggleDrizzle}
+                                    onAllBranchesChange={modifiers.setAllBranches}
+                                    onToggleOption={handleToggleOption}
                                     onToggleKeetaOption={handleToggleKeetaOption}
                                 />
                             </FoldableCard>
@@ -535,6 +550,19 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                     </Box>
                 </>
             )}
+
+            <ConfirmSheet
+                open={saveConfirm.open}
+                title={t("modifierAvailability.confirmTitle")}
+                message={saveConfirm.warnings.map(warning => warning.message).join(" ")}
+                confirmLabel={t("modifierAvailability.confirmSave")}
+                cancelLabel={t("modifierAvailability.confirmBack")}
+                busy={saveConfirm.busy}
+                error={null}
+                onConfirm={saveConfirm.confirm}
+                onCancel={saveConfirm.cancel}
+                testId="config-modifier-confirm"
+            />
 
             <Dialog
                 open={pendingBranch !== null}

@@ -6,7 +6,7 @@ import ConfigComponent from "./ConfigComponent";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import { fetchBaseAppInfo } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
-import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
+import { fetchStaffOptionGroups, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import type { BaseAppInfoResponse } from "../../../order/types";
@@ -49,7 +49,7 @@ describe("ConfigComponent Penalties tab", () => {
         jest.clearAllMocks();
         mockFetchBaseAppInfo.mockResolvedValue({ menu: [] } as unknown as BaseAppInfoResponse);
         mockGetDoughInventory.mockResolvedValue({ S: 0, M: 0, L: 0, Brick: 0 } as unknown as DoughStatus);
-        jest.mocked(fetchStaffAddonAvailability).mockResolvedValue({ extras: [], drizzles: [] });
+        jest.mocked(fetchStaffOptionGroups).mockResolvedValue([]);
         jest.mocked(fetchStaffKeetaOptions).mockResolvedValue([]);
     });
 

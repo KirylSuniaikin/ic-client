@@ -1,24 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-    fetchStaffAddonAvailability,
     fetchStaffKeetaOptions,
-    saveStaffAddonAvailability,
+    fetchStaffOptionGroups,
+    previewStaffOptionAvailability,
+    saveStaffOptionAvailability,
     setStaffKeetaOptionEnabled,
 } from "../../../../shared/api/staffModifiers";
 import { describeError } from "../../_shared/utils/requestText";
-import type { KeetaRequiredGroupEffectTO, KeetaStatusChangeTO } from "../../keeta/types";
+import type { KeetaStatusChangeTO } from "../../keeta/types";
 import { describeStatusChange } from "../../keeta/utils/keetaStatusText";
+import type { WarningTO } from "../../menu-editor/types";
+import { requiredGroupSentence } from "../../menu-editor/utils/optionBranchPlan";
 import type {
     ModifierNotice,
     ModifierRow,
     ModifierSaveResult,
-    StaffDrizzleTO,
-    StaffExtraTO,
     StaffKeetaOptionGroupTO,
+    StaffOptionAvailabilityRequest,
+    StaffOptionGroupTO,
 } from "../modifierAvailabilityTypes";
 
 export interface KeetaOptionGroupRows {
+    groupId: number;
+    groupName: string;
+    options: ModifierRow[];
+}
+
+export interface OptionGroupRows {
     groupId: number;
     groupName: string;
     options: ModifierRow[];
@@ -28,14 +37,18 @@ export interface ModifierAvailability {
     loaded: boolean;
     loadError: string | null;
     saving: boolean;
-    extras: ModifierRow[];
-    drizzles: ModifierRow[];
+    /** For the branch the hook was given. */
+    optionGroups: OptionGroupRows[];
+    /** Global, read once. */
     keetaGroups: KeetaOptionGroupRows[];
+    allBranches: boolean;
+    setAllBranches(on: boolean): void;
     dirty: boolean;
     notices: ModifierNotice[];
-    toggleExtra(id: number): void;
-    toggleDrizzle(id: number): void;
+    toggleOption(id: number): void;
     toggleKeetaOption(id: number): void;
+    /** Dry run of the staged option rows; makes no call and answers [] when none is staged. */
+    preview(): Promise<WarningTO[]>;
     save(): Promise<ModifierSaveResult>;
     discard(): void;
 }
@@ -47,12 +60,12 @@ function row(prefix: string, id: number, name: string, enabled: boolean): Modifi
     return { key: `${prefix}-${id}`, id, name, enabled, originalEnabled: enabled };
 }
 
-function extraRows(extras: StaffExtraTO[]): ModifierRow[] {
-    return extras.map(extra => row("extra", extra.groupId, extra.name, extra.available));
-}
-
-function drizzleRows(drizzles: StaffDrizzleTO[]): ModifierRow[] {
-    return drizzles.map(drizzle => row("drizzle", drizzle.id, drizzle.name, drizzle.available));
+function optionGroupRows(groups: StaffOptionGroupTO[]): OptionGroupRows[] {
+    return groups.map(group => ({
+        groupId: group.groupId,
+        groupName: group.groupName,
+        options: group.options.map(option => row("option", option.optionId, option.name, option.available)),
+    }));
 }
 
 function keetaGroupRows(groups: StaffKeetaOptionGroupTO[]): KeetaOptionGroupRows[] {
@@ -75,7 +88,7 @@ function reset(rows: ModifierRow[]): ModifierRow[] {
     return rows.map(candidate => (isStaged(candidate) ? { ...candidate, enabled: candidate.originalEnabled } : candidate));
 }
 
-function resetGroups(groups: KeetaOptionGroupRows[]): KeetaOptionGroupRows[] {
+function resetGroups<G extends { options: ModifierRow[] }>(groups: G[]): G[] {
     return groups.map(group => ({ ...group, options: reset(group.options) }));
 }
 
@@ -89,61 +102,80 @@ function settle(groups: KeetaOptionGroupRows[], optionId: number, enabled: boole
     }));
 }
 
-function productNames(effect: KeetaRequiredGroupEffectTO): string {
-    return effect.products.map(product => product.displayName ?? product.code).join(", ");
-}
-
 /**
- * The staff Modifiers section's state: the loaded lists, the staged switches, and the one Save that sends them. It
- * lives in the screen that owns the Save button (a branch switch replaces the section while it reloads), and the
- * data is global, so it is read once and never again.
+ * The staff Modifiers section's state: the option groups of one branch, the Keeta-only list, the staged switches,
+ * and the one Save that sends them. It lives in the screen that owns the Save button (a branch switch replaces the
+ * section while it reloads). The option groups are read again on every branch change, with a sequence guard so a
+ * slow earlier answer cannot overwrite a newer one; the Keeta-only list is global and read once.
  */
-export function useModifierAvailability(): ModifierAvailability {
+export function useModifierAvailability(branchId: string): ModifierAvailability {
     const { t } = useTranslation("menuAdmin");
     const { t: tKeeta } = useTranslation("keetaAdmin");
-    const [loaded, setLoaded] = useState(false);
-    const [loadError, setLoadError] = useState<string | null>(null);
+    const [keetaLoaded, setKeetaLoaded] = useState(false);
+    const [optionsLoaded, setOptionsLoaded] = useState(false);
+    const [keetaError, setKeetaError] = useState<string | null>(null);
+    const [optionsError, setOptionsError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
-    const [extras, setExtras] = useState<ModifierRow[]>([]);
-    const [drizzles, setDrizzles] = useState<ModifierRow[]>([]);
+    const [optionGroups, setOptionGroups] = useState<OptionGroupRows[]>([]);
     const [keetaGroups, setKeetaGroups] = useState<KeetaOptionGroupRows[]>([]);
+    const [allBranches, setAllBranchesState] = useState(false);
     const [notices, setNotices] = useState<ModifierNotice[]>([]);
     const savingRef = useRef(false);
+    const optionSequence = useRef(0);
+    // What the last dry run already told the user, so the answer to the real write does not repeat it.
+    const shownMessages = useRef<string[]>([]);
     const translate = useRef(t);
     translate.current = t;
 
     useEffect(() => {
         let cancelled = false;
-        async function load(): Promise<void> {
-            const [addons, options] = await Promise.allSettled([fetchStaffAddonAvailability(), fetchStaffKeetaOptions()]);
-            if (cancelled) return;
-            if (addons.status === "fulfilled") {
-                setExtras(extraRows(addons.value.extras));
-                setDrizzles(drizzleRows(addons.value.drizzles));
+        fetchStaffKeetaOptions().then(
+            groups => {
+                if (cancelled) return;
+                setKeetaGroups(keetaGroupRows(groups));
+                setKeetaLoaded(true);
+            },
+            (failure: unknown) => {
+                if (cancelled) return;
+                setKeetaError(describeError(failure, translate.current("common.requestFailed")));
+                setKeetaLoaded(true);
             }
-            if (options.status === "fulfilled") setKeetaGroups(keetaGroupRows(options.value));
-            const failure = [addons, options].find(result => result.status === "rejected");
-            if (failure !== undefined && failure.status === "rejected") {
-                setLoadError(translate.current("modifierAvailability.loadFailed", {
-                    error: describeError(failure.reason, translate.current("common.requestFailed")),
-                }));
-            }
-            setLoaded(true);
-        }
-        void load();
+        );
         return () => {
             cancelled = true;
         };
     }, []);
 
-    const toggleExtra = useCallback((id: number): void => {
-        setNotices([]);
-        setExtras(prev => flip(prev, id));
-    }, []);
+    useEffect(() => {
+        const sequence = ++optionSequence.current;
+        setOptionsLoaded(false);
+        setAllBranchesState(false);
+        fetchStaffOptionGroups(branchId).then(
+            groups => {
+                if (sequence !== optionSequence.current) return;
+                setOptionGroups(optionGroupRows(groups));
+                setOptionsError(null);
+                setOptionsLoaded(true);
+            },
+            (failure: unknown) => {
+                if (sequence !== optionSequence.current) return;
+                setOptionsError(describeError(failure, translate.current("common.requestFailed")));
+                setOptionsLoaded(true);
+            }
+        );
+        return () => {
+            // Unmount, or a newer read: this answer is stale.
+            optionSequence.current++;
+        };
+    }, [branchId]);
 
-    const toggleDrizzle = useCallback((id: number): void => {
+    const loaded = keetaLoaded && optionsLoaded;
+    const failure = optionsError ?? keetaError;
+    const loadError = loaded && failure !== null ? t("modifierAvailability.loadFailed", { error: failure }) : null;
+
+    const toggleOption = useCallback((id: number): void => {
         setNotices([]);
-        setDrizzles(prev => flip(prev, id));
+        setOptionGroups(prev => prev.map(group => ({ ...group, options: flip(group.options, id) })));
     }, []);
 
     const toggleKeetaOption = useCallback((id: number): void => {
@@ -151,14 +183,36 @@ export function useModifierAvailability(): ModifierAvailability {
         setKeetaGroups(prev => prev.map(group => ({ ...group, options: flip(group.options, id) })));
     }, []);
 
+    const setAllBranches = useCallback((on: boolean): void => {
+        setNotices([]);
+        setAllBranchesState(on);
+    }, []);
+
     const discard = useCallback((): void => {
         setNotices([]);
-        setExtras(reset);
-        setDrizzles(reset);
+        setAllBranchesState(false);
+        setOptionGroups(resetGroups);
         setKeetaGroups(resetGroups);
     }, []);
 
-    const dirty = extras.some(isStaged) || drizzles.some(isStaged) || keetaGroups.some(group => group.options.some(isStaged));
+    const stagedOptions = optionGroups.flatMap(group => group.options).filter(isStaged);
+    const dirty = stagedOptions.length > 0 || keetaGroups.some(group => group.options.some(isStaged));
+
+    function optionRequest(): StaffOptionAvailabilityRequest {
+        return {
+            branchId,
+            allBranches,
+            options: stagedOptions.map(option => ({ optionId: option.id, available: option.enabled })),
+        };
+    }
+
+    const preview = async (): Promise<WarningTO[]> => {
+        shownMessages.current = [];
+        if (stagedOptions.length === 0) return [];
+        const answer = await previewStaffOptionAvailability(optionRequest());
+        shownMessages.current = answer.warnings.map(warning => warning.message);
+        return answer.warnings;
+    };
 
     function optionNotice(option: ModifierRow, severity: ModifierNotice["severity"], text: string): ModifierNotice {
         return {
@@ -187,34 +241,33 @@ export function useModifierAvailability(): ModifierAvailability {
         }
     }
 
-    async function saveBatch(): Promise<ModifierNotice[] | null> {
-        const request = {
-            extras: extras.filter(isStaged).map(extra => ({ groupId: extra.id, available: extra.enabled })),
-            drizzles: drizzles.filter(isStaged).map(drizzle => ({ id: drizzle.id, available: drizzle.enabled })),
-        };
-        if (request.extras.length === 0 && request.drizzles.length === 0) return [];
-        const result = await saveStaffAddonAvailability(request);
-        setExtras(extraRows(result.extras));
-        setDrizzles(drizzleRows(result.drizzles));
-        return result.requiredGroups.map(effect => ({
+    async function saveBatch(): Promise<ModifierNotice[]> {
+        if (stagedOptions.length === 0) return [];
+        const result = await saveStaffOptionAvailability(optionRequest());
+        setOptionGroups(optionGroupRows(result.groups));
+        setAllBranchesState(false);
+        const required: ModifierNotice[] = result.requiredGroups.map(effect => ({
             id: `required-${effect.groupId}`,
             severity: "warning",
-            text: tKeeta("modifiers.status.toast.requiredGroup", { products: productNames(effect) }),
+            text: requiredGroupSentence(effect, (key, values) => tKeeta(key, values)),
         }));
+        const late: ModifierNotice[] = result.warnings
+            .filter(warning => !shownMessages.current.includes(warning.message))
+            .map(warning => ({ id: `warning-${warning.code}-${warning.message}`, severity: "warning", text: warning.message }));
+        return [...required, ...late];
     }
 
     async function runSave(): Promise<ModifierSaveResult> {
         const collected: ModifierNotice[] = [];
         try {
-            const batchNotices = await saveBatch();
-            collected.push(...(batchNotices ?? []));
+            collected.push(...(await saveBatch()));
         } catch (error) {
-            const failure: ModifierNotice = {
+            const failed: ModifierNotice = {
                 id: "batch",
                 severity: "error",
                 text: t("modifierAvailability.saveFailed", { error: describeError(error, t("common.requestFailed")) }),
             };
-            return { ok: false, notices: [failure] };
+            return { ok: false, notices: [failed] };
         }
         for (const option of keetaGroups.flatMap(group => group.options).filter(isStaged)) {
             const notice = await saveKeetaOption(option);
@@ -239,7 +292,7 @@ export function useModifierAvailability(): ModifierAvailability {
     };
 
     return {
-        loaded, loadError, saving, extras, drizzles, keetaGroups, dirty, notices,
-        toggleExtra, toggleDrizzle, toggleKeetaOption, save, discard,
+        loaded, loadError, saving, optionGroups, keetaGroups, allBranches, setAllBranches, dirty, notices,
+        toggleOption, toggleKeetaOption, preview, save, discard,
     };
 }

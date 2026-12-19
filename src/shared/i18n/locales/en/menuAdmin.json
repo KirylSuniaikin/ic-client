@@ -662,6 +662,12 @@
   "modifierAvailability": {
     "heading": "Modifiers",
     "allBranches": "Applies to all branches",
+    "appliesToBranch": "Applies to {{branch}}",
+    "allBranchesSwitch": "All branches",
+    "confirmTitle": "Save these changes?",
+    "confirmSave": "Save anyway",
+    "confirmBack": "Go back",
+    "previewFailed": "Could not check the changes, nothing was saved: {{error}}",
     "extras": "Extras",
     "drizzles": "Drizzles",
     "keetaOnly": "Keeta-only options",

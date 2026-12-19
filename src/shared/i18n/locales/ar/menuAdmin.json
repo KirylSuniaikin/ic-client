@@ -662,6 +662,12 @@
   "modifierAvailability": {
     "heading": "الخيارات الإضافية",
     "allBranches": "ينطبق على جميع الفروع",
+    "appliesToBranch": "ينطبق على {{branch}}",
+    "allBranchesSwitch": "جميع الفروع",
+    "confirmTitle": "حفظ هذه التغييرات؟",
+    "confirmSave": "احفظ على أي حال",
+    "confirmBack": "رجوع",
+    "previewFailed": "تعذّر فحص التغييرات ولم يُحفظ شيء: {{error}}",
     "extras": "الإضافات",
     "drizzles": "رشّات الصوص",
     "keetaOnly": "خيارات كيتا فقط",

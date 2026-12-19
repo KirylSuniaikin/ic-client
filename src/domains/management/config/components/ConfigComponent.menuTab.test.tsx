@@ -9,8 +9,8 @@ import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementB
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import { fetchBaseAppInfo, updateAvailability } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
-import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
-import { makeStaffAddons, makeStaffDrizzle, makeStaffExtra } from "../modifierAvailabilityFixtures.testutil";
+import { fetchStaffOptionGroups, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
+import { makeStaffOptionGroups } from "../modifierAvailabilityFixtures.testutil";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import type { MenuItem } from "../../../menu/types";
@@ -129,7 +129,7 @@ beforeEach(() => {
     window.localStorage.clear();
     mockFetchBaseAppInfo.mockResolvedValue(baseInfo(MENU));
     mockGetDoughInventory.mockResolvedValue(DOUGH);
-    jest.mocked(fetchStaffAddonAvailability).mockResolvedValue({ extras: [], drizzles: [] });
+    jest.mocked(fetchStaffOptionGroups).mockResolvedValue([]);
     jest.mocked(fetchStaffKeetaOptions).mockResolvedValue([]);
     mockUpdateAvailability.mockResolvedValue("ok");
 });
@@ -175,14 +175,14 @@ describe("ConfigComponent — the Menu tab for every role", () => {
     });
 
     it("shows the Modifiers count once loaded, and none while loading or after a failed load", async () => {
-        jest.mocked(fetchStaffAddonAvailability).mockResolvedValue(
-            makeStaffAddons({ extras: [makeStaffExtra({ groupId: 1, name: "Extra cheese" })], drizzles: [makeStaffDrizzle({ id: 11, name: "Ranch" })] })
+        jest.mocked(fetchStaffOptionGroups).mockResolvedValue(
+            makeStaffOptionGroups().map(group => ({ ...group, options: group.options.slice(0, 1) }))
         );
         await renderLoadedConfig(StaffRoles.OWNER);
         await waitFor(() => expect(screen.getByTestId("config-modifiers-fold-count").textContent).toBe("(2)"));
         cleanup();
 
-        jest.mocked(fetchStaffAddonAvailability).mockRejectedValue(new Error("forbidden"));
+        jest.mocked(fetchStaffOptionGroups).mockRejectedValue(new Error("forbidden"));
         await renderLoadedConfig(StaffRoles.OWNER);
         await waitFor(() => expect(jest.mocked(fetchStaffKeetaOptions)).toHaveBeenCalledTimes(2));
         expect(screen.queryByTestId("config-modifiers-fold-count")).toBeNull();
