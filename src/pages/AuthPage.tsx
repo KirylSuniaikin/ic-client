@@ -9,6 +9,14 @@ import * as React from "react";
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import {useAuth} from "../domains/auth/context/AuthProvider";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
+import {jwtDecode} from "jwt-decode";
+import {MyTokenPayload, StaffRoles} from "../domains/auth/types";
+import {
+    AccountType,
+    AccountTypeSelector,
+    readStoredAccountType,
+    storeAccountType,
+} from "../domains/auth/components/AccountTypeSelector";
 const brandRed = "#E44B4C";
 const brandRedHover = "#CC4344";
 const brandGray = "#f3f3f3";
@@ -21,6 +29,7 @@ export function AuthPage() {
     const [errorMessage, setErrorMessage] = useState('');
     const [errorSnackBarOpen, setErrorSnackBarOpen] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [accountType, setAccountType] = useState<AccountType>(readStoredAccountType);
     const {login} = useAuth();
 
     const navigate = useNavigate();
@@ -36,6 +45,16 @@ export function AuthPage() {
 
     const logoImg = require('../assets/logo.png');
 
+    const handleAccountTypeChange = (next: AccountType) => {
+        setAccountType(next);
+        storeAccountType(next);
+    };
+
+    const showError = (message: string) => {
+        setErrorMessage(message);
+        setErrorSnackBarOpen(true);
+    };
+
     const handleLogin = async (e: React.FormEvent) => {
         setLoading(true);
         e.preventDefault();
@@ -48,6 +67,24 @@ export function AuthPage() {
                 const errorMessage = "Failed to login";
                 setErrorMessage(data.message ? data.message : errorMessage);
                 setErrorSnackBarOpen(true);
+                return;
+            }
+
+            // Decide before login()/localStorage so a mismatched account never becomes a session.
+            let tokenRole: StaffRoles;
+            try {
+                tokenRole = jwtDecode<MyTokenPayload>(data.token).role;
+            } catch {
+                localStorage.removeItem("jwt_token");
+                showError("Failed to login");
+                return;
+            }
+            const actualType: AccountType = tokenRole === StaffRoles.WORKSTATION ? "WORKSTATION" : "PERSONAL";
+            if (actualType !== accountType) {
+                localStorage.removeItem("jwt_token");
+                showError(actualType === "PERSONAL"
+                    ? "This is a personal account, switch to Personal account"
+                    : "This is a workstation account, switch to Workstation");
                 return;
             }
 
@@ -136,6 +173,8 @@ export function AuthPage() {
                         <Typography variant="body1" color="textSecondary" sx={{ mb: 4 }}>
                             Login to your Account
                         </Typography>
+
+                        <AccountTypeSelector value={accountType} onChange={handleAccountTypeChange} disabled={loading} />
 
                         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 

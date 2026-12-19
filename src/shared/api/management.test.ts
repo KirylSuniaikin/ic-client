@@ -24,6 +24,8 @@ import {
     putWorkingHours,
     updateStaffPayroll,
     downloadSalarySlip,
+    fetchMySalarySlips,
+    downloadMySalarySlip,
     getMonthlyShiftReport,
     getSalarySlipPreview,
     getCurrentStaff,
@@ -1335,6 +1337,58 @@ describe("downloadSalarySlip", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 409 }));
 
         await expect(downloadSalarySlip(5, "2026-07", slipForm())).rejects.toThrow("HTTP 409");
+    });
+});
+
+// ── fetchMySalarySlips / downloadMySalarySlip ─────────────────────────────────
+
+describe("fetchMySalarySlips", () => {
+    it("GETs /staff/me/salary_slips with no staff id and returns the list", async () => {
+        const slips = [{ yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" }];
+        mockAuthFetch.mockResolvedValueOnce(new Response(JSON.stringify(slips), { status: 200 }));
+
+        const result = await fetchMySalarySlips();
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url.endsWith("/staff/me/salary_slips")).toBe(true);
+        expect(init.method).toBe("GET");
+        expect(result).toEqual(slips);
+    });
+
+    it("throws on non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(fetchMySalarySlips()).rejects.toThrow("HTTP 403");
+    });
+});
+
+describe("downloadMySalarySlip", () => {
+    it("GETs /staff/me/salary_slip with only the yearMonth query param", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(new Blob(["%PDF-"], { type: "application/pdf" }), { status: 200 }));
+
+        await downloadMySalarySlip("2026-11");
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/staff/me/salary_slip?yearMonth=2026-11");
+        expect(url).not.toMatch(/staffId|id=/);
+        expect(init.method).toBe("GET");
+    });
+
+    it("reads the filename* from Content-Disposition, falling back to a deterministic name", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(new Blob(["%PDF-"]), {
+            status: 200,
+            headers: { "Content-Disposition": "attachment; filename*=UTF-8''Salary_Slip_Casey_Nov2026.pdf" },
+        }));
+        expect((await downloadMySalarySlip("2026-11")).filename).toBe("Salary_Slip_Casey_Nov2026.pdf");
+
+        mockAuthFetch.mockResolvedValueOnce(new Response(new Blob(["%PDF-"]), { status: 200 }));
+        expect((await downloadMySalarySlip("2026-11")).filename).toBe("Salary_Slip_2026-11.pdf");
+    });
+
+    it("throws on 404 (not issued)", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+        await expect(downloadMySalarySlip("2026-11")).rejects.toThrow("HTTP 404");
     });
 });
 

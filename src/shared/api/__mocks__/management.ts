@@ -24,7 +24,7 @@ import type {
     VendorTO
 } from "../../../domains/management/purchases/types";
 import type {
-    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload, ReportExportDownload
+    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, MySalarySlipTO, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload, ReportExportDownload
 } from '../management';
 import type {
     CancelViolationRequest,
@@ -233,6 +233,8 @@ export const updateStaffPayroll = jest.fn<Promise<StaffAdminTO>, [number, Update
 export const updateStaffDetails = jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffDetailsRequest]>();
 export const getSalarySlipPreview = jest.fn<Promise<SalarySlipForm>, [number, string, ShiftDateRange?]>();
 export const downloadSalarySlip = jest.fn<Promise<SalarySlipDownload>, [number, string, SalarySlipForm]>();
+export const fetchMySalarySlips = jest.fn<Promise<MySalarySlipTO[]>, []>();
+export const downloadMySalarySlip = jest.fn<Promise<SalarySlipDownload>, [string]>();
 export const downloadBusinessSheet = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<BusinessExportSection>?]>();
 export const downloadReportExport = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<ReportExportType>]>();
 

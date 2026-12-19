@@ -716,6 +716,35 @@ export async function downloadSalarySlip(
     return {blob, filename};
 }
 
+// The caller's OWN issued slips -- the backend takes the subject from the token, so no staff id is
+// ever sent. issuedAt is an ISO instant.
+export type MySalarySlipTO = {
+    yearMonth: string;
+    issuedAt: string;
+};
+
+export async function fetchMySalarySlips(): Promise<MySalarySlipTO[]> {
+    const res = await authFetch(BASE_URL + `/staff/me/salary_slips`, {
+        method: "GET",
+        headers: {Accept: "application/json"},
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export async function downloadMySalarySlip(yearMonth: string): Promise<SalarySlipDownload> {
+    const params = new URLSearchParams({yearMonth});
+    const res = await authFetch(BASE_URL + `/staff/me/salary_slip?${params}`, {
+        method: "GET",
+        headers: {Accept: "application/pdf"},
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
+        ?? `Salary_Slip_${yearMonth}.pdf`;
+    return {blob, filename};
+}
+
 export type ReportExportDownload = SalarySlipDownload;
 
 // One CSV for a single report, a ZIP for two or more; the server names the file.

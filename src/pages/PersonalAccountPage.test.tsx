@@ -71,6 +71,8 @@ jest.mock("../domains/management/shift/components/ShiftHomePage", () => ({
 import { connectSocket, socket } from "../shared/api/socket";
 import { getAllActiveOrders, getBaseAdminInfo } from "../shared/api/public";
 import BluetoothPrinterService from "../services/BluetoothPrinterService";
+import { fetchMyDiscipline, fetchMySalarySlips } from "../shared/api/management";
+import { makeRecord, makeViolation } from "../domains/management/discipline/testFixtures";
 import PersonalAccountPage from "./PersonalAccountPage";
 
 const audioCtor = jest.fn();
@@ -79,6 +81,7 @@ const wakeLockRequest = jest.fn();
 beforeEach(() => {
     jest.clearAllMocks();
     mockOrderDesk.calls = 0;
+    jest.mocked(fetchMyDiscipline).mockResolvedValue(makeRecord());
     Object.defineProperty(window, "Audio", { value: audioCtor, configurable: true, writable: true });
     Object.defineProperty(navigator, "wakeLock", { value: { request: wakeLockRequest }, configurable: true });
 });
@@ -144,6 +147,32 @@ describe("PersonalAccountPage navigation", () => {
         fireEvent.click(within(drawer).getByText("Shifts"));
 
         expect(screen.getByTestId("shift-home").getAttribute("data-staff-id")).toBe("31");
+    });
+});
+
+describe("PersonalAccountPage disciplinary box", () => {
+    it("is hidden when the cook has no active or pending violations", async () => {
+        render(<PersonalAccountPage />);
+        await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalled());
+
+        expect(screen.queryByTestId("my-discipline-box")).toBeNull();
+    });
+
+    it("is shown above the Shifts card and tapping it opens the profile popup", async () => {
+        jest.mocked(fetchMyDiscipline).mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 9 })] }));
+        render(<PersonalAccountPage />);
+        fireEvent.click(screen.getByText("close-profile-popup"));
+        expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("false");
+
+        const box = await screen.findByTestId("my-discipline-box");
+        // The Shifts view is open by default; close it so the launcher card renders.
+        fireEvent.click(screen.getByText("back-from-shifts"));
+        const order = box.compareDocumentPosition(screen.getByTestId("personal-shifts-card"));
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        fireEvent.click(box);
+
+        expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("true");
     });
 });
 
@@ -224,5 +253,23 @@ describe("PersonalAccountPage profile popup (auto-open once per entry)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open shifts" }));
 
         expect(screen.getByTestId("shift-home")).toBeTruthy();
+    });
+});
+
+describe("PersonalAccountPage salary slips", () => {
+    it("shows the My salary slips card and fetches nothing until it is opened", () => {
+        render(<PersonalAccountPage />);
+
+        expect(screen.getByTestId("personal-salary-slips-card")).toBeTruthy();
+        expect(jest.mocked(fetchMySalarySlips)).not.toHaveBeenCalled();
+    });
+
+    it("opens the sheet from the card and lists the issued slips", async () => {
+        jest.mocked(fetchMySalarySlips).mockResolvedValue([{ yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" }]);
+        render(<PersonalAccountPage />);
+
+        fireEvent.click(within(screen.getByTestId("personal-salary-slips-card")).getByRole("button", { name: "Open" }));
+
+        expect(await screen.findByTestId("my-salary-slip-2026-11")).toBeTruthy();
     });
 });

@@ -6,6 +6,8 @@ import {
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import DisciplineDrawer from "../../discipline/components/DisciplineDrawer";
+import MyDisciplineBox from "../../discipline/components/MyDisciplineBox";
+import MyProfileDrawer from "../../discipline/components/MyProfileDrawer";
 import ScoreBadge from "../../discipline/components/ScoreBadge";
 import type { StaffAdminTO } from "../../staff/types";
 import { useTeamRoster } from "../hooks/useTeamRoster";
@@ -14,6 +16,7 @@ import { formatTeamHours, type TeamRow } from "../utils/teamRows";
 export type TeamScreenProps = {
     branch: IBranch;
     role: StaffRoles | null;
+    userName: string;
 };
 
 function prettyRole(role: StaffRoles): string {
@@ -27,9 +30,10 @@ function ScoreCell({ row }: { row: TeamRow }): React.JSX.Element {
 
 const NAME_SX = { fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
-const TeamScreen: React.FC<TeamScreenProps> = ({ branch, role }) => {
+const TeamScreen: React.FC<TeamScreenProps> = ({ branch, role, userName }) => {
     const { rows, staff, loading, error, refresh } = useTeamRoster(branch);
     const [target, setTarget] = useState<StaffAdminTO | null>(null);
+    const [profileOpen, setProfileOpen] = useState<boolean>(false);
     const isDesktop = useMediaQuery("(min-width:600px)");
 
     let body: React.ReactNode;
@@ -91,7 +95,9 @@ const TeamScreen: React.FC<TeamScreenProps> = ({ branch, role }) => {
     return (
         <Container maxWidth="md" sx={{ py: { xs: 2, sm: 3 } }}>
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Team</Typography>
+            <MyDisciplineBox onOpen={() => setProfileOpen(true)} drawerOpen={profileOpen} />
             {body}
+            <MyProfileDrawer open={profileOpen} onClose={() => setProfileOpen(false)} userName={userName} role={role} />
             <DisciplineDrawer
                 open={target !== null}
                 target={target}

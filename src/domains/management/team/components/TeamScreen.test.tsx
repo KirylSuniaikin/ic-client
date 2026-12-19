@@ -21,6 +21,22 @@ jest.mock("../../discipline/components/DisciplineDrawer", () => ({
     default: mockDisciplineDrawer,
 }));
 
+function mockMyDisciplineBox({ onOpen, drawerOpen }: { onOpen: () => void; drawerOpen: boolean }): JSX.Element {
+    return <button data-testid="discipline-box-stub" data-drawer-open={String(drawerOpen)} onClick={onOpen}>box</button>;
+}
+jest.mock("../../discipline/components/MyDisciplineBox", () => ({
+    __esModule: true,
+    default: mockMyDisciplineBox,
+}));
+
+function mockMyProfileDrawer({ open, userName, role }: { open: boolean; userName: string; role: string | null }): JSX.Element {
+    return <div data-testid="my-profile-stub" data-open={String(open)} data-user-name={userName} data-role={String(role)} />;
+}
+jest.mock("../../discipline/components/MyProfileDrawer", () => ({
+    __esModule: true,
+    default: mockMyProfileDrawer,
+}));
+
 const branch: IBranch = { id: "b1", externalId: "e1", branchNo: 1, branchName: "Main", locale: "BH", latitude: null, longitude: null };
 
 function makeStaff(id: number, fullName: string): StaffAdminTO {
@@ -74,7 +90,7 @@ describe.each([
     it("should render people with score and hours in the right layout", () => {
         mockUseTeamRoster.mockReturnValue(state());
 
-        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} />);
+        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} userName="Mia Manager" />);
 
         expect(screen.getByTestId(layoutId)).toBeTruthy();
         expect(screen.getByText("Una Cook")).toBeTruthy();
@@ -85,7 +101,7 @@ describe.each([
     it("should show an empty state", () => {
         mockUseTeamRoster.mockReturnValue(state({ rows: [] }));
 
-        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} />);
+        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} userName="Mia Manager" />);
 
         expect(screen.getByText(/No team members/)).toBeTruthy();
     });
@@ -94,7 +110,7 @@ describe.each([
         const refresh = jest.fn();
         mockUseTeamRoster.mockReturnValue(state({ rows: [], error: "Response: 500", refresh }));
 
-        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} />);
+        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} userName="Mia Manager" />);
         fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
         expect(screen.getByText("Response: 500")).toBeTruthy();
@@ -104,16 +120,34 @@ describe.each([
     it("should open the discipline drawer for the tapped person", () => {
         mockUseTeamRoster.mockReturnValue(state());
 
-        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} />);
+        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} userName="Mia Manager" />);
         fireEvent.click(screen.getByTestId("team-row-2"));
 
         expect(screen.getByTestId("discipline-drawer-stub").getAttribute("data-target")).toBe("2");
     });
 
+    it("should open the own profile drawer from the discipline box, between the heading and the body", () => {
+        mockUseTeamRoster.mockReturnValue(state());
+
+        render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} userName="Mia Manager" />);
+        const box = screen.getByTestId("discipline-box-stub");
+        expect(screen.getByText("Team").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(box.compareDocumentPosition(screen.getByTestId(layoutId)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByTestId("my-profile-stub").getAttribute("data-open")).toBe("false");
+
+        fireEvent.click(box);
+
+        const drawer = screen.getByTestId("my-profile-stub");
+        expect(drawer.getAttribute("data-open")).toBe("true");
+        expect(drawer.getAttribute("data-user-name")).toBe("Mia Manager");
+        expect(drawer.getAttribute("data-role")).toBe(StaffRoles.MANAGER);
+        expect(box.getAttribute("data-drawer-open")).toBe("true");
+    });
+
     it("should not put any salary field in the DOM", () => {
         mockUseTeamRoster.mockReturnValue(state());
 
-        const { container } = render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} />);
+        const { container } = render(<TeamScreen branch={branch} role={StaffRoles.MANAGER} userName="Mia Manager" />);
 
         expect(container.textContent).not.toMatch(/600|salary|price/i);
     });

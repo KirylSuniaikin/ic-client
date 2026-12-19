@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { fetchMyDiscipline, fetchMyMonthHours } from "../../../../shared/api/management";
+import { fetchMyDiscipline, fetchMyMonthHours, fetchMySalarySlips } from "../../../../shared/api/management";
 import MyProfileDrawer from "./MyProfileDrawer";
 import { makeRecord, makeViolation } from "../testFixtures";
 import { StaffRoles } from "../../../auth/types";
@@ -252,6 +252,40 @@ describe("MyProfileDrawer — month-to-date hours", () => {
         rerender(<MyProfileDrawer open onClose={jest.fn()} userName="Casey" role={StaffRoles.COOK} />);
 
         await waitFor(() => expect(mockHours).toHaveBeenCalledTimes(2));
+    });
+});
+
+describe("MyProfileDrawer — salary slips entry", () => {
+    beforeEach(() => {
+        mockMine.mockResolvedValue(makeRecord());
+        mockHours.mockResolvedValue(HOURS);
+        jest.mocked(fetchMySalarySlips).mockReset();
+        jest.mocked(fetchMySalarySlips).mockResolvedValue([]);
+    });
+
+    it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.OWNER])("opens the salary slips sheet for %s", async (role) => {
+        render(<MyProfileDrawer open onClose={jest.fn()} userName="Casey" role={role} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "My salary slips" }));
+
+        expect(await screen.findByText("No salary slips yet")).toBeTruthy();
+        expect(jest.mocked(fetchMySalarySlips)).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([StaffRoles.REVIEWER, StaffRoles.WORKSTATION, null])("has no entry for %s", (role) => {
+        render(<MyProfileDrawer open onClose={jest.fn()} userName="Casey" role={role} />);
+
+        expect(screen.queryByRole("button", { name: "My salary slips" })).toBeNull();
+        expect(jest.mocked(fetchMySalarySlips)).not.toHaveBeenCalled();
+    });
+
+    it("works in the phone bottom sheet too", async () => {
+        stubMatchMedia(true);
+        renderDrawer();
+
+        fireEvent.click(screen.getByRole("button", { name: "My salary slips" }));
+
+        expect(await screen.findByText("No salary slips yet")).toBeTruthy();
     });
 });
 

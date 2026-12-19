@@ -53,11 +53,128 @@ function fillAndSubmitLogin(container: HTMLElement): void {
     fireEvent.click(screen.getByRole("button", { name: "Login" }));
 }
 
+// Unsigned, but structurally valid: jwtDecode only reads the payload segment.
+function tokenWithRole(role: string): string {
+    const b64 = (o: object): string => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+    return `${b64({ alg: "none", typ: "JWT" })}.${b64({ sub: "casey", role })}.sig`;
+}
+
+function mockLoginResponse(token: string): void {
+    // A fresh Response per call: a body can be read only once, and the retry test submits twice.
+    mockInitiateAuth.mockImplementation(async () => new Response(JSON.stringify({ token }), { status: 200 }));
+}
+
+const PERSONAL_MISMATCH = "This is a personal account, switch to Personal account";
+const WORKSTATION_MISMATCH = "This is a workstation account, switch to Workstation";
+
+function renderWithProbe(): { container: HTMLElement; login: AuthContextType["login"] } {
+    const login = jest.fn<void, [string]>();
+    mockUseAuth.mockReturnValue({ ...authValue(), login });
+    const { container } = render(
+        <MemoryRouter initialEntries={["/auth"]}>
+            <AuthPage />
+            <LocationProbe />
+        </MemoryRouter>
+    );
+    return { container, login };
+}
+
 describe("AuthPage", () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        localStorage.clear();
         mockUseAuth.mockReturnValue(authValue());
-        mockInitiateAuth.mockResolvedValue(new Response(JSON.stringify({ token: "jwt-token" }), { status: 200 }));
+        mockLoginResponse(tokenWithRole("COOK"));
+    });
+
+    it("restores the persisted account type on mount", () => {
+        localStorage.setItem("login_account_type", "WORKSTATION");
+        render(
+            <MemoryRouter initialEntries={["/auth"]}>
+                <AuthPage />
+            </MemoryRouter>
+        );
+        expect(screen.getByRole("button", { name: "Workstation" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("persists the choice when the selector changes", () => {
+        render(
+            <MemoryRouter initialEntries={["/auth"]}>
+                <AuthPage />
+            </MemoryRouter>
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Workstation" }));
+        expect(localStorage.getItem("login_account_type")).toBe("WORKSTATION");
+    });
+
+    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER", "REVIEWER"])(
+        "blocks a %s token when Workstation is chosen",
+        async role => {
+            localStorage.setItem("login_account_type", "WORKSTATION");
+            mockLoginResponse(tokenWithRole(role));
+            const { container, login } = renderWithProbe();
+
+            fillAndSubmitLogin(container);
+
+            expect(await screen.findByText(PERSONAL_MISMATCH)).not.toBeNull();
+            expect(login).not.toHaveBeenCalled();
+            expect(localStorage.getItem("jwt_token")).toBeNull();
+            expect(screen.getByTestId("location-probe").getAttribute("data-pathname")).toBe("/auth");
+        }
+    );
+
+    it("blocks a WORKSTATION token when Personal account is chosen", async () => {
+        mockLoginResponse(tokenWithRole("WORKSTATION"));
+        const { container, login } = renderWithProbe();
+
+        fillAndSubmitLogin(container);
+
+        expect(await screen.findByText(WORKSTATION_MISMATCH)).not.toBeNull();
+        expect(login).not.toHaveBeenCalled();
+        expect(localStorage.getItem("jwt_token")).toBeNull();
+        expect(screen.getByTestId("location-probe").getAttribute("data-pathname")).toBe("/auth");
+    });
+
+    it("logs a WORKSTATION token in when Workstation is chosen", async () => {
+        localStorage.setItem("login_account_type", "WORKSTATION");
+        const token = tokenWithRole("WORKSTATION");
+        mockLoginResponse(token);
+        const { container, login } = renderWithProbe();
+
+        fillAndSubmitLogin(container);
+
+        await waitFor(() => expect(login).toHaveBeenCalledWith(token));
+        expect(localStorage.getItem("jwt_token")).toBe(token);
+        expect(screen.getByTestId("location-probe").getAttribute("data-pathname")).toBe("/admin");
+    });
+
+    it("rejects an undecodable token without logging in", async () => {
+        mockLoginResponse("jwt-token");
+        const { container, login } = renderWithProbe();
+
+        fillAndSubmitLogin(container);
+
+        expect(await screen.findByText("Failed to login")).not.toBeNull();
+        expect(login).not.toHaveBeenCalled();
+        expect(localStorage.getItem("jwt_token")).toBeNull();
+        expect(screen.getByTestId("location-probe").getAttribute("data-pathname")).toBe("/auth");
+    });
+
+    it("lets the user switch the selector after a mismatch and log in", async () => {
+        localStorage.setItem("login_account_type", "WORKSTATION");
+        const { container, login } = renderWithProbe();
+
+        fillAndSubmitLogin(container);
+        await screen.findByText(PERSONAL_MISMATCH);
+        // The form stays locked until the submit handler's `finally` clears `loading`.
+        await waitFor(() =>
+            expect((screen.getByRole("button", { name: "Personal account" }) as HTMLButtonElement).disabled).toBe(false)
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Personal account" }));
+        fireEvent.click(screen.getByRole("button", { name: "Login" }));
+
+        await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
     });
 
     // review-feedback-D.md Issue 5: ProtectedRoute.tsx passes the FULL location (including

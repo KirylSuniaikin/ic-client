@@ -1,7 +1,8 @@
-import React from "react";
-import { Box, CircularProgress, Drawer, Typography, useMediaQuery } from "@mui/material";
-import type { StaffRoles } from "../../../auth/types";
-import theme from "../../../../shared/utils/theme";
+import React, { useState } from "react";
+import { Box, Button, CircularProgress, Drawer, Typography, useMediaQuery } from "@mui/material";
+import { StaffRoles } from "../../../auth/types";
+import theme, { BRAND_RED } from "../../../../shared/utils/theme";
+import MySalarySlipsSheet from "../../personal/components/MySalarySlipsSheet";
 import ResponsiveSheet, { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
 import { useMyMonthHours } from "../../personal/hooks/useMyMonthHours";
 import type { UseMyMonthHoursResult } from "../../personal/hooks/useMyMonthHours";
@@ -35,9 +36,14 @@ const DESKTOP_MAX_WIDTH = 560;
 type ProfileBodyProps = Pick<MyProfileDrawerProps, "userName" | "role"> & {
     discipline: UseStaffDisciplineResult;
     hours: UseMyMonthHoursResult;
+    onOpenSalarySlips: () => void;
 };
 
-const ProfileBody: React.FC<ProfileBodyProps> = ({ userName, role, discipline, hours }) => {
+// REVIEWER and WORKSTATION get 403 from the self-slip endpoints; neither normally sees this popup.
+const hasSalarySlips = (role: StaffRoles | null): boolean =>
+    role !== null && role !== StaffRoles.REVIEWER && role !== StaffRoles.WORKSTATION;
+
+const ProfileBody: React.FC<ProfileBodyProps> = ({ userName, role, discipline, hours, onOpenSalarySlips }) => {
     const { record } = discipline;
     const { active, pending } = partitionViolations(record?.violations ?? []);
 
@@ -50,6 +56,17 @@ const ProfileBody: React.FC<ProfileBodyProps> = ({ userName, role, discipline, h
                 activeCount={record === null ? null : active.length}
                 hours={hours.hours}
             />
+
+            {hasSalarySlips(role) && (
+                <Button
+                    onClick={onOpenSalarySlips}
+                    variant="outlined"
+                    fullWidth
+                    sx={{ mt: 2, textTransform: "none", fontWeight: 700, color: BRAND_RED, borderColor: BRAND_RED, borderRadius: "12px" }}
+                >
+                    My salary slips
+                </Button>
+            )}
 
             {discipline.error !== null && <ErrorText message={discipline.error} />}
             {hours.error !== null && <ErrorText message={hours.error} />}
@@ -111,17 +128,34 @@ const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userNa
     // data must not blank out mid-animation.
     const discipline = useMyDiscipline(open);
     const hours = useMyMonthHours(open);
-    const body = <ProfileBody userName={userName} role={role} discipline={discipline} hours={hours} />;
+    const [slipsOpen, setSlipsOpen] = useState<boolean>(false);
+    const body = (
+        <ProfileBody
+            userName={userName}
+            role={role}
+            discipline={discipline}
+            hours={hours}
+            onOpenSalarySlips={() => setSlipsOpen(true)}
+        />
+    );
+    // After the profile shell so it is the newest modal and paints above it.
+    const slipsSheet = hasSalarySlips(role)
+        ? <MySalarySlipsSheet open={open && slipsOpen} onClose={() => setSlipsOpen(false)} />
+        : null;
 
     if (!isMobile) {
         return (
-            <ResponsiveSheet open={open} onClose={onClose} maxWidth={DESKTOP_MAX_WIDTH}>
-                {body}
-            </ResponsiveSheet>
+            <>
+                <ResponsiveSheet open={open} onClose={onClose} maxWidth={DESKTOP_MAX_WIDTH}>
+                    {body}
+                </ResponsiveSheet>
+                {slipsSheet}
+            </>
         );
     }
 
     return (
+        <>
         <Drawer
             anchor="bottom"
             open={open}
@@ -143,6 +177,8 @@ const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userNa
                 {body}
             </Box>
         </Drawer>
+        {slipsSheet}
+        </>
     );
 };
 

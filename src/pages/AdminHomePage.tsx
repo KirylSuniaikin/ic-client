@@ -241,7 +241,7 @@ function AdminHomePage(): JSX.Element {
                 </Box>
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && showTeamPanel && branchForComponents && (
-                <TeamScreen branch={branchForComponents} role={role} />
+                <TeamScreen branch={branchForComponents} role={role} userName={fullName ?? username ?? ""} />
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && !isReviewer && showBoardPanel && (
                 <TaskBoardScreen
