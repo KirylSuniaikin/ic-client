@@ -31,7 +31,9 @@ import {
     toRemoveCustomizations,
     RemovedComponent,
 } from "../../utils/customizations";
-import { extrasCost, toppingsCost } from "../../utils/pricing";
+import { extrasCost, isFreePrice, toppingsCost } from "../../utils/pricing";
+import { newFirst } from "../../utils/newFirst";
+import { NewBadge } from "../NewBadge";
 
 
 const brandRed = "#E44B4C";
@@ -216,7 +218,7 @@ function PizzaPopup({
             : [...prev, {id: component.id, name: component.name}]);
     }
 
-    const ingrsForSize = extraIngredients.filter(ing => ing.size === selectedSize);
+    const ingrsForSize = newFirst(extraIngredients.filter(ing => ing.size === selectedSize));
 
     // Same pricing helper the cart's size toggle uses, so a line can never be priced one way
     // in the popup and another way once it is in the cart.
@@ -654,6 +656,7 @@ function PizzaPopup({
                                 key={ing.name}
                                 onClick={() => handleToggleIngr(ing.name)}
                                 sx={{
+                                    position: "relative",
                                     width: cardWidth(hidePhoto),
                                     flexShrink: 0,
                                     textAlign: "center",
@@ -673,6 +676,7 @@ function PizzaPopup({
                                     }
                                 }}
                             >
+                                {ing.is_new && <NewBadge />}
                                 {hidePhoto ? null : ingWithPhoto.photo ? (
                                     <img
                                         src={ingWithPhoto.photo as string}
@@ -709,7 +713,7 @@ function PizzaPopup({
                                     {localizeName(ing)}
                                 </Typography>
                                 <Typography variant="body2" sx={{mt: 0.5}}>
-                                    +{ingWithPhoto.price as number}
+                                    {isFreePrice(ingWithPhoto.price) ? t("pizzaPopup.free") : `+${ingWithPhoto.price as number}`}
                                 </Typography>
                             </Box>
                         );

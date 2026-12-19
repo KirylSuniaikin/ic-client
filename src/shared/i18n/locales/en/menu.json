@@ -12,6 +12,7 @@
   },
   "card": {
     "bestseller": "Bestseller",
+    "new": "NEW",
     "ramadanTime": "25 min",
     "soldOut": "SOLD OUT",
     "select": "SELECT"

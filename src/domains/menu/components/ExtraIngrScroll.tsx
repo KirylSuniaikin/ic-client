@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { useLocalizedItem } from "../../../shared/hooks/useLocalizedItem";
 import type { ExtraIngr } from "../types";
 import { cardWidth, useCardRowSx } from "./cardRowSx";
+import { isFreePrice } from "../utils/pricing";
+import { newFirst } from "../utils/newFirst";
+import { NewBadge } from "./NewBadge";
 
 const brandRed = "#E44B4C";
 
@@ -34,7 +37,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
                 {t("pizzaPopup.customize")}
             </Typography>
             <Box sx={rowSx}>
-                {ingredients.map((ing) => {
+                {newFirst(ingredients).map((ing) => {
                     const active = selected.includes(ing.name);
                     const ingWithPhoto = ing as unknown as Record<string, unknown>;
                     return (
@@ -42,6 +45,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
                             key={ing.name}
                             onClick={() => onToggle(ing.name)}
                             sx={{
+                                position: "relative",
                                 width: cardWidth(hidePhoto),
                                 flexShrink: 0,
                                 textAlign: "center",
@@ -61,6 +65,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
                                 }
                             }}
                         >
+                            {ing.is_new && <NewBadge />}
                             {hidePhoto ? null : ingWithPhoto.photo ? (
                                 <img
                                     src={ingWithPhoto.photo as string}
@@ -97,7 +102,7 @@ export const ExtraIngrScroll: React.FC<ExtraIngrScrollProps> = ({ ingredients, s
                                 {localizeName(ing)}
                             </Typography>
                             <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                +{ingWithPhoto.price as number}
+                                {isFreePrice(ingWithPhoto.price) ? t("pizzaPopup.free") : `+${ingWithPhoto.price as number}`}
                             </Typography>
                         </Box>
                     );

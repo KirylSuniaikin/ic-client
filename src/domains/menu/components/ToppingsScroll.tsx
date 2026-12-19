@@ -2,6 +2,7 @@ import {Box, Typography} from "@mui/material";
 import React from "react";
 import {useLocalizedItem} from "../../../shared/hooks/useLocalizedItem";
 import { cardWidth, useCardRowSx } from "./cardRowSx";
+import {NewBadge} from "./NewBadge";
 
 type Props = {
     toppings: Topping[],
@@ -18,6 +19,7 @@ type Topping = {
     name_ar?: string | null,
     price: number,
     available: boolean,
+    is_new?: boolean,
 }
 
 const brandRed = "#E44B4C";
@@ -42,6 +44,7 @@ export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedTopp
                         key={topping.name}
                         onClick={() => handleToggleIngr(topping.name)}
                         sx={{
+                            position: "relative",
                             width: cardWidth(hidePhoto),
                             flexShrink: 0,
                             textAlign: "center",
@@ -61,6 +64,7 @@ export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedTopp
                             }
                         }}
                     >
+                        {topping.is_new && <NewBadge />}
                         {hidePhoto ? null : topping.photo ? (
                             <img
                                 src={topping.photo}

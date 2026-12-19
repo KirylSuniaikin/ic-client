@@ -43,9 +43,12 @@ import {
     updateCategoryClassification,
     updateComponentCost,
     createVendor,
+    extractPurchaseInvoices,
+    fetchPurchaseInvoiceDuplicates,
+    saveLineAliases,
 } from "./management";
 import { DuplicateProductNameError } from "../../domains/management/inventory/types";
-import { DuplicateVendorNameError } from "../../domains/management/purchases/types";
+import { DuplicateVendorNameError, ReceiptAiUnavailableError, ReceiptUnreadableError } from "../../domains/management/purchases/types";
 import { ChannelRowConflictError } from "../../domains/management/statistics/types";
 import type { ChannelOverridePatch, ChannelPerformanceMonth } from "../../domains/management/statistics/types";
 import type {
@@ -1802,6 +1805,86 @@ describe.each(PDF_CASES)("discipline PDF: $name", ({ call, url, fallback }) => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
 
         await expect(call()).rejects.toThrow("the server had a problem — try again in a minute");
+    });
+});
+
+// ── AI receipt extraction ─────────────────────────────────────────────────────
+
+describe("extractPurchaseInvoices", () => {
+    const blob = new Blob(["x"], { type: "image/jpeg" });
+
+    it("POSTs the blob as multipart part 'file' named receipt.jpg and returns the body", async () => {
+        const body = { invoices: [{ vendorName: "Acme", lines: [] }] };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
+
+        const result = await extractPurchaseInvoices(blob);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("http://test-api.com/api/purchase_invoice_extract");
+        expect(init.method).toBe("POST");
+        const file = (init.body as FormData).get("file") as File;
+        expect(file.name).toBe("receipt.jpg");
+        expect(result).toEqual(body);
+    });
+
+    it("maps 422 to ReceiptUnreadableError", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ code: "UNREADABLE", message: "blurry" }, 422));
+        const failure = extractPurchaseInvoices(blob);
+        await expect(failure).rejects.toBeInstanceOf(ReceiptUnreadableError);
+        await expect(failure).rejects.toThrow("blurry");
+    });
+
+    it("maps 503 to ReceiptAiUnavailableError", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ code: "AI_UNAVAILABLE", message: "down" }, 503));
+        await expect(extractPurchaseInvoices(blob)).rejects.toBeInstanceOf(ReceiptAiUnavailableError);
+    });
+
+    it("maps a network failure to ReceiptAiUnavailableError", async () => {
+        mockAuthFetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        await expect(extractPurchaseInvoices(blob)).rejects.toBeInstanceOf(ReceiptAiUnavailableError);
+    });
+
+    it("rethrows an abort untouched", async () => {
+        const ctrl = new AbortController();
+        ctrl.abort();
+        const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
+        mockAuthFetch.mockRejectedValueOnce(abort);
+        await expect(extractPurchaseInvoices(blob, ctrl.signal)).rejects.toBe(abort);
+    });
+});
+
+describe("fetchPurchaseInvoiceDuplicates", () => {
+    it("GETs with the encoded query and returns the matches", async () => {
+        const matches = [{ invoiceId: 1, reportId: 2, reportTitle: "t", invoiceDate: "2026-07-01", vendorName: "A&B", finalPrice: 5, paid: false }];
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(matches, 200));
+
+        const result = await fetchPurchaseInvoiceDuplicates({ branchId: "b1", vendorName: "A&B", invoiceDate: "2026-07-01", total: 5.5 });
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("http://test-api.com/api/purchase_invoice_duplicates?branchId=b1&vendorName=A%26B&invoiceDate=2026-07-01&total=5.5");
+        expect(init.method).toBe("GET");
+        expect(result).toEqual(matches);
+    });
+
+    it("throws on a non-OK response", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 500));
+        await expect(fetchPurchaseInvoiceDuplicates({ branchId: "b", vendorName: "v", invoiceDate: "d", total: 1 })).rejects.toThrow("Response: 500");
+    });
+});
+
+describe("saveLineAliases", () => {
+    it("POSTs the array as JSON", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        const body = [{ vendorName: "A", printedName: "MILK X", productId: 2 }];
+        await saveLineAliases(body);
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("http://test-api.com/api/purchase_line_aliases");
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual(body);
+    });
+    it("throws on a non-OK response", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+        await expect(saveLineAliases([])).rejects.toThrow("Response: 500");
     });
 });
 

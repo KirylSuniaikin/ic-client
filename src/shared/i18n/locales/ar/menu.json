@@ -12,6 +12,7 @@
   },
   "card": {
     "bestseller": "الأكثر مبيعاً",
+    "new": "جديد",
     "ramadanTime": "25 دقيقة",
     "soldOut": "نفدت الكمية",
     "select": "اختر"

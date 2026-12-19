@@ -19,6 +19,10 @@ import type {
     InvoiceImageMetaTO,
     PurchaseTO,
     SavePurchaseResponse,
+    DuplicateInvoiceQuery,
+    DuplicateInvoiceTO,
+    ExtractInvoicesResponse,
+    LineAliasRequest,
     SetPurchaseInvoicePaidPayload,
     UnpaidInvoicesResponse,
     VendorTO
@@ -140,6 +144,9 @@ export const uploadPurchaseInvoiceImage = jest.fn<Promise<InvoiceImageMetaTO>, [
 export const fetchPurchaseInvoiceImage = jest.fn<Promise<Blob | null>, [number]>();
 export const deletePurchaseInvoiceImage = jest.fn<Promise<void>, [number]>();
 export const fetchUnpaidPurchaseInvoices = jest.fn<Promise<UnpaidInvoicesResponse>, [string]>();
+export const extractPurchaseInvoices = jest.fn<Promise<ExtractInvoicesResponse>, [Blob, AbortSignal?]>();
+export const saveLineAliases = jest.fn<Promise<void>, [LineAliasRequest[]]>();
+export const fetchPurchaseInvoiceDuplicates = jest.fn<Promise<DuplicateInvoiceTO[]>, [DuplicateInvoiceQuery]>();
 export const setPurchaseInvoicePaid = jest.fn<Promise<void>, [SetPurchaseInvoicePaidPayload]>();
 
 // Cash register transaction history (paged).

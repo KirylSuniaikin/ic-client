@@ -158,6 +158,7 @@ describe("PurchaseTablePopup filter bar", () => {
             await waitFor(() => expect(count()).toBe("1 of 2"));
 
             fireEvent.click(screen.getByTestId("add-invoice"));
+            fireEvent.click(await screen.findByTestId("chooser-manual"));
 
             await waitFor(() => expect(count()).toBe("2 of 3"));
         });
