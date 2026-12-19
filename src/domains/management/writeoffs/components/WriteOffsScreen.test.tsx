@@ -17,6 +17,7 @@ import {
     fetchWriteOffReportEntries,
 } from "../../../../shared/api/management";
 import { WriteOffsScreen } from "./WriteOffsScreen";
+import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import { closeSheetList, openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 const mockFetchPicker = jest.mocked(fetchWriteOffPicker);
@@ -823,6 +824,34 @@ describe("WriteOffsScreen", () => {
             ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
                 expect(within(table).getByRole("button", { name })).toBeTruthy());
             expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
+        });
+    });
+
+    // Mirrors useAdminBranchInit: COOK and MANAGER get a one-element branch list, the city-level
+    // roles get several, and useBranchScope shows the switcher only for the latter.
+    describe("branch switcher", () => {
+        const otherBranch: IBranch = { ...branch, id: "branch-2", externalId: "ext-2", branchNo: 2, branchName: "Second" };
+
+        describe.each([
+            ["a phone", true],
+            ["a desktop", false],
+        ])("on %s", (_name, isPhone) => {
+            it.each([
+                [StaffRoles.COOK, [branch], false],
+                [StaffRoles.MANAGER, [branch], false],
+                [StaffRoles.SUPER_MANAGER, [branch, otherBranch], true],
+                [StaffRoles.OWNER, [branch, otherBranch], true],
+            ])("for %s with a branch list %j shows the switcher: %s", async (role, branches, expected) => {
+                stubMatchMedia(isPhone);
+                render(
+                    <ManagementBranchScopeProvider branches={branches} homeBranch={branch}>
+                        <WriteOffsScreen open onClose={jest.fn<void, []>()} branch={branch} role={role} />
+                    </ManagementBranchScopeProvider>
+                );
+                await waitForMonths();
+
+                expect(screen.queryAllByText("Branch").length > 0).toBe(expected);
+            });
         });
     });
 });
