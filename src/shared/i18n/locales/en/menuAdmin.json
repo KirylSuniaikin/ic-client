@@ -589,6 +589,37 @@
         "recipeAmount": "Enter an amount above 0, with up to {{decimals}} decimals.",
         "recipeSizeNeeded": "Enter an amount for every size."
       }
+    },
+    "itemSheet": {
+      "title": "Modifier groups of this item",
+      "sizesNote": "Changes here apply to this item at every size. Pick a size only to see what it shows.",
+      "sizesLabel": "Size shown",
+      "offeredForItem": "Offered for this item",
+      "offForItem": "Off for this item",
+      "min": "At least",
+      "max": "At most",
+      "inheritHint": "Leave a field empty to use the general rule. The grey figure is the general rule.",
+      "optionVisible": "Offered for this item: {{name}}",
+      "optionDefault": "Selected by default",
+      "priceOverride": "Different price for this item",
+      "addGroup": "Add a group for this item only",
+      "removeGroup": "Remove from this item",
+      "resetGroup": "Reset to the general rule",
+      "resetAll": "Reset to the general rule",
+      "resetAllTitle": "Reset this item?",
+      "resetAllMessage": "Every change made for this item goes back to the general rule. Groups added to this item only stay.",
+      "fromCategory": "From the category",
+      "itemOnly": "This item only",
+      "customised": "Customised",
+      "noGroups": "This item has no modifier groups.",
+      "noMoreGroups": "No other group can be added.",
+      "loadFailed": "Could not load the item: {{error}}",
+      "validation": {
+        "minAbove": "Enter a whole number, 0 or more.",
+        "maxBelowMin": "The most cannot be below the least.",
+        "maxBelowOne": "Enter a whole number, 1 or more.",
+        "priceNeeded": "Enter a price for every size that is offered."
+      }
     }
   },
   "channels": {

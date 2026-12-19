@@ -1076,6 +1076,51 @@ describe("i18n menuAdmin namespace: the Option sheet strings", () => {
     });
 });
 
+// The English the item modifiers sheet asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W5A_ENGLISH = {
+    modifierGroups: {
+        itemSheet: {
+            offForItem: "Off for this item",
+            min: "At least",
+            max: "At most",
+            resetAll: "Reset to the general rule",
+            customised: "Customised",
+            validation: {
+                minAbove: "Enter a whole number, 0 or more.",
+                maxBelowMin: "The most cannot be below the least.",
+                maxBelowOne: "Enter a whole number, 1 or more.",
+            },
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W5A_WORDING_FILES = [
+    "components/modifier-groups/ItemModifiersSheet.tsx",
+    "components/modifier-groups/ItemGroupOverrideCard.tsx",
+    "hooks/useItemModifiers.ts",
+];
+
+describe("i18n menuAdmin namespace: the item modifiers sheet strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W5A_ENGLISH);
+    });
+
+    it("interpolates the option name and the load error in both languages", () => {
+        expect(i18n.t("modifierGroups.itemSheet.optionVisible", { ns: "menuAdmin", lng: "en", name: "Ranch" })).toBe("Offered for this item: Ranch");
+        expect(i18n.t("modifierGroups.itemSheet.optionVisible", { ns: "menuAdmin", lng: "ar", name: "Ranch" })).toContain("Ranch");
+        expect(i18n.t("modifierGroups.itemSheet.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W5A_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
 // The English the Option sheet's recipe and branch parts assert, word for word (the Arabic waits for the owner's sign-off).
 const MODIFIER_GROUPS_W4B_ENGLISH = {
     modifierGroups: {
