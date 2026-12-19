@@ -474,6 +474,10 @@
     "hint": "Extras, drizzles, removals and combos are offered on every channel. Choice groups you add yourself are on Keeta only for now. Changes reach the delivery channels at the next Sync to channels."
   },
   "modifierGroups": {
+    "sheet": {
+      "translate": "Translate",
+      "translating": "Translating…"
+    },
     "add": "New group",
     "empty": "No groups yet.",
     "loadFailed": "Could not load the groups: {{error}}",

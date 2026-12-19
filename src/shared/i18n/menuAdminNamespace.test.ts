@@ -933,3 +933,29 @@ describe("i18n menuAdmin namespace: the Groups panel strings", () => {
         }
     });
 });
+
+// The English the Group sheet's first half asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W3A_ENGLISH = {
+    modifierGroups: { sheet: { translate: "Translate", translating: "Translating…" } },
+};
+
+const MODIFIER_GROUPS_W3A_WORDING_FILES = [
+    "components/modifier-groups/TranslateButton.tsx",
+    "hooks/useDryRunConfirm.ts",
+    "hooks/useModifierTargets.ts",
+];
+
+describe("i18n menuAdmin namespace: the Group sheet strings, part 1", () => {
+    it("ships the English strings the translate button's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W3A_ENGLISH);
+    });
+
+    it.each(MODIFIER_GROUPS_W3A_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
