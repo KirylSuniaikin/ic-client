@@ -26,8 +26,6 @@ import type { AdminTabKey } from '../../_shared/hooks/useAdminUIState';
 interface AdminTopbarProps {
     onOpenHistory: () => void;
     onOpenStatistics: () => void;
-    /** Opens the owner's Business screen; the menu row only shows for an owner. */
-    onOpenBusiness?: () => void;
     onOpenConfig: () => void;
     onGoToMenu: () => void;
     branchId: string;
@@ -63,7 +61,6 @@ interface AdminTopbarProps {
 export default function AdminTopbar({
                                         onOpenHistory,
                                         onOpenStatistics,
-                                        onOpenBusiness,
                                         onOpenConfig,
                                         onGoToMenu,
                                         branchId,
@@ -283,7 +280,6 @@ export default function AdminTopbar({
                         onOpenHistory,
                         onOpenConfig,
                         onOpenStatistics,
-                        onOpenBusiness,
                         onManagementPageOpen,
                         onPurchaseOpen,
                         onCashRegisterOpen,

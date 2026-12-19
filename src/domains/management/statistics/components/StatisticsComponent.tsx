@@ -1,5 +1,4 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {format} from "date-fns";
 import {Box, Button, CircularProgress} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {SectionTabs} from "../../_shared/components/SectionTabs";
@@ -13,14 +12,13 @@ import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import {StaffSummaryContent} from "../../shift/components/StaffSummaryContent";
 import PrepPlanTable from "./PrepPlanTable";
 import BusinessTab from "./business/BusinessTab";
-import type {BusinessView} from "./business/BusinessTab";
-import BranchMonthsOverview from "./business/BranchMonthsOverview";
-import {useBranchMonths} from "../hooks/useBranchMonths";
-import {metricDef} from "../utils/branchMonthsMath";
-import type {OverviewMetric} from "../utils/branchMonthsMath";
 import PricingCostCardsSection from "./PricingCostCardsSection";
 import MonthRangePickerPopover from "./business/MonthRangePickerPopover";
 import {useBusinessStats} from "../hooks/useBusinessStats";
+import {useBranchMonths} from "../hooks/useBranchMonths";
+import BranchMonthsOverview from "./business/BranchMonthsOverview";
+import type {OverviewMetric} from "../utils/branchMonthsMath";
+import {format} from "date-fns";
 import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
 import {PerformanceTab} from "./tabs/PerformanceTab";
 import {DeliveryTab} from "./tabs/DeliveryTab";
@@ -41,36 +39,14 @@ interface StatisticsComponentProps {
     onClose: () => void;
     branchId: string;
     role: StaffRoles | null;
-    /**
-     * Which of the two screens this is. Business is the money by month (owner only); Analytics is
-     * how the restaurant is running. They were one "Statistics" page with seven tabs; they are two
-     * menu entries now because they answer different questions for different people.
-     */
-    section?: StatsSection;
 }
 
-export type StatsSection = "analytics" | "business";
+type StatsMode = "Performance" | "Business" | "Delivery" | "Consumption" | "Pricing" | "Reports" | "Shifts";
 
-type AnalyticsMode = "Performance" | "Delivery" | "Consumption" | "Pricing" | "Reports" | "Shifts";
-type BusinessMode = "Overview" | "KeyMetrics" | "Pnl" | "Expenses" | "FoodCost" | "Spoilage" | "Channels";
-type StatsMode = AnalyticsMode | BusinessMode;
-
-/** The report section each Business tab shows. Overview has its own table instead. */
-const BUSINESS_VIEWS: Partial<Record<StatsMode, BusinessView>> = {
-    KeyMetrics: "keyMetrics",
-    Pnl: "pnl",
-    Expenses: "expenses",
-    FoodCost: "foodCost",
-    Spoilage: "spoilage",
-    Channels: "channels",
-};
-
-/** The overview opens on six months: one figure across months is the whole point of it. */
+/** Business opens on six months: comparing one figure across months is the point of its overview. */
 const BUSINESS_MONTHS_BACK = 5;
 
-export default function StatisticsComponent(
-    {onClose, branchId, role, section: requestedSection = "analytics"}: StatisticsComponentProps
-): JSX.Element {
+export default function StatisticsComponent({onClose, branchId, role}: StatisticsComponentProps): JSX.Element {
     // StatisticsComponent only receives a raw branchId string (not the full IBranch the
     // other adapted screens get from AdminHomePage), so the scope fallback is built here --
     // display fields are never read off it, only .id, since it's used only when no
@@ -90,16 +66,6 @@ export default function StatisticsComponent(
     // branch's figures, a city-level role sees whichever branches they select.
     const canSeePerformance = role === StaffRoles.MANAGER || hasCityAccess(role);
 
-    // Business Stats is the consolidated company P&L, owner withdrawals included, and it has no
-    // branch dimension to scope it by -- so there is no version of it a branch manager could see
-    // that is not the owner's full picture. Mirrors the OWNER-only SecurityConfig matcher; the
-    // server is the real gate, this only keeps a screen nobody can use from opening. Anyone else
-    // asking for Business gets Analytics.
-    const canSeeBusiness = role === StaffRoles.OWNER;
-    const isBusiness = requestedSection === "business" && canSeeBusiness;
-    // Each screen fetches only its own data: the Analytics feeds are not loaded behind Business.
-    const loadsPerformance = canSeePerformance && !isBusiness;
-
     const {
         loading,
         globalStats,
@@ -117,42 +83,43 @@ export default function StatisticsComponent(
         compareSelection,
         setCompareSelection,
         refresh,
-    } = useStatistics(multiScope.selected.map(b => b.id), loadsPerformance);
+    } = useStatistics(multiScope.selected.map(b => b.id), canSeePerformance);
 
     // The dates the dashboard was last asked for. Set on Refresh only, like the rest of this
     // screen: the picker's own range moves on every click and must not refetch on each one.
     const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(
         () => buildDashboardQuery(dateRange[0], compareSelection));
-    const dashboard = useDashboard(multiScope.selected.map(b => b.id), dashboardQuery, loadsPerformance);
+    const dashboard = useDashboard(multiScope.selected.map(b => b.id), dashboardQuery, canSeePerformance);
     const reloadDashboard = dashboard.reload;
+
+    // Business Stats is the consolidated company P&L, owner withdrawals included, and it has no
+    // branch dimension to scope it by -- so there is no version of it a branch manager could see
+    // that is not the owner's full picture. Mirrors the OWNER-only SecurityConfig matcher; the
+    // server is the real gate, this only keeps a tab nobody can use off the strip.
+    const canSeeBusiness = role === StaffRoles.OWNER;
 
     // Same audience as canSeePerformance (MANAGER, SUPER_MANAGER, OWNER); named separately because it
     // gates a different section and the two may diverge later. Deliberately the same inline expression
     // style as canSeeBusiness/canSeePerformance in this file, not the equivalent isManagerRole() helper
     // in domains/auth/types.ts, to match this file's existing convention of inlining role checks.
     const canSeeCostCards = role === StaffRoles.MANAGER || hasCityAccess(role);
-    const [mode, setMode] = useState<StatsMode>(
-        isBusiness ? "Overview" : canSeePerformance ? "Performance" : "Consumption");
+    const [mode, setMode] = useState<StatsMode>(canSeePerformance ? "Performance" : "Consumption");
     const [dateRangeAnchorEl, setDateRangeAnchorEl] = useState<HTMLElement | null>(null);
     const [monthRangeAnchorEl, setMonthRangeAnchorEl] = useState<HTMLElement | null>(null);
 
-    // The overview is served by its own small endpoint, so the full report (pivot, profit statement,
-    // stock reconciliation for every month of the range) waits until a tab that reads it is opened
-    // -- or the overview is asked for a figure that only the profit statement has. Once wanted it
-    // stays loaded: the tab strip is cheap to switch and a report that reloads every time the owner
-    // glances away is worse than one extra request.
-    const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>("revenue");
-    const needsReport = isBusiness && (mode !== "Overview" || !metricDef(overviewMetric).perBranch);
-    const [reportWanted, setReportWanted] = useState<boolean>(false);
+    // The Business tab loads nothing until it is first opened, then keeps what it has: the full
+    // report (pivot, profit statement, stock reconciliation for every month of the range) is the
+    // heaviest thing on this screen, and most visits never open the tab.
+    const [businessOpened, setBusinessOpened] = useState<boolean>(false);
     useEffect(() => {
-        if (needsReport) setReportWanted(true);
-    }, [needsReport]);
-    const businessStats = useBusinessStats({
-        enabled: isBusiness && (reportWanted || needsReport),
-        monthsBack: isBusiness ? BUSINESS_MONTHS_BACK : 0,
-    });
+        if (mode === "Business" && canSeeBusiness) setBusinessOpened(true);
+    }, [mode, canSeeBusiness]);
+    const loadsBusiness = canSeeBusiness && businessOpened;
+    const businessStats = useBusinessStats({enabled: loadsBusiness, monthsBack: BUSINESS_MONTHS_BACK});
     const branchMonths = useBranchMonths(
-        format(businessStats.range.from, "yyyy-MM"), format(businessStats.range.to, "yyyy-MM"), isBusiness);
+        format(businessStats.range.from, "yyyy-MM"), format(businessStats.range.to, "yyyy-MM"), loadsBusiness);
+    const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>("revenue");
+    const refreshBusinessStats = businessStats.refresh;
 
     // products.unit is a costing input (the per-gram / per-ml division of a batch ingredient's
     // price), and the server drops its cached cost cards when it changes -- so the cost cards right
@@ -160,10 +127,10 @@ export default function StatisticsComponent(
     const [costCardsRefreshKey, setCostCardsRefreshKey] = useState<number>(0);
     const handleProductSettingsSaved = useCallback((changed: ProductSettingsPatch): void => {
         if (changed.unit === undefined) return;
-        // The Business screen needs no nudge from here: it is a separate screen now and loads its
-        // report fresh when opened, after the server has dropped its cached figures on this write.
         setCostCardsRefreshKey(k => k + 1);
-    }, []);
+        // OWNER only, as with onCostSaved: the Business Stats endpoint 403s everyone else.
+        if (loadsBusiness) void refreshBusinessStats();
+    }, [loadsBusiness, refreshBusinessStats]);
 
     const joinedConsumptionBranchIds = multiScope.selected.map(b => b.id).join(",");
     // Vendor spend is business-wide by request: every branch, whatever the branch selector says.
@@ -205,20 +172,20 @@ export default function StatisticsComponent(
     // Business Stats deliberately opts into NO branch control: it is a business-level report, and a
     // branch selector on it would be a lie. It takes a MONTH range instead of the day-grained
     // picker, because the report has no day grain at all.
-    const showMonthRangeButton = isBusiness;
+    const showMonthRangeButton = mode === "Business";
     const showFilterRow = showMultiBranchControl || showSingleBranchControl
         || showDateRangeButton || showMonthRangeButton;
 
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden'}}>
-            {(loading || (isBusiness && (businessStats.loading || branchMonths.loading))) && (
+            {(loading || (mode === "Business" && (businessStats.loading || branchMonths.loading))) && (
                 <Box sx={{position: 'fixed', top: 64, right: 16, zIndex: 1500}}>
                     <CircularProgress size={24}/>
                 </Box>
             )}
 
             <Box sx={{flexShrink: 0}}>
-                <ManagementTopBar title={isBusiness ? "Business" : "Analytics"} onBack={onClose}/>
+                <ManagementTopBar title="Statistics" onBack={onClose}/>
             </Box>
 
             <Box sx={{
@@ -239,17 +206,10 @@ export default function StatisticsComponent(
                     <SectionTabs<StatsMode>
                         value={mode}
                         onChange={setMode}
-                        ariaLabel={isBusiness ? "Business sections" : "Analytics sections"}
-                        options={isBusiness ? [
-                            { value: "Overview", label: "Overview" },
-                            { value: "KeyMetrics", label: "Key metrics" },
-                            { value: "Pnl", label: "Profit & loss" },
-                            { value: "Expenses", label: "Expenses" },
-                            { value: "FoodCost", label: "Food cost" },
-                            { value: "Spoilage", label: "Spoilage" },
-                            { value: "Channels", label: "Channels & fees" },
-                        ] : [
+                        ariaLabel="Statistics sections"
+                        options={[
                             { value: "Performance", label: "Dashboard", visible: canSeePerformance },
+                            { value: "Business", label: "Business", visible: canSeeBusiness },
                             // Same gate as Performance, and not a cosmetic one: every endpoint behind
                             // this tab is /api/management/delivery/**, which is MANAGER-and-up.
                             { value: "Delivery", label: "Delivery", visible: canSeePerformance },
@@ -363,7 +323,7 @@ export default function StatisticsComponent(
                             sellStats={sellStats}
                         />
                     )}
-                    {isBusiness && mode === "Overview" && (
+                    {mode === "Business" && canSeeBusiness && (
                         <BranchMonthsOverview
                             data={branchMonths.data}
                             loading={branchMonths.loading}
@@ -371,18 +331,14 @@ export default function StatisticsComponent(
                             metric={overviewMetric}
                             onMetricChange={setOverviewMetric}
                             profitAndLoss={businessStats.data?.profitAndLoss ?? null}
-                            profitAndLossLoading={businessStats.loading || businessStats.loaded === false}
+                            profitAndLossLoading={businessStats.loading || !businessStats.loaded}
                         />
                     )}
-                    {isBusiness && BUSINESS_VIEWS[mode] !== undefined && (
+                    {mode === "Business" && canSeeBusiness && (
                         <BusinessTab
-                            // Keyed by tab so each section opens fresh rather than inheriting the
-                            // last one's collapsed state.
-                            key={mode}
-                            view={BUSINESS_VIEWS[mode]}
                             data={businessStats.data}
                             // Until the first answer the report is still on its way, not missing.
-                            loading={businessStats.loading || businessStats.loaded === false}
+                            loading={businessStats.loading || !businessStats.loaded}
                             onRefresh={businessStats.refresh}
                             channelSaving={businessStats.channelSaving}
                             channelErrors={businessStats.channelErrors}
@@ -425,6 +381,7 @@ export default function StatisticsComponent(
                             {canSeeCostCards && (
                                 <Box sx={{mt: 1}}>
                                     <PricingCostCardsSection
+                                        onCostSaved={loadsBusiness ? businessStats.refresh : undefined}
                                         refreshKey={costCardsRefreshKey}
                                     />
                                 </Box>

@@ -7,12 +7,12 @@ import StatisticsComponent from "./StatisticsComponent";
 import {StaffRoles} from "../../../auth/types";
 import type {BranchMonthsResponse, BusinessStatsResponse} from "../types";
 
-// The Business screen's data wiring: the overview comes from its own endpoint, and the full report
-// is only fetched once something needs it. The report's cards have their own suites.
+// The Business tab's data wiring: nothing loads until the tab is opened; then the overview comes
+// from its own endpoint and the report's cards sit under it. The cards have their own suites.
 jest.mock("./business/BusinessTab", () => ({
     __esModule: true,
-    default: ({view, loading}: {view?: string; loading: boolean}) =>
-        <div data-testid="business-tab" data-view={view} data-loading={String(loading)}/>,
+    default: ({loading}: {loading: boolean}) =>
+        <div data-testid="business-tab" data-loading={String(loading)}/>,
 }));
 jest.mock("./tabs/PerformanceTab", () => ({PerformanceTab: () => null}));
 jest.mock("./tabs/DeliveryTab", () => ({DeliveryTab: () => null}));
@@ -26,12 +26,11 @@ jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/public");
 
 import {fetchStatistics} from "../../../../shared/api/public";
-import {getBusinessBranchMonths, getBusinessStats, fetchDashboardStats} from "../../../../shared/api/management";
+import {getBusinessBranchMonths, getBusinessStats} from "../../../../shared/api/management";
 
 const mockBranchMonths = jest.mocked(getBusinessBranchMonths);
 const mockBusinessStats = jest.mocked(getBusinessStats);
 const mockFetchStatistics = jest.mocked(fetchStatistics);
-const mockDashboard = jest.mocked(fetchDashboardStats);
 
 const thisMonth = format(new Date(), "yyyy-MM");
 const fiveBack = format(subMonths(new Date(), 5), "yyyy-MM");
@@ -49,76 +48,78 @@ const overview: BranchMonthsResponse = {
 
 const report = {profitAndLoss: [{period: thisMonth, grossRevenue: 100, cogs: 30, netProfit: 9}]} as unknown as BusinessStatsResponse;
 
-function renderBusiness(role: StaffRoles = StaffRoles.OWNER): void {
-    render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={role} section="business"/>);
+async function renderBusiness(role: StaffRoles = StaffRoles.OWNER): Promise<void> {
+    render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={role}/>);
+    await userEvent.click(screen.getByRole("tab", {name: "Business"}));
 }
 
-describe("StatisticsComponent — Business screen", () => {
+describe("StatisticsComponent — Business tab", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockBranchMonths.mockResolvedValue(overview);
         mockBusinessStats.mockResolvedValue(report);
     });
 
-    it("opens on the overview for the last six months without fetching the full report or any Analytics feed", async () => {
-        renderBusiness();
+    it("keeps one Statistics screen with the same tab strip", () => {
+        render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.OWNER}/>);
+
+        expect(screen.getByRole("heading", {name: "Statistics"})).toBeTruthy();
+        expect(screen.getAllByRole("tab").map(t => t.textContent))
+            .toEqual(["Dashboard", "Business", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"]);
+    });
+
+    it("loads nothing for Business until the tab is opened", async () => {
+        render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.OWNER}/>);
+
+        await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+        expect(mockBranchMonths).not.toHaveBeenCalled();
+        expect(mockBusinessStats).not.toHaveBeenCalled();
+    });
+
+    it("opens on the branch-by-month overview for the last six months, with the report cards under it", async () => {
+        await renderBusiness();
 
         await screen.findByTestId("overview-row-hidd");
         expect(mockBranchMonths).toHaveBeenCalledTimes(1);
         expect(mockBranchMonths).toHaveBeenCalledWith(fiveBack, thisMonth);
-        expect(mockBusinessStats).not.toHaveBeenCalled();
-        expect(mockFetchStatistics).not.toHaveBeenCalled();
-        expect(mockDashboard).not.toHaveBeenCalled();
-    });
-
-    it("fetches the full report once, when a tab that reads it is first opened", async () => {
-        renderBusiness();
-        await screen.findByTestId("overview-row-hidd");
-
-        await userEvent.click(screen.getByRole("tab", {name: "Profit & loss"}));
-        // Still on its way rather than "could not be loaded".
-        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("pnl");
-        await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
-        expect(mockBusinessStats).toHaveBeenCalledWith(fiveBack, thisMonth);
+        await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledWith(fiveBack, thisMonth));
         await waitFor(() => expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("false"));
-
-        await userEvent.click(screen.getByRole("tab", {name: "Expenses"}));
-        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("expenses");
-        await userEvent.click(screen.getByRole("tab", {name: "Overview"}));
-        await userEvent.click(screen.getByRole("tab", {name: "Channels & fees"}));
-        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("channels");
-        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
     });
 
-    it("never shows the report as failed before it has been asked for", async () => {
-        let release: (value: BusinessStatsResponse) => void = () => undefined;
-        mockBusinessStats.mockReturnValue(new Promise(resolve => { release = resolve; }));
-        renderBusiness();
-        await screen.findByTestId("overview-row-hidd");
-
-        await userEvent.click(screen.getByRole("tab", {name: "Key metrics"}));
+    it("shows the cards as loading, never as failed, before the report's first answer", async () => {
+        mockBusinessStats.mockReturnValue(new Promise(() => undefined));
+        await renderBusiness();
 
         expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("true");
-        release(report);
-        await waitFor(() => expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("false"));
     });
 
-    it("fetches the full report when the overview is asked for a figure only the accounts have", async () => {
-        renderBusiness();
+    it("does not fetch again when the owner leaves the tab and comes back", async () => {
+        await renderBusiness();
+        await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
+
+        await userEvent.click(screen.getByRole("tab", {name: "Pricing"}));
+        await userEvent.click(screen.getByRole("tab", {name: "Business"}));
+
+        await screen.findByTestId("overview-row-hidd");
+        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
+        expect(mockBranchMonths).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers food cost and net profit from the report as one Whole business row", async () => {
+        await renderBusiness();
         await screen.findByTestId("overview-row-hidd");
 
         await userEvent.click(screen.getByRole("radio", {name: "Net profit"}));
 
-        await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
         expect(await screen.findByTestId("overview-row-business")).toBeTruthy();
         expect(screen.getByTestId("overview-business-wide-note")).toBeTruthy();
     });
 
-    it("makes no Business request at all for a manager who asks for Business", async () => {
-        renderBusiness(StaffRoles.MANAGER);
+    it("makes no Business request for a manager, who has no Business tab", async () => {
+        render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.MANAGER}/>);
 
-        expect(screen.getByRole("heading", {name: "Analytics"})).toBeTruthy();
         await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+        expect(screen.queryByRole("tab", {name: "Business"})).toBeNull();
         expect(mockBranchMonths).not.toHaveBeenCalled();
         expect(mockBusinessStats).not.toHaveBeenCalled();
     });

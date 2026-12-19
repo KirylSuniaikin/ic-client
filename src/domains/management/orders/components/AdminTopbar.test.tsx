@@ -17,7 +17,7 @@ const selectedBranch: IBranch = { id: "1", externalId: "ext-1", branchNo: 1, bra
 const MANAGER_ONLY_LABELS = [
     "New Order",
     "Shifts",
-    "Analytics",
+    "Statistics",
     "Config",
     "Inventory",
     "Purchase",
@@ -215,7 +215,7 @@ describe("AdminTopbar — role-based menu items", () => {
 
         // Cook items: New Order, Shifts, Order History, Config, Statistics, Logout —
         // notably Inventory/Purchase/Cash Register/Accounting/Blacklist are cook-excluded too.
-        ["New Order", "Shifts", "Order History", "Config", "Analytics", "Logout"].forEach(label => {
+        ["New Order", "Shifts", "Order History", "Config", "Statistics", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
@@ -229,7 +229,7 @@ describe("AdminTopbar — role-based menu items", () => {
         openMenu();
 
         // SUPERVISOR = COOK base items + Cash Register + Logout.
-        ["New Order", "Shifts", "Order History", "Config", "Analytics", "Cash Register", "Logout"].forEach(label => {
+        ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
