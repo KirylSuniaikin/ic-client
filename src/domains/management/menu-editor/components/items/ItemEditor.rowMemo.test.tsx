@@ -10,8 +10,8 @@ import { fetchIngredients, fetchMenuItem, previewMenuCost } from "../../../../..
 import type { IBranch } from "../../../inventory/types";
 import type { SizeKey } from "../../utils/menuRules";
 import { BUILT_IN_CATEGORIES, makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
-import { fetchKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
-import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { fetchKeetaItemAvailableTime, fetchKeetaGroups, fetchKeetaProduct } from "../../../../../shared/api/keeta";
+import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/keeta");
@@ -107,6 +107,9 @@ beforeEach(() => {
     window.localStorage.clear();
     mockFetchItem.mockResolvedValue(makeGroup());
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
+    // The editor reads the item's Keeta products (one per size) and the choice groups for its Channels and Modifiers cards.
+    jest.mocked(fetchKeetaProduct).mockImplementation(async id => makeProduct({ id, menuItemId: null, groups: [] }));
+    jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
     // The ingredient list never answers: the rows under test come from the stored item.
     mockFetchIngredients.mockReturnValue(new Promise(() => undefined));
     mockPreview.mockResolvedValue({ sizes: [{ key: "S", lines: [makeCostLine()], summary: makeCostSummary() }] });

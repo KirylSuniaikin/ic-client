@@ -23,6 +23,7 @@ import {
 } from "../../utils/recipeDraft";
 import type { RecipeDraft } from "../../utils/recipeDraft";
 import { BUILT_IN_CATEGORIES, makeCategory, makeGroup, makeIngredient } from "../../menuEditorFixtures.testutil";
+import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 
@@ -202,6 +203,16 @@ describe("RecipeGrid: the rows", () => {
         expect(amount(8, "L").value).toBe("75");
         expect(screen.getByRole("textbox", { name: "Mozzarella, S" })).toBe(amount(7, "S"));
         expect(screen.getByRole("textbox", { name: "Pepperoni, L" })).toBe(amount(8, "L"));
+    });
+
+    // MUI 7.3.4's small-input 1px top padding put the grams 4px above the middle of the underline field.
+    it("pads every amount cell 4px from the top, valid or not, as the underline field's own padding", async () => {
+        await renderGrid({ showErrors: true, initial: setRecipeAmount(STORED_PIZZA, 7, "S", "abc") });
+
+        for (const key of PIZZA_KEYS) {
+            expect(smallInputPaddingTop(amount(7, key))).toBe("4px");
+            expect(smallInputPaddingTop(amount(8, key))).toBe("4px");
+        }
     });
 
     it("leaves a cell empty, with a dash as its hint, for a size the ingredient does not use", async () => {

@@ -22,8 +22,8 @@ import {
     uploadMenuPhoto,
 } from "../../../../../shared/api/menuAdmin";
 import { fetchProducts } from "../../../../../shared/api/management";
-import { fetchKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
-import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { fetchKeetaGroups, fetchKeetaItemAvailableTime, fetchKeetaProduct } from "../../../../../shared/api/keeta";
+import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
 import { MenuAdminApiError } from "../../types";
 import type { CostPreviewRequest, IngredientRequest, IngredientTO, ItemGroupSaveRequest, MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
@@ -271,6 +271,9 @@ beforeEach(() => {
     mockPreview.mockResolvedValue({ sizes: [{ key: "S", lines: [makeCostLine()], summary: makeCostSummary() }] });
     mockFetchProducts.mockResolvedValue([]);
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
+    // The editor reads the item's Keeta products (one per size) and the choice groups for its Channels and Modifiers cards.
+    jest.mocked(fetchKeetaProduct).mockImplementation(async id => makeProduct({ id, menuItemId: null, groups: [] }));
+    jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
 });
 
 describe("ItemEditor: the shell", () => {
@@ -290,13 +293,14 @@ describe("ItemEditor: the shell", () => {
         expect(mockFetchItem).not.toHaveBeenCalled();
     });
 
-    it("puts Basics, Sizes & prices, Photo and Recipe in the left column, and Cost and Branches in the right", () => {
+    it("puts Basics, Channels & prices, Modifiers, Photo and Recipe in the left column, and Cost and Branches in the right", () => {
         renderEditor();
 
         const left = screen.getByTestId("menu-item-column-left");
         const right = screen.getByTestId("menu-item-column-right");
         expect(within(left).getByTestId("menu-item-basics")).toBeTruthy();
-        expect(within(left).getByTestId("menu-item-sizes")).toBeTruthy();
+        expect(within(left).getByTestId("menu-item-channels")).toBeTruthy();
+        expect(within(left).getByTestId("menu-item-modifiers")).toBeTruthy();
         expect(within(left).getByTestId("menu-item-photo-card")).toBeTruthy();
         expect(within(left).getByTestId("menu-recipe")).toBeTruthy();
         expect(within(right).getByTestId("menu-cost")).toBeTruthy();
@@ -308,8 +312,8 @@ describe("ItemEditor: the shell", () => {
 
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Basics",
-            "Sizes & prices",
-            "Keeta selling time",
+            "Channels & prices",
+            "Modifiers",
             "Photo",
             "Recipe",
             "Cost",
@@ -340,8 +344,8 @@ describe("ItemEditor: the shell", () => {
 
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Basics",
-            "Sizes & prices",
-            "Keeta selling time",
+            "Channels & prices",
+            "Modifiers",
             "Photo",
             "Recipe",
             "Cost",
@@ -354,7 +358,7 @@ describe("ItemEditor: the shell", () => {
     it("holds its cards as plain cards: nothing to fold and nothing remembered", async () => {
         await renderLoaded(10);
 
-        for (const card of ["menu-item-basics", "menu-item-sizes", "menu-item-keeta-time", "menu-item-photo-card", "menu-recipe", "menu-cost", "menu-item-branches", "menu-item-archive-card"]) {
+        for (const card of ["menu-item-basics", "menu-item-channels", "menu-item-modifiers", "menu-item-photo-card", "menu-recipe", "menu-cost", "menu-item-branches", "menu-item-archive-card"]) {
             expect(screen.getByTestId(card)).toBeTruthy();
             expect(screen.queryByTestId(`${card}-toggle`)).toBeNull();
         }

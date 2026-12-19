@@ -16,6 +16,12 @@ import { useIngredientStore } from "../../context/IngredientStoreContext";
 import { useCostPreview } from "../../hooks/useCostPreview";
 import type { UseCostPreviewResult } from "../../hooks/useCostPreview";
 import { useItemForm } from "../../hooks/useItemForm";
+import { useItemKeetaProducts } from "../../hooks/useItemKeetaProducts";
+import { useKeetaSellingTime } from "../../hooks/useKeetaSellingTime";
+import { ProductLinksSheet } from "../../../keeta/components/modifiers/ProductLinksSheet";
+import { useKeetaGroupList } from "../../../keeta/hooks/useKeetaGroups";
+import { useKeetaProductList } from "../../../keeta/hooks/useKeetaProductList";
+import type { KeetaProductTO } from "../../../keeta/types";
 import type { ItemWriteKind, UseItemFormResult } from "../../hooks/useItemForm";
 import type { CategoryTO, IngredientTO, MenuItemGroupTO } from "../../types";
 import { hasItemErrors } from "../../utils/itemDraft";
@@ -26,8 +32,8 @@ import { CostPanel, CostStrip } from "../recipe/CostPanel";
 import { RecipeGrid } from "../recipe/RecipeGrid";
 import { ItemBasicsCard } from "./ItemBasicsCard";
 import { ItemBranchesCard } from "./ItemBranchesCard";
-import { ItemKeetaTimeCard } from "./ItemKeetaTimeCard";
-import { ItemSizesCard } from "./ItemSizesCard";
+import { ItemChannelsCard } from "./ItemChannelsCard";
+import { ItemModifiersCard } from "./ItemModifiersCard";
 
 interface ItemEditorProps {
     open: boolean;
@@ -271,6 +277,25 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
     const showFix = form.attempted && hasItemErrors(form.errors);
     const photo = itemPhotoPreview(draft.name, group?.photo ?? null, draft.photo);
     const canArchive = group !== null && !form.readOnly && group.archivable;
+    // Keeta: the selling time also names the item's Keeta products (one per size), whose size names and choice
+    // groups the Channels & prices and Modifiers cards show and edit through the product's own sheet.
+    const selling = useKeetaSellingTime(group?.groupId ?? null);
+    const keetaProducts = useItemKeetaProducts(selling.value?.productIds ?? null);
+    const keetaGroups = useKeetaGroupList();
+    const keetaProductList = useKeetaProductList();
+    const [linksSheet, setLinksSheet] = useState<{ open: boolean; product: KeetaProductTO | null }>({ open: false, product: null });
+    const hasKeetaProducts = keetaProducts.products.length > 0;
+    const { ensureLoaded: ensureGroupsLoaded } = keetaGroups;
+    useEffect(() => {
+        // The groups tell the owner's own (Keeta only) from the menu-built ones, and the sheet offers them.
+        if (hasKeetaProducts) ensureGroupsLoaded();
+    }, [hasKeetaProducts, ensureGroupsLoaded]);
+    const editKeetaProduct = (product: KeetaProductTO): void => setLinksSheet({ open: true, product });
+    const closeLinksSheet = (): void => {
+        setLinksSheet(prev => ({ ...prev, open: false }));
+        // A save changed the size name or the groups; a cancel costs one read.
+        keetaProducts.reload();
+    };
 
     return (
         <>
@@ -293,8 +318,14 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 360px" }, gap: 2, alignItems: "start" }}>
                 <Box data-testid="menu-item-column-left" sx={{ display: "grid", gap: 2, minWidth: 0 }}>
                     <ItemBasicsCard form={form} categories={categories} />
-                    <ItemSizesCard form={form} />
-                    <ItemKeetaTimeCard group={group} disabled={locked} />
+                    <ItemChannelsCard form={form} selling={selling} keetaProducts={keetaProducts} onEditKeetaProduct={editKeetaProduct} />
+                    <ItemModifiersCard
+                        group={group}
+                        keetaProducts={keetaProducts}
+                        groups={keetaGroups.groups}
+                        disabled={locked}
+                        onEdit={editKeetaProduct}
+                    />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField
                             preview={photo}
@@ -364,6 +395,13 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                     )}
                 </Box>
             </Box>
+            <ProductLinksSheet
+                open={linksSheet.open}
+                product={linksSheet.product}
+                products={keetaProductList}
+                groups={keetaGroups}
+                onClose={closeLinksSheet}
+            />
         </>
     );
 }

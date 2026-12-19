@@ -35,21 +35,8 @@ interface AggregatorStoreRowProps {
 export function AggregatorStoreRow({ shop, label, answers, working, onSend, onFetch, fetchDisabled, fetching }: AggregatorStoreRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { shopId, lastSync, upToDate } = shop;
-    const blocked = answers?.blocked ?? null;
-    const push = answers?.push ?? null;
-    const failure = answers?.error ?? null;
     const busy = working !== null;
     const sending = working !== null && working.shopId === shopId;
-    // `?? []`: a backend without per-product photo results omits the member, and the photo warnings are then all there is.
-    const photoResults = push?.photoResults ?? [];
-    // Each FAILED result carries the same message as its photo warning, so listing both would name a product twice.
-    const photoLines =
-        push === null || push.outcome !== "SUBMITTED"
-            ? []
-            : photoResults.length > 0
-              ? photoResultLines(photoResults)
-              : photoNoteLines(push.photoWarnings);
-    const noteLines = push !== null && push.outcome === "SUBMITTED" ? [...photoLines, ...sendNoteLines(push.warnings)] : [];
 
     return (
         <Box
@@ -110,42 +97,72 @@ export function AggregatorStoreRow({ shop, label, answers, working, onSend, onFe
                 </Box>
             </Box>
 
-            {(blocked !== null || push !== null || failure !== null) && (
-                <Box sx={{ display: "grid", gap: 1, mt: 1.5 }}>
-                    {blocked !== null &&
-                        (blocked.outcome === "DRY_RUN" ? (
-                            <KeetaSendProblems lines={sendProblemLines(blocked.errors)} testId={`menu-aggregators-problems-${shopId}`} />
-                        ) : (
-                            <KeetaOutcomeNotice
-                                outcome={blocked.outcome}
-                                issues={menuIssueLines(blocked.errors)}
-                                testId={`menu-aggregators-check-result-${shopId}`}
-                            />
-                        ))}
-                    {push !== null && push.outcome === "INVALID" && (
-                        <KeetaSendProblems lines={sendProblemLines(push.errors)} testId={`menu-aggregators-problems-${shopId}`} />
-                    )}
-                    {push !== null && push.outcome !== "INVALID" && (
-                        <KeetaOutcomeNotice
-                            outcome={push.outcome}
-                            detail={push.outcome === "SUBMITTED" && push.taskId !== null ? t("aggregators.submitted", { taskId: push.taskId }) : undefined}
-                            issues={menuIssueLines(push.errors)}
-                            testId={`menu-aggregators-push-result-${shopId}`}
-                        />
-                    )}
-                    {noteLines.length > 0 && (
-                        <KeetaSendNotes
-                            lines={noteLines}
-                            testId={`menu-aggregators-notes-${shopId}`}
-                            toggleTestId={`menu-aggregators-notes-toggle-${shopId}`}
-                        />
-                    )}
-                    {failure !== null && (
-                        <Alert severity="error" data-testid={`menu-aggregators-shop-error-${shopId}`}>
-                            {failure}
-                        </Alert>
-                    )}
-                </Box>
+            <AggregatorShopResult shopId={shopId} answers={answers} />
+        </Box>
+    );
+}
+
+interface AggregatorShopResultProps {
+    shopId: number;
+    /** What the owner has done to this store this visit; undefined when nothing yet. */
+    answers: AggregatorShopAnswers | undefined;
+}
+
+/**
+ * What the newest Send (or Sync to channels) got for one store: the check's problems, Keeta's answer with its
+ * notes, or the failure. Nothing when the store has no answer yet. Shared by the store row and the Menu screen's sync.
+ */
+export function AggregatorShopResult({ shopId, answers }: AggregatorShopResultProps): React.JSX.Element | null {
+    const { t } = useTranslation("menuAdmin");
+    const blocked = answers?.blocked ?? null;
+    const push = answers?.push ?? null;
+    const failure = answers?.error ?? null;
+    // `?? []`: a backend without per-product photo results omits the member, and the photo warnings are then all there is.
+    const photoResults = push?.photoResults ?? [];
+    // Each FAILED result carries the same message as its photo warning, so listing both would name a product twice.
+    const photoLines =
+        push === null || push.outcome !== "SUBMITTED"
+            ? []
+            : photoResults.length > 0
+              ? photoResultLines(photoResults)
+              : photoNoteLines(push.photoWarnings);
+    const noteLines = push !== null && push.outcome === "SUBMITTED" ? [...photoLines, ...sendNoteLines(push.warnings)] : [];
+
+    if (blocked === null && push === null && failure === null) return null;
+    return (
+        <Box sx={{ display: "grid", gap: 1, mt: 1.5 }}>
+            {blocked !== null &&
+                (blocked.outcome === "DRY_RUN" ? (
+                    <KeetaSendProblems lines={sendProblemLines(blocked.errors)} testId={`menu-aggregators-problems-${shopId}`} />
+                ) : (
+                    <KeetaOutcomeNotice
+                        outcome={blocked.outcome}
+                        issues={menuIssueLines(blocked.errors)}
+                        testId={`menu-aggregators-check-result-${shopId}`}
+                    />
+                ))}
+            {push !== null && push.outcome === "INVALID" && (
+                <KeetaSendProblems lines={sendProblemLines(push.errors)} testId={`menu-aggregators-problems-${shopId}`} />
+            )}
+            {push !== null && push.outcome !== "INVALID" && (
+                <KeetaOutcomeNotice
+                    outcome={push.outcome}
+                    detail={push.outcome === "SUBMITTED" && push.taskId !== null ? t("aggregators.submitted", { taskId: push.taskId }) : undefined}
+                    issues={menuIssueLines(push.errors)}
+                    testId={`menu-aggregators-push-result-${shopId}`}
+                />
+            )}
+            {noteLines.length > 0 && (
+                <KeetaSendNotes
+                    lines={noteLines}
+                    testId={`menu-aggregators-notes-${shopId}`}
+                    toggleTestId={`menu-aggregators-notes-toggle-${shopId}`}
+                />
+            )}
+            {failure !== null && (
+                <Alert severity="error" data-testid={`menu-aggregators-shop-error-${shopId}`}>
+                    {failure}
+                </Alert>
             )}
         </Box>
     );

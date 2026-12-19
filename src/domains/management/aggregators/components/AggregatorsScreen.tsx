@@ -14,7 +14,7 @@ interface AggregatorTab {
     labelKey: string;
 }
 
-// One entry and one panel per aggregator: adding another is a line here and a case in the panel below.
+// One entry and one panel per channel: adding another is a line here and a case in the panel below.
 const AGGREGATOR_TABS: ReadonlyArray<AggregatorTab> = [{ key: "keeta", labelKey: "title" }];
 
 interface AggregatorsScreenProps {
@@ -23,8 +23,9 @@ interface AggregatorsScreenProps {
 }
 
 /**
- * The owner's Aggregators screen: one tab per delivery aggregator. Today that is Keeta: its status, the menu
- * check and send, and the sync history. OWNER-only is decided by whoever mounts this.
+ * The owner's Channels screen: how we connect to each delivery channel, one tab per channel. Today that is Keeta:
+ * its stores, hours, menu sync state and history, and the technical settings. What we sell (the menu, its
+ * modifiers and the Sync to channels button) lives on the Menu screen. OWNER-only is decided by whoever mounts this.
  */
 export function AggregatorsScreen({ open, onClose }: AggregatorsScreenProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");

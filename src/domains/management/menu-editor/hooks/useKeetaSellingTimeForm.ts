@@ -41,6 +41,11 @@ interface KeetaSellingTimeFormOptions {
     stored: KeetaAvailableTimeTO | null;
     itemName: string;
     save: UseKeetaSellingTimeResult["save"];
+    /**
+     * The branch's working hours: the week the owner starts from when a value with no week of its own (the default,
+     * same as working hours, or date ranges) turns into weekly hours. Null keeps every day closed.
+     */
+    prefill?: WorkingHoursSchedule | null;
     /** Called once the time is saved, or there was nothing to save, and the sheet can close. */
     onDone: () => void;
 }
@@ -49,12 +54,14 @@ interface KeetaSellingTimeFormOptions {
  * The selling-time sheet's draft: all day, or a week of periods. Save checks only that each period reads as a time
  * and ends after it starts; every other rule is the server's, shown as it words it. Saved by its own call.
  */
-export function useKeetaSellingTimeForm({ stored, itemName, save, onDone }: KeetaSellingTimeFormOptions): UseKeetaSellingTimeFormResult {
+export function useKeetaSellingTimeForm({ stored, itemName, save, prefill = null, onDone }: KeetaSellingTimeFormOptions): UseKeetaSellingTimeFormResult {
     const { t } = useTranslation("menuAdmin");
     const { t: tKeeta } = useTranslation("keetaAdmin");
     const notify = useMenuNotice();
     const [mode, setModeState] = useState<SellingTimeMode>(() => modeOf(stored));
     const [week, setWeek] = useState<WorkingHoursSchedule>(() => weekOf(stored));
+    // Set at the first change to the week: working hours that arrive later never overwrite what the owner typed.
+    const weekEdited = useRef(false);
     const [submitting, setSubmitting] = useState(false);
     const [attempted, setAttempted] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -69,13 +76,24 @@ export function useKeetaSellingTimeForm({ stored, itemName, save, onDone }: Keet
         };
     }, []);
 
+    // A stored week is the owner's own; only a value without one starts from the branch's working hours.
+    const storedHasWeek = modeOf(stored) === "weekly";
+    useEffect(() => {
+        if (prefill === null || storedHasWeek || weekEdited.current) return;
+        setWeek(prefill);
+    }, [prefill, storedHasWeek]);
+
+    const editWeek = useCallback((change: (prev: WorkingHoursSchedule) => WorkingHoursSchedule): void => {
+        weekEdited.current = true;
+        setWeek(change);
+    }, []);
     const setMode = useCallback((next: "all" | "weekly"): void => setModeState(next), []);
-    const setDayOpen = useCallback((day: ScheduleDay, open: boolean): void => setWeek(prev => setDayOpenIn(prev, day, open)), []);
-    const addPeriod = useCallback((day: ScheduleDay): void => setWeek(prev => addPeriodTo(prev, day)), []);
-    const removePeriod = useCallback((day: ScheduleDay, index: number): void => setWeek(prev => removePeriodFrom(prev, day, index)), []);
+    const setDayOpen = useCallback((day: ScheduleDay, open: boolean): void => editWeek(prev => setDayOpenIn(prev, day, open)), [editWeek]);
+    const addPeriod = useCallback((day: ScheduleDay): void => editWeek(prev => addPeriodTo(prev, day)), [editWeek]);
+    const removePeriod = useCallback((day: ScheduleDay, index: number): void => editWeek(prev => removePeriodFrom(prev, day, index)), [editWeek]);
     const setPeriodTime = useCallback(
-        (day: ScheduleDay, index: number, end: boolean, text: string): void => setWeek(prev => setPeriodTimeIn(prev, day, index, end, text)),
-        []
+        (day: ScheduleDay, index: number, end: boolean, text: string): void => editWeek(prev => setPeriodTimeIn(prev, day, index, end, text)),
+        [editWeek]
     );
 
     const describeProblem = (failure: AvailableTimeConversionError): string => {

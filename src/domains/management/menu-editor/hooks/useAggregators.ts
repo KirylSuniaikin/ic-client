@@ -42,6 +42,12 @@ export interface UseAggregatorsResult {
     askToSend: (shopId: number) => void;
     cancelSend: () => void;
     confirmSend: () => Promise<void>;
+    /**
+     * Sync to channels: every store of the overview, one after another, each with the same check-then-push as its
+     * own Send. Resolves true when every store got an answer (sent, or stopped by its check); false when a request
+     * failed outright (`sendError` says why, and the stores after it were not tried) or another request was out.
+     */
+    sendAll: () => Promise<boolean>;
 }
 
 type AnswersByShop = UseAggregatorsResult["answers"];
@@ -69,6 +75,7 @@ export function useAggregators(): UseAggregatorsResult {
     // What the stable actions read. Each is written together with its state, in the same call, so a click
     // that lands before React has rendered still sees the request a click before it started.
     const workingRef = useRef<AggregatorWorking | null>(null);
+    const overviewRef = useRef<AggregatorsTO | null>(null);
     const answersRef = useRef<AnswersByShop>({});
     const confirmShopIdRef = useRef<number | null>(null);
     const mounted = useRef(true);
@@ -92,6 +99,7 @@ export function useAggregators(): UseAggregatorsResult {
         try {
             const read = await fetchAggregators();
             if (!mounted.current || sequence !== loadSequence.current) return;
+            overviewRef.current = read;
             setOverview(read);
             setStatus("ready");
         } catch (failure) {
@@ -192,6 +200,22 @@ export function useAggregators(): UseAggregatorsResult {
         [startWork, checkThenPush, putConfirmShopId, endWork]
     );
 
+    const sendAll = useCallback(async (): Promise<boolean> => {
+        if (workingRef.current !== null) return false;
+        const shops = overviewRef.current?.shops ?? [];
+        setSendError(null);
+        try {
+            for (const shop of shops) {
+                startWork(shop.shopId, "check");
+                const answered = await checkThenPush(shop.shopId);
+                if (!answered) return false;
+            }
+            return true;
+        } finally {
+            endWork();
+        }
+    }, [startWork, checkThenPush, endWork]);
+
     // Memoized, so a consumer that takes the result as a prop or a dependency gets a new object only when
     // something in it changed.
     return useMemo(
@@ -208,6 +232,7 @@ export function useAggregators(): UseAggregatorsResult {
             askToSend,
             cancelSend,
             confirmSend,
+            sendAll,
         }),
         [
             overview,
@@ -222,6 +247,7 @@ export function useAggregators(): UseAggregatorsResult {
             askToSend,
             cancelSend,
             confirmSend,
+            sendAll,
         ]
     );
 }

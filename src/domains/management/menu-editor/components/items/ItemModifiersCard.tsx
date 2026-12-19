@@ -1,0 +1,98 @@
+import * as React from "react";
+import { Box, Button, Chip, CircularProgress, Typography } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import { FoldableCard } from "../../../_shared/components/FoldableCard";
+import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import type { KeetaGroupSummaryTO, KeetaProductTO } from "../../../keeta/types";
+import { isCustomGroup } from "../../../keeta/utils/groupDraft";
+import type { UseItemKeetaProductsResult } from "../../hooks/useItemKeetaProducts";
+import type { MenuItemGroupTO } from "../../types";
+import { keetaProductSizeName } from "./ItemChannelsCard";
+
+interface ItemModifiersCardProps {
+    group: MenuItemGroupTO | null;
+    keetaProducts: UseItemKeetaProductsResult;
+    /** Every choice group, to tell the owner's own (Keeta only) from the menu-built ones; may still be loading. */
+    groups: readonly KeetaGroupSummaryTO[];
+    disabled: boolean;
+    /** Opens the Keeta product's sheet, where its groups are linked, unlinked and ordered. */
+    onEdit: (product: KeetaProductTO) => void;
+}
+
+/**
+ * The choice groups this item offers, per size, in the order customers see them. Edit opens the same sheet as
+ * Menu → Modifiers → Items; a group's own options are edited in Menu → Modifiers → Choice groups.
+ */
+export function ItemModifiersCard({ group, keetaProducts, groups, disabled, onEdit }: ItemModifiersCardProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const { status, products } = keetaProducts;
+    const byId = new Map(groups.map(known => [known.id, known]));
+
+    return (
+        <FoldableCard title={t("item.modifiers.title")} testId="menu-item-modifiers">
+            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }}>
+                {t("item.modifiers.hint")}
+            </Typography>
+            {status === "idle" && (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-item-modifiers-no-product">
+                    {t("item.modifiers.noProduct")}
+                </Typography>
+            )}
+            {status === "loading" && products.length === 0 && <CircularProgress size={22} data-testid="menu-item-modifiers-loading" />}
+            {status === "error" && (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-item-modifiers-error">
+                    {t("item.channels.productsLoadFailed", { error: keetaProducts.error ?? t("common.requestFailed") })}
+                </Typography>
+            )}
+            <Box sx={{ display: "grid", gap: 1 }}>
+                {products.map(product => {
+                    const size = keetaProductSizeName(product, group, t);
+                    const linked = [...product.groups].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+                    return (
+                        <Box
+                            key={product.id}
+                            data-testid={`menu-item-modifiers-size-${product.id}`}
+                            sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.25, display: "flex", gap: 1.5, alignItems: "flex-start" }}
+                        >
+                            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                                <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, mb: 0.75 }}>{size}</Typography>
+                                {linked.length === 0 ? (
+                                    <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }}>{t("item.modifiers.none")}</Typography>
+                                ) : (
+                                    <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
+                                        {linked.map(link => {
+                                            const known = byId.get(link.groupId);
+                                            const keetaOnly = known !== undefined && isCustomGroup(known);
+                                            const name = link.displayName ?? link.code;
+                                            return (
+                                                <Chip
+                                                    key={link.groupId}
+                                                    size="small"
+                                                    variant={keetaOnly ? "outlined" : "filled"}
+                                                    color={keetaOnly ? "warning" : "default"}
+                                                    label={keetaOnly ? `${name} · ${t("item.modifiers.keetaOnly")}` : name}
+                                                    data-testid={`menu-item-modifiers-group-${product.id}-${link.groupId}`}
+                                                />
+                                            );
+                                        })}
+                                    </Box>
+                                )}
+                            </Box>
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                onClick={() => onEdit(product)}
+                                disabled={disabled}
+                                aria-label={t("item.modifiers.edit", { size })}
+                                sx={ADMIN_PILL_BUTTON_SX}
+                                data-testid={`menu-item-modifiers-edit-${product.id}`}
+                            >
+                                {t("common.edit")}
+                            </Button>
+                        </Box>
+                    );
+                })}
+            </Box>
+        </FoldableCard>
+    );
+}

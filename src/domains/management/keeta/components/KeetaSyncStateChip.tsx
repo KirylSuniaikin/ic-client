@@ -17,7 +17,7 @@ interface KeetaSyncStateChipProps {
     testId?: string;
 }
 
-/** Where a sync stands, in one chip: the sync history and the Aggregators section show it the same way. */
+/** Where a sync stands, in one chip: the sync history and the menu sync card show it the same way. */
 export function KeetaSyncStateChip({ state, testId }: KeetaSyncStateChipProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     return <Chip size="small" color={STATE_COLORS[state]} label={t(`sync.history.states.${state}`)} data-testid={testId} />;

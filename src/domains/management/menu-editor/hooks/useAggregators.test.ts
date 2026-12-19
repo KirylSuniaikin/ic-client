@@ -10,7 +10,12 @@ import type { UseAggregatorsResult } from "./useAggregators";
 import { dryRunKeeta, fetchAggregators, pushKeeta } from "../../../../shared/api/menuAdmin";
 import { MenuAdminApiError } from "../types";
 import type { AggregatorsTO } from "../types";
-import type { KeetaSyncOutcome, KeetaSyncReportTO } from "../../keeta/types";
+import type { KeetaSyncOutcome, KeetaSyncReportTO, KeetaSyncTarget } from "../../keeta/types";
+/** The store a check was asked for; the menu's sync always names stores, never branches. */
+function shopOf(target: KeetaSyncTarget): number | null {
+    return "shopId" in target ? target.shopId : null;
+}
+
 import { makeAggregatorShop, makeAggregators } from "../menuEditorFixtures.testutil";
 import { makeIssue, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
 
@@ -48,7 +53,7 @@ const CHECK_REFUSALS: KeetaSyncOutcome[] = [
     "KEETA_UNREACHABLE",
 ];
 
-const STABLE_ACTIONS: Array<keyof UseAggregatorsResult> = ["ensureLoaded", "reload", "askToSend", "cancelSend", "confirmSend"];
+const STABLE_ACTIONS: Array<keyof UseAggregatorsResult> = ["ensureLoaded", "reload", "askToSend", "cancelSend", "confirmSend", "sendAll"];
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (failure: unknown) => void } {
     let resolve: (value: T) => void = () => undefined;
@@ -818,5 +823,104 @@ describe("useAggregators: stability", () => {
             }
             expect(result.current.sendError).toBe("فشل الطلب");
         });
+    });
+});
+
+describe("useAggregators: Sync to channels (sendAll)", () => {
+    beforeEach(() => {
+        mockFetchAggregators.mockResolvedValue(BOTH_SHOPS);
+    });
+
+    async function renderBoth(): Promise<View> {
+        const view = renderHook(() => useAggregators());
+        act(() => view.result.current.ensureLoaded());
+        await waitFor(() => expect(shopIds(view.result.current)).toEqual([101, 202]));
+        return view;
+    }
+
+    it("checks and pushes every store in the overview's order, one after another, and answers true", async () => {
+        mockDryRunKeeta.mockImplementation(async target => makeSyncReport({ shopId: shopOf(target) ?? undefined }));
+        mockPushKeeta.mockImplementation(async shopId => ({ ...SUBMITTED, shopId }));
+        const view = await renderBoth();
+
+        let answered = false;
+        await act(async () => {
+            answered = await view.result.current.sendAll();
+        });
+
+        expect(answered).toBe(true);
+        expect(mockDryRunKeeta.mock.calls.map(([target]) => shopOf(target))).toEqual([101, 202]);
+        expect(mockPushKeeta.mock.calls.map(([shopId]) => shopId)).toEqual([101, 202]);
+        expect(view.result.current.answers[101]?.push?.shopId).toBe(101);
+        expect(view.result.current.answers[202]?.push?.shopId).toBe(202);
+        expect(view.result.current.working).toBeNull();
+        expect(view.result.current.sendError).toBeNull();
+    });
+
+    it("does not push a store whose check is not clean, and still syncs the next one", async () => {
+        mockDryRunKeeta.mockImplementation(async target => (shopOf(target) === 101 ? INVALID : makeSyncReport({ shopId: shopOf(target) ?? undefined })));
+        mockPushKeeta.mockResolvedValue(SUBMITTED);
+        const view = await renderBoth();
+
+        let answered = false;
+        await act(async () => {
+            answered = await view.result.current.sendAll();
+        });
+
+        expect(answered).toBe(true);
+        expect(view.result.current.answers[101]?.blocked).toBe(INVALID);
+        expect(mockPushKeeta.mock.calls.map(([shopId]) => shopId)).toEqual([202]);
+    });
+
+    it("stops at a request that fails outright, answers false, and says why", async () => {
+        mockDryRunKeeta.mockRejectedValue(new MenuAdminApiError(503, null, "Request failed (HTTP 503)"));
+        const view = await renderBoth();
+
+        let answered = true;
+        await act(async () => {
+            answered = await view.result.current.sendAll();
+        });
+
+        expect(answered).toBe(false);
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(1);
+        expect(mockPushKeeta).not.toHaveBeenCalled();
+        expect(view.result.current.sendError).toContain("Request failed (HTTP 503)");
+        expect(view.result.current.working).toBeNull();
+    });
+
+    it("marks the store being worked on while the sync is out, and refuses a second sync meanwhile", async () => {
+        const check = deferred<KeetaSyncReportTO>();
+        mockDryRunKeeta.mockReturnValueOnce(check.promise).mockResolvedValue(INVALID);
+        const view = await renderBoth();
+
+        let first: Promise<boolean> = Promise.resolve(false);
+        act(() => {
+            first = view.result.current.sendAll();
+        });
+        expect(view.result.current.working).toEqual({ shopId: 101, work: "check" });
+        let second = true;
+        await act(async () => {
+            second = await view.result.current.sendAll();
+        });
+        expect(second).toBe(false);
+
+        await act(async () => {
+            check.resolve(INVALID);
+            await first;
+        });
+        expect(mockDryRunKeeta).toHaveBeenCalledTimes(2);
+        expect(view.result.current.working).toBeNull();
+    });
+
+    it("answers true and sends nothing while no store is known", async () => {
+        const view = renderHook(() => useAggregators());
+
+        let answered = false;
+        await act(async () => {
+            answered = await view.result.current.sendAll();
+        });
+
+        expect(answered).toBe(true);
+        expect(mockDryRunKeeta).not.toHaveBeenCalled();
     });
 });

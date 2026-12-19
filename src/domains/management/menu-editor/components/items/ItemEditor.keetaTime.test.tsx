@@ -9,17 +9,20 @@ import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
 import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
 import { ManagementBranchScopeProvider } from "../../../_shared/context/ManagementBranchScope";
 import { fetchIngredients, fetchMenuItem, previewMenuCost, updateMenuItem } from "../../../../../shared/api/menuAdmin";
-import { fetchKeetaItemAvailableTime, setKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
+import { fetchKeetaGroups, fetchKeetaItemAvailableTime, fetchKeetaProduct, setKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
 import { KeetaApiError } from "../../../keeta/types";
 import type { KeetaAvailableTimeTO } from "../../../keeta/types";
-import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
 import { MenuAdminApiError } from "../../types";
 import type { MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
 import { BUILT_IN_CATEGORIES, makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
+import { getWorkingHours } from "../../../../../shared/api/management";
+import { EMPTY_WEEK } from "../../utils/keetaSellingTime";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/keeta");
+jest.mock("../../../../../shared/api/management");
 
 const mockFetchItem = jest.mocked(fetchMenuItem);
 const mockUpdate = jest.mocked(updateMenuItem);
@@ -63,6 +66,9 @@ function renderEditor(groupId: number | null) {
 async function renderLoaded(groupId: number) {
     const view = renderEditor(groupId);
     await screen.findByTestId("menu-item-name");
+    // The card starts folded to one line; its heading row opens it.
+    await screen.findByTestId(`${P}-folded`);
+    click(`${P}-toggle`);
     await screen.findByTestId(`${P}-summary`);
     return view;
 }
@@ -84,21 +90,27 @@ beforeEach(() => {
     mockFetchIngredients.mockReturnValue(new Promise(() => undefined));
     mockPreview.mockResolvedValue({ sizes: [{ key: "S", lines: [makeCostLine()], summary: makeCostSummary() }] });
     mockFetchTime.mockResolvedValue(makeItemAvailableTime({ availableTime: WEEKLY }));
+    // The editor reads the item's Keeta products (one per size) and the choice groups for its Channels and Modifiers cards.
+    jest.mocked(fetchKeetaProduct).mockImplementation(async id => makeProduct({ id, menuItemId: null, groups: [] }));
+    jest.mocked(fetchKeetaGroups).mockResolvedValue([]);
     mockSetTime.mockImplementation(async (groupId, availableTime) => makeItemAvailableTime({ groupId, availableTime }));
+    // No working hours set for the branch: the sheet keeps every day closed.
+    jest.mocked(getWorkingHours).mockResolvedValue(null);
 });
 
 describe("ItemEditor: the Keeta selling time card", () => {
-    it("sits between Sizes & prices and Photo in the left column, as a plain card", async () => {
+    it("sits in the Keeta block of the Channels & prices card, between On Keeta and the size names", async () => {
         await renderLoaded(10);
 
-        const left = within(screen.getByTestId("menu-item-column-left")).getAllByRole("heading", { level: 2 });
-        const titles = left.map(heading => heading.textContent);
-        expect(titles.slice(titles.indexOf("Sizes & prices"), titles.indexOf("Sizes & prices") + 3)).toEqual([
-            "Sizes & prices",
-            "Keeta selling time",
-            "Photo",
-        ]);
-        expect(screen.queryByTestId(`${P}-toggle`)).toBeNull();
+        const keeta = within(screen.getByTestId("menu-item-channels")).getByTestId("menu-item-channel-keeta");
+        const time = within(keeta).getByTestId(P);
+        expect(within(time).getByRole("heading", { level: 3 }).textContent).toBe("Keeta selling time");
+        const onKeeta = within(keeta).getByTestId("menu-item-on-keeta");
+        const sizeNames = within(keeta).getByTestId("menu-item-keeta-size-names");
+        expect(onKeeta.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(time.compareDocumentPosition(sizeNames) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Opened by the test; it folds and opens without remembering it anywhere.
+        expect(screen.getByTestId(`${P}-toggle`).getAttribute("aria-expanded")).toBe("true");
         expect(window.localStorage.length).toBe(0);
     });
 
@@ -116,6 +128,25 @@ describe("ItemEditor: the Keeta selling time card", () => {
         expect(screen.getByTestId(`${P}-no-product`)).toBeTruthy();
         expect(editButton().disabled).toBe(true);
         expect(mockFetchTime).not.toHaveBeenCalled();
+    });
+
+    it("starts custom hours from the working hours of the branch chosen in the top bar", async () => {
+        mockFetchTime.mockResolvedValue(makeItemAvailableTime());
+        jest.mocked(getWorkingHours).mockResolvedValue({
+            branchId: "branch-a",
+            schedule: { ...EMPTY_WEEK, Tuesday: { isOpen: true, shifts: [["11:00", "24:00"]] } },
+            updatedAt: "2026-12-01T00:00:00Z",
+        });
+        await renderLoaded(10);
+
+        click(`${P}-edit`);
+        await screen.findByTestId(`${P}-sheet`);
+        click(`${P}-mode-weekly`);
+
+        expect(jest.mocked(getWorkingHours)).toHaveBeenCalledWith("branch-a");
+        expect(await screen.findByDisplayValue("11:00")).toBe(screen.getByTestId(`${P}-tue-0-start`));
+        expect(screen.getByDisplayValue("24:00")).toBe(screen.getByTestId(`${P}-tue-0-end`));
+        expect(screen.queryByTestId(`${P}-mon-0-start`)).toBeNull();
     });
 
     it("offers no Edit on an archived item", async () => {

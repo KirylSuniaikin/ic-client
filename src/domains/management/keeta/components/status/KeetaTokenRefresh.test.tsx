@@ -45,6 +45,9 @@ async function answerWith(answer: KeetaRefreshTO): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
+    // Integration, the connection test and the webhooks sit in the Technical card, folded by default; open it.
+    window.localStorage.clear();
+    window.localStorage.setItem("keetaAdmin.section.technical", "expanded");
     mockFetchStatus.mockReset();
     mockHistory.mockReset();
     mockRefresh.mockReset();

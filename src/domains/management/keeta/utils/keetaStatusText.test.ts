@@ -102,7 +102,7 @@ describe("describeStatusChange", () => {
             severity: "error",
         });
         expect(words(makeStatusChange({ outcome: "NOT_CONNECTED" }))).toEqual({
-            text: "Keeta is not connected, so nothing was changed. Reconnect it under Aggregators → Keeta → Status.",
+            text: "Keeta is not connected, so nothing was changed. Reconnect it under Channels → Keeta → Technical.",
             severity: "error",
         });
     });

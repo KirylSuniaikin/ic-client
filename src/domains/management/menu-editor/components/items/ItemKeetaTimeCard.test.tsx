@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import i18n from "../../../../../shared/i18n";
 
 import { ItemKeetaTimeCard } from "./ItemKeetaTimeCard";
+import { useKeetaSellingTime } from "../../hooks/useKeetaSellingTime";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
 import type { MenuNotice } from "../../context/MenuNoticeContext";
 import { fetchKeetaItemAvailableTime, setKeetaItemAvailableTime } from "../../../../../shared/api/keeta";
@@ -13,6 +14,7 @@ import { makeItemAvailableTime } from "../../../keeta/keetaCatalogFixtures.testu
 import type { MenuItemGroupTO } from "../../types";
 import { makeGroup } from "../../menuEditorFixtures.testutil";
 import { clearMatchMedia, stubMatchMedia } from "../../../../../shared/hooks/stubMatchMedia.testutil";
+import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -31,20 +33,37 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
     return { promise, resolve };
 }
 
+/** The editor reads the selling time and hands it to the card; this stands in for the editor. */
+function CardWithSelling({ group, disabled }: { group: MenuItemGroupTO | null; disabled: boolean }): React.JSX.Element {
+    const selling = useKeetaSellingTime(group?.groupId ?? null);
+    return <ItemKeetaTimeCard group={group} disabled={disabled} selling={selling} />;
+}
+
 function renderCard(group: MenuItemGroupTO | null = PEPPERONI, disabled = false) {
     const notify = jest.fn<void, [MenuNotice]>();
     const view = render(
         <MenuNoticeContext.Provider value={notify}>
-            <ItemKeetaTimeCard group={group} disabled={disabled} />
+            <CardWithSelling group={group} disabled={disabled} />
         </MenuNoticeContext.Provider>
     );
     return { notify, ...view };
 }
 
+/** Read and opened: the card starts folded to its summary line, so the heading row opens it. */
 async function renderReady(stored: Partial<KeetaItemAvailableTimeTO> = {}) {
     mockFetch.mockResolvedValue(makeItemAvailableTime(stored));
     const view = renderCard();
+    await screen.findByTestId(`${P}-folded`);
+    click(`${P}-toggle`);
     await screen.findByTestId(`${P}-summary`);
+    return view;
+}
+
+/** Read and left folded, as the owner first sees it. */
+async function renderFolded(stored: Partial<KeetaItemAvailableTimeTO> = {}) {
+    mockFetch.mockResolvedValue(makeItemAvailableTime(stored));
+    const view = renderCard();
+    await screen.findByTestId(`${P}-folded`);
     return view;
 }
 
@@ -91,12 +110,14 @@ afterEach(() => {
 });
 
 describe("ItemKeetaTimeCard: reading", () => {
-    it("shows All day when nothing is stored, under the card's hint", async () => {
+    it("shows Same as working hours when nothing is stored, with the card's hint behind the ⓘ", async () => {
         await renderReady();
 
-        expect(textOf(`${P}-all-day`)).toBe("All day");
-        expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Keeta selling time");
-        expect(screen.getByText(/When Keeta sells this item\./)).toBeTruthy();
+        expect(textOf(`${P}-all-day`)).toBe("Same as working hours");
+        expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Keeta selling time");
+        expect(screen.queryByText(/When Keeta sells this item\./)).toBeNull();
+        fireEvent.mouseOver(within(screen.getByTestId(`${P}-info`)).getByRole("img", { name: "About Keeta selling time" }));
+        expect(await screen.findByText(/When Keeta sells this item\./)).toBeTruthy();
         expect(editButton().disabled).toBe(false);
         expect(mockFetch).toHaveBeenCalledWith(10);
     });
@@ -151,6 +172,64 @@ describe("ItemKeetaTimeCard: reading", () => {
     });
 });
 
+describe("ItemKeetaTimeCard: folded by default", () => {
+    it("opens folded to one line, Same as working hours, with the heading row as its toggle", async () => {
+        await renderFolded();
+
+        expect(textOf(`${P}-folded`)).toBe("Same as working hours");
+        expect(screen.getByTestId(`${P}-toggle`).getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByTestId(`${P}-summary`)).toBeNull();
+        expect(within(screen.getByRole("heading", { level: 3 })).getByTestId("ExpandMoreRoundedIcon")).toBeTruthy();
+    });
+
+    it.each([
+        [{ code: 1, values: ["09:00-17:00", "", "", "", "", "", "10:00-12:00"] }, "Custom hours: 2 days"],
+        [{ code: 1, values: ["", "", "09:00-17:00", "", "", "", ""] }, "Custom hours: 1 day"],
+        [{ code: 2, available: [{ startTimestamp: Date.UTC(2026, 9, 23, 5, 44) }] }, "Custom dates"],
+    ] satisfies Array<[KeetaAvailableTimeTO, string]>)("sums up %j as %s", async (availableTime, line) => {
+        await renderFolded({ availableTime });
+
+        expect(textOf(`${P}-folded`)).toBe(line);
+    });
+
+    it("opens to the full time from the heading row, and folds again", async () => {
+        await renderFolded({ availableTime: WEEKLY });
+
+        click(`${P}-toggle`);
+
+        expect(screen.getByTestId(`${P}-toggle`).getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByTestId(`${P}-weekly`)).toBeTruthy();
+        expect(screen.queryByTestId(`${P}-folded`)).toBeNull();
+
+        click(`${P}-toggle`);
+
+        expect(textOf(`${P}-folded`)).toBe("Custom hours: 2 days");
+    });
+
+    it("offers the pencil on the heading row while folded, named for assistive technology, and it opens the sheet", async () => {
+        await renderFolded();
+
+        const pencil = screen.getByRole("button", { name: "Edit Keeta selling time" });
+        expect(pencil).toBe(editButton());
+        expect(within(pencil).getByTestId("EditOutlinedIcon")).toBeTruthy();
+        expect(pencil.parentElement).toBe(screen.getByRole("heading", { level: 3 }).parentElement);
+        expect(window.getComputedStyle(pencil).width).toBe("44px");
+        expect(window.getComputedStyle(pencil).height).toBe("44px");
+
+        await openSheet();
+
+        expect(screen.getByTestId(`${P}-toggle`).getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("does not open the card when the ⓘ is clicked", async () => {
+        await renderFolded();
+
+        fireEvent.click(screen.getByRole("img", { name: "About Keeta selling time" }));
+
+        expect(screen.getByTestId(`${P}-toggle`).getAttribute("aria-expanded")).toBe("false");
+    });
+});
+
 describe("ItemKeetaTimeCard: no Keeta product", () => {
     it("explains that an item with no Keeta product has no selling time, and offers no Edit", async () => {
         mockFetch.mockResolvedValue(makeItemAvailableTime({ productIds: [] }));
@@ -182,7 +261,7 @@ describe("ItemKeetaTimeCard: a failed read", () => {
 
         click(`${P}-retry`);
 
-        await screen.findByTestId(`${P}-all-day`);
+        expect((await screen.findByTestId(`${P}-folded`)).textContent).toBe("Same as working hours");
         expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 });
@@ -201,6 +280,18 @@ describe("ItemKeetaTimeCard: saving from the sheet", () => {
         expect(mockSet).toHaveBeenCalledWith(10, { code: 1, values: ["", "12:00-23:59", "", "", "", "", ""] });
         expect(textOf(`${P}-day-tue`)).toBe("Tuesday12:00-23:59");
         expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Keeta selling time of Pepperoni", warnings: [] });
+    });
+
+    // MUI 7.3.4's small-input 1px top padding put the times at the top of the pill.
+    it("pads a weekday's start and end times 8.5px from the top", async () => {
+        await renderReady();
+        await openSheet();
+
+        click(`${P}-mode-weekly`);
+        click(`${P}-switch-tue`);
+
+        expect(smallInputPaddingTop(input(`${P}-tue-0-start`))).toBe("8.5px");
+        expect(smallInputPaddingTop(input(`${P}-tue-0-end`))).toBe("8.5px");
     });
 
     it("opens a weekday when its row's label is clicked", async () => {
@@ -222,7 +313,7 @@ describe("ItemKeetaTimeCard: saving from the sheet", () => {
 
         await expectSheetClosed();
         expect(mockSet).toHaveBeenCalledWith(10, null);
-        expect(textOf(`${P}-all-day`)).toBe("All day");
+        expect(textOf(`${P}-all-day`)).toBe("Same as working hours");
     });
 
     it("sends nothing and closes when nothing changed", async () => {
@@ -476,7 +567,7 @@ describe("ItemKeetaTimeCard: editing the week", () => {
 
         const current = screen.getByTestId(`${P}-ranges-current`);
         expect(within(current).getByText("From 2026-11-01 12:00")).toBeTruthy();
-        expect(screen.getByText("Choose All day or Weekly hours to replace them.")).toBeTruthy();
+        expect(screen.getByText("Choose Same as working hours or Weekly hours to replace them.")).toBeTruthy();
         expect(screen.getByTestId(`${P}-mode-all`).getAttribute("aria-pressed")).toBe("false");
         expect(screen.getByTestId(`${P}-mode-weekly`).getAttribute("aria-pressed")).toBe("false");
     });
@@ -487,7 +578,7 @@ describe("ItemKeetaTimeCard: locked and phone", () => {
         mockFetch.mockResolvedValue(makeItemAvailableTime());
         renderCard(PEPPERONI, true);
 
-        await screen.findByTestId(`${P}-summary`);
+        await screen.findByTestId(`${P}-folded`);
         expect(editButton().disabled).toBe(true);
     });
 

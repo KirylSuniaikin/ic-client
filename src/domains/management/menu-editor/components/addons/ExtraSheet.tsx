@@ -21,6 +21,7 @@ import { NAME_MAX_LENGTH, OPTION_KEETA_DECIMALS, OUR_PRICE_DECIMALS, PIZZA_SIZES
 import type { MoneyError } from "../../utils/menuRules";
 import { hasStoredPhoto } from "../../utils/photoDraft";
 import { MenuPhotoField } from "../MenuPhotoField";
+import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
 interface ExtraSheetProps {
     open: boolean;
@@ -159,7 +160,7 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                                     error={priceText !== undefined}
                                     helperText={priceText}
                                     disabled={locked}
-                                    sx={ROUNDED_FIELD_SX}
+                                    sx={ROUNDED_SMALL_FIELD_SX}
                                     inputProps={{
                                         inputMode: "decimal",
                                         "aria-label": t("extra.priceLabel", { size: sizeName }),
@@ -173,7 +174,7 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                                     error={keetaText !== undefined}
                                     helperText={keetaText}
                                     disabled={locked}
-                                    sx={ROUNDED_FIELD_SX}
+                                    sx={ROUNDED_SMALL_FIELD_SX}
                                     inputProps={{
                                         inputMode: "decimal",
                                         "aria-label": t("extra.keetaLabel", { size: sizeName }),

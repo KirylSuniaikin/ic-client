@@ -84,11 +84,6 @@ export function AggregatorsSection(): React.JSX.Element {
                     />
                 ))}
             </Box>
-            {shops.length > 0 && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mt: 1.5 }} data-testid="menu-aggregators-caption">
-                    {t("aggregators.caption")}
-                </Typography>
-            )}
 
             <KeetaLiveMenuSheet
                 open={live.shopId !== null}

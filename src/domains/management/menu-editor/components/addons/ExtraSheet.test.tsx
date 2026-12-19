@@ -17,6 +17,7 @@ import { MenuAdminApiError } from "../../types";
 import type { ExtraGroupRequest, ExtraGroupTO } from "../../types";
 import { OWN_MENU_PHOTO_PATH } from "../../../../../shared/utils/imageMap";
 import { makeExtraGroup, makeMenuPhoto } from "../../menuEditorFixtures.testutil";
+import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 
@@ -157,6 +158,16 @@ describe("ExtraSheet: a new extra", () => {
         expect(screen.getByRole("textbox", { name: "Our price, S" })).toBe(field("menu-extra-price-S"));
         expect(screen.getByRole("textbox", { name: "Keeta price, M" })).toBe(field("menu-extra-keeta-M"));
         expect(screen.getByRole("switch", { name: "Offered, L" })).toBe(field("menu-extra-offered-L"));
+    });
+
+    // MUI 7.3.4's small-input 1px top padding floated the figures to the top of the pill.
+    it("pads every price field's figure 8.5px from the top, our price and Keeta's", () => {
+        renderSheet();
+
+        for (const size of ["S", "M", "L"]) {
+            expect(smallInputPaddingTop(field(`menu-extra-price-${size}`))).toBe("8.5px");
+            expect(smallInputPaddingTop(field(`menu-extra-keeta-${size}`))).toBe("8.5px");
+        }
     });
 
     it("types the Arabic name right to left", () => {

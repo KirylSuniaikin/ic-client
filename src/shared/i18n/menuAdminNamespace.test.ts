@@ -41,7 +41,7 @@ const SPECIFIED_ENGLISH = {
         ingredients: "Ingredients",
     },
     screens: {
-        aggregators: "Aggregators",
+        aggregators: "Channels",
         menu: "Menu",
     },
     notices: {
@@ -70,7 +70,7 @@ const SPECIFIED_ARABIC = {
         ingredients: "المكوّنات",
     },
     screens: {
-        aggregators: "المنصّات",
+        aggregators: "القنوات",
         menu: "القائمة",
     },
     notices: {
@@ -455,7 +455,7 @@ describe("i18n menuAdmin namespace: the Phase E strings", () => {
 const PHASE_P5_ENGLISH = {
     aggregators: {
         loadFailed: "Could not load the Keeta stores: {{error}}",
-        empty: "No Keeta store is linked yet. Link one to a branch under Status → Shops.",
+        empty: "No Keeta store is linked yet. Link one to a branch under Channels → Keeta → Shops.",
         shopId: "Shop {{id}}",
         noBranch: "Not linked to a branch",
         lastSync: "Last sync {{at}}",
@@ -727,13 +727,17 @@ const KEETA_TIME_W4_ENGLISH = {
             loadFailed: "Could not read the Keeta selling time: {{error}}",
             noProduct:
                 "This item has no Keeta product yet, so its Keeta selling time cannot be set. The product is made from the saved item: right after a save while Keeta is switched on, or at the next Check.",
-            allDay: "All day",
+            allDay: "Same as working hours",
             weekly: "Weekly hours",
+            summaryCustom: "Custom hours: {{days}} days",
+            summaryCustomOne: "Custom hours: 1 day",
+            summaryRanges: "Custom dates",
+            editAria: "Edit Keeta selling time",
             notSold: "Not sold",
             dateRanges: "Sold only in date ranges, set outside this screen:",
             range: "{{start}} to {{end}}",
             openEnded: "From {{start}}",
-            rangesReplace: "Choose All day or Weekly hours to replace them.",
+            rangesReplace: "Choose Same as working hours or Weekly hours to replace them.",
             mixed: "The sizes have different selling times; this shows the first size's. Saving sets every size to the same time.",
             weeklyHint: "A day with no period is not sold. A period cannot pass midnight: split it in two. An end of 24:00 is sent as 23:59.",
             to: "to",

@@ -50,7 +50,7 @@ export type AdminNavHandlers = {
     onWriteOffsOpen: () => void;
     /** The owner's Menu screen: items, extras & drizzles and ingredients. */
     onMenuEditorOpen: () => void;
-    /** The owner's Aggregators screen: Keeta's status, menu check/send and sync history. */
+    /** The owner's Channels screen: Keeta's stores, hours, menu sync state, history and technical settings. */
     onAggregatorsOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
@@ -133,7 +133,7 @@ export function buildAdminNavSections(
     const ownerOnly: AdminNavItem[] = role === StaffRoles.OWNER
         ? [
             {label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen},
-            {label: "Aggregators", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen},
+            {label: "Channels", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen},
         ]
         : [];
 

@@ -20,9 +20,9 @@ const mockPushHours = jest.mocked(pushKeetaHours);
 const mockHistory = jest.mocked(fetchKeetaSyncs);
 
 // The tab renders whatever the shared status hook hands it, so the harness is the screen's own wiring.
-function Harness(): React.JSX.Element | null {
+function Harness({ menu }: { menu?: React.ReactNode }): React.JSX.Element | null {
     const keeta = useKeetaStatus();
-    return keeta.status ? <KeetaStatusTab status={keeta.status} keeta={keeta} /> : null;
+    return keeta.status ? <KeetaStatusTab status={keeta.status} keeta={keeta} menu={menu} /> : null;
 }
 
 function renderTab(): void {
@@ -38,6 +38,9 @@ function branchSelectOf(shopId: number): HTMLElement {
 }
 
 beforeEach(() => {
+    // Integration, the connection test and the webhooks sit in the Technical card, folded by default; open it.
+    window.localStorage.clear();
+    window.localStorage.setItem("keetaAdmin.section.technical", "expanded");
     mockFetchStatus.mockReset();
     mockMapShop.mockReset();
     mockConnectionTest.mockReset();
@@ -48,12 +51,39 @@ beforeEach(() => {
 });
 
 describe("KeetaStatusTab: what it shows", () => {
-    it("renders no sync history", async () => {
+    it("renders the sync history, reading it once", async () => {
+        renderTab();
+
+        expect(await screen.findByTestId("keeta-sync-history")).toBeTruthy();
+        expect(mockHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it("folds the technical settings by default, mounting none of them, and opens them on a tap", async () => {
+        window.localStorage.clear();
         renderTab();
 
         await screen.findByTestId("keeta-status-tab");
-        expect(screen.queryByTestId("keeta-sync-history")).toBeNull();
-        expect(mockHistory).not.toHaveBeenCalled();
+        expect(screen.getByTestId("keeta-technical-toggle").getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByTestId("keeta-technical-toggle").textContent).toContain("Technical");
+        expect(screen.queryByTestId("keeta-webhooks-card")).toBeNull();
+        expect(screen.getByTestId("keeta-shops-card")).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId("keeta-technical-toggle"));
+
+        expect(await screen.findByTestId("keeta-webhooks-card")).toBeTruthy();
+        expect(window.localStorage.getItem("keetaAdmin.section.technical")).toBe("expanded");
+    });
+
+    it("shows the menu slot right after the stores' open/pause cards and before the shops", async () => {
+        render(
+            <ManagementBranchScopeProvider branches={BRANCHES} homeBranch={BRANCHES[0]}>
+                <Harness menu={<div data-testid="menu-slot" />} />
+            </ManagementBranchScopeProvider>
+        );
+
+        const slot = await screen.findByTestId("menu-slot");
+        const shops = screen.getByTestId("keeta-shops-card");
+        expect(slot.compareDocumentPosition(shops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("shows the token's state and expiry", async () => {

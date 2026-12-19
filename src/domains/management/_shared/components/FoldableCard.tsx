@@ -3,12 +3,15 @@ import { useId, useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import InfoHint from "../../statistics/components/business/InfoHint";
 import { readSectionExpanded, writeSectionExpanded } from "../utils/sectionMemory";
 import { ADMIN_CARD_SX, ADMIN_PAGE_BG, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "./adminStyles";
 
 export interface FoldableCardProps {
     title: string;
     subtitle?: string;
+    /** The card's explanation, behind an ⓘ right after the title instead of a paragraph under it. */
+    info?: string;
     actions?: React.ReactNode;
     testId?: string;
     /** Full storage key, used verbatim. Present: the title row folds the card and the choice is remembered. Absent: a plain card. Stable for the card's life. */
@@ -53,6 +56,7 @@ function suffixed(testId: string | undefined, suffix: string): string | undefine
 export function FoldableCard({
     title,
     subtitle,
+    info,
     actions,
     testId,
     memoryKey,
@@ -114,7 +118,8 @@ export function FoldableCard({
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: expanded ? (subtitle ? 0.5 : 1.5) : 0 }}>
                 <Typography
                     component="h2"
-                    sx={{ fontWeight: 700, fontSize: "1rem", color: ADMIN_TEXT, flexGrow: 1, ...(foldable ? { minWidth: 0 } : {}) }}
+                    // With an ⓘ the icon's box takes the free width instead, so the icon sits right after the title.
+                    sx={{ fontWeight: 700, fontSize: "1rem", color: ADMIN_TEXT, flexGrow: info ? 0 : 1, ...(foldable ? { minWidth: 0 } : {}) }}
                 >
                     {foldable ? (
                         <ButtonBase
@@ -136,6 +141,12 @@ export function FoldableCard({
                         titleAndCount
                     )}
                 </Typography>
+                {info && (
+                    // Beside the heading, not in it: the icon's "About <title>" name would join the heading's text.
+                    <Box data-testid={suffixed(testId, "info")} sx={{ display: "flex", flexGrow: 1 }}>
+                        <InfoHint text={info} label={title} />
+                    </Box>
+                )}
                 {expanded && actions}
             </Box>
             {foldable ? (
