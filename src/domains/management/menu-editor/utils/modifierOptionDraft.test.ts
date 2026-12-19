@@ -7,7 +7,9 @@ import {
     emptyOptionDraft,
     hasOptionErrors,
     isOptionLocked,
+    newRecipeLine,
     optionErrors,
+    recipeSizes,
     toOptionRequest,
 } from "./modifierOptionDraft";
 import type { OptionDraft, OptionGroupContext } from "./modifierOptionDraft";
@@ -202,5 +204,61 @@ describe("toOptionRequest", () => {
 
     it("throws when it is built from a draft with a missing price", () => {
         expect(() => toOptionRequest(emptyOptionDraft("ONE_PRICE"))).toThrow(OptionDraftInvalidError);
+    });
+});
+
+describe("recipe lines", () => {
+    const CHEESE = { id: 7, name: "Cheese", unit: "GRAMS" as const };
+    const PER_SIZE: OptionGroupContext = { ...FREE, pricing: "PER_SIZE" };
+
+    it.each([
+        ["ONE_PRICE", [null]],
+        ["PER_SIZE", ["S", "M", "L"]],
+    ] as const)("recipeSizes gives the sizes of %s", (pricing, expected) => {
+        expect(recipeSizes(pricing)).toEqual(expected);
+    });
+
+    it("starts a new line with an empty amount for every size of the mode", () => {
+        expect(newRecipeLine(CHEESE, "ONE_PRICE")).toEqual({ componentId: 7, componentName: "Cheese", unit: "GRAMS", amounts: [{ size: null, amount: "" }] });
+        expect(newRecipeLine(CHEESE, "PER_SIZE").amounts.map(amount => amount.size)).toEqual(["S", "M", "L"]);
+    });
+
+    it.each([
+        ["", "required"],
+        ["0", "notPositive"],
+        ["0.0", "notPositive"],
+        ["-1", "negative"],
+        ["abc", "notNumber"],
+        ["1.23456", "tooManyDecimals"],
+        ["0.0001", null],
+        ["12,5", null],
+    ] as const)("reports the amount %p as %s", (amount, expected) => {
+        const draft = filled({ recipe: [{ ...newRecipeLine(CHEESE, "ONE_PRICE"), amounts: [{ size: null, amount }] }] });
+
+        expect(optionErrors(draft, FREE).recipe[0].amounts).toEqual([expected]);
+    });
+
+    it("needs an amount for every size of a PER_SIZE group, and names the missing one", () => {
+        const line = { ...newRecipeLine(CHEESE, "PER_SIZE"), amounts: [{ size: "S" as const, amount: "5" }, { size: "L" as const, amount: "7" }] };
+        const draft = { ...emptyOptionDraft("PER_SIZE"), name: "Bacon", recipe: [line] };
+
+        expect(optionErrors(draft, PER_SIZE).recipe[0].amounts).toEqual([null, "required", null]);
+    });
+
+    it("flags the second line of the same ingredient as a duplicate", () => {
+        const line = { ...newRecipeLine(CHEESE, "ONE_PRICE"), amounts: [{ size: null, amount: "5" }] };
+
+        const errors = optionErrors(filled({ recipe: [line, line] }), FREE).recipe;
+
+        expect(errors.map(error => error.duplicate)).toEqual([false, true]);
+        expect(hasOptionErrors(optionErrors(filled({ recipe: [line, line] }), FREE))).toBe(true);
+    });
+
+    it("blocks the save on an empty amount and passes a filled line into the request", () => {
+        const empty = filled({ recipe: [newRecipeLine(CHEESE, "ONE_PRICE")] });
+        const line = { ...newRecipeLine(CHEESE, "ONE_PRICE"), amounts: [{ size: null, amount: "2.5" }] };
+
+        expect(hasOptionErrors(optionErrors(empty, FREE))).toBe(true);
+        expect(toOptionRequest(filled({ recipe: [line] })).recipe).toEqual([{ componentId: 7, amounts: [{ size: null, amount: 2.5 }] }]);
     });
 });

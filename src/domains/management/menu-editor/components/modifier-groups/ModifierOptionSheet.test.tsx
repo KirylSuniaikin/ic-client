@@ -6,23 +6,31 @@ import "../../../../../shared/i18n";
 import {
     archiveModifierOption,
     createModifierOption,
+    fetchModifierTargets,
     previewModifierOptionArchive,
     previewModifierOptionUpdate,
     restoreModifierOption,
     translateToArabic,
     updateModifierOption,
 } from "../../../../../shared/api/modifierGroups";
+import { previewStaffOptionAvailability, saveStaffOptionAvailability } from "../../../../../shared/api/staffModifiers";
 import { clearMatchMedia, stubViewportWidth } from "../../../../../shared/hooks/stubMatchMedia.testutil";
+import { makeStaffOptionResult } from "../../../config/modifierAvailabilityFixtures.testutil";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
 import type { MenuNotice } from "../../context/MenuNoticeContext";
-import { CONVERTED_GROUPS, makeDryRun, makeItemsUnorderableWarning, makeModifierOption, onePrice, perSizePrices } from "../../modifierGroupFixtures.testutil";
+import { CONVERTED_GROUPS, makeDryRun, makeItemsUnorderableWarning, makeModifierOption, makeModifierTargets, onePrice, perSizePrices } from "../../modifierGroupFixtures.testutil";
 import type { ModifierOptionTO } from "../../modifierGroupTypes";
 import { MenuAdminApiError } from "../../types";
 import type { OptionGroupContext } from "../../utils/modifierOptionDraft";
 import { ModifierOptionSheet } from "./ModifierOptionSheet";
 
 jest.mock("../../../../../shared/api/modifierGroups");
+jest.mock("../../../../../shared/api/staffModifiers");
+
+const mockTargets = jest.mocked(fetchModifierTargets);
+const mockPreviewStaff = jest.mocked(previewStaffOptionAvailability);
+const mockSaveStaff = jest.mocked(saveStaffOptionAvailability);
 
 const mockCreate = jest.mocked(createModifierOption);
 const mockUpdate = jest.mocked(updateModifierOption);
@@ -475,6 +483,172 @@ describe("ModifierOptionSheet: archive and restore", () => {
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockPreviewArchive).not.toHaveBeenCalled();
         expect(notices).toEqual([{ kind: "restored", name: "Ranch", warnings: [] }]);
+    });
+});
+
+describe("ModifierOptionSheet: the recipe", () => {
+    it.each([360, 1280])("adds, edits and removes a recipe line at %i px and sends the whole recipe", async width => {
+        stubViewportWidth(width);
+        mockTargets.mockResolvedValue(makeModifierTargets());
+        mockUpdate.mockResolvedValue(JALAPENO);
+        const { onClose } = renderSheet({ option: JALAPENO, context: EXTRAS_CONTEXT, groupId: EXTRAS.id });
+        expect(input("menu-modifier-option-recipe-amount-7-M").value).toBe("12.5");
+
+        fireEvent.mouseDown(input("menu-modifier-option-recipe-add"));
+        const popper = (await screen.findByRole("listbox")).closest(".MuiAutocomplete-popper");
+        if (!(popper instanceof HTMLElement)) throw new Error("The ingredient popper is not rendered");
+        expect(Number(getComputedStyle(popper).zIndex)).toBe(SHEET_Z_INDEX + 10);
+        fireEvent.click(await screen.findByRole("option", { name: "Pepperoni" }));
+        for (const [size, amount] of [["S", "1"], ["M", "2"], ["L", "3"]]) change(`menu-modifier-option-recipe-amount-2-${size}`, amount);
+        change("menu-modifier-option-recipe-amount-7-S", "11");
+        click("menu-modifier-option-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockTargets).toHaveBeenCalledTimes(1);
+        expect(mockUpdate.mock.calls[0][1].recipe).toEqual([
+            { componentId: 7, amounts: [{ size: "S", amount: 11 }, { size: "M", amount: 12.5 }, { size: "L", amount: 15 }] },
+            { componentId: 2, amounts: [{ size: "S", amount: 1 }, { size: "M", amount: 2 }, { size: "L", amount: 3 }] },
+        ]);
+    });
+
+    it("sends [] after the last line is removed", async () => {
+        mockUpdate.mockResolvedValue(JALAPENO);
+        const { onClose } = renderSheet({ option: JALAPENO, context: EXTRAS_CONTEXT, groupId: EXTRAS.id });
+
+        click("menu-modifier-option-recipe-remove-7");
+        click("menu-modifier-option-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockUpdate.mock.calls[0][1].recipe).toEqual([]);
+    });
+
+    it.each([
+        ["0", "Enter an amount above 0, with up to 4 decimals."],
+        ["1.23456", "Enter an amount above 0, with up to 4 decimals."],
+        ["", "Enter an amount for every size."],
+    ])("blocks the save on the amount %p with its message", (amount, message) => {
+        renderSheet({ option: JALAPENO, context: EXTRAS_CONTEXT, groupId: EXTRAS.id });
+
+        change("menu-modifier-option-recipe-amount-7-M", amount);
+        click("menu-modifier-option-save");
+
+        expect(screen.getByTestId("menu-modifier-option-recipe-error-7").textContent).toBe(message);
+        expect(mockPreview).not.toHaveBeenCalled();
+    });
+
+    it("leaves the recipe read-only on a SYSTEM option", () => {
+        renderSheet({ option: { ...THIN, recipe: CHEESE_RECIPE.map(line => ({ ...line, amounts: [{ size: null, amount: 3 }] })) }, context: DOUGH_CONTEXT, groupId: DOUGH.id });
+
+        expect(input("menu-modifier-option-recipe-add").disabled).toBe(true);
+    });
+});
+
+describe("ModifierOptionSheet: the branch switches", () => {
+    it("shows only the hint on a new option", () => {
+        renderSheet();
+
+        expect(screen.getByTestId("menu-modifier-option-branches-hint").textContent).toBe("A new option starts on at every branch.");
+        expect(screen.queryByTestId("menu-modifier-option-branches")).toBeNull();
+    });
+
+    it.each([
+        ["a SYSTEM option", { option: THIN, context: DOUGH_CONTEXT, groupId: DOUGH.id }],
+        ["an archived option", { option: { ...RANCH, archived: true } }],
+    ])("has no branch section for %s", (_label, props) => {
+        renderSheet(props);
+
+        expect(screen.queryByTestId("menu-modifier-option-branches")).toBeNull();
+    });
+
+    it.each([360, 1280])("writes one branch after the option and the dry runs, at %i px", async width => {
+        stubViewportWidth(width);
+        mockUpdate.mockResolvedValue(RANCH);
+        mockPreviewStaff.mockResolvedValue(makeStaffOptionResult());
+        mockSaveStaff.mockResolvedValue(makeStaffOptionResult());
+        const { onClose, onSaved } = renderSheet({
+            option: { ...RANCH, branches: [{ branchId: "branch-a", branchName: "Al Hidd ".repeat(12), available: true }, { branchId: "branch-b", branchName: "Riffa", available: true }] },
+        });
+        expect(isOn("menu-modifier-option-branches-all")).toBe(true);
+
+        click("menu-modifier-option-branch-branch-b");
+        expect(isOn("menu-modifier-option-branches-all")).toBe(false);
+        change("menu-modifier-option-name", "Ranch dip");
+        click("menu-modifier-option-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockSaveStaff).toHaveBeenCalledWith({ branchId: "branch-b", allBranches: false, options: [{ optionId: 601, available: false }] });
+        expect(mockUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockSaveStaff.mock.invocationCallOrder[0]);
+        expect(mockPreviewStaff.mock.invocationCallOrder[0]).toBeLessThan(mockUpdate.mock.invocationCallOrder[0]);
+        expect(onSaved.mock.calls[0][0].branches.map(branch => branch.available)).toEqual([true, false]);
+    });
+
+    it("the master switch sets every branch and is written as one all-branches step", async () => {
+        mockPreviewStaff.mockResolvedValue(makeStaffOptionResult());
+        mockSaveStaff.mockResolvedValue(makeStaffOptionResult());
+        const { onClose } = renderSheet({ option: RANCH });
+
+        click("menu-modifier-option-branches-all");
+        expect(isOn("menu-modifier-option-branch-branch-a")).toBe(false);
+        expect(isOn("menu-modifier-option-branch-branch-b")).toBe(false);
+        click("menu-modifier-option-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockSaveStaff).toHaveBeenCalledTimes(1);
+        expect(mockSaveStaff).toHaveBeenCalledWith({ branchId: "branch-a", allBranches: true, options: [{ optionId: 601, available: false }] });
+    });
+
+    it("shows a dry-run warning from a branch once, and writes only after Save anyway", async () => {
+        const warning = makeItemsUnorderableWarning(["Pepperoni"]);
+        mockPreview.mockResolvedValue(makeDryRun([warning]));
+        mockPreviewStaff.mockResolvedValue(makeStaffOptionResult({ warnings: [warning] }));
+        mockUpdate.mockResolvedValue(RANCH);
+        mockSaveStaff.mockResolvedValue(makeStaffOptionResult());
+        const { onClose } = renderSheet({ option: RANCH });
+        change("menu-modifier-option-name", "Ranch dip");
+        click("menu-modifier-option-branch-branch-a");
+
+        click("menu-modifier-option-save");
+
+        expect(await screen.findAllByText("These items can no longer be ordered: Pepperoni")).toHaveLength(1);
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(mockSaveStaff).not.toHaveBeenCalled();
+        click("menu-modifier-option-warn-sheet-confirm");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockSaveStaff).toHaveBeenCalledTimes(1);
+    });
+
+    it("raises the required-group notice as a warning message", async () => {
+        mockPreviewStaff.mockResolvedValue(makeStaffOptionResult());
+        mockSaveStaff.mockResolvedValue(
+            makeStaffOptionResult({ requiredGroups: [{ groupId: 5, groupCode: "G5", groupName: "Sauce", products: [{ id: 1, code: "P1", displayName: "Margherita" }] }] })
+        );
+        const { notices } = renderSheet({ option: RANCH });
+
+        click("menu-modifier-option-branch-branch-a");
+        click("menu-modifier-option-save");
+
+        await waitFor(() => expect(notices).toHaveLength(2));
+        expect(notices[0]).toMatchObject({ kind: "message", severity: "warning" });
+    });
+
+    it("keeps the sheet open with the refusal and the switches intact when a branch write fails after the option saved", async () => {
+        mockUpdate.mockResolvedValue({ ...RANCH, name: "Ranch dip" });
+        mockPreviewStaff.mockResolvedValue(makeStaffOptionResult());
+        mockSaveStaff.mockRejectedValue(new Error("Riffa is closed"));
+        const { onClose, onSaved } = renderSheet({ option: RANCH });
+        change("menu-modifier-option-name", "Ranch dip");
+        click("menu-modifier-option-branch-branch-b");
+
+        click("menu-modifier-option-save");
+
+        expect((await screen.findByTestId("menu-modifier-option-branch-error")).textContent).toBe(
+            "The option was saved, but the branch switches were not: Riffa is closed"
+        );
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ name: "Ranch dip" }));
+        expect(isOn("menu-modifier-option-branch-branch-b")).toBe(false);
+        expect(input("menu-modifier-option-name").value).toBe("Ranch dip");
     });
 });
 

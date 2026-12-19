@@ -573,9 +573,21 @@
       "archiveMessage": "أرشفة «{{name}}»؟ لن يُعرض بعد الآن في مجموعته. يمكنك استعادته لاحقاً.",
       "restoreTitle": "استعادة الخيار؟",
       "restoreMessage": "استعادة «{{name}}»؟ سيعود إلى مجموعته ويُعرض من جديد.",
+      "recipe": "الوصفة",
+      "recipeAdd": "إضافة مكوّن",
+      "recipeEmpty": "لا مكوّنات: هذا الخيار لا يستهلك من المخزون.",
+      "recipeAmountLabel": "{{name}}، الكمية لـ {{size}}",
+      "recipeRemove": "إزالة {{name}}",
+      "branches": "متوفر في",
+      "branchesAll": "كل الفروع",
+      "branchesOnCreate": "الخيار الجديد يعمل في كل الفروع من البداية.",
+      "branchSaveFailed": "تم حفظ الخيار، لكن مفاتيح الفروع لم تُحفظ: {{error}}",
       "validation": {
         "sizeNeeded": "اعرض حجماً واحداً على الأقل.",
-        "defaultsAboveMax": "هذا يتجاوز عدد الخيارات الافتراضية التي تسمح بها المجموعة."
+        "defaultsAboveMax": "هذا يتجاوز عدد الخيارات الافتراضية التي تسمح بها المجموعة.",
+        "recipeDuplicate": "هذا المكوّن موجود في الوصفة بالفعل.",
+        "recipeAmount": "أدخل كمية أكبر من 0، بحد أقصى {{decimals}} منازل عشرية.",
+        "recipeSizeNeeded": "أدخل كمية لكل حجم."
       }
     }
   },

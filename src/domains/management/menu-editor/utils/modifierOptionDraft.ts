@@ -8,8 +8,20 @@ import type {
     ModifierPricing,
 } from "../modifierGroupTypes";
 import type { IngredientUnit, ItemSize } from "../types";
-import { OPTION_KEETA_DECIMALS, OUR_PRICE_DECIMALS, PIZZA_SIZES, blankToNull, cleanName, moneyError, nameError, parseMoney, sortBySize } from "./menuRules";
-import type { MoneyError, NameError } from "./menuRules";
+import {
+    OPTION_KEETA_DECIMALS,
+    OUR_PRICE_DECIMALS,
+    PIZZA_SIZES,
+    RECIPE_AMOUNT_DECIMALS,
+    blankToNull,
+    cleanName,
+    moneyError,
+    nameError,
+    parseDecimalText,
+    parseMoney,
+    sortBySize,
+} from "./menuRules";
+import type { DecimalProblem, MoneyError, NameError } from "./menuRules";
 import { UNCHANGED_PHOTO, photoRequestFields } from "./photoDraft";
 import type { PhotoDraft } from "./photoDraft";
 
@@ -35,7 +47,7 @@ export interface OptionPriceDraft {
     offered: boolean;
 }
 
-/** W4b edits it; W4a carries it through unchanged, because the request is a full replace. */
+/** The request is a full replace, so a line the owner did not touch goes back as stored. */
 export interface OptionRecipeLineDraft {
     componentId: number;
     componentName: string;
@@ -117,6 +129,16 @@ export interface OptionPriceErrors {
     keetaPrice: MoneyError | null;
 }
 
+/** "required": a size has no amount yet (waits for the first Save). */
+export type RecipeAmountError = "required" | "notPositive" | DecimalProblem;
+
+export interface RecipeLineErrors {
+    /** The ingredient is already on an earlier line. */
+    duplicate: boolean;
+    /** One per size of the group's pricing mode, in `recipeSizes` order. */
+    amounts: (RecipeAmountError | null)[];
+}
+
 export interface OptionDraftErrors {
     name: NameError | null;
     /** In the order of `draft.prices`. */
@@ -125,6 +147,38 @@ export interface OptionDraftErrors {
     sizeNeeded: boolean;
     /** The group's `max` would be passed by the defaults. */
     defaultsAboveMax: boolean;
+    /** In the order of `draft.recipe`. */
+    recipe: RecipeLineErrors[];
+}
+
+/** The sizes a recipe line has an amount for: one for ONE_PRICE, S, M and L otherwise. */
+export function recipeSizes(pricing: ModifierPricing): ItemSize[] {
+    return pricing === "ONE_PRICE" ? [null] : [...PIZZA_SIZES];
+}
+
+/** A new line for an ingredient, with an empty amount for every size. */
+export function newRecipeLine(ingredient: { id: number; name: string; unit: IngredientUnit }, pricing: ModifierPricing): OptionRecipeLineDraft {
+    return {
+        componentId: ingredient.id,
+        componentName: ingredient.name,
+        unit: ingredient.unit,
+        amounts: recipeSizes(pricing).map(size => ({ size, amount: "" })),
+    };
+}
+
+function amountError(text: string): RecipeAmountError | null {
+    const parsed = parseDecimalText(text, RECIPE_AMOUNT_DECIMALS);
+    if (parsed.kind === "empty") return "required";
+    if (parsed.kind === "invalid") return parsed.problem;
+    return parsed.value > 0 ? null : "notPositive";
+}
+
+function recipeErrors(recipe: readonly OptionRecipeLineDraft[], pricing: ModifierPricing): RecipeLineErrors[] {
+    const sizes = recipeSizes(pricing);
+    return recipe.map((line, index) => ({
+        duplicate: recipe.findIndex(other => other.componentId === line.componentId) !== index,
+        amounts: sizes.map(size => amountError(line.amounts.find(amount => amount.size === size)?.amount ?? "")),
+    }));
 }
 
 export function optionErrors(draft: OptionDraft, context: OptionGroupContext): OptionDraftErrors {
@@ -137,6 +191,7 @@ export function optionErrors(draft: OptionDraft, context: OptionGroupContext): O
         })),
         sizeNeeded: !draft.prices.some(row => row.offered),
         defaultsAboveMax: !isOptionLocked(context) && draft.isDefault && context.max !== null && context.otherDefaults + 1 > context.max,
+        recipe: recipeErrors(draft.recipe, context.pricing),
     };
 }
 
@@ -145,7 +200,8 @@ export function hasOptionErrors(errors: OptionDraftErrors): boolean {
         errors.name !== null ||
         errors.sizeNeeded ||
         errors.defaultsAboveMax ||
-        errors.prices.some(row => row.price !== null || row.keetaPrice !== null)
+        errors.prices.some(row => row.price !== null || row.keetaPrice !== null) ||
+        errors.recipe.some(line => line.duplicate || line.amounts.some(error => error !== null))
     );
 }
 
@@ -155,7 +211,7 @@ function requiredFigure(text: string, field: string): number {
     return value;
 }
 
-/** Precondition: `optionErrors(draft, context)` has no error. The recipe goes back as stored unless W4b changed it. */
+/** Precondition: `optionErrors(draft, context)` has no error. An untouched recipe goes back as stored. */
 export function toOptionRequest(draft: OptionDraft): ModifierOptionRequest {
     return {
         name: cleanName(draft.name),

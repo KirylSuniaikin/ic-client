@@ -573,9 +573,21 @@
       "archiveMessage": "Archive “{{name}}”? It is no longer offered in its group. You can restore it later.",
       "restoreTitle": "Restore option?",
       "restoreMessage": "Restore “{{name}}”? It comes back to its group and is offered again.",
+      "recipe": "Recipe",
+      "recipeAdd": "Add ingredient",
+      "recipeEmpty": "No ingredients: this option uses no stock.",
+      "recipeAmountLabel": "{{name}}, amount for {{size}}",
+      "recipeRemove": "Remove {{name}}",
+      "branches": "Available at",
+      "branchesAll": "All branches",
+      "branchesOnCreate": "A new option starts on at every branch.",
+      "branchSaveFailed": "The option was saved, but the branch switches were not: {{error}}",
       "validation": {
         "sizeNeeded": "Offer at least one size.",
-        "defaultsAboveMax": "That would be more defaults than the group allows."
+        "defaultsAboveMax": "That would be more defaults than the group allows.",
+        "recipeDuplicate": "This ingredient is already in the recipe.",
+        "recipeAmount": "Enter an amount above 0, with up to {{decimals}} decimals.",
+        "recipeSizeNeeded": "Enter an amount for every size."
       }
     }
   },

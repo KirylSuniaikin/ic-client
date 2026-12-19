@@ -8,6 +8,7 @@ import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useModifierOptionForm } from "../../hooks/useModifierOptionForm";
+import { useModifierTargets } from "../../hooks/useModifierTargets";
 import type { ModifierOptionTO } from "../../modifierGroupTypes";
 import { shownError } from "../../utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../utils/menuRules";
@@ -15,7 +16,9 @@ import { hasOptionErrors, isOptionLocked } from "../../utils/modifierOptionDraft
 import type { OptionGroupContext } from "../../utils/modifierOptionDraft";
 import { hasStoredPhoto } from "../../utils/photoDraft";
 import { MenuPhotoField } from "../MenuPhotoField";
+import { OptionBranchSwitches } from "./OptionBranchSwitches";
 import { OptionPriceFields } from "./OptionPriceFields";
+import { OptionRecipeField } from "./OptionRecipeField";
 import { TranslateButton } from "./TranslateButton";
 
 interface ModifierOptionSheetProps {
@@ -74,6 +77,8 @@ interface OptionFormProps {
 function OptionForm({ groupId, option, context, onSaved, onDone }: OptionFormProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const form = useModifierOptionForm({ groupId, option, context, onSaved, onDone });
+    // Read when the recipe picker is first opened, not with the sheet.
+    const targets = useModifierTargets();
     const { draft, errors, attempted, readOnly } = form;
     const busy = form.submitting || form.warnConfirm.busy;
     // An archived option is read-only except Restore; a locked group lets only the names through.
@@ -185,6 +190,39 @@ function OptionForm({ groupId, option, context, onSaved, onDone }: OptionFormPro
                     onOffered={form.setOffered}
                 />
             </Box>
+
+            <Box sx={{ mb: 2 }}>
+                <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, mb: 0.75 }}>{t("modifierGroups.option.recipe")}</Typography>
+                <OptionRecipeField
+                    recipe={draft.recipe}
+                    errors={errors.recipe}
+                    pricing={context.pricing}
+                    targets={targets}
+                    attempted={attempted}
+                    disabled={fieldsLocked}
+                    onAdd={form.addRecipeLine}
+                    onAmount={form.setRecipeAmount}
+                    onRemove={form.removeRecipeLine}
+                />
+            </Box>
+
+            {form.creating && (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 2 }} data-testid="menu-modifier-option-branches-hint">
+                    {t("modifierGroups.option.branchesOnCreate")}
+                </Typography>
+            )}
+            {!form.creating && !readOnly && context.kind !== "SYSTEM" && (
+                <Box sx={{ mb: 2 }}>
+                    <OptionBranchSwitches
+                        branches={form.branches}
+                        allBranches={form.allBranches}
+                        disabled={busy}
+                        error={form.branchError}
+                        onBranch={form.setBranchAvailable}
+                        onAll={form.setAllBranches}
+                    />
+                </Box>
+            )}
 
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
                 <Box>

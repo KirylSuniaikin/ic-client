@@ -1075,3 +1075,51 @@ describe("i18n menuAdmin namespace: the Option sheet strings", () => {
         }
     });
 });
+
+// The English the Option sheet's recipe and branch parts assert, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W4B_ENGLISH = {
+    modifierGroups: {
+        option: {
+            recipe: "Recipe",
+            recipeAdd: "Add ingredient",
+            branches: "Available at",
+            branchesAll: "All branches",
+            branchesOnCreate: "A new option starts on at every branch.",
+            validation: {
+                recipeDuplicate: "This ingredient is already in the recipe.",
+                recipeAmount: "Enter an amount above 0, with up to {{decimals}} decimals.",
+                recipeSizeNeeded: "Enter an amount for every size.",
+            },
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W4B_WORDING_FILES = [
+    "components/modifier-groups/OptionRecipeField.tsx",
+    "components/modifier-groups/OptionBranchSwitches.tsx",
+    "components/modifier-groups/ModifierOptionSheet.tsx",
+    "hooks/useModifierOptionForm.ts",
+];
+
+describe("i18n menuAdmin namespace: the Option sheet's recipe and branch strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W4B_ENGLISH);
+    });
+
+    it("interpolates the names, the size and the decimals in both languages", () => {
+        expect(i18n.t("modifierGroups.option.recipeAmountLabel", { ns: "menuAdmin", lng: "en", name: "Cheese", size: "M" })).toBe("Cheese, amount for M");
+        expect(i18n.t("modifierGroups.option.recipeAmountLabel", { ns: "menuAdmin", lng: "ar", name: "Cheese", size: "M" })).toContain("Cheese");
+        expect(i18n.t("modifierGroups.option.recipeRemove", { ns: "menuAdmin", lng: "ar", name: "Cheese" })).toContain("Cheese");
+        expect(i18n.t("modifierGroups.option.validation.recipeAmount", { ns: "menuAdmin", lng: "ar", decimals: 4 })).toContain("4");
+        expect(i18n.t("modifierGroups.option.branchSaveFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W4B_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
