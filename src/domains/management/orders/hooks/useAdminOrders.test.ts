@@ -2,7 +2,7 @@ import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals
 import { renderHook, act } from "@testing-library/react";
 import type { RenderHookResult } from "@testing-library/react";
 import type { StompSubscription, StompHeaders, IMessage } from "@stomp/stompjs";
-import type { Order } from "../../../order/types";
+import type { AdminBaseInfo, Order } from "../../../order/types";
 import type { UseAdminOrdersResult } from "./useAdminOrders";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/socket.ts
@@ -778,5 +778,169 @@ describe("useAdminOrders — split assignment refresh (T7)", () => {
         await act(async () => { await view.result.current.refreshOrderParts("7"); });
 
         expect(view.result.current.orders[0].parts).toEqual(fresh);
+    });
+});
+
+/**
+ * The shift buttons (eventStage / cashStage) used to be set once on mount and then only by the
+ * /admin-base-info topic. STOMP topics are not durable, so a tablet that was asleep or offline
+ * when a shift was opened kept offering "Open shift" until someone reloaded it, and staff opened
+ * the same shift twice. These pin every other way the stage is now re-read.
+ */
+describe("useAdminOrders — shift stage refresh", () => {
+    const stopSound = jest.fn<void, []>();
+    const BASE_INFO_TOPIC = "/topic/branch-1/admin-base-info";
+    let handlers: Record<string, (msg: IMessage) => void>;
+    let onConnect!: () => void;
+
+    // The server reports the LAST step done; the hook turns it into the NEXT step to offer.
+    const baseInfo = (checklistStage: string, cashStage: string): AdminBaseInfo =>
+        ({ branchId: "branch-1", level: "IDLE", checklistStage, cashStage } as unknown as AdminBaseInfo);
+    const SHIFT_CLOSED = baseInfo("CLOSE_SHIFT_EVENT", "CLOSE_SHIFT_CASH_CHECK");
+    const SHIFT_OPEN = baseInfo("OPEN_SHIFT_EVENT", "OPEN_SHIFT_CASH_CHECK");
+
+    const setVisibility = (state: "visible" | "hidden"): void => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    async function mountWith(info: AdminBaseInfo, enabled = true): Promise<RenderHookResult<UseAdminOrdersResult, unknown>> {
+        mockGetBaseAdminInfo.mockResolvedValue(info);
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, enabled));
+        });
+        return view;
+    }
+
+    beforeEach(() => {
+        handlers = {};
+        mockConnectSocket.mockImplementation((cb: () => void) => {
+            onConnect = cb;
+            cb();
+            return jest.fn<void, []>();
+        });
+        mockSubscribe.mockImplementation((destination: string, cb: (msg: IMessage) => void) => {
+            handlers[destination] = cb;
+            return makeSub(destination);
+        });
+        mockGetAllActiveOrders.mockResolvedValue([]);
+    });
+
+    afterEach(() => {
+        setVisibility("visible");
+        jest.clearAllMocks();
+    });
+
+    it("offers 'close shift' on mount when the server says the shift is open", async () => {
+        const view = await mountWith(SHIFT_OPEN);
+
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
+        expect(view.result.current.cashStage).toBe("CLOSE_SHIFT_CASH_CHECK");
+    });
+
+    it("re-reads the stage when refreshBaseInfo is called, with no socket frame", async () => {
+        const view = await mountWith(SHIFT_CLOSED);
+        expect(view.result.current.eventStage).toBe("OPEN_SHIFT_EVENT");
+        mockGetBaseAdminInfo.mockResolvedValue(SHIFT_OPEN);
+
+        await act(async () => {
+            await view.result.current.refreshBaseInfo();
+        });
+
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
+        expect(view.result.current.cashStage).toBe("CLOSE_SHIFT_CASH_CHECK");
+    });
+
+    it("re-reads the stage on a socket reconnect", async () => {
+        const view = await mountWith(SHIFT_CLOSED);
+        mockGetBaseAdminInfo.mockResolvedValue(SHIFT_OPEN);
+
+        await act(async () => {
+            onConnect();
+        });
+
+        expect(mockGetBaseAdminInfo).toHaveBeenCalledTimes(2);
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
+    });
+
+    it("reads the stage once, not twice, on the first connect", async () => {
+        await mountWith(SHIFT_CLOSED);
+
+        expect(mockGetBaseAdminInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("re-reads the stage when the page becomes visible again", async () => {
+        const view = await mountWith(SHIFT_CLOSED);
+        mockGetBaseAdminInfo.mockResolvedValue(SHIFT_OPEN);
+
+        await act(async () => {
+            setVisibility("visible");
+        });
+
+        expect(mockGetBaseAdminInfo).toHaveBeenCalledTimes(2);
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
+    });
+
+    it("does not read the stage when the page is hidden", async () => {
+        await mountWith(SHIFT_CLOSED);
+
+        await act(async () => {
+            setVisibility("hidden");
+        });
+
+        expect(mockGetBaseAdminInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops listening for visibility changes after unmount", async () => {
+        const view = await mountWith(SHIFT_CLOSED);
+        view.unmount();
+
+        await act(async () => {
+            setVisibility("visible");
+        });
+
+        expect(mockGetBaseAdminInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not read the stage on visibility change while disabled", async () => {
+        await mountWith(SHIFT_CLOSED, false);
+
+        await act(async () => {
+            setVisibility("visible");
+        });
+
+        expect(mockGetBaseAdminInfo).not.toHaveBeenCalled();
+    });
+
+    it("keeps the stage from a live frame over an older REST answer that lands after it", async () => {
+        const view = await mountWith(SHIFT_CLOSED);
+        let answer!: (info: AdminBaseInfo) => void;
+        mockGetBaseAdminInfo.mockReturnValue(new Promise<AdminBaseInfo>(resolve => { answer = resolve; }));
+
+        let pending!: Promise<void>;
+        act(() => {
+            pending = view.result.current.refreshBaseInfo();
+        });
+        act(() => {
+            handlers[BASE_INFO_TOPIC]({ body: JSON.stringify(SHIFT_OPEN) } as unknown as IMessage);
+        });
+        await act(async () => {
+            answer(SHIFT_CLOSED);
+            await pending;
+        });
+
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
+    });
+
+    it("keeps the current stage when the read fails", async () => {
+        const view = await mountWith(SHIFT_OPEN);
+        mockGetBaseAdminInfo.mockResolvedValue(undefined);
+
+        await act(async () => {
+            await view.result.current.refreshBaseInfo();
+        });
+
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
     });
 });

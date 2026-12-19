@@ -1,5 +1,5 @@
 import { logger } from "../../../../shared/utils/logger";
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StompSubscription } from '@stomp/stompjs';
 import { connectSocket, socket } from '../../../../shared/api/socket';
 import { getBaseAdminInfo, getAllActiveOrders } from '../../../../shared/api/public';
@@ -26,6 +26,8 @@ export interface UseAdminOrdersResult {
     clearDoughAlert: () => void;
     loading: boolean;
     refreshOrderParts: (orderId: string) => Promise<void>;
+    /** Re-reads the workload level and both shift buttons from the server. Never rejects. */
+    refreshBaseInfo: () => Promise<void>;
 }
 
 const SUPPRESS_KEY = 'suppressSoundIds';
@@ -154,22 +156,55 @@ export function useAdminOrders(
 
     const isFirstConnectRef = useRef(true);
 
+    // The workload level and the two shift buttons. A live frame is the fast path, but STOMP
+    // topics are not durable: a tablet that was asleep or offline when the frame went out never
+    // gets it, and used to keep offering "Open shift" for a shift that was already open. So the
+    // same state is also re-read over REST on every reconnect, whenever the page comes back into
+    // view, and after this tablet sends a shift step itself.
+    //
+    // baseInfoSeqRef orders the two sources: a REST answer is dropped if anything newer (a live
+    // frame or a later read) was applied or started while it was in flight.
+    const baseInfoSeqRef = useRef(0);
+    const applyBaseInfo = (info: { level?: unknown; cashStage?: unknown; checklistStage?: unknown }): void => {
+        const cash = String(info.cashStage ?? '');
+        const checklist = String(info.checklistStage ?? '');
+        setWorkloadLevel(info.level as WorkloadLevel);
+        setCashStage((CASH_STAGE_FLOW[cash] || cash) as ShiftEventType);
+        setEventStage((EVENT_STAGE_FLOW[checklist] || checklist) as ShiftEventType);
+    };
+    const applyBaseInfoRef = useRef(applyBaseInfo);
+    applyBaseInfoRef.current = applyBaseInfo;
+
+    const refreshBaseInfo = useCallback(async (): Promise<void> => {
+        if (!branchId) return;
+        const seq = ++baseInfoSeqRef.current;
+        try {
+            const response = await getBaseAdminInfo(branchId);
+            if (!response || seq !== baseInfoSeqRef.current) return;
+            applyBaseInfoRef.current(response as Record<string, unknown>);
+        } catch (err) {
+            logger.error('Ошибка загрузки stage:', err);
+        }
+    }, [branchId]);
+
+    // A tablet that slept through a shift step wakes up with the old button. The socket usually
+    // reconnects too, but not always (a short sleep can leave it open), so the page becoming
+    // visible is its own trigger.
+    useEffect(() => {
+        if (!enabled || !branchId) return;
+        const onVisibilityChange = (): void => {
+            if (document.visibilityState === 'visible') void refreshBaseInfo();
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [branchId, enabled, refreshBaseInfo]);
+
     useEffect(() => {
         if (!enabled || !branchId) return;
         isFirstConnectRef.current = true;
 
         // Fetch initial admin base info via REST (same state as admin-base-info subscription)
-        getBaseAdminInfo(branchId).then(response => {
-            if (!response) return;
-            const resp = response as Record<string, unknown>;
-            const nextCashStage = (CASH_STAGE_FLOW[String(resp['cashStage'] ?? '')] ||
-                String(resp['cashStage'] ?? '')) as ShiftEventType;
-            const nextEventStage = (EVENT_STAGE_FLOW[String(resp['checklistStage'] ?? '')] ||
-                String(resp['checklistStage'] ?? '')) as ShiftEventType;
-            setWorkloadLevel(resp['level'] as WorkloadLevel);
-            setCashStage(nextCashStage);
-            setEventStage(nextEventStage);
-        }).catch(err => logger.error('Ошибка загрузки stage:', err));
+        void refreshBaseInfo();
 
         const subscriptions: StompSubscription[] = [];
         let cancelled = false;
@@ -411,11 +446,8 @@ export function useAdminOrders(
                         checklistStage: string;
                     };
                     if (String(payload.branchId) === String(branchId)) {
-                        setWorkloadLevel(payload.level);
-                        const nextCashStage = (CASH_STAGE_FLOW[payload.cashStage] || payload.cashStage) as ShiftEventType;
-                        const nextEventStage = (EVENT_STAGE_FLOW[payload.checklistStage] || payload.checklistStage) as ShiftEventType;
-                        setCashStage(nextCashStage);
-                        setEventStage(nextEventStage);
+                        baseInfoSeqRef.current++;
+                        applyBaseInfoRef.current(payload);
                     }
                 })
             );
@@ -446,13 +478,15 @@ export function useAdminOrders(
             // would keep showing a stale status. Re-hydrate the full board after every
             // RECONNECT (subscriptions are already re-established above, so nothing sent
             // after this fetch is missed). The first connect is skipped — the initial
-            // [branchId] effect already loaded the board.
+            // [branchId] effect already loaded the board. The base info (workload level and
+            // the shift buttons) is re-read for the same reason.
             if (isFirstConnectRef.current) {
                 isFirstConnectRef.current = false;
             } else {
                 fetchActiveOrders(branchId)
                     .then(resynced => { if (!cancelled) setOrders(resynced); })
                     .catch(err => logger.error('Order resync on reconnect failed:', err));
+                void refreshBaseInfo();
             }
         });
 
@@ -461,7 +495,7 @@ export function useAdminOrders(
             unregister();
             subscriptions.forEach(sub => sub.unsubscribe());
         };
-    }, [branchId, enabled]);
+    }, [branchId, enabled, refreshBaseInfo]);
 
     const clearDoughAlert = (): void => {
         setDoughAlertOpen(false);
@@ -486,5 +520,6 @@ export function useAdminOrders(
         clearDoughAlert,
         loading,
         refreshOrderParts,
+        refreshBaseInfo,
     };
 }
