@@ -856,3 +856,80 @@ describe("the Send photo result strings", () => {
         }
     });
 });
+
+// The English the Groups panel's tests assert, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W2_ENGLISH = {
+    modifiers: { tabs: { modifierGroups: "Groups" } },
+    modifierGroups: {
+        add: "New group",
+        empty: "No groups yet.",
+        loadFailed: "Could not load the groups: {{error}}",
+        rule: {
+            optional: "Optional",
+            optionalUpTo: "Optional, up to {{max}}",
+            requiredChoose: "Required, choose {{min}}",
+            requiredAtLeast: "Required, at least {{min}}",
+            requiredRange: "Required, choose {{min}} to {{max}}",
+            perOption: "Each option up to {{n}} times",
+        },
+        appliesTo: {
+            none: "Not attached to anything",
+            list: "Applies to {{names}}",
+            more: "Applies to {{names}} and {{n}} more",
+        },
+        chip: { keetaOnly: "Keeta only", off: "Off" },
+    },
+};
+
+const MODIFIER_GROUPS_W2_WORDING_FILES = [
+    "components/modifier-groups/ModifierGroupsPanel.tsx",
+    "components/modifier-groups/ModifierGroupRow.tsx",
+    "hooks/useModifierGroups.ts",
+];
+
+// Keys the text helper returns (never a plain t("…") call, so the file scan cannot see them).
+const MODIFIER_GROUPS_W2_BUILT_KEYS = [
+    "modifierGroups.rule.optional",
+    "modifierGroups.rule.optionalUpTo",
+    "modifierGroups.rule.requiredChoose",
+    "modifierGroups.rule.requiredAtLeast",
+    "modifierGroups.rule.requiredRange",
+    "modifierGroups.rule.perOption",
+    "modifierGroups.appliesTo.none",
+    "modifierGroups.appliesTo.list",
+    "modifierGroups.appliesTo.more",
+];
+
+describe("i18n menuAdmin namespace: the Groups panel strings", () => {
+    it("ships the English strings the Groups panel's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W2_ENGLISH);
+    });
+
+    it("interpolates the limits, the names and the error in both languages", () => {
+        expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "en", min: 1, max: 3 })).toBe("Required, choose 1 to 3");
+        expect(i18n.t("modifierGroups.appliesTo.more", { ns: "menuAdmin", lng: "en", names: "Pizzas, Wraps", n: 2 })).toBe(
+            "Applies to Pizzas, Wraps and 2 more"
+        );
+        expect(i18n.t("modifierGroups.loadFailed", { ns: "menuAdmin", lng: "en", error: "Request failed (HTTP 500)" })).toBe(
+            "Could not load the groups: Request failed (HTTP 500)"
+        );
+        expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "ar", min: 1, max: 3 })).toMatch(/1.*3/);
+        expect(i18n.t("modifierGroups.appliesTo.more", { ns: "menuAdmin", lng: "ar", names: "Pizzas", n: 2 })).toContain("Pizzas");
+        expect(i18n.t("modifierGroups.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W2_BUILT_KEYS)("words the helper's key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(MODIFIER_GROUPS_W2_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});

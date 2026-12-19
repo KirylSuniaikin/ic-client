@@ -467,10 +467,33 @@
     "ariaLabel": "Kind of modifier",
     "tabs": {
       "addons": "Extras & drizzles",
+      "modifierGroups": "Groups",
       "groups": "Choice groups",
       "products": "Items"
     },
     "hint": "Extras, drizzles, removals and combos are offered on every channel. Choice groups you add yourself are on Keeta only for now. Changes reach the delivery channels at the next Sync to channels."
+  },
+  "modifierGroups": {
+    "add": "New group",
+    "empty": "No groups yet.",
+    "loadFailed": "Could not load the groups: {{error}}",
+    "rule": {
+      "optional": "Optional",
+      "optionalUpTo": "Optional, up to {{max}}",
+      "requiredChoose": "Required, choose {{min}}",
+      "requiredAtLeast": "Required, at least {{min}}",
+      "requiredRange": "Required, choose {{min}} to {{max}}",
+      "perOption": "Each option up to {{n}} times"
+    },
+    "appliesTo": {
+      "none": "Not attached to anything",
+      "list": "Applies to {{names}}",
+      "more": "Applies to {{names}} and {{n}} more"
+    },
+    "chip": {
+      "keetaOnly": "Keeta only",
+      "off": "Off"
+    }
   },
   "channels": {
     "sync": "Sync to channels",

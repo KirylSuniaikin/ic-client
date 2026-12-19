@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../_shared/components/FoldableCard";
 import { knownCount } from "../../_shared/utils/requestText";
 import { IngredientStoreProvider, useIngredientStore } from "../context/IngredientStoreContext";
-import { useAddons } from "../hooks/useAddons";
 import { useMenuCategories } from "../hooks/useMenuCategories";
 import type { UseMenuCategoriesResult } from "../hooks/useMenuCategories";
 import { useMenuItems } from "../hooks/useMenuItems";
@@ -16,8 +15,8 @@ import { ItemsSection } from "./items/ItemsSection";
 import { MenuModifiersSection } from "./modifiers/MenuModifiersSection";
 
 /**
- * The owner's Menu screen body: the editor's four sections in folding cards (Modifiers holds the extras, drizzles
- * and choice groups). Every section starts folded and
+ * The owner's Menu screen body: the editor's four sections in folding cards (Modifiers holds the modifier groups
+ * and the Keeta choice groups). Every section starts folded and
  * loads only once it is first opened, so a closed section costs no request. What a card counts is read here, above
  * the lazy cards, because a lazy card's children cannot render the card's own count.
  */
@@ -35,7 +34,6 @@ function Sections(): React.JSX.Element {
     const menuCategories = useMenuCategories();
     const categoryOrder = useMemo(() => menuCategories.categories.map(category => category.category), [menuCategories.categories]);
     const items = useMenuItems(categoryOrder);
-    const addons = useAddons();
 
     // A rename moves the category's items to the new name and a delete takes its archived items away, so an Items
     // list that has been read is read again. Through a ref, so the wrapped actions stay the same functions.
@@ -88,7 +86,7 @@ function Sections(): React.JSX.Element {
                 lazy
                 testId="menu-section-modifiers"
             >
-                <MenuModifiersSection addons={addons} />
+                <MenuModifiersSection />
             </FoldableCard>
             <FoldableCard
                 title={t("sections.ingredients")}

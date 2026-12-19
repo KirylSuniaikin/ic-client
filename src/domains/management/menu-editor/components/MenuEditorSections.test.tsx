@@ -9,7 +9,6 @@ import {
     createIngredient,
     createMenuCategory,
     createMenuItem,
-    createTopping,
     deleteMenuCategory,
     fetchExtras,
     fetchIngredients,
@@ -23,6 +22,8 @@ import {
     updateMenuItem,
 } from "../../../../shared/api/menuAdmin";
 import { fetchProducts } from "../../../../shared/api/management";
+import { fetchModifierGroups } from "../../../../shared/api/modifierGroups";
+import { CONVERTED_GROUPS } from "../modifierGroupFixtures.testutil";
 import { MenuAdminApiError } from "../types";
 import type { IngredientRequest } from "../types";
 import {
@@ -43,13 +44,13 @@ import { makeItemAvailableTime, makeProduct } from "../../keeta/keetaCatalogFixt
 
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
+jest.mock("../../../../shared/api/modifierGroups");
 jest.mock("../../../../shared/api/keeta");
 
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 const mockCreateIngredient = jest.mocked(createIngredient);
 const mockUpdateIngredient = jest.mocked(updateIngredient);
 const mockPreview = jest.mocked(previewMenuCost);
-const mockCreateTopping = jest.mocked(createTopping);
 const mockFetchMenuItems = jest.mocked(fetchMenuItems);
 const mockFetchMenuItem = jest.mocked(fetchMenuItem);
 const mockCreateMenuItem = jest.mocked(createMenuItem);
@@ -57,6 +58,7 @@ const mockUpdateMenuItem = jest.mocked(updateMenuItem);
 const mockFetchExtras = jest.mocked(fetchExtras);
 const mockFetchToppings = jest.mocked(fetchToppings);
 const mockFetchProducts = jest.mocked(fetchProducts);
+const mockFetchModifierGroups = jest.mocked(fetchModifierGroups);
 const mockFetchCategories = jest.mocked(fetchMenuCategories);
 const mockCreateCategory = jest.mocked(createMenuCategory);
 const mockRenameCategory = jest.mocked(renameMenuCategory);
@@ -103,6 +105,7 @@ beforeEach(() => {
     mockFetchIngredients.mockResolvedValue(INGREDIENTS);
     mockFetchExtras.mockResolvedValue(EXTRAS);
     mockFetchToppings.mockResolvedValue(TOPPINGS);
+    mockFetchModifierGroups.mockResolvedValue([...CONVERTED_GROUPS]);
     mockFetchMenuItems.mockResolvedValue(ITEMS);
     mockFetchProducts.mockResolvedValue([]);
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
@@ -592,65 +595,64 @@ describe("MenuEditorSections: Items", () => {
     });
 });
 
-// The Modifiers card holds Extras & drizzles (shown first), the choice groups and the items' groups. It shows no
-// count: the extras and drizzles are only part of what it holds, and the groups are read only when chosen.
+// The Modifiers card holds the modifier Groups (shown first), the Keeta choice groups and the items' groups. It
+// shows no count: the groups are only part of what it holds, and the Keeta panels are read only when chosen.
 describe("MenuEditorSections: Modifiers", () => {
     it("starts folded, with nothing of it mounted and nothing requested", () => {
         renderSections();
 
         expect(expandedOf("menu-section-modifiers")).toBe("false");
         expect(screen.queryByTestId("menu-modifiers")).toBeNull();
+        expect(mockFetchModifierGroups).not.toHaveBeenCalled();
         expect(mockFetchExtras).not.toHaveBeenCalled();
         expect(mockFetchToppings).not.toHaveBeenCalled();
         expect(menuAdminCalls()).toBe(0);
     });
 
-    it("reads the extras and the drizzles once, together, when first opened, and no Keeta group", async () => {
+    it("reads the groups once when first opened, never the old extras and drizzles, and no Keeta group", async () => {
         renderSections();
 
         fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
-        expect(mockFetchExtras).toHaveBeenCalledTimes(1);
-        expect(mockFetchExtras).toHaveBeenCalledWith(false);
-        expect(mockFetchToppings).toHaveBeenCalledTimes(1);
-        expect(mockFetchToppings).toHaveBeenCalledWith(false);
+        expect(await screen.findByTestId("modifier-group-row-1")).toBeTruthy();
+        expect(mockFetchModifierGroups).toHaveBeenCalledTimes(1);
+        expect(mockFetchModifierGroups).toHaveBeenCalledWith(false);
+        expect(mockFetchExtras).not.toHaveBeenCalled();
+        expect(mockFetchToppings).not.toHaveBeenCalled();
         expect(jest.mocked(fetchKeetaGroups)).not.toHaveBeenCalled();
         expect(screen.getByRole("heading", { level: 2, name: "Modifiers" })).toBeTruthy();
         expect(screen.queryByTestId("menu-section-modifiers-count")).toBeNull();
     });
 
     it("shows the error when the read fails", async () => {
-        mockFetchExtras.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
+        mockFetchModifierGroups.mockRejectedValue(new MenuAdminApiError(500, null, "Request failed (HTTP 500)"));
         renderSections();
 
         fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect((await screen.findByTestId("menu-addons-error")).textContent).toContain("Request failed (HTTP 500)");
+        expect((await screen.findByTestId("menu-modifier-groups-error")).textContent).toContain("Request failed (HTTP 500)");
     });
 
-    it("shows the empty text once both lists have answered empty", async () => {
-        mockFetchExtras.mockResolvedValue([]);
-        mockFetchToppings.mockResolvedValue([]);
+    it("shows the empty text once the list has answered empty", async () => {
+        mockFetchModifierGroups.mockResolvedValue([]);
         renderSections();
 
         fireEvent.click(toggleOf("menu-section-modifiers"));
 
-        expect(await screen.findByTestId("menu-addons-empty")).toBeTruthy();
+        expect(await screen.findByTestId("menu-modifier-groups-empty")).toBeTruthy();
     });
 
-    it("reads nothing more when folded and opened again, and keeps the lists mounted", async () => {
+    it("reads nothing more when folded and opened again, and keeps the list mounted", async () => {
         renderSections();
         fireEvent.click(toggleOf("menu-section-modifiers"));
-        await screen.findByTestId("menu-extra-row-20");
+        await screen.findByTestId("modifier-group-row-1");
 
         fireEvent.click(toggleOf("menu-section-modifiers"));
         fireEvent.click(toggleOf("menu-section-modifiers"));
 
         expect(expandedOf("menu-section-modifiers")).toBe("true");
-        expect(mockFetchExtras).toHaveBeenCalledTimes(1);
-        expect(mockFetchToppings).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId("menu-extra-row-20")).toBeTruthy();
+        expect(mockFetchModifierGroups).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("modifier-group-row-1")).toBeTruthy();
     });
 
     it("remembers the fold under menuAdmin.section.modifiers", async () => {
@@ -658,7 +660,7 @@ describe("MenuEditorSections: Modifiers", () => {
 
         fireEvent.click(toggleOf("menu-section-modifiers"));
         expect(window.localStorage.getItem("menuAdmin.section.modifiers")).toBe("expanded");
-        await screen.findByTestId("menu-extra-row-20");
+        await screen.findByTestId("modifier-group-row-1");
         fireEvent.click(toggleOf("menu-section-modifiers"));
 
         expect(window.localStorage.getItem("menuAdmin.section.modifiers")).toBe("collapsed");
@@ -670,8 +672,8 @@ describe("MenuEditorSections: Modifiers", () => {
         renderSections();
 
         expect(expandedOf("menu-section-modifiers")).toBe("true");
-        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
-        expect(mockFetchExtras).toHaveBeenCalledTimes(1);
+        expect(await screen.findByTestId("modifier-group-row-1")).toBeTruthy();
+        expect(mockFetchModifierGroups).toHaveBeenCalledTimes(1);
     });
 
     it("reads once when the app mounts under StrictMode, which runs every effect twice", async () => {
@@ -683,9 +685,8 @@ describe("MenuEditorSections: Modifiers", () => {
             </React.StrictMode>
         );
 
-        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
-        expect(mockFetchExtras).toHaveBeenCalledTimes(1);
-        expect(mockFetchToppings).toHaveBeenCalledTimes(1);
+        expect(await screen.findByTestId("modifier-group-row-1")).toBeTruthy();
+        expect(mockFetchModifierGroups).toHaveBeenCalledTimes(1);
     });
 
     it("stays folded for good, and requests nothing, when the owner left it folded", () => {
@@ -701,29 +702,10 @@ describe("MenuEditorSections: Modifiers", () => {
         renderSections();
 
         fireEvent.click(toggleOf("menu-section-modifiers"));
-        await screen.findByTestId("menu-extra-row-20");
+        await screen.findByTestId("modifier-group-row-1");
 
         expect(expandedOf("menu-section-ingredients")).toBe("false");
         expect(mockFetchIngredients).not.toHaveBeenCalled();
-    });
-
-    it("shows a drizzle created in the card's own sheet as soon as it is saved, without reading again", async () => {
-        const created = makeTopping({ id: 31, name: "Pesto Drizzle", position: 2 });
-        mockCreateTopping.mockResolvedValue(created);
-        renderSections();
-        fireEvent.click(toggleOf("menu-section-modifiers"));
-        await screen.findByTestId("menu-extra-row-20");
-
-        fireEvent.click(screen.getByTestId("menu-addons-drizzles"));
-        fireEvent.click(screen.getByTestId("menu-addons-add"));
-        await screen.findByTestId("menu-drizzle-sheet");
-        fireEvent.change(screen.getByTestId("menu-drizzle-name"), { target: { value: "Pesto Drizzle" } });
-        fireEvent.change(screen.getByTestId("menu-drizzle-price"), { target: { value: "0.3" } });
-        fireEvent.change(screen.getByTestId("menu-drizzle-keeta"), { target: { value: "0.35" } });
-        fireEvent.click(screen.getByTestId("menu-drizzle-save"));
-
-        expect(await screen.findByTestId("menu-drizzle-row-31")).toBeTruthy();
-        expect(mockFetchExtras).toHaveBeenCalledTimes(1);
     });
 });
 
