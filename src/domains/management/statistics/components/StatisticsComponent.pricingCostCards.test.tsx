@@ -214,9 +214,10 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
 
         it("refreshes the Business Stats report when an OWNER saves a component cost", async () => {
             renderAs(StaffRoles.OWNER);
-            // The report loads when the Business tab is first opened -- wait for that call to
+            // The report loads when a Business section that reads it is first opened -- wait for that call to
             // settle and clear it, so the assertion below is only about the save.
             await switchTab("Business");
+            await switchTab("Profit & loss");
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
             mockBusinessStats.mockClear();
 
@@ -254,6 +255,7 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(role);
             if (role === StaffRoles.OWNER) {
                 await switchTab("Business");
+                await switchTab("Profit & loss");
                 await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
             }
             await switchTab("Pricing");
