@@ -302,12 +302,13 @@ describe("AuthPage", () => {
     });
 
     describe("workstation login code", () => {
-        it("asks for a 6-digit numeric code instead of a password", () => {
+        it("asks for a numeric code, labelled just \"Code\", instead of a password", () => {
             localStorage.setItem("login_account_type", "WORKSTATION");
             renderPage();
 
             const input = screen.getByTestId("login-code-input") as HTMLInputElement;
-            expect(screen.getByText("6-digit code", { selector: "label *, label" })).not.toBeNull();
+            expect(screen.getByText("Code", { selector: "label *, label" })).not.toBeNull();
+            expect(screen.queryByText(/6-digit/i)).toBeNull();
             expect(input.getAttribute("inputmode")).toBe("numeric");
             expect(input.getAttribute("pattern")).toBe("[0-9]*");
             expect(input.getAttribute("maxlength")).toBe("6");
