@@ -211,7 +211,6 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5, mt: 1.5 }}>
                             {draft.required && (
                                 <TextField
-                                    size="small"
                                     label={t("modifierGroups.sheet.atLeast")}
                                     value={draft.min}
                                     onChange={event => form.setText("min", event.target.value)}
@@ -226,7 +225,6 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                             <Box sx={{ minWidth: 0 }}>
                                 {!draft.unlimited && (
                                     <TextField
-                                        size="small"
                                         fullWidth
                                         label={t("modifierGroups.sheet.atMost")}
                                         value={draft.max}
@@ -257,7 +255,6 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                                 />
                                 {draft.repeatable && (
                                     <TextField
-                                        size="small"
                                         label={t("modifierGroups.sheet.repeatableUpTo")}
                                         value={draft.maxPerOption}
                                         onChange={event => form.setText("maxPerOption", event.target.value)}

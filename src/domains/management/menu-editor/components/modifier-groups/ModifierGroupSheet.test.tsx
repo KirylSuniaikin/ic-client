@@ -468,4 +468,17 @@ describe("ModifierGroupSheet: layout", () => {
         // Names wrap rather than push the sheet wider than the screen.
         expect(getComputedStyle(screen.getByTestId("menu-modifier-group-form")).minWidth).toBe("0");
     });
+
+    it.each([360, 1280])("sizes the rule number fields like the Name field at %i px", async width => {
+        stubViewportWidth(width);
+        mockFetch.mockResolvedValue({ ...SAUCES, min: 1, max: 3, maxPerOption: 2 });
+        renderSheet(60);
+        await loaded();
+
+        const isSmall = (testId: string): boolean => input(testId).closest(".MuiInputBase-root")?.classList.contains("MuiInputBase-sizeSmall") ?? true;
+        expect(isSmall("menu-modifier-group-name")).toBe(false);
+        for (const testId of ["menu-modifier-group-min", "menu-modifier-group-max", "menu-modifier-group-per-option"]) {
+            expect(isSmall(testId)).toBe(false);
+        }
+    });
 });

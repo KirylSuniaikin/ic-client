@@ -212,7 +212,7 @@ export function ItemGroupOverrideCard({
                     aria-expanded={expanded}
                     focusRipple
                     data-testid={`item-group-toggle-${id}`}
-                    sx={{ flexGrow: 1, minWidth: 0, display: "flex", alignItems: "flex-start", gap: 0.5, textAlign: "left", borderRadius: 2, p: 0.5 }}
+                    sx={{ flexGrow: 1, minWidth: 0, display: "flex", justifyContent: "flex-start", alignItems: "flex-start", gap: 0.5, textAlign: "left", borderRadius: 2, p: 0.5 }}
                 >
                     <ExpandMoreRoundedIcon sx={{ transform: expanded ? "none" : "rotate(-90deg)", color: ADMIN_TEXT_MUTED, flexShrink: 0, mt: 0.25 }} />
                     <Box sx={{ minWidth: 0 }}>

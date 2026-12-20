@@ -1,6 +1,6 @@
 import { jest, describe, it, expect } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { makeItemModifiers, makeResolvedGroup, makeResolvedOption } from "../../modifierGroupFixtures.testutil";
@@ -60,6 +60,26 @@ describe("ItemGroupOverrideCard", () => {
 
         expect(screen.getByTestId("item-group-off-60").textContent).toBe("Off for this item");
         expect((screen.getByTestId("item-group-visible-60") as HTMLInputElement).checked).toBe(false);
+    });
+
+    it("lays an OFF card out exactly like an ON one, only dimmed", () => {
+        renderCard({ override: { ...blankGroupOverride(60), hidden: true } });
+        const offToggle = getComputedStyle(screen.getByTestId("item-group-toggle-60"));
+        const offCard = getComputedStyle(screen.getByTestId("item-group-60"));
+        const offSnapshot = { justify: offToggle.justifyContent, align: offToggle.alignItems, gap: offToggle.gap, padding: offToggle.padding, cardPadding: offCard.padding, opacity: offCard.opacity };
+        cleanup();
+        renderCard();
+        const onToggle = getComputedStyle(screen.getByTestId("item-group-toggle-60"));
+        const onCard = getComputedStyle(screen.getByTestId("item-group-60"));
+
+        expect(onToggle.justifyContent).toBe("flex-start");
+        expect(offSnapshot.justify).toBe("flex-start");
+        expect(offSnapshot.align).toBe(onToggle.alignItems);
+        expect(offSnapshot.gap).toBe(onToggle.gap);
+        expect(offSnapshot.padding).toBe(onToggle.padding);
+        expect(offSnapshot.cardPadding).toBe(onCard.padding);
+        expect(offSnapshot.opacity).toBe("0.65");
+        expect(onCard.opacity).toBe("1");
     });
 
     it("reports a switch as an update of the group's override", () => {
