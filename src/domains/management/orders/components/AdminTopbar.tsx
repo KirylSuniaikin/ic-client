@@ -225,6 +225,16 @@ export default function AdminTopbar({
             />
             </>
             )}
+            {/* The tablet has no person to name, so the corner says which kind of account it is. */}
+            {isWorkstation && (
+                <Typography
+                    noWrap
+                    data-testid="admin-topbar-workstation"
+                    sx={{fontSize: "0.9rem", fontWeight: 600, color: "#1f2430", lineHeight: 1.2, pl: 0.5, minWidth: 0}}
+                >
+                    Workstation
+                </Typography>
+            )}
 
             <Box sx={{flexGrow: 1}}/>
 

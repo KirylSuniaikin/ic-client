@@ -267,15 +267,15 @@ describe("AdminTopbar — role-based menu items", () => {
         });
     });
 
-    it("renders exactly New Order, Order History and Logout, with no Cash/Shift buttons, for role WORKSTATION", () => {
+    it("renders exactly New Order, Order History, Inventory and Logout, with no Cash/Shift buttons, for role WORKSTATION", () => {
         renderTopbar(StaffRoles.WORKSTATION);
         openMenu();
 
-        ["New Order", "Order History", "Logout"].forEach(label => {
+        ["New Order", "Order History", "Inventory", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        [...MANAGER_ONLY_LABELS.filter(l => l !== "Config"), "Accounting", "Open Cash", "Open Shift"].forEach(label => {
+        [...MANAGER_ONLY_LABELS.filter(l => l !== "Config" && l !== "Inventory"), "Accounting", "Open Cash", "Open Shift"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
     });
@@ -388,6 +388,25 @@ describe("AdminTopbar — My profile button", () => {
         expect(fetchMyMonthHours).not.toHaveBeenCalled();
     });
 
+    it("shows Workstation in the top-left corner for role WORKSTATION, before the bar's controls", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        const label = screen.getByTestId("admin-topbar-workstation");
+        expect(label.textContent).toBe("Workstation");
+        const bar = label.parentElement;
+        expect(bar?.firstElementChild).toBe(label);
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        "shows no Workstation label for role %s",
+        role => {
+            renderTopbar(role);
+
+            expect(screen.queryByTestId("admin-topbar-workstation")).toBeNull();
+            expect(screen.queryByText("Workstation")).toBeNull();
+        }
+    );
+
     it("keeps the workload selector for role WORKSTATION", () => {
         renderTopbar(StaffRoles.WORKSTATION);
 
@@ -428,6 +447,15 @@ describe("AdminTopbar — phone and desktop widths", () => {
         [StaffRoles.SUPER_MANAGER, 375],
         [StaffRoles.SUPER_MANAGER, 1280],
     ];
+
+    it.each([375, 1280])("keeps the Workstation label on a single line at width %i", width => {
+        window.innerWidth = width;
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        const label = screen.getByTestId("admin-topbar-workstation");
+        expect(label.textContent).toBe("Workstation");
+        expect(label.className).toContain("MuiTypography-noWrap");
+    });
 
     it.each(CASES)("keeps the identity name on a single line for %s at width %i", (role, width) => {
         window.innerWidth = width;
