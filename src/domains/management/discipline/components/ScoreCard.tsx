@@ -42,7 +42,7 @@ const ScoreCard: React.FC<ScoreCardProps> = ({ discipline, onOpen, copy = SCORE_
             <Box
                 data-testid="score-card"
                 aria-busy={loading}
-                sx={{ ...CARD_SX, display: "flex", flexDirection: "column", alignItems: "center", gap: 1.5, py: 3 }}
+                sx={{ ...CARD_SX, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1.5, py: 3 }}
             >
                 <Skeleton variant="circular" width={210} height={210} data-testid="score-card-skeleton" />
                 <Skeleton variant="text" width={120} />
@@ -69,6 +69,7 @@ const ScoreCard: React.FC<ScoreCardProps> = ({ discipline, onOpen, copy = SCORE_
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
+                justifyContent: "center",
                 py: 3,
                 cursor: "pointer",
             }}

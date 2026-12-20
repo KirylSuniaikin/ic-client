@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { Container } from "@mui/material";
 import { useAuth } from "../domains/auth/context/AuthProvider";
 import { useAdminBranchInit } from "../domains/management/_shared/hooks/useBranchSelection";
 import { ManagementBranchScopeProvider } from "../domains/management/_shared/context/ManagementBranchScope";
@@ -43,12 +42,10 @@ function PersonalAccountPage(): JSX.Element {
                         onWriteOffsOpen={() => setWriteOffsOpen(true)}
                         logout={logout}
                     />
-                    <Container maxWidth="sm" sx={{ mt: 2, pb: 3, maxWidth: { md: 1200 } }}>
-                        <PersonalHome
-                            branch={selectedBranch} role={role} userId={userId} username={username}
-                            fullName={fullName} showTeam={false} profileOpen={profileOpen}
-                        />
-                    </Container>
+                    <PersonalHome
+                        branch={selectedBranch} role={role} userId={userId} username={username}
+                        fullName={fullName} showTeam={false} profileOpen={profileOpen}
+                    />
                     {shiftsOpen && ownScope && (
                         <ShiftHomePage open onClose={() => setShiftsOpen(false)} branch={selectedBranch} ownScope={ownScope} />
                     )}

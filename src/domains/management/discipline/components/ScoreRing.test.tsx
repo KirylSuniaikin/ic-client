@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "@jest/globals";
 import { act, render, screen } from "@testing-library/react";
-import ScoreRing from "./ScoreRing";
+import ScoreRing, { badgePosition } from "./ScoreRing";
 import { ZONE_STYLE } from "../zone";
 import type { DisciplineZone } from "../types";
 
@@ -105,5 +105,26 @@ describe("ScoreRing sm", () => {
         stubReducedMotion(true);
         render(<ScoreRing score={50} zone="ORANGE" size="sm" testId="r" />);
         expect(screen.getByTestId("r-arc").getAttribute("style") ?? "").not.toContain("transition");
+    });
+});
+
+describe("badgePosition", () => {
+    // Badge is 36 px; the ring centre is 105 and the arc radius 97.
+    it("puts the badge at the top centre for a full score", () => {
+        const { left, top } = badgePosition(100);
+        expect(left).toBeCloseTo(105 - 18, 4);
+        expect(top).toBeCloseTo(105 - 97 - 18, 4);
+    });
+
+    it("puts the badge where the arc ends", () => {
+        expect(badgePosition(25).left).toBeCloseTo(105 + 97 - 18, 4);
+        expect(badgePosition(25).top).toBeCloseTo(105 - 18, 4);
+        expect(badgePosition(50).top).toBeCloseTo(105 + 97 - 18, 4);
+        expect(badgePosition(75).left).toBeCloseTo(105 - 97 - 18, 4);
+    });
+
+    it("clamps scores outside 0..100", () => {
+        expect(badgePosition(140)).toEqual(badgePosition(100));
+        expect(badgePosition(-5)).toEqual(badgePosition(0));
     });
 });

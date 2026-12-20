@@ -26,7 +26,7 @@ jest.mock("./LatestSalarySlipCard", () => ({
 }));
 
 import { fetchMyDiscipline } from "../../../../shared/api/management";
-import PersonalHome, { COOK_GRID_AREAS, MANAGER_GRID_AREAS } from "./PersonalHome";
+import PersonalHome, { COOK_COLUMNS, MANAGER_COLUMNS } from "./PersonalHome";
 
 const branch: IBranch = {
     id: "b1", externalId: "ext", branchNo: 1, branchName: "Saar", locale: "en", latitude: null, longitude: null,
@@ -117,14 +117,14 @@ describe("PersonalHome", () => {
         renderHome({ showTeam: true });
         await screen.findByTestId("score-card");
 
-        expect(screen.getByTestId("personal-home-grid").getAttribute("data-areas")).toBe(MANAGER_GRID_AREAS);
+        expect(screen.getByTestId("personal-home-grid").getAttribute("data-columns")).toBe(MANAGER_COLUMNS);
     });
 
     it("uses the cook template without Team", async () => {
         renderHome({ showTeam: false });
         await screen.findByTestId("score-card");
 
-        expect(screen.getByTestId("personal-home-grid").getAttribute("data-areas")).toBe(COOK_GRID_AREAS);
+        expect(screen.getByTestId("personal-home-grid").getAttribute("data-columns")).toBe(COOK_COLUMNS);
     });
 
     it("greets by the first word of the full name", async () => {

@@ -86,6 +86,24 @@ beforeEach(() => {
 describe("TeamCard on a phone", () => {
     beforeEach(() => stubMatchMedia(false));
 
+    it("should leave the viewer out of the list and the count", () => {
+        mockUseTeamRoster.mockReturnValue(state(3));
+
+        render(<TeamCard branch={branch} role={StaffRoles.MANAGER} selfId={2} />);
+
+        expect(screen.getByText("Main · 2")).toBeTruthy();
+        expect(rowIds()).toEqual(["team-card-row-3", "team-card-row-1"]);
+    });
+
+    it("should show the empty state when the viewer is the only person", () => {
+        mockUseTeamRoster.mockReturnValue(state(1));
+
+        render(<TeamCard branch={branch} role={StaffRoles.MANAGER} selfId={1} />);
+
+        expect(screen.getByText("Main · 0")).toBeTruthy();
+        expect(screen.queryAllByTestId(/^team-card-row-/)).toEqual([]);
+    });
+
     it("should show the header, lowest score first and unscored people last, capped at 4 with Show all", () => {
         mockUseTeamRoster.mockReturnValue(state(6));
 

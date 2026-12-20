@@ -84,8 +84,21 @@ const RingGraphic: React.FC<RingGraphicProps> = ({ zone, size, fraction, shownSc
     );
 };
 
+// The badge sits where the arc ends, so its position reads as the score (top = 100, right = 25).
+const BADGE_SIZE = 36;
+export const badgePosition = (score: number): { left: number; top: number } => {
+    const { box, stroke } = GEOMETRY.lg;
+    const radius = (box - stroke) / 2;
+    const angle = 2 * Math.PI * (clampScore(score) / 100);
+    return {
+        left: box / 2 + radius * Math.sin(angle) - BADGE_SIZE / 2,
+        top: box / 2 - radius * Math.cos(angle) - BADGE_SIZE / 2,
+    };
+};
+
 const LargeRing: React.FC<ScoreRingProps & { testId: string }> = ({ score, zone, animate = true, testId }) => {
     const { eased, displayScore, settled } = useScoreRingAnimation(score, animate);
+    const badge = badgePosition(score);
     return (
         <Box data-testid={testId} data-zone={zone} sx={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
             <Box sx={{ position: "relative" }}>
@@ -103,11 +116,10 @@ const LargeRing: React.FC<ScoreRingProps & { testId: string }> = ({ score, zone,
                         data-testid={`${testId}-badge`}
                         sx={{
                             position: "absolute",
-                            left: -6,
-                            top: "50%",
-                            width: 36,
-                            height: 36,
-                            mt: "-18px",
+                            left: badge.left,
+                            top: badge.top,
+                            width: BADGE_SIZE,
+                            height: BADGE_SIZE,
                             borderRadius: "50%",
                             bgcolor: "#fff",
                             boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
