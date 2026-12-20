@@ -25,10 +25,8 @@ import {
 } from "@mui/material";
 import LockResetIcon from "@mui/icons-material/LockReset";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
-import DesktopWindowsOutlinedIcon from "@mui/icons-material/DesktopWindowsOutlined";
 import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
 import TelegramIcon from "@mui/icons-material/Telegram";
 import ViewWeekRoundedIcon from "@mui/icons-material/ViewWeekRounded";
@@ -50,6 +48,9 @@ import { fetchTelegramBotUsername, generateTelegramConnectToken } from "../../..
 import { copyToClipboard } from "../utils/copyToClipboard";
 import HireStaffDrawer from "./HireStaffDrawer";
 import CreateWorkstationDrawer from "./CreateWorkstationDrawer";
+import AddAccountSheet from "./AddAccountSheet";
+import type { AddAccountKind } from "./AddAccountSheet";
+import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import DeactivateStaffDialog from "./DeactivateStaffDialog";
 import ResetPasswordDrawer from "./ResetPasswordDrawer";
 import EditStaffDrawer from "./EditStaffDrawer";
@@ -119,6 +120,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
 
     const [hireOpen, setHireOpen] = useState(false);
     const [workstationOpen, setWorkstationOpen] = useState(false);
+    const [addOpen, setAddOpen] = useState(false);
     const [deactivateTarget, setDeactivateTarget] = useState<StaffAdminTO | null>(null);
     const [togglingEnabled, setTogglingEnabled] = useState(false);
     const [resetTarget, setResetTarget] = useState<StaffAdminTO | null>(null);
@@ -483,46 +485,9 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
             <ManagementTopBar
                 title="Account Manager"
                 onBack={onClose}
-                actions={
-                    <Stack direction="row" spacing={1}>
-                    <Button
-                        variant="outlined"
-                        startIcon={<DesktopWindowsOutlinedIcon />}
-                        onClick={() => setWorkstationOpen(true)}
-                        sx={{
-                            borderRadius: "999px",
-                            textTransform: "none",
-                            fontWeight: 700,
-                            px: 2,
-                            borderColor: colorRed,
-                            color: colorRed,
-                        }}
-                        data-testid="staff-add-workstation-button"
-                    >
-                        Add workstation
-                    </Button>
-                    <Button
-                        variant="contained"
-                        disableElevation
-                        startIcon={<PersonAddAlt1Icon />}
-                        onClick={() => setHireOpen(true)}
-                        sx={{
-                            borderRadius: "999px",
-                            textTransform: "none",
-                            fontWeight: 700,
-                            px: 2,
-                            bgcolor: colorRed,
-                            "&:hover": { bgcolor: "#c73c3d" },
-                        }}
-                        data-testid="staff-hire-button"
-                    >
-                        Add
-                    </Button>
-                    </Stack>
-                }
             />
 
-            <Box sx={{ maxWidth: 1000, mx: "auto", px: { xs: 1, sm: 3 }, py: { xs: 1.5, sm: 2.5 } }}>
+            <Box sx={{ maxWidth: 1000, mx: "auto", px: { xs: 1, sm: 3 }, pt: { xs: 1.5, sm: 2.5 }, pb: ADD_FAB_CLEARANCE }}>
                 {/* Every filter in one row: the branch used to sit up in the top bar, away from
                     the controls it belongs with. */}
                 <Box
@@ -767,6 +732,18 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                     </TableContainer>
                 ))}
             </Box>
+
+            {/* One "+" for both kinds of account, bottom-right on a phone and a PC alike. */}
+            <AddFab ariaLabel="Add account" onClick={() => setAddOpen(true)} testId="staff-add-fab" />
+            <AddAccountSheet
+                open={addOpen}
+                onClose={() => setAddOpen(false)}
+                onSelect={(kind: AddAccountKind) => {
+                    setAddOpen(false);
+                    if (kind === "WORKSTATION") setWorkstationOpen(true);
+                    else setHireOpen(true);
+                }}
+            />
 
             <HireStaffDrawer
                 open={hireOpen}

@@ -227,12 +227,13 @@ describe("AccountManagerScreen", () => {
         expect(screen.getByTestId("staff-filter-branch")).toBeTruthy();
     });
 
-    it("opens the HireStaffDrawer when the Hire button is clicked", () => {
+    it("opens the HireStaffDrawer from the + button's Personal account choice", () => {
         render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
 
         expect(screen.getByTestId("hire-staff-drawer-stub").getAttribute("data-open")).toBe("false");
 
-        fireEvent.click(screen.getByTestId("staff-hire-button"));
+        fireEvent.click(screen.getByTestId("staff-add-fab"));
+        fireEvent.click(screen.getByTestId("add-account-personal"));
 
         expect(screen.getByTestId("hire-staff-drawer-stub").getAttribute("data-open")).toBe("true");
     });
@@ -775,10 +776,11 @@ describe("AccountManagerScreen", () => {
         const workstation = (overrides: Partial<StaffAdminTO> = {}): StaffAdminTO =>
             makeStaff({ id: 7, username: "ws-saar-1", fullName: null, role: StaffRoles.WORKSTATION, ...overrides });
 
-        it("opens the CreateWorkstationDrawer from the Add workstation button", () => {
+        it("opens the CreateWorkstationDrawer from the + button's Workstation choice", () => {
             render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
             expect(screen.getByTestId("create-workstation-drawer-stub").getAttribute("data-open")).toBe("false");
-            fireEvent.click(screen.getByTestId("staff-add-workstation-button"));
+            fireEvent.click(screen.getByTestId("staff-add-fab"));
+            fireEvent.click(screen.getByTestId("add-account-workstation"));
             expect(screen.getByTestId("create-workstation-drawer-stub").getAttribute("data-open")).toBe("true");
         });
 
