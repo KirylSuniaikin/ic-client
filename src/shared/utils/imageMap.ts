@@ -2,7 +2,8 @@ import type { Order, OrderItem, ComboItemTO } from '../../domains/order/types';
 
 export const imageMap: Record<string, string> = {
   "Pepperoni": "/menuImages/Pepperoni-Pizza.webp",
-    "Marinara Sauce": "/menuImages/Marinara-Sauce.webp",
+  "Marinara Sauce": "/menuImages/Marinara-Sauce.webp",
+  "Spicy Sauce": "/menuImages/Spicy-Sauce.webp",
   "Hot Honey Sauce": "/menuImages/Hot-Honey-Sauce.webp",
   "Cheesy Garlic Baguette": "/menuImages/Garlic-Baguette.webp",
   "Coca Cola Zero": "/menuImages/Cola-Zero.webp",
