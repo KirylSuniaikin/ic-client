@@ -1,24 +1,17 @@
-import { useState } from "react";
-import { Box, ButtonBase, IconButton, Typography } from "@mui/material";
-import MenuIcon from "@mui/icons-material/Menu";
+import { Box, Button, ButtonBase, Typography } from "@mui/material";
+import LogoutIcon from "@mui/icons-material/Logout";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
-import AdminNavDrawer from "../../_shared/components/AdminNavDrawer";
-import { StaffRoles } from "../../../auth/types";
 import { BRAND_RED } from "../../../../shared/utils/theme";
 
 type Props = {
     userName: string;
-    onShiftsOpen: () => void;
     onProfileOpen: () => void;
-    onWriteOffsOpen: () => void;
     logout: () => void;
 };
 
-export default function PersonalTopbar({
-    userName, onShiftsOpen, onProfileOpen, onWriteOffsOpen, logout,
-}: Props): JSX.Element {
-    const [navOpen, setNavOpen] = useState<boolean>(false);
-
+// A cook's account has no sidebar: everything it needs is a card on the home itself, so the
+// slot the menu button used to fill holds the sign-out instead.
+export default function PersonalTopbar({ userName, onProfileOpen, logout }: Props): JSX.Element {
     return (
         <Box
             sx={{
@@ -47,26 +40,19 @@ export default function PersonalTopbar({
 
             <Box sx={{ flexGrow: 1 }} />
 
-            <IconButton
-                aria-label="Menu"
-                onClick={() => setNavOpen(true)}
+            <Button
+                variant="outlined"
                 size="small"
+                onClick={logout}
+                startIcon={<LogoutIcon sx={{ fontSize: "16px" }} />}
                 sx={{
-                    border: `1px solid ${BRAND_RED}`, borderRadius: "999px", padding: "4px 10px", color: BRAND_RED,
+                    flexShrink: 0, whiteSpace: "nowrap", textTransform: "none", fontWeight: 600,
+                    border: `1px solid ${BRAND_RED}`, borderRadius: "999px", padding: "4px 14px", color: BRAND_RED,
                     height: "40px", "&:hover": { backgroundColor: "#fff5f5", borderColor: BRAND_RED },
                 }}
             >
-                <MenuIcon sx={{ fontSize: "16px" }} />
-            </IconButton>
-
-            <AdminNavDrawer
-                open={navOpen}
-                onClose={() => setNavOpen(false)}
-                role={StaffRoles.COOK}
-                userName={userName}
-                activeTab="orders"
-                handlers={{ onShiftManagementPageOpen: onShiftsOpen, onWriteOffsOpen, logout }}
-            />
+                Sign out
+            </Button>
         </Box>
     );
 }

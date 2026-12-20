@@ -28,9 +28,10 @@ jest.mock("../domains/management/orders/hooks/useAdminOrders", () => ({
     },
 }));
 
+const mockLogout = jest.fn<void, []>();
 const mockAuth = {
     username: "riley.cook", fullName: "Riley Cook", branchId: mockBranchId, userId: 31,
-    role: StaffRoles.COOK, logout: (): void => undefined, login: (): void => undefined, isAuthLoading: false,
+    role: StaffRoles.COOK, logout: (): void => mockLogout(), login: (): void => undefined, isAuthLoading: false,
 };
 jest.mock("../domains/auth/context/AuthProvider", () => ({
     useAuth: (): typeof mockAuth => mockAuth,
@@ -121,29 +122,14 @@ describe("PersonalAccountPage socket guarantee", () => {
 });
 
 describe("PersonalAccountPage no checklist or cash controls", () => {
-    it("renders no open/close shift or cash button on the bar or in the menu", () => {
+    it("renders no open/close shift or cash button on the bar", () => {
         render(<PersonalAccountPage />);
-
-        expect(screen.queryByRole("button", { name: /Shift$/, hidden: true })).toBeNull();
-        expect(screen.queryByRole("button", { name: /Cash$/, hidden: true })).toBeNull();
-
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 
         expect(screen.queryByRole("button", { name: /Shift$/, hidden: true })).toBeNull();
         expect(screen.queryByRole("button", { name: /Cash$/, hidden: true })).toBeNull();
         expect(screen.queryByText("Cash mismatch!")).toBeNull();
     });
 });
-
-async function openFromMenu(label: string): Promise<void> {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    const drawer = await waitFor(() => {
-        const el = document.querySelector<HTMLElement>(".MuiDrawer-root");
-        if (el === null) throw new Error("nav drawer not open");
-        return el;
-    });
-    fireEvent.click(within(drawer).getByText(label));
-}
 
 describe("PersonalAccountPage landing", () => {
     it("opens nothing on entry: no profile popup, no Shifts view, no spoilage screen", () => {
@@ -174,19 +160,26 @@ describe("PersonalAccountPage landing", () => {
 });
 
 describe("PersonalAccountPage navigation", () => {
-    it("opens the own-scope Shifts view from the menu", async () => {
+    it("has no sidebar: no menu button and no nav drawer", () => {
         render(<PersonalAccountPage />);
 
-        await openFromMenu("Shifts");
-
-        expect(screen.getByTestId("shift-home").getAttribute("data-staff-id")).toBe("31");
+        expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+        expect(document.querySelector(".MuiDrawer-root")).toBeNull();
     });
 
-    it("opens the write-offs screen from the menu with the cook's role", async () => {
+    it("signs the cook out from the Sign out button", () => {
+        render(<PersonalAccountPage />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+        expect(mockLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens this month's spoilage report from the Spoilage card with the cook's role", async () => {
         render(<PersonalAccountPage />);
         expect(screen.queryByTestId("write-offs-screen")).toBeNull();
 
-        await openFromMenu("Spoilage");
+        fireEvent.click(await screen.findByRole("button", { name: /This month.s report/ }));
 
         expect(screen.getByTestId("write-offs-screen").getAttribute("data-role")).toBe(StaffRoles.COOK);
     });

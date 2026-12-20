@@ -1,4 +1,4 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import PersonalTopbar from "./PersonalTopbar";
@@ -6,9 +6,7 @@ import PersonalTopbar from "./PersonalTopbar";
 function renderBar(): React.ComponentProps<typeof PersonalTopbar> {
     const props: React.ComponentProps<typeof PersonalTopbar> = {
         userName: "Riley Cook",
-        onShiftsOpen: jest.fn(),
         onProfileOpen: jest.fn(),
-        onWriteOffsOpen: jest.fn(),
         logout: jest.fn(),
     };
     render(<PersonalTopbar {...props} />);
@@ -37,38 +35,44 @@ describe("PersonalTopbar", () => {
         expect(screen.queryByRole("button", { name: /Shift$/ })).toBeNull();
     });
 
-    it("offers exactly Shifts, Spoilage and Logout in the menu, with no stage buttons", () => {
+    it("has no menu button and no nav drawer", () => {
         renderBar();
 
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-
-        expect(screen.getByText("Shifts")).toBeTruthy();
-        expect(screen.getByText("Spoilage")).toBeTruthy();
-        expect(screen.getByText("Logout")).toBeTruthy();
-        expect(screen.queryByText("New Order")).toBeNull();
-        expect(screen.queryByText("Order History")).toBeNull();
-        expect(screen.queryByRole("button", { name: /Cash$/, hidden: true })).toBeNull();
-        expect(screen.queryByRole("button", { name: /Shift$/, hidden: true })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+        expect(screen.queryByTestId("MenuIcon")).toBeNull();
+        expect(document.querySelector(".MuiDrawer-root")).toBeNull();
+        expect(screen.queryByText("Shifts")).toBeNull();
+        expect(screen.queryByText("Spoilage")).toBeNull();
     });
 
-    it("fires the Shifts and Logout handlers from the menu", () => {
+    it("signs out from the Sign out button", () => {
         const props = renderBar();
 
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-        fireEvent.click(screen.getByText("Shifts"));
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-        fireEvent.click(screen.getByText("Logout"));
+        fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
-        expect(props.onShiftsOpen).toHaveBeenCalledTimes(1);
         expect(props.logout).toHaveBeenCalledTimes(1);
+        expect(props.onProfileOpen).not.toHaveBeenCalled();
     });
 
-    it("fires the Spoilage handler from the menu", () => {
-        const props = renderBar();
+    it("puts Sign out where the menu button was: the last control, after the name", () => {
+        renderBar();
 
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-        fireEvent.click(screen.getByText("Spoilage"));
+        const buttons = screen.getAllByRole("button");
+        expect(buttons.map(b => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["My profile", "Sign out"]);
+    });
 
-        expect(props.onWriteOffsOpen).toHaveBeenCalledTimes(1);
+    describe("phone and desktop widths", () => {
+        const originalWidth = window.innerWidth;
+        afterEach(() => {
+            window.innerWidth = originalWidth;
+        });
+
+        it.each([375, 1280])("keeps the name and a one-line Sign out button at width %i", width => {
+            window.innerWidth = width;
+            renderBar();
+
+            expect(screen.getByTestId("personal-topbar-user").className).toContain("MuiTypography-noWrap");
+            expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+        });
     });
 });
