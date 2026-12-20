@@ -16,7 +16,15 @@ import {BRAND_RED} from "../../../../../shared/utils/theme";
 import ErrorSnackbar from "../../../../../shared/components/ErrorSnackbar";
 import type {BusinessStatsResponse, ChannelField} from "../../types";
 
+/** One section of the report, shown on its own tab of the Business screen. */
+export type BusinessView = "keyMetrics" | "channels" | "pnl" | "expenses" | "foodCost" | "spoilage";
+
 type Props = {
+    /**
+     * Show only this section, opened. Left out, every section is listed as a collapsed card, which
+     * is how the report read when it was a single tab.
+     */
+    view?: BusinessView;
     data: BusinessStatsResponse | null;
     loading: boolean;
     onRefresh: () => Promise<void>;
@@ -47,13 +55,16 @@ function monthLabel(period: string | undefined): string {
 }
 
 export default function BusinessTab({
-                                        data, loading, onRefresh, channelSaving, channelErrors, channelSaveError,
+                                        view, data, loading, onRefresh, channelSaving, channelErrors, channelSaveError,
                                         onSaveChannelCell, onRevertChannelRow, onDismissChannelSaveError,
                                     }: Props): React.JSX.Element {
     const {
         categories, savingIds: classifyingIds, saveError: classifyError, clearSaveError: clearClassifyError, classify,
     } = useBusinessCategories();
     const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+    const shows = (section: BusinessView): boolean => view === undefined || view === section;
+    // On its own tab a section is the whole page, so it opens; in the full list only Key metrics does.
+    const alone = view !== undefined;
 
     // A card that shows nothing while shut just forces you to open all six, so each carries the
     // one number you would have opened it for.
@@ -119,15 +130,16 @@ export default function BusinessTab({
                         </Alert>
                     ))}
 
-                    <CollapsibleCard title="📊 Key metrics" defaultExpanded
+                    {shows("keyMetrics") && <CollapsibleCard title="📊 Key metrics" defaultExpanded
                                      info="Every metric is business-wide, all branches summed. A metric showing an em dash is missing an input rather than reading zero — hover it for the reason. Margins divide by net revenue (gross revenue less app fees); food cost, COGS and labour divide by gross revenue. Food cost is the actual COGS from the profit statement (stock movement less staff meals, comps and in-kind spoilage entries); the recipe-card figure beside it is what the recipes predict, and the gap is spoilage plus the unexplained variance. Without a stock count food cost and prime cost show an em dash rather than an estimate. Direct orders are pick-up and our own delivery. Trading days are the days with a shift opening or any order, counted rather than assumed. Prime cost is the actual COGS plus labour (staff meals included once, in labour), and its percentage divides by gross revenue."
                                      summary={monthLabel(data.months[data.months.length - 1])}>
                         <KpiBlockCard blocks={data.kpi}/>
-                    </CollapsibleCard>
+                    </CollapsibleCard>}
 
                     {/* Above the profit statement on purpose: the P&L takes its revenue from here,
                         edits included, so this is where a wrong revenue figure gets corrected. */}
-                    <CollapsibleCard
+                    {shows("channels") && <CollapsibleCard
+                        defaultExpanded={alone}
                         title="🛵 Channel performance"
                         summary={channelSummary}
                         info={<>
@@ -150,17 +162,19 @@ export default function BusinessTab({
                             onSaveCell={onSaveChannelCell}
                             onRevertRow={onRevertChannelRow}
                         />
-                    </CollapsibleCard>
+                    </CollapsibleCard>}
 
-                    <CollapsibleCard
+                    {shows("pnl") && <CollapsibleCard
+                        defaultExpanded={alone}
                         title="📈 Profit &amp; loss"
                         summary={pnlSummary}
                         info="Net profit is a cash view with two exceptions: COGS is the actual cost of goods consumed, measured from stock counts (recipe COGS + spoilage + unexplained variance), not cash, and spoilage entries are valued at cost, not cash. A month without a stock count shows an estimated COGS without the variance. To reconcile to cash see net cash movement in the memo below the statement. There is no depreciation — capital expenditure is expensed in the month of purchase. N/A is subtracted before operating profit, but is not part of operating expenses."
                     >
                         <ProfitAndLossCard months={data.profitAndLoss}/>
-                    </CollapsibleCard>
+                    </CollapsibleCard>}
 
-                    <CollapsibleCard
+                    {shows("expenses") && <CollapsibleCard
+                        defaultExpanded={alone}
                         title="🧾 Monthly expenses"
                         summary={`${expenseBlockCount} blocks`}
                         info="Every ledger entry in the range apart from ledger business income (REVENUE class), which this screen does not show, grouped by its category's P&L class. Groceries and packaging appear here but are deliberately kept out of operating expenses — they reach the statement through COGS. Spend in an unclassified category is shown and counted in no total."
@@ -175,21 +189,23 @@ export default function BusinessTab({
                             pivot={data.expensePivot}
                             onClassify={() => setDrawerOpen(true)}
                         />
-                    </CollapsibleCard>
+                    </CollapsibleCard>}
 
-                    <CollapsibleCard
+                    {shows("foodCost") && <CollapsibleCard
+                        defaultExpanded={alone}
                         title="📦 Inventory COGS"
                         summary={inventorySummary}
                         info="Opening + purchases − closing stock, across the whole business. Measured from stock counts. The profit statement's COGS line is this figure less the staff meals, comps / marketing and in-kind spoilage entries, which have lines of their own there. Purchases is split by what was bought; the split always adds back up to the total. Recipe COGS is what the recipe cards predict; the unexplained variance is stock-movement COGS minus it and minus the recorded spoilage entries."
                     >
                         <InventoryCogsCard months={data.inventoryCogs} profitAndLoss={data.profitAndLoss}/>
-                    </CollapsibleCard>
+                    </CollapsibleCard>}
 
                     {/* Guarded for the same reason as InventoryCogsCard's `?? []`: a server that
                         predates spoilage entries sends no such field, and one missing section must not
                         white-screen the five cards above it. */}
-                    {data.writeOffs && (
+                    {shows("spoilage") && data.writeOffs && (
                         <CollapsibleCard
+                            defaultExpanded={alone}
                             title="🗑️ Spoilage"
                             summary={`${formatBd(data.writeOffs.total)} BHD written off`}
                             info="Items that left stock without being sold, as recorded on POS (and imported from the Spoilage sheet), valued at cost when they were recorded. Business-wide; months run 05:00 to 05:00 like the rest of the business day. Waste (spoilage) is part of COGS; staff meals and comps / marketing are inside operating expenses and taken out of COGS so nothing is counted twice; personal, family and friends use is inside owner withdrawals. A line that could not be costed is counted but adds nothing to any total. Top items and staff cover the whole range."
