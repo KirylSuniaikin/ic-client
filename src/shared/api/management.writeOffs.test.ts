@@ -7,7 +7,7 @@ import type {
 jest.mock("./client");
 
 import { authFetch, PreResponseNetworkError } from "./client";
-import { createWriteOff, deleteWriteOff, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
+import { createWriteOff, deleteWriteOff, fetchMyWriteOffSummary, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
 
 const mockAuthFetch = jest.mocked(authFetch);
 
@@ -211,5 +211,25 @@ describe("deleteWriteOff", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
 
         await expect(deleteWriteOff(12)).rejects.toThrow("it no longer exists — reload the page");
+    });
+});
+
+describe("fetchMyWriteOffSummary", () => {
+    it("GETs the caller's own summary and returns the JSON", async () => {
+        const body = { month: "2026-12", entryCount: 7, totalCost: 4.35, uncostedLines: 0 };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
+
+        const result = await fetchMyWriteOffSummary();
+
+        const [url, init] = mockAuthFetch.mock.calls[0];
+        expect(url).toBe("http://test-api.com/api/write-offs/me/summary");
+        expect(init?.method).toBe("GET");
+        expect(result).toEqual(body);
+    });
+
+    it("throws HTTP 403 on failure", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 403));
+
+        await expect(fetchMyWriteOffSummary()).rejects.toThrow("HTTP 403");
     });
 });

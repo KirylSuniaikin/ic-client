@@ -35,7 +35,7 @@ import { ExternalOrderAlert } from "../domains/management/orders/components/Exte
 import { EditedOrderAlert } from "../domains/management/orders/components/EditedOrderAlert";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
 import StationScreen from "../domains/management/stations/components/StationScreen";
-import TeamScreen from "../domains/management/team/components/TeamScreen";
+import PersonalHome from "../domains/management/personal/components/PersonalHome";
 import StationSelect from "../domains/management/stations/components/StationSelect";
 import { useSelectedStation } from "../domains/management/stations/hooks/useSelectedStation";
 import { getBranchInfo } from "../shared/api/management";
@@ -62,8 +62,8 @@ function useQuietAdminOrders(branchId: string | null, stopSound: () => void, ena
     return useAdminOrders(branchId, stopSound, enabled, false);
 }
 
-// A MANAGER's order board is hidden (their main screen is the team screen), so the toggle moves
-// them between the team screen and the task board; the city-level roles move between the task
+// A MANAGER's order board is hidden (their main screen is the personal home), so the toggle moves
+// them between the home and the task board; the city-level roles move between the task
 // board and the live order board.
 function nextSurface(role: StaffRoles | null, current: AdminTabKey): AdminTabKey {
     if (role === StaffRoles.MANAGER) return current === 'board' ? 'team' : 'board';
@@ -122,7 +122,7 @@ function AdminHomePage(): JSX.Element {
     // this tears the subscriptions down (`enabled` is in useAdminOrders' effect deps) and flipping
     // it back re-subscribes AND refetches, which matters because STOMP topics are not durable —
     // every frame published while the board was open is gone for good.
-    // The team screen keeps it live too: the manager's open/close buttons read their stage from it.
+    // The manager's home keeps it live too: the open/close buttons read their stage from it.
     const ordersLive = !isReviewer && (ui.activeAdminTab === 'orders' || ui.activeAdminTab === 'team');
     const isQuietRole = isManagerRole(role);
     // Role is fixed for the life of the page, so this always resolves to the same hook.
@@ -153,7 +153,7 @@ function AdminHomePage(): JSX.Element {
     // Only blank the page for the very first load. Every switch back to the order desk re-enables
     // useAdminOrders and so re-raises `loading`; without the orders check that would flash a
     // full-screen spinner — tabs and all — on each tab change.
-    // The team screen shows no orders (it only reads the shift stage), so it never waits on them.
+    // The manager's home shows no orders (it only reads the shift stage), so it never waits on them.
     if (loading && orders.length === 0 && !showTeamPanel) return <LoadingIndicator minHeight="100dvh" />;
     if (branchError) return <div>Error: {branchError}</div>;
     const sortedOrders = [...orders].sort((a, b) => new Date(a.order_created).getTime() - new Date(b.order_created).getTime());
@@ -241,7 +241,8 @@ function AdminHomePage(): JSX.Element {
                 </Box>
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && showTeamPanel && branchForComponents && (
-                <TeamScreen branch={branchForComponents} role={role} userName={fullName ?? username ?? ""} />
+                <PersonalHome branch={branchForComponents} role={role} userId={userId ?? null}
+                    username={username ?? null} fullName={fullName ?? null} showTeam />
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && !isReviewer && showBoardPanel && (
                 <TaskBoardScreen

@@ -2,7 +2,7 @@ import { describe, it, expect } from "@jest/globals";
 import { StaffRoles } from "../../../auth/types";
 import type { MonthlyShiftReport, StaffShiftSummary } from "../../shift/types";
 import type { StaffAdminTO } from "../../staff/types";
-import { buildTeamRows, formatTeamHours } from "./teamRows";
+import { buildTeamRows, formatTeamHours, sortTeamRowsLowestFirst, type TeamRow } from "./teamRows";
 
 function makeStaff(id: number, overrides: Partial<StaffAdminTO> = {}): StaffAdminTO {
     return {
@@ -23,6 +23,41 @@ function makeSummary(staffId: number, totalHours: number): StaffShiftSummary {
 function makeReport(summaries: StaffShiftSummary[]): MonthlyShiftReport {
     return { yearMonth: "2026-12", branchNo: 1, periodStart: "2026-12-01", periodEnd: "2026-12-31", summaries };
 }
+
+describe("sortTeamRowsLowestFirst", () => {
+    const rowsOf = (scores: Array<[string, number | null]>): TeamRow[] =>
+        scores.map(([name, score], i) => ({
+            staffId: i + 1, name, role: StaffRoles.COOK, score, zone: score === null ? null : "GREEN",
+            hours: 0, staff: makeStaff(i + 1),
+        }));
+
+    it("should order by ascending score with unscored people last", () => {
+        const sorted = sortTeamRowsLowestFirst(rowsOf([["A", null], ["B", 90], ["C", 40]]));
+
+        expect(sorted.map((r) => r.name)).toEqual(["C", "B", "A"]);
+    });
+
+    it("should break ties by name", () => {
+        const sorted = sortTeamRowsLowestFirst(rowsOf([["Zed", 50], ["Amy", 50]]));
+
+        expect(sorted.map((r) => r.name)).toEqual(["Amy", "Zed"]);
+    });
+
+    it("should fall back to name when every score is null", () => {
+        const sorted = sortTeamRowsLowestFirst(rowsOf([["Zed", null], ["Amy", null]]));
+
+        expect(sorted.map((r) => r.name)).toEqual(["Amy", "Zed"]);
+    });
+
+    it("should return a new array and leave the input untouched", () => {
+        const input = rowsOf([["B", 90], ["C", 40]]);
+
+        const sorted = sortTeamRowsLowestFirst(input);
+
+        expect(sorted).not.toBe(input);
+        expect(input.map((r) => r.name)).toEqual(["B", "C"]);
+    });
+});
 
 describe("buildTeamRows", () => {
     it("should join score and hours onto each person", () => {

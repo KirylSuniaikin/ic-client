@@ -40,6 +40,16 @@ export function buildTeamRows(
         .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Problems on top: lowest score first, people nobody has scored yet last.
+export function sortTeamRowsLowestFirst(rows: ReadonlyArray<TeamRow>): TeamRow[] {
+    return [...rows].sort((a, b) => {
+        if (a.score === null && b.score === null) return a.name.localeCompare(b.name);
+        if (a.score === null) return 1;
+        if (b.score === null) return -1;
+        return a.score - b.score || a.name.localeCompare(b.name);
+    });
+}
+
 export function formatTeamHours(hours: number): string {
     return `${Number(hours.toFixed(2))} h`;
 }

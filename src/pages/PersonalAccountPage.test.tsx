@@ -71,7 +71,9 @@ jest.mock("../domains/management/shift/components/ShiftHomePage", () => ({
 import { connectSocket, socket } from "../shared/api/socket";
 import { getAllActiveOrders, getBaseAdminInfo } from "../shared/api/public";
 import BluetoothPrinterService from "../services/BluetoothPrinterService";
-import { fetchMyDiscipline, fetchMySalarySlips } from "../shared/api/management";
+import {
+    fetchMyDiscipline, fetchMyMonthHours, fetchMySalarySlips, fetchMyWriteOffSummary,
+} from "../shared/api/management";
 import { makeRecord, makeViolation } from "../domains/management/discipline/testFixtures";
 import PersonalAccountPage from "./PersonalAccountPage";
 
@@ -82,6 +84,9 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockOrderDesk.calls = 0;
     jest.mocked(fetchMyDiscipline).mockResolvedValue(makeRecord());
+    jest.mocked(fetchMyWriteOffSummary).mockResolvedValue({ month: "2026-12", entryCount: 0, totalCost: 0, uncostedLines: 0 });
+    jest.mocked(fetchMyMonthHours).mockResolvedValue({ periodStart: "2026-12-01", periodEnd: "2026-12-20", totalHours: 10 });
+    jest.mocked(fetchMySalarySlips).mockResolvedValue([]);
     Object.defineProperty(window, "Audio", { value: audioCtor, configurable: true, writable: true });
     Object.defineProperty(navigator, "wakeLock", { value: { request: wakeLockRequest }, configurable: true });
 });
@@ -130,146 +135,122 @@ describe("PersonalAccountPage no checklist or cash controls", () => {
     });
 });
 
+async function openFromMenu(label: string): Promise<void> {
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const drawer = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>(".MuiDrawer-root");
+        if (el === null) throw new Error("nav drawer not open");
+        return el;
+    });
+    fireEvent.click(within(drawer).getByText(label));
+}
+
+describe("PersonalAccountPage landing", () => {
+    it("opens nothing on entry: no profile popup, no Shifts view, no spoilage screen", () => {
+        render(<PersonalAccountPage />);
+
+        expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("false");
+        expect(screen.queryByTestId("shift-home")).toBeNull();
+        expect(screen.queryByTestId("write-offs-screen")).toBeNull();
+    });
+
+    it("renders the home cards for a cook, without the Team card", async () => {
+        render(<PersonalAccountPage />);
+
+        expect(screen.getByTestId("personal-home")).toBeTruthy();
+        expect(await screen.findByTestId("score-card")).toBeTruthy();
+        expect(screen.getByTestId("spoilage-card")).toBeTruthy();
+        expect(screen.getByTestId("shift-hours-card")).toBeTruthy();
+        expect(screen.queryByTestId("team-card")).toBeNull();
+    });
+
+    it("no longer renders the old launcher cards", () => {
+        render(<PersonalAccountPage />);
+
+        expect(screen.queryByTestId("personal-shifts-card")).toBeNull();
+        expect(screen.queryByTestId("personal-salary-slips-card")).toBeNull();
+        expect(screen.queryByTestId("my-discipline-box")).toBeNull();
+    });
+});
+
 describe("PersonalAccountPage navigation", () => {
     it("opens the own-scope Shifts view from the menu", async () => {
         render(<PersonalAccountPage />);
-        // The Shifts view is open by default behind the profile popup; close it first.
-        fireEvent.click(screen.getByText("back-from-shifts"));
-        expect(screen.queryByTestId("shift-home")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-        // The launcher card also reads "Shifts", so scope the lookup to the nav drawer.
-        const drawer = await waitFor(() => {
-            const el = document.querySelector<HTMLElement>(".MuiDrawer-root");
-            if (el === null) throw new Error("nav drawer not open");
-            return el;
-        });
-        fireEvent.click(within(drawer).getByText("Shifts"));
+        await openFromMenu("Shifts");
 
         expect(screen.getByTestId("shift-home").getAttribute("data-staff-id")).toBe("31");
     });
-});
 
-describe("PersonalAccountPage disciplinary box", () => {
-    it("is hidden when the cook has no active or pending violations", async () => {
-        render(<PersonalAccountPage />);
-        await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalled());
-
-        expect(screen.queryByTestId("my-discipline-box")).toBeNull();
-    });
-
-    it("is shown above the Shifts card and tapping it opens the profile popup", async () => {
-        jest.mocked(fetchMyDiscipline).mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 9 })] }));
-        render(<PersonalAccountPage />);
-        fireEvent.click(screen.getByText("close-profile-popup"));
-        expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("false");
-
-        const box = await screen.findByTestId("my-discipline-box");
-        // The Shifts view is open by default; close it so the launcher card renders.
-        fireEvent.click(screen.getByText("back-from-shifts"));
-        const order = box.compareDocumentPosition(screen.getByTestId("personal-shifts-card"));
-        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-        fireEvent.click(box);
-
-        expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("true");
-    });
-});
-
-describe("PersonalAccountPage spoilage", () => {
-    it("offers Spoilage in the cook's menu and opens the write-offs screen with the cook's role", async () => {
+    it("opens the write-offs screen from the menu with the cook's role", async () => {
         render(<PersonalAccountPage />);
         expect(screen.queryByTestId("write-offs-screen")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-        const drawer = await waitFor(() => {
-            const el = document.querySelector<HTMLElement>(".MuiDrawer-root");
-            if (el === null) throw new Error("nav drawer not open");
-            return el;
-        });
-        fireEvent.click(within(drawer).getByText("Spoilage"));
+        await openFromMenu("Spoilage");
 
         expect(screen.getByTestId("write-offs-screen").getAttribute("data-role")).toBe(StaffRoles.COOK);
     });
-});
 
-describe("PersonalAccountPage profile popup (auto-open once per entry)", () => {
-    const popup = (): HTMLElement => screen.getByTestId("profile-popup");
-
-    it("opens the popup on the first render, with the Shifts view behind it and the cook's name", () => {
+    it("reopens the profile popup from the topbar name button", () => {
         render(<PersonalAccountPage />);
-
-        expect(popup().getAttribute("data-open")).toBe("true");
-        expect(popup().getAttribute("data-user-name")).toBe("Riley Cook");
-        expect(screen.getByTestId("shift-home")).toBeTruthy();
-    });
-
-    it("mounts the popup after the Shifts view, so it is the newest modal", () => {
-        render(<PersonalAccountPage />);
-
-        const order = screen.getByTestId("shift-home").compareDocumentPosition(popup());
-
-        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it("stays closed after being closed and a re-render", () => {
-        const { rerender } = render(<PersonalAccountPage />);
-
-        fireEvent.click(screen.getByText("close-profile-popup"));
-        expect(popup().getAttribute("data-open")).toBe("false");
-        expect(screen.getByTestId("shift-home")).toBeTruthy();
-
-        rerender(<PersonalAccountPage />);
-        expect(popup().getAttribute("data-open")).toBe("false");
-    });
-
-    it("does not reopen after Shifts is closed and opened again", () => {
-        render(<PersonalAccountPage />);
-        fireEvent.click(screen.getByText("close-profile-popup"));
-
-        fireEvent.click(screen.getByText("back-from-shifts"));
-        fireEvent.click(screen.getByRole("button", { name: "Open shifts" }));
-        expect(screen.getByTestId("shift-home")).toBeTruthy();
-
-        expect(popup().getAttribute("data-open")).toBe("false");
-    });
-
-    it("reopens from the topbar name button", () => {
-        render(<PersonalAccountPage />);
-        fireEvent.click(screen.getByText("close-profile-popup"));
 
         fireEvent.click(screen.getByTestId("personal-topbar-profile-button"));
 
-        expect(popup().getAttribute("data-open")).toBe("true");
+        expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("true");
     });
 
-    it("shows the Shifts launcher card after going back from Shifts, and its button reopens Shifts", () => {
+    it("re-reads discipline once the profile popup is closed", async () => {
+        render(<PersonalAccountPage />);
+        await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalledTimes(1));
+
+        fireEvent.click(screen.getByTestId("personal-topbar-profile-button"));
+        expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByText("close-profile-popup"));
+
+        await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalledTimes(2));
+    });
+});
+
+describe("PersonalAccountPage violations card", () => {
+    it("is hidden when the cook has no active or pending violations", async () => {
+        render(<PersonalAccountPage />);
+        await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalled());
+        await screen.findByTestId("score-card");
+
+        expect(screen.queryByTestId("violations-summary-card")).toBeNull();
+    });
+
+    it("is shown after the score card, and tapping it opens the score details sheet", async () => {
+        jest.mocked(fetchMyDiscipline).mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 9 })] }));
         render(<PersonalAccountPage />);
 
-        fireEvent.click(screen.getByText("back-from-shifts"));
-        expect(screen.queryByTestId("shift-home")).toBeNull();
-        expect(screen.getByTestId("personal-shifts-card")).toBeTruthy();
+        const card = await screen.findByTestId("violations-summary-card");
+        const order = screen.getByTestId("score-card").compareDocumentPosition(card);
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Open shifts" }));
+        fireEvent.click(card);
 
-        expect(screen.getByTestId("shift-home")).toBeTruthy();
+        expect(await screen.findByTestId("score-details-sheet")).toBeTruthy();
     });
 });
 
 describe("PersonalAccountPage salary slips", () => {
-    it("shows the My salary slips card and fetches nothing until it is opened", () => {
+    it("shows the latest slip card with the newest issued slip", async () => {
+        jest.mocked(fetchMySalarySlips).mockResolvedValue([
+            { yearMonth: "2026-10", issuedAt: "2026-11-01T10:00:00Z" },
+            { yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" },
+        ]);
         render(<PersonalAccountPage />);
 
-        expect(screen.getByTestId("personal-salary-slips-card")).toBeTruthy();
-        expect(jest.mocked(fetchMySalarySlips)).not.toHaveBeenCalled();
+        const card = await screen.findByTestId("latest-salary-slip-card");
+
+        expect(within(card).getByText(/November 2026/)).toBeTruthy();
     });
 
-    it("opens the sheet from the card and lists the issued slips", async () => {
-        jest.mocked(fetchMySalarySlips).mockResolvedValue([{ yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" }]);
+    it("renders no slip card when there are no slips", async () => {
         render(<PersonalAccountPage />);
+        await waitFor(() => expect(jest.mocked(fetchMySalarySlips)).toHaveBeenCalled());
 
-        fireEvent.click(within(screen.getByTestId("personal-salary-slips-card")).getByRole("button", { name: "Open" }));
-
-        expect(await screen.findByTestId("my-salary-slip-2026-11")).toBeTruthy();
+        expect(screen.queryByTestId("latest-salary-slip-card")).toBeNull();
     });
 });

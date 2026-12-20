@@ -111,3 +111,12 @@ export interface WriteOffReportEntriesTO {
     /** Server-built name, e.g. "dec-26-BH-HID" (spoilage has no name segment). Absent from an older backend. */
     title?: string | null;
 }
+
+// GET /api/write-offs/me/summary: the caller's own spoilage for the current business month
+// (every reason, staff_id = caller, own branch). Mirrors BE WriteOffMySummaryTO.
+export interface WriteOffMySummaryTO {
+    month: string;          // "YYYY-MM", the 05:00-boundary business month
+    entryCount: number;
+    totalCost: number;      // BD; 0 when none
+    uncostedLines: number;  // counted in entryCount, in no total
+}

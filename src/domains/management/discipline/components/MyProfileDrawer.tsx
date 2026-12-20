@@ -8,12 +8,10 @@ import { useMyMonthHours } from "../../personal/hooks/useMyMonthHours";
 import type { UseMyMonthHoursResult } from "../../personal/hooks/useMyMonthHours";
 import { useMyDiscipline } from "../hooks/useMyDiscipline";
 import type { UseStaffDisciplineResult } from "../hooks/useStaffDiscipline";
-import { canDispute, isExplanationWindowOpen, partitionViolations } from "../violations";
+import { partitionViolations } from "../violations";
 import ProfileHeader from "./ProfileHeader";
 import ProfileStats from "./ProfileStats";
-import ViolationList from "./ViolationList";
-import ExplanationForm from "./ExplanationForm";
-import DisputeButton from "./DisputeButton";
+import MyViolationSections from "./MyViolationSections";
 
 export type MyProfileDrawerProps = {
     open: boolean;
@@ -21,10 +19,6 @@ export type MyProfileDrawerProps = {
     userName: string;
     role: StaffRoles | null;
 };
-
-const SectionTitle: React.FC<{ children: string }> = ({ children }) => (
-    <Typography sx={{ fontWeight: 700, fontSize: 15, mt: 2, mb: 1 }}>{children}</Typography>
-);
 
 const ErrorText: React.FC<{ message: string }> = ({ message }) => (
     <Typography role="alert" variant="body2" color="error" sx={{ mb: 1 }}>{message}</Typography>
@@ -45,7 +39,7 @@ const hasSalarySlips = (role: StaffRoles | null): boolean =>
 
 const ProfileBody: React.FC<ProfileBodyProps> = ({ userName, role, discipline, hours, onOpenSalarySlips }) => {
     const { record } = discipline;
-    const { active, pending } = partitionViolations(record?.violations ?? []);
+    const { active } = partitionViolations(record?.violations ?? []);
 
     return (
         <Box data-testid="my-profile-drawer">
@@ -72,48 +66,7 @@ const ProfileBody: React.FC<ProfileBodyProps> = ({ userName, role, discipline, h
             {hours.error !== null && <ErrorText message={hours.error} />}
             {(discipline.loading || hours.loading) && <CircularProgress size={20} />}
 
-            {record !== null && (
-                <>
-                    <SectionTitle>Active violations</SectionTitle>
-                    <ViolationList
-                        violations={active}
-                        emptyText="No active violations"
-                        testIdPrefix="my-active-violation"
-                        renderActions={(v) =>
-                            canDispute(v) ? (
-                                <DisputeButton violationId={v.id} onDone={discipline.refresh} />
-                            ) : null
-                        }
-                    />
-
-                    {pending.length > 0 && (
-                        <>
-                            <SectionTitle>Awaiting your explanation</SectionTitle>
-                            <ViolationList
-                                violations={pending}
-                                emptyText=""
-                                testIdPrefix="my-pending-violation"
-                                renderActions={(v) =>
-                                    v.explainedAt === null && isExplanationWindowOpen(v, Date.now()) ? (
-                                        <ExplanationForm violationId={v.id} onDone={discipline.refresh} />
-                                    ) : null
-                                }
-                            />
-                        </>
-                    )}
-
-                    {record.violations.length > 0 && (
-                        <>
-                            <SectionTitle>History</SectionTitle>
-                            <ViolationList
-                                violations={record.violations}
-                                emptyText=""
-                                testIdPrefix="my-history-violation"
-                            />
-                        </>
-                    )}
-                </>
-            )}
+            {record !== null && <MyViolationSections record={record} onChanged={discipline.refresh} showHistory />}
         </Box>
     );
 };

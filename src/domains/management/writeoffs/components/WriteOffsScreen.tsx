@@ -26,6 +26,8 @@ type WriteOffsScreenProps = {
     onClose: () => void;
     branch: IBranch;
     role: StaffRoles | null;
+    /** "YYYY-MM": open straight on that month's report each time the screen opens. */
+    initialMonth?: string | null;
 };
 
 /**
@@ -36,7 +38,7 @@ type WriteOffsScreenProps = {
  * Costing, the role split and every ownership / same-day rule live on the server; the only thing
  * decided here is that new entries go into the current month, the newest in the months list.
  */
-export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreenProps): React.JSX.Element {
+export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: WriteOffsScreenProps): React.JSX.Element {
     const { picker, error: pickerLoadError, clearError: clearPickerError, create, remove } = useWriteOffs(open);
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
     const monthsState = useWriteOffMonths(open, scopedBranch.id);
@@ -45,6 +47,9 @@ export function WriteOffsScreen({ open, onClose, branch, role }: WriteOffsScreen
         [monthsState.months, monthsState.totals, monthsState.titles],
     );
     const [selectedYearMonth, setSelectedYearMonth] = useState<string | null>(null);
+    useEffect(() => {
+        if (open && initialMonth) setSelectedYearMonth(initialMonth);
+    }, [open, initialMonth]);
     const selectedMonth = months.find(m => m.yearMonth === selectedYearMonth) ?? null;
     const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);
     const [sort, setSort] = useState<WriteOffSort | null>(null);

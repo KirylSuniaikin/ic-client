@@ -109,6 +109,7 @@ import type {
     CreateWriteOffRequest,
     WriteOffEntriesQuery,
     WriteOffMonthsTO,
+    WriteOffMySummaryTO,
     WriteOffReportEntriesTO,
     WriteOffPickerTO,
     WriteOffTO
@@ -1818,6 +1819,15 @@ export async function fetchPayrollSettings(): Promise<PayrollSettingsTO> {
 
 export async function fetchWriteOffPicker(): Promise<WriteOffPickerTO> {
     const res = await authFetch(BASE_URL + "/write-offs/picker", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export async function fetchMyWriteOffSummary(): Promise<WriteOffMySummaryTO> {
+    const res = await authFetch(BASE_URL + "/write-offs/me/summary", {
         method: "GET",
         headers: { Accept: "application/json" },
     });

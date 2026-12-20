@@ -123,9 +123,18 @@ function mockOrderCard({ order }: { order: { id: string } }): JSX.Element {
     return <div data-testid="order-card" data-order-id={order.id} />;
 }
 
-// Stands in for the manager's team screen: only the branch the page hands it matters here.
-function mockTeamScreen({ branch }: { branch: { id: string } }): JSX.Element {
-    return <div data-testid="team-screen" data-branch-id={branch.id} />;
+// Stands in for the manager's personal home (it replaced the team screen on the 'team' tab): only
+// the branch the page hands it matters here. The test id stays "team-screen" because the tab key
+// is still 'team'.
+function mockPersonalHome(
+    { branch, showTeam, userId }: { branch: { id: string }; showTeam: boolean; userId: number | null },
+): JSX.Element {
+    return (
+        <div
+            data-testid="team-screen" data-branch-id={branch.id}
+            data-show-team={String(showTeam)} data-user-id={String(userId)}
+        />
+    );
 }
 
 // Factoryless jest.mock() calls below (auto-mocked named/default exports) rather than a
@@ -207,9 +216,9 @@ jest.mock("../domains/management/orders/components/OrderCard", () => ({
 jest.mock("../shared/api/management");
 jest.mock("../shared/api/stations");
 jest.mock("../shared/api/socket");
-jest.mock("../domains/management/team/components/TeamScreen", () => ({
+jest.mock("../domains/management/personal/components/PersonalHome", () => ({
     __esModule: true,
-    default: mockTeamScreen,
+    default: mockPersonalHome,
 }));
 jest.mock("../domains/management/tasks/components/TaskBoardScreen", () => ({
     __esModule: true,
@@ -636,6 +645,14 @@ describe("AdminHomePage board tab gating", () => {
         renderAdminHomePage(StaffRoles.REVIEWER);
 
         expect(screen.queryByTestId("task-board-panel")).toBeNull();
+    });
+
+    it("hands the manager home the Team flag and the caller's user id", () => {
+        renderAdminHomePage(StaffRoles.MANAGER);
+
+        const home = screen.getByTestId("team-screen");
+        expect(home.getAttribute("data-show-team")).toBe("true");
+        expect(home.getAttribute("data-user-id")).toBe("1");
     });
 
     it("opens on the team screen, not the board or the order desk, for role MANAGER", () => {

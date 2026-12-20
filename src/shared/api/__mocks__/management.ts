@@ -99,6 +99,7 @@ import type {
     CreateWriteOffRequest,
     WriteOffEntriesQuery,
     WriteOffMonthsTO,
+    WriteOffMySummaryTO,
     WriteOffReportEntriesTO,
     WriteOffPickerTO,
     WriteOffTO
@@ -324,6 +325,7 @@ export const updatePayrollSettings = jest.fn<Promise<PayrollSettingsTO>, [Update
 
 // Write-offs (POS -> Write-offs screen).
 export const fetchWriteOffPicker = jest.fn<Promise<WriteOffPickerTO>, []>();
+export const fetchMyWriteOffSummary = jest.fn<Promise<WriteOffMySummaryTO>, []>();
 export const fetchWriteOffMonths = jest.fn<Promise<WriteOffMonthsTO>, [string]>();
 export const fetchWriteOffReportEntries =
     jest.fn<Promise<WriteOffReportEntriesTO>, [string, string, WriteOffEntriesQuery]>();

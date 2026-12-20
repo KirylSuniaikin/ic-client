@@ -54,6 +54,9 @@ dayjs.extend(customParseFormat);
 // A COOK's personal account edits only its own rows of an existing report.
 export type OwnShiftScope = { staffId: number; username: string };
 
+// Prepend a row dated today for this person once the report has loaded (the home's "Add shift").
+export type PrefillRow = { staffId: number };
+
 type Props = {
     open: boolean;
     mode: "new" | "edit";
@@ -62,6 +65,7 @@ type Props = {
     onClose: () => void;
     onSaved?: (report: BaseShiftResponse) => void;
     ownScope?: OwnShiftScope;
+    prefillRow?: PrefillRow;
 };
 
 const noUnderlineSx = {
@@ -136,7 +140,7 @@ function calculateTotalHours(row: ShiftRow): ShiftRow {
     return {...row, totalHours: Number((diff / 60).toFixed(3))};
 }
 
-export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onClose, ownScope}: Props) {
+export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onClose, ownScope, prefillRow}: Props) {
     const [title, setTitle] = useState("");
     const [rows, setRows] = useState<ShiftRow[]>([]);
     const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
@@ -149,6 +153,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
     const [filters, setFilters] = useState<ShiftFilters>(NO_SHIFT_FILTERS);
     const [sort, setSort] = useState<ShiftSort | null>(null);
 
+    const prefillStaffId = prefillRow?.staffId ?? null;
     const isDataLoaded = useRef(false);
     // `saving` alone cannot stop a double tap: both taps can land before React re-renders the
     // disabled button. The backend serialises edits of one report, but nothing de-duplicates
@@ -177,6 +182,17 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
 
     useEffect(() => {
         let cancelled = false;
+        // The loaded rows, with today's row for the prefilled person on top (applied once per open:
+        // isDataLoaded guards this whole effect).
+        const setLoadedRows = (loaded: ShiftRow[]): void => {
+            if (prefillStaffId === null) {
+                setRows(loaded);
+                return;
+            }
+            const row = newRow(prefillStaffId);
+            setRows([row, ...loaded]);
+            setAddedRowId(row.id);
+        };
         if (!open) {
             isDataLoaded.current = false;
             // The next report opens unfiltered, in its own order.
@@ -198,7 +214,9 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
 
                 if (mode === "new") {
                     if (!cancelled) {
-                        setRows([newRow()]);
+                        const first = newRow(prefillStaffId);
+                        setRows([first]);
+                        if (prefillStaffId !== null) setAddedRowId(first.id);
                         // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
                         setTitle("");
                         isDataLoaded.current = true;
@@ -209,7 +227,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                         const mine = await getMyShiftReport(shiftReportId);
                         if (!cancelled) {
                             setTitle(mine.title);
-                            setRows(toRows(mine.shifts, true));
+                            setLoadedRows(toRows(mine.shifts, true));
                             isDataLoaded.current = true;
                         }
                     } else {
@@ -217,7 +235,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
                         if (!cancelled) {
                             setTitle(resp.title);
                             setCreationTimeStamp(resp.creationTimeStamp);
-                            setRows(toRows(resp.shifts, false));
+                            setLoadedRows(toRows(resp.shifts, false));
                             isDataLoaded.current = true;
                         }
                     }
@@ -235,7 +253,7 @@ export function ShiftTablePopup({open, mode, shiftReportId, branch, onSaved, onC
         return () => {
             cancelled = true;
         };
-    }, [open, mode, shiftReportId, branch, ownScope]);
+    }, [open, mode, shiftReportId, branch, ownScope, prefillStaffId]);
 
     function updateRow(id: string, patch: Partial<ShiftRow>) {
         setRows(prev =>

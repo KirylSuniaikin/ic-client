@@ -1,13 +1,12 @@
-import React, { useCallback, useState } from "react";
+import React from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
-import { Capacitor } from "@capacitor/core";
-import { downloadMySalarySlip, fetchMySalarySlips } from "../../../../shared/api/management";
+import { fetchMySalarySlips } from "../../../../shared/api/management";
 import type { MySalarySlipTO } from "../../../../shared/api/management";
-import { logger } from "../../../../shared/utils/logger";
 import { BRAND_RED } from "../../../../shared/utils/theme";
 import ResponsiveSheet from "../../_shared/components/ResponsiveSheet";
 import { useAsyncResource } from "../../discipline/hooks/useAsyncResource";
-import { downloadBlob } from "../../discipline/utils/downloadBlob";
+import { formatIssuedLabel as issuedLabel, formatMonthLabel as monthLabel } from "../format";
+import { useMySalarySlipDownload } from "../hooks/useMySalarySlipDownload";
 
 type Props = {
     open: boolean;
@@ -16,45 +15,13 @@ type Props = {
 
 const SLIPS_KEY = "me-salary-slips";
 
-function monthLabel(yearMonth: string): string {
-    const [year, month] = yearMonth.split("-").map(Number);
-    if (!year || !month) return yearMonth;
-    return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-US", {
-        month: "long", year: "numeric", timeZone: "UTC",
-    });
-}
-
-function issuedLabel(issuedAt: string): string {
-    const date = new Date(issuedAt);
-    return Number.isNaN(date.getTime())
-        ? ""
-        : `Issued ${date.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`;
-}
-
 // The caller's own issued slips only. The list is whatever the owner actually issued, so an empty
 // list is a normal state ("No salary slips yet"), not an error.
 export default function MySalarySlipsSheet({ open, onClose }: Props): JSX.Element {
     // Closed sheets must not fetch; reopening flips the key null -> set, which refetches.
     const { data, loading, error } = useAsyncResource<MySalarySlipTO[]>(open ? SLIPS_KEY : null, fetchMySalarySlips);
-    const [downloading, setDownloading] = useState<string | null>(null);
-    const [downloadError, setDownloadError] = useState<string | null>(null);
-    // A blob cannot be saved from the Android WebView shell.
-    const canDownload = !Capacitor.isNativePlatform();
+    const { downloading, error: downloadError, canDownload, download: handleDownload } = useMySalarySlipDownload();
     const slips = data ?? [];
-
-    const handleDownload = useCallback(async (yearMonth: string): Promise<void> => {
-        setDownloading(yearMonth);
-        setDownloadError(null);
-        try {
-            const { blob, filename } = await downloadMySalarySlip(yearMonth);
-            downloadBlob(blob, filename);
-        } catch (err) {
-            logger.error("Failed to download own salary slip:", err);
-            setDownloadError("Could not download the salary slip. Please try again.");
-        } finally {
-            setDownloading(null);
-        }
-    }, []);
 
     return (
         <ResponsiveSheet open={open} onClose={onClose} title="My salary slips" testId="my-salary-slips-sheet">

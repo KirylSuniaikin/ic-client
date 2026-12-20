@@ -1,7 +1,7 @@
 import {useState} from "react";
 import { initiateAuth } from "../shared/api/management";
 import {useLocation, useNavigate} from "react-router-dom";
-import {Box, Button, CircularProgress, TextField, IconButton} from "@mui/material";
+import {Alert, Box, Button, CircularProgress, TextField, IconButton} from "@mui/material";
 import InputAdornment from '@mui/material/InputAdornment';
 import Typography from '@mui/material/Typography';
 import ErrorSnackbar from "../shared/components/ErrorSnackbar";
@@ -11,25 +11,30 @@ import {useAuth} from "../domains/auth/context/AuthProvider";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
 import {jwtDecode} from "jwt-decode";
 import {MyTokenPayload, StaffRoles} from "../domains/auth/types";
-import {
-    AccountType,
-    AccountTypeSelector,
-    readStoredAccountType,
-    storeAccountType,
-} from "../domains/auth/components/AccountTypeSelector";
+import {AccountType, readStoredAccountType, storeAccountType} from "../domains/auth/accountType";
+import {AccountTypeChooser} from "../domains/auth/components/AccountTypeChooser";
+import {AccountTypeHeader} from "../domains/auth/components/AccountTypeHeader";
 const brandRed = "#E44B4C";
 const brandRedHover = "#CC4344";
 const brandGray = "#f3f3f3";
 const brandWhite = "#fff";
 
-export function AuthPage() {
+export type AuthPageProps = {
+    // Skips the chooser step and never touches storage (Kitchen app); the mismatch check still runs.
+    fixedAccountType?: AccountType;
+};
+
+export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [errorSnackBarOpen, setErrorSnackBarOpen] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [accountType, setAccountType] = useState<AccountType>(readStoredAccountType);
+    const [chosenType, setChosenType] = useState<AccountType | null>(() =>
+        fixedAccountType ? null : readStoredAccountType());
+    const [mismatchMessage, setMismatchMessage] = useState('');
+    const accountType: AccountType | null = fixedAccountType ?? chosenType;
     const {login} = useAuth();
 
     const navigate = useNavigate();
@@ -45,9 +50,16 @@ export function AuthPage() {
 
     const logoImg = require('../assets/logo.png');
 
-    const handleAccountTypeChange = (next: AccountType) => {
-        setAccountType(next);
+    const handleSelectType = (next: AccountType) => {
+        setChosenType(next);
         storeAccountType(next);
+    };
+
+    // The stored choice is kept until a new one is made; the username survives, the password does not.
+    const handleChangeType = () => {
+        setChosenType(null);
+        setMismatchMessage('');
+        setPassword('');
     };
 
     const showError = (message: string) => {
@@ -59,6 +71,7 @@ export function AuthPage() {
         setLoading(true);
         e.preventDefault();
         setErrorMessage('');
+        setMismatchMessage('');
 
         try {
             const res = await initiateAuth({username: username, password: password});
@@ -82,9 +95,9 @@ export function AuthPage() {
             const actualType: AccountType = tokenRole === StaffRoles.WORKSTATION ? "WORKSTATION" : "PERSONAL";
             if (actualType !== accountType) {
                 localStorage.removeItem("jwt_token");
-                showError(actualType === "PERSONAL"
-                    ? "This is a personal account, switch to Personal account"
-                    : "This is a workstation account, switch to Workstation");
+                setMismatchMessage(actualType === "PERSONAL"
+                    ? "This is a personal account. Go back and choose Personal account."
+                    : "This is a workstation account. Go back and choose Workstation.");
                 return;
             }
 
@@ -174,7 +187,18 @@ export function AuthPage() {
                             Login to your Account
                         </Typography>
 
-                        <AccountTypeSelector value={accountType} onChange={handleAccountTypeChange} disabled={loading} />
+                        {accountType === null ? (
+                            <AccountTypeChooser onSelect={handleSelectType} disabled={loading} />
+                        ) : (<>
+                        <AccountTypeHeader
+                            type={accountType}
+                            onChange={fixedAccountType ? undefined : handleChangeType}
+                            disabled={loading}
+                        />
+
+                        {mismatchMessage && (
+                            <Alert severity="error" sx={{ mb: 2 }}>{mismatchMessage}</Alert>
+                        )}
 
                         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
@@ -237,6 +261,7 @@ export function AuthPage() {
                                 {loading ? <CircularProgress size={26} color="inherit" /> : <span>Login</span>}
                             </Button>
                         </form>
+                        </>)}
 
                     </Box>
                 </Box>
