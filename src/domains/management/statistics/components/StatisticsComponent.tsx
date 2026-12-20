@@ -22,6 +22,7 @@ import MonthRangePickerPopover from "./business/MonthRangePickerPopover";
 import {useBusinessStats} from "../hooks/useBusinessStats";
 import {useBranchMonths} from "../hooks/useBranchMonths";
 import {useNoticeDismissals} from "../hooks/useNoticeDismissals";
+import {reportNotices} from "../utils/noticeIdentity";
 import BranchMonthsOverview from "./business/BranchMonthsOverview";
 import {metricDef} from "../utils/branchMonthsMath";
 import {format} from "date-fns";
@@ -364,7 +365,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         />
                     )}
                     {onBusiness && businessStats.data !== null && (
-                        <BusinessNotices notices={businessStats.data.notices} dismissals={noticeDismissals}/>
+                        <BusinessNotices notices={reportNotices(businessStats.data)} dismissals={noticeDismissals}/>
                     )}
                     {onBusiness && tableMetric !== null && (
                         <BranchMonthsOverview

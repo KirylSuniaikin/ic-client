@@ -265,7 +265,19 @@ export type BusinessStatsResponse = {
     kpi: KpiBlock[];
     costing: CostingCoverage;
     notices: string[];
+    /**
+     * The same notices, in the same order, each with a stable key and the count it is hidden at.
+     * Missing from a server that predates hiding notices; the client then derives both from the text.
+     */
+    noticeDetails?: BusinessNotice[];
     writeOffs: WriteOffReport;
+};
+
+// One info notice of the report, as the server keys it (unclassified-categories, write-offs-uncosted, …).
+export type BusinessNotice = {
+    key: string;
+    count: number;
+    text: string;
 };
 
 // GET /api/business-stats/notice-dismissals: an info notice hidden for every owner. The notice
@@ -1068,7 +1080,7 @@ export type CourierProductivitySingle = {
 // The tabs of the owner's sheet-format workbook (GET /api/business-stats/export). Omitting the
 // list asks for every tab.
 export type BusinessExportSection =
-    "PNL" | "KPI" | "CHANNELS" | "INVENTORY_COGS" | "EXPENSES" | "COST_CARDS" | "WRITE_OFFS";
+    "OVERVIEW" | "PNL" | "KPI" | "CHANNELS" | "INVENTORY_COGS" | "EXPENSES" | "COST_CARDS" | "WRITE_OFFS" | "NOTES";
 
 export type ReportExportType = "SHIFTS" | "CONSUMPTION" | "PURCHASE" | "ACCOUNTING" | "BUSINESS_STATS" | "INVENTORY";
 

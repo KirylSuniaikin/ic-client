@@ -29,7 +29,7 @@ jest.mock("../../../../shared/api/public");
 
 import {fetchStatistics} from "../../../../shared/api/public";
 import {
-    downloadBusinessSheet, getBusinessBranchMonths, getBusinessStats, getNoticeDismissals,
+    dismissNotice, downloadBusinessSheet, getBusinessBranchMonths, getBusinessStats, getNoticeDismissals,
 } from "../../../../shared/api/management";
 import {downloadBlob} from "../../discipline/utils/downloadBlob";
 
@@ -220,6 +220,21 @@ describe("StatisticsComponent — Analytics tab", () => {
         expect(screen.getByRole("button", {name: "Hide this note for all owners"})).toBeTruthy();
     });
 
+    it("hides a notice by the server's key when the report sends noticeDetails", async () => {
+        mockBusinessStats.mockResolvedValue({
+            ...report,
+            noticeDetails: [{key: "write-offs-uncosted", count: 60, text: report.notices[0]}],
+        });
+        jest.mocked(dismissNotice).mockResolvedValue(undefined);
+        await renderAnalytics();
+        await userEvent.click(pill("Key metrics"));
+
+        await userEvent.click(await screen.findByRole("button", {name: "Hide this note for all owners"}));
+
+        expect(dismissNotice).toHaveBeenCalledWith("write-offs-uncosted", 60);
+        expect(screen.queryByText(/60 write-off lines/)).toBeNull();
+    });
+
     it("downloads the selected range as one Excel workbook", async () => {
         const blob = new Blob(["PK"]);
         jest.mocked(downloadBusinessSheet).mockResolvedValue({blob, filename: "server-name.xlsx"});
@@ -229,7 +244,9 @@ describe("StatisticsComponent — Analytics tab", () => {
         await userEvent.click(screen.getByRole("button", {name: "Download Analytics as Excel"}));
 
         await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, `IC-Pizza-Analytics-${fiveBack}-${thisMonth}.xlsx`));
+        // No sections: the server sends every sheet.
         expect(downloadBusinessSheet).toHaveBeenCalledWith(fiveBack, thisMonth);
+        expect(jest.mocked(downloadBusinessSheet).mock.calls[0]).toHaveLength(2);
     });
 
     it("makes no Analytics request for a manager, who has no Analytics tab", async () => {

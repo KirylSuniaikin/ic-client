@@ -4,7 +4,8 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BusinessNotices from "./BusinessNotices";
 import {useNoticeDismissals} from "../../hooks/useNoticeDismissals";
-import {noticeIdentity} from "../../utils/noticeIdentity";
+import {noticeIdentity, reportNotices} from "../../utils/noticeIdentity";
+import type {BusinessNotice} from "../../types";
 
 jest.mock("../../../../../shared/api/management");
 
@@ -19,13 +20,14 @@ const FEES = "1 month has revenue on a channel with no app fee entered, which ov
 const uncostedKey = noticeIdentity(UNCOSTED).key;
 const feesKey = noticeIdentity(FEES).key;
 
-function Harness({notices}: {notices: string[]}): React.JSX.Element {
+function Harness({notices}: {notices: BusinessNotice[]}): React.JSX.Element {
     const dismissals = useNoticeDismissals(true);
     return <BusinessNotices notices={notices} dismissals={dismissals}/>;
 }
 
+// An old server: plain sentences only, keys derived from the text.
 function renderNotices(notices: string[] = [UNCOSTED, FEES]): ReturnType<typeof render> {
-    return render(<Harness notices={notices}/>);
+    return render(<Harness notices={reportNotices({notices})}/>);
 }
 
 const hideButtons = (): HTMLElement[] => screen.queryAllByRole("button", {name: "Hide this note for all owners"});
@@ -130,6 +132,22 @@ describe("BusinessNotices", () => {
 
         expect(await screen.findByText(UNCOSTED)).toBeTruthy();
         expect(screen.getByText(FEES)).toBeTruthy();
+    });
+
+    it("hides by the server's key and count when the report sends them", async () => {
+        const details: BusinessNotice[] = [
+            {key: "write-offs-uncosted", count: 60, text: UNCOSTED},
+            {key: "pre-branch-revenue", count: 0, text: "Revenue here includes orders recorded before branches existed."},
+        ];
+        mockList.mockResolvedValue([{key: "pre-branch-revenue", count: 0, dismissedAt: "2026-12-01T10:00:00Z"}]);
+        render(<Harness notices={details}/>);
+        await screen.findByText(UNCOSTED);
+
+        expect(screen.queryByText(/before branches existed/)).toBeNull();
+        await userEvent.click(hideButtons()[0]);
+
+        expect(mockDismiss).toHaveBeenCalledWith("write-offs-uncosted", 60);
+        expect(screen.getByTestId("hidden-notes-line").textContent).toContain("2 notes hidden for all owners.");
     });
 
     it("puts a notice back and says so when hiding it fails", async () => {

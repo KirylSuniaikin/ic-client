@@ -2,12 +2,13 @@ import React, {useMemo, useState} from "react";
 import {Alert, Box, Button, IconButton, Typography, useMediaQuery, useTheme} from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ErrorSnackbar from "../../../../../shared/components/ErrorSnackbar";
-import {noticeIdentity} from "../../utils/noticeIdentity";
 import {isNoticeHidden} from "../../hooks/useNoticeDismissals";
 import type {UseNoticeDismissals} from "../../hooks/useNoticeDismissals";
+import type {BusinessNotice} from "../../types";
 
 type Props = {
-    notices: string[];
+    /** Keyed notices, as reportNotices() gives them. */
+    notices: BusinessNotice[];
     dismissals: UseNoticeDismissals;
 };
 
@@ -25,10 +26,9 @@ export default function BusinessNotices({notices, dismissals}: Props): React.JSX
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [showHidden, setShowHidden] = useState<boolean>(false);
 
-    const items = useMemo(() => notices.map(text => {
-        const {key, count} = noticeIdentity(text);
-        return {text, key, count, hidden: isNoticeHidden(dismissals.dismissals, key, count)};
-    }), [notices, dismissals.dismissals]);
+    const items = useMemo(() => notices.map(notice => ({
+        ...notice, hidden: isNoticeHidden(dismissals.dismissals, notice.key, notice.count),
+    })), [notices, dismissals.dismissals]);
 
     if (!dismissals.settled) return null;
     const shown = items.filter(n => !n.hidden);
