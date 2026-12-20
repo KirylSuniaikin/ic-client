@@ -618,12 +618,13 @@ describe("WriteOffsScreen", () => {
             await waitFor(() => expect(mockFetchMonths).toHaveBeenCalledTimes(2));
         });
 
-        it("is a floating + button, not a top bar button", async () => {
+        it("is an Add button in the top bar on a PC, not a floating +", async () => {
             await openCurrentMonth();
 
-            const fab = screen.getByRole("button", { name: "Add entry" });
-            expect(fab.classList.contains("MuiFab-root")).toBe(true);
-            expect(fab.closest("header")).toBeNull();
+            const add = screen.getByRole("button", { name: "Add entry" });
+            expect(add.textContent).toBe("Add");
+            expect(add.closest("header")).not.toBeNull();
+            expect(document.querySelector(".MuiFab-root")).toBeNull();
         });
 
         it("is not offered in an older month", async () => {

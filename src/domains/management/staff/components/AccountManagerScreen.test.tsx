@@ -232,7 +232,7 @@ describe("AccountManagerScreen", () => {
 
         expect(screen.getByTestId("hire-staff-drawer-stub").getAttribute("data-open")).toBe("false");
 
-        fireEvent.click(screen.getByTestId("staff-add-fab"));
+        fireEvent.click(screen.getByTestId("staff-add-button"));
         fireEvent.click(screen.getByTestId("add-account-personal"));
 
         expect(screen.getByTestId("hire-staff-drawer-stub").getAttribute("data-open")).toBe("true");
@@ -779,7 +779,7 @@ describe("AccountManagerScreen", () => {
         it("opens the CreateWorkstationDrawer from the + button's Workstation choice", () => {
             render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
             expect(screen.getByTestId("create-workstation-drawer-stub").getAttribute("data-open")).toBe("false");
-            fireEvent.click(screen.getByTestId("staff-add-fab"));
+            fireEvent.click(screen.getByTestId("staff-add-button"));
             fireEvent.click(screen.getByTestId("add-account-workstation"));
             expect(screen.getByTestId("create-workstation-drawer-stub").getAttribute("data-open")).toBe("true");
         });

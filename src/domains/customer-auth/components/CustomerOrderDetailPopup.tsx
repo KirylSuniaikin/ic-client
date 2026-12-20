@@ -10,7 +10,7 @@ import { fetchOrderDetail } from "../../../shared/api/customerAuth";
 import { useCustomerAuth } from "../context/CustomerAuthProvider";
 import { useCustomerAuthUi } from "../context/CustomerAuthUiProvider";
 import { useOrderLiveStatus } from "../hooks/useOrderLiveStatus";
-import { imageMap } from "../../../shared/utils/imageMap";
+import { menuPhotoFor, ownMenuPhotoByName } from "../../../shared/utils/imageMap";
 import { getStatusLabel } from "../utils/orderStatusLabel";
 import { buildDisplay, OPTION_VALUES } from "../../menu/utils/buildDisplay";
 import type { BuildDisplayMenuData } from "../../menu/utils/buildDisplay";
@@ -347,7 +347,7 @@ export function CustomerOrderDetailPopup({ open, onClose, orderId }: Props): Rea
                                         >
                                             <Box
                                                 component="img"
-                                                src={imageMap[item.name]}
+                                                src={menuPhotoFor(item.name, ownMenuPhotoByName(menuLocalizationData.menuData, item.name))}
                                                 alt={item.name}
                                                 sx={{ width: 48, height: 48, borderRadius: 2, objectFit: "cover", bgcolor: "#f2f2f2", flexShrink: 0 }}
                                             />

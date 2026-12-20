@@ -3,6 +3,8 @@ import React, { useState } from "react";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import { layerOf } from "../../cart/components/cartLayout.testutil";
 import { dialogRoots, hasDrawer } from "./accountDialogs.testutil";
+import { OWN_MENU_PHOTO_PATH } from "../../../shared/utils/imageMap";
+import type { MenuItem } from "../../menu/types";
 
 // CustomerOrderDetailPopup renders its copy via useTranslation — initialize the real
 // i18n instance so keys resolve to English under the default language (also gives the
@@ -54,7 +56,7 @@ import * as trackingMap from "../../order-status/components/CourierTrackingMap";
 import { CustomerOrderDetailPopup } from "./CustomerOrderDetailPopup";
 import { clearMatchMedia, stubMatchMedia } from "../../../shared/hooks/stubMatchMedia.testutil";
 import { emotionRulesFor } from "../../management/couriers/components/emotionRules.testutil";
-import type { CustomerOrderDetail, MenuLocalizationCatalog } from "../types";
+import type { CustomerOrderDetail, CustomerOrderDetailItem, MenuLocalizationCatalog } from "../types";
 import type { OrderTrackingResponse } from "../../order-status/types";
 
 const mockRefreshCustomerToken = jest.mocked(refreshCustomerToken);
@@ -813,6 +815,142 @@ describe("CustomerOrderDetailPopup — structural display + note (task RW)", () 
         await screen.findByText("Margherita");
         expect(screen.queryByText("LEGACY-RAW-TEXT-SHOULD-NOT-RENDER")).toBeNull();
         expect(screen.getByText("+ Thin Dough", { exact: false })).toBeTruthy();
+    });
+});
+
+// The order-detail response carries no photo, so the thumbnail looks our uploaded photo up in the
+// live menu by name (the mobile app does the same). Whatever is not ours resolves as it always did:
+// the bundled map image, or no image at all.
+describe("CustomerOrderDetailPopup — our uploaded photo", () => {
+    const OWN_PHOTO = `https://api.ic-pizza.com${OWN_MENU_PHOTO_PATH}42.webp`;
+    const OTHER_OWN_PHOTO = `https://api.ic-pizza.com${OWN_MENU_PHOTO_PATH}43.webp`;
+    const LEGACY_LINK = "https://i.postimg.cc/abc123/legacy.jpg";
+    // Kept literal on purpose: a changed bundled image should fail here, not follow the map silently.
+    const PEPPERONI_MAP_IMAGE = "/menuImages/Pepperoni-Pizza.webp";
+    const MARGHERITA_MAP_IMAGE = "/menuImages/Margherita-Pizza.webp";
+    const UNMAPPED_NAME = "Chef's Special Pizza";
+
+    function menuRow(name: string, photo: string, overrides: Partial<MenuItem> = {}): MenuItem {
+        return {
+            id: 1, name, photo, category: "Pizzas", size: "M", price: 6.5, description: "",
+            available: true, is_best_seller: false, ...overrides,
+        };
+    }
+
+    function catalog(...rows: MenuItem[]): MenuLocalizationCatalog {
+        return { menuData: rows, toppings: [], extraIngredients: [] };
+    }
+
+    function orderLine(name: string, comboItems: CustomerOrderDetailItem["comboItems"] = []): CustomerOrderDetailItem {
+        return { name, quantity: 1, size: "M", unitAmount: 6.5, description: "", comboItems };
+    }
+
+    async function openOrder(items: CustomerOrderDetailItem[], menuLocalizationData?: MenuLocalizationCatalog): Promise<void> {
+        mockRefreshCustomerToken.mockResolvedValueOnce({ accessToken: "detail-token", isNewAccount: false });
+        mockFetchOrderDetail.mockResolvedValueOnce(detail({ items }));
+
+        await renderPopup(1234, menuLocalizationData);
+    }
+
+    async function findThumbnail(itemName: string, menuLocalizationData?: MenuLocalizationCatalog): Promise<HTMLElement> {
+        await openOrder([orderLine(itemName)], menuLocalizationData);
+
+        return screen.findByAltText(itemName);
+    }
+
+    it("shows our uploaded photo from the live menu, even for a name the bundled map knows", async () => {
+        const thumbnail = await findThumbnail("Pepperoni", catalog(menuRow("Pepperoni", OWN_PHOTO)));
+
+        expect(thumbnail.getAttribute("src")).toBe(OWN_PHOTO);
+    });
+
+    it("shows our uploaded photo for an item the bundled map does not know", async () => {
+        const thumbnail = await findThumbnail(UNMAPPED_NAME, catalog(menuRow(UNMAPPED_NAME, OWN_PHOTO)));
+
+        expect(thumbnail.getAttribute("src")).toBe(OWN_PHOTO);
+    });
+
+    it("keeps the bundled image when the menu holds only a legacy link for the item", async () => {
+        const thumbnail = await findThumbnail("Pepperoni", catalog(menuRow("Pepperoni", LEGACY_LINK)));
+
+        expect(thumbnail.getAttribute("src")).toBe(PEPPERONI_MAP_IMAGE);
+    });
+
+    it("keeps the bundled image when no menu has been published", async () => {
+        const thumbnail = await findThumbnail("Pepperoni");
+
+        expect(thumbnail.getAttribute("src")).toBe(PEPPERONI_MAP_IMAGE);
+    });
+
+    it("ignores the photo of a menu row with another name", async () => {
+        const thumbnail = await findThumbnail("Pepperoni", catalog(menuRow("Margherita", OWN_PHOTO)));
+
+        expect(thumbnail.getAttribute("src")).toBe(PEPPERONI_MAP_IMAGE);
+    });
+
+    it("shows no image for an unmapped item with no photo of ours, even when the menu holds a legacy link for it", async () => {
+        const thumbnail = await findThumbnail(UNMAPPED_NAME, catalog(menuRow(UNMAPPED_NAME, LEGACY_LINK)));
+
+        expect(thumbnail.hasAttribute("src")).toBe(false);
+    });
+
+    it("shows no image for an unmapped item when no menu has been published", async () => {
+        const thumbnail = await findThumbnail(UNMAPPED_NAME);
+
+        expect(thumbnail.hasAttribute("src")).toBe(false);
+    });
+
+    // fetchBaseAppInfo has already swapped a mapped name's photo for the bundled path, and a new item can
+    // come with no photo at all: both are the usual state of a published row with no upload of ours.
+    it.each([
+        ["the bundled path", PEPPERONI_MAP_IMAGE],
+        ["an empty photo", ""],
+    ])("keeps the bundled image when the published row for a mapped name carries %s", async (_label: string, photo: string) => {
+        const thumbnail = await findThumbnail("Pepperoni", catalog(menuRow("Pepperoni", photo)));
+
+        expect(thumbnail.getAttribute("src")).toBe(PEPPERONI_MAP_IMAGE);
+    });
+
+    it("takes the first photo of ours among the rows that share the item's name", async () => {
+        const sizes = catalog(
+            menuRow("Pepperoni", LEGACY_LINK, { id: 1, size: "S" }),
+            menuRow("Pepperoni", OWN_PHOTO, { id: 2, size: "M" }),
+            menuRow("Pepperoni", OTHER_OWN_PHOTO, { id: 3, size: "L" }),
+        );
+
+        const thumbnail = await findThumbnail("Pepperoni", sizes);
+
+        expect(thumbnail.getAttribute("src")).toBe(OWN_PHOTO);
+    });
+
+    it("resolves each item's thumbnail on its own", async () => {
+        await openOrder(
+            [orderLine("Pepperoni"), orderLine("Margherita"), orderLine(UNMAPPED_NAME)],
+            catalog(menuRow("Pepperoni", OWN_PHOTO), menuRow("Margherita", LEGACY_LINK)),
+        );
+
+        const sources = [
+            (await screen.findByAltText("Pepperoni")).getAttribute("src"),
+            (await screen.findByAltText("Margherita")).getAttribute("src"),
+            (await screen.findByAltText(UNMAPPED_NAME)).getAttribute("src"),
+        ];
+
+        expect(sources).toEqual([OWN_PHOTO, MARGHERITA_MAP_IMAGE, null]);
+    });
+
+    it("looks a combo up by its own name and still gives its children no thumbnail", async () => {
+        const child = { name: "Pepperoni", size: "M", quantity: 1, description: "" };
+        await openOrder(
+            [orderLine("Pizza Combo", [child])],
+            catalog(menuRow("Pizza Combo", OTHER_OWN_PHOTO), menuRow("Pepperoni", OWN_PHOTO)),
+        );
+
+        const comboThumbnail = await screen.findByAltText("Pizza Combo");
+
+        expect(comboThumbnail.getAttribute("src")).toBe(OTHER_OWN_PHOTO);
+        expect(screen.getByText("Pepperoni (M)")).toBeTruthy();
+        expect(screen.queryByAltText("Pepperoni")).toBeNull();
+        expect(screen.getAllByRole("img")).toHaveLength(1);
     });
 });
 

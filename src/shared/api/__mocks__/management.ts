@@ -19,6 +19,10 @@ import type {
     InvoiceImageMetaTO,
     PurchaseTO,
     SavePurchaseResponse,
+    DuplicateInvoiceQuery,
+    DuplicateInvoiceTO,
+    ExtractInvoicesResponse,
+    LineAliasRequest,
     SetPurchaseInvoicePaidPayload,
     UnpaidInvoicesResponse,
     VendorTO
@@ -49,7 +53,7 @@ import type {
 } from '../../../domains/management/discipline/types';
 import type { AuthRequest } from '../../../domains/auth/types';
 import type { GeneratePrepPlanRequest, PrepPlanResponse } from '../../../domains/management/prep-plan/types';
-import type { VatStatePayload, DashboardQuery, DashboardResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliverySkipReasonStats, DoughUsageTO, DeliveryZoneCellMeters, DeliveryZoneStats, CourierProductivity, DeliveryQualityStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, ReportExportType, BusinessExportSection } from '../../../domains/management/statistics/types';
+import type { VatStatePayload, DashboardQuery, DashboardResponse, BranchMonthsResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliverySkipReasonStats, DoughUsageTO, DeliveryZoneCellMeters, DeliveryZoneStats, CourierProductivity, DeliveryQualityStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, ReportExportType, BusinessExportSection } from '../../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../../domains/management/config/types';
 import type {
     BaseShiftResponse,
@@ -149,6 +153,9 @@ export const uploadPurchaseInvoiceImage = jest.fn<Promise<InvoiceImageMetaTO>, [
 export const fetchPurchaseInvoiceImage = jest.fn<Promise<Blob | null>, [number]>();
 export const deletePurchaseInvoiceImage = jest.fn<Promise<void>, [number]>();
 export const fetchUnpaidPurchaseInvoices = jest.fn<Promise<UnpaidInvoicesResponse>, [string]>();
+export const extractPurchaseInvoices = jest.fn<Promise<ExtractInvoicesResponse>, [Blob, AbortSignal?]>();
+export const saveLineAliases = jest.fn<Promise<void>, [LineAliasRequest[]]>();
+export const fetchPurchaseInvoiceDuplicates = jest.fn<Promise<DuplicateInvoiceTO[]>, [DuplicateInvoiceQuery]>();
 export const setPurchaseInvoicePaid = jest.fn<Promise<void>, [SetPurchaseInvoicePaidPayload]>();
 
 // Cash register transaction history (paged).
@@ -244,6 +251,7 @@ export const getBusinessCategories = jest.fn<Promise<CategoryClassification[]>, 
 export const updateCategoryClassification =
     jest.fn<Promise<CategoryClassification>, [number, UpdateCategoryClassification]>();
 export const getBusinessStats = jest.fn<Promise<BusinessStatsResponse>, [string, string]>();
+export const getBusinessBranchMonths = jest.fn<Promise<BranchMonthsResponse>, [string, string]>();
 export const patchChannelOverride =
     jest.fn<Promise<ChannelPerformanceMonth>, [ChannelOverridePatch]>();
 export const getMenuCostCards = jest.fn<Promise<MenuCostCardsResponse>, []>();

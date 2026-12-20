@@ -9,6 +9,11 @@ function highlighted(line: string): string {
     return `${REVERSE_VIDEO_ON}${line}${REVERSE_VIDEO_OFF}`;
 }
 import type { Order, OrderItem } from "../domains/order/types";
+import { fetchKeetaOrder } from "../shared/api/keetaOrders";
+import type { KeetaOrderStateTO } from "../domains/management/keeta/orders/types";
+
+jest.mock("../shared/api/keetaOrders");
+const mockFetchKeetaOrder = jest.mocked(fetchKeetaOrder);
 
 // The real cordova plugin talks to a native SPP bridge that does not exist under Jest/jsdom, so
 // the underlying cordova-plugin-bluetooth-serial module (not the service) is mocked here -- the
@@ -306,6 +311,137 @@ describe("BluetoothPrinterService.formatOrderItems -- part marker (courier-capac
 
         const payload = mockWriteCalls[0];
         expect(payload).toContain("1x Pepperoni (Medium) [Part 1/2]\n");
+    });
+});
+
+// K30: Keeta writes a combo line's own options (e.g. Gift Wrap) into that line's note.
+describe("BluetoothPrinterService -- the note of a Keeta combo line", () => {
+    const COMBO_TICKET_WITHOUT_LINE_NOTE =
+        "1x Family Deal (Large)\n" +
+        "    Zaatar Manakish (Small)\n" +
+        `      ${highlighted("+ Cheese")}\n` +
+        `      ${highlighted("Note: light salt")}\n` +
+        "\n";
+
+    it("prints the combo line's note above its pick", async () => {
+        const order = buildOrder([{ ...COMBO_ITEM, noteTranslated: "Gift Wrap" }], { order_type: "Keeta" });
+
+        await bluetoothPrinterService.printOrder(order);
+
+        expect(mockWriteCalls[0]).toContain(
+            "1x Family Deal (Large)\n" +
+            `   ${highlighted("Note: Gift Wrap")}\n` +
+            "    Zaatar Manakish (Small)\n"
+        );
+    });
+
+    it("prints a Keeta combo line with no note exactly as before", () => {
+        expect(bluetoothPrinterService.formatOrderItems([COMBO_ITEM], undefined, "Keeta"))
+            .toBe(COMBO_TICKET_WITHOUT_LINE_NOTE);
+    });
+
+    it("leaves a non-Keeta combo line's note off the ticket", () => {
+        const withNote: OrderItem = { ...COMBO_ITEM, note: "Gift Wrap", description: "+ ring the bell" };
+
+        expect(bluetoothPrinterService.formatOrderItems([withNote], undefined, "Pick Up"))
+            .toBe(COMBO_TICKET_WITHOUT_LINE_NOTE);
+    });
+});
+
+describe("BluetoothPrinterService -- the customer line of a Keeta order", () => {
+    const KEETA = { order_type: "Keeta", external_id: "756823555550101" } satisfies Partial<Order>;
+
+    it("prints the name without the phone", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        const payload = mockWriteCalls[0];
+        expect(payload).toContain("Order Type: Keeta\nOrder ID: 756823555550101\nCustomer Info: Test Customer\nPayment type:");
+        expect(payload).not.toContain("12345678");
+        expect(payload).not.toContain("(null)");
+    });
+
+    it.each([[""], ["Failed to fetch number"]])("never prints the phone value %p", async phone => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { ...KEETA, phone_number: phone }));
+
+        const payload = mockWriteCalls[0];
+        expect(payload).toContain("Customer Info: Test Customer\nPayment type:");
+        expect(payload).not.toContain("Failed to fetch number");
+        expect(payload).not.toContain("()");
+    });
+
+    it("prints a dash when Keeta gave no name", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { ...KEETA, customer_name: "" }));
+
+        expect(mockWriteCalls[0]).toContain("Customer Info: —\nPayment type:");
+    });
+
+    it("still prints the phone of a Pick Up order", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM]));
+
+        expect(mockWriteCalls[0]).toContain("Customer Info: Test Customer\n                 (12345678)\n");
+    });
+});
+
+describe("BluetoothPrinterService -- the order id of a Keeta order", () => {
+    it("prints the whole Keeta order id under the order type", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { order_type: "Keeta", external_id: "6060480373188573" }));
+
+        expect(mockWriteCalls[0]).toContain("#8573\n");
+        expect(mockWriteCalls[0]).toContain("Order Type: Keeta\nOrder ID: 6060480373188573\n");
+    });
+
+    it("prints no order id line on a non-Keeta order", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], { order_type: "Talabat", external_id: "6060480373188573" }));
+
+        expect(mockWriteCalls[0]).not.toContain("Order ID:");
+    });
+});
+
+describe("BluetoothPrinterService -- what a Keeta customer paid", () => {
+    const KEETA = { order_type: "Keeta", external_id: "6060483750042616", amount_paid: 3.78 } satisfies Partial<Order>;
+
+    function keetaState(fees: KeetaOrderStateTO["fees"]): KeetaOrderStateTO {
+        return { fees } as KeetaOrderStateTO;
+    }
+
+    it("prints Keeta's delivery and service fees and the customer's total under ours", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(keetaState({
+            productPrice: "3.780", discounts: "0.000", customerPaid: "4.283", merchantProductPrice: "3.780",
+            commission: "0.945", activityFee: null, payout: "2.731",
+        }));
+
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        expect(mockWriteCalls[0]).toContain(
+            "Grand TOTAL: 3.780 BHD\nDelivery + service: 0.503 BHD\nCustomer paid: 4.283 BHD\n");
+    });
+
+    it("prints Keeta's discount and keeps it out of the fees", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(keetaState({
+            productPrice: "3.780", discounts: "0.500", customerPaid: "3.783", merchantProductPrice: null,
+            commission: null, activityFee: null, payout: null,
+        }));
+
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        expect(mockWriteCalls[0]).toContain(
+            "Keeta discount: -0.500 BHD\nDelivery + service: 0.503 BHD\nCustomer paid: 3.783 BHD\n");
+    });
+
+    it("still prints the ticket, without the customer lines, when the fees cannot be loaded", async () => {
+        mockFetchKeetaOrder.mockRejectedValue(new Error("offline"));
+
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM], KEETA));
+
+        expect(mockWriteCalls[0]).toContain("Grand TOTAL: 3.780 BHD\n");
+        expect(mockWriteCalls[0]).not.toContain("Customer paid");
+    });
+
+    it("never asks Keeta about another channel's order", async () => {
+        await bluetoothPrinterService.printOrder(buildOrder([PIZZA_ITEM]));
+
+        expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
+        expect(mockWriteCalls[0]).not.toContain("Customer paid");
     });
 });
 

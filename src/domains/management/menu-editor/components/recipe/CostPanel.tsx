@@ -1,0 +1,339 @@
+import * as React from "react";
+import { useMemo, useState } from "react";
+import { Alert, Box, Button, Chip, CircularProgress, Typography } from "@mui/material";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import { useTranslation } from "react-i18next";
+import { FoldableCard } from "../../../_shared/components/FoldableCard";
+import { ADMIN_HAIRLINE, ADMIN_PAGE_BG, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { formatBd } from "../../../statistics/components/business/businessFormat";
+import { useIngredientStore } from "../../context/IngredientStoreContext";
+import type { UseCostPreviewResult } from "../../hooks/useCostPreview";
+import type { CostLineTO, CostPreviewSizeTO, CostWarningTO, ItemSize } from "../../types";
+import { formatAmount, formatPercent, formatUnitCost, isNegative } from "../../utils/costFormat";
+import { costWarningLabelKey, linksToIngredient, sizeLabelKey, unitLabelKey } from "../../utils/menuLabels";
+import type { SizeKey } from "../../utils/menuRules";
+import { CostSourceChip } from "../ingredients/IngredientSheet";
+
+/** A size of the item being edited: the key its figures are filed under and the size it stands for. */
+interface CostSize {
+    key: SizeKey;
+    size: ItemSize;
+}
+
+interface CostPanelProps {
+    sizes: readonly CostSize[];
+    /** The category has a recipe: a combo's cost comes from the items the customer picks, not from here. */
+    hasRecipe: boolean;
+    preview: UseCostPreviewResult;
+    onOpenIngredient: (componentId: number) => void;
+}
+
+interface CostStripProps {
+    sizes: readonly CostSize[];
+    preview: UseCostPreviewResult;
+}
+
+// The one threshold the panel draws is a loss: no other margin or food cost is called good or bad.
+const NEGATIVE_COLOR = "error.main";
+
+/** The unit of a cost line as the owner reads it ("g"); the raw text for one the web does not know, nothing for none. */
+function unitTextOf(unit: string | null, translate: (key: string) => string): string | null {
+    if (unit === null) return null;
+    const key = unitLabelKey(unit);
+    return key === null ? unit : translate(key);
+}
+
+function warningId(warning: CostWarningTO): string {
+    return `${warning.code}|${warning.componentId ?? ""}|${warning.message}`;
+}
+
+/** The warnings of every size, each one once: the same missing cost is raised by every size that uses the ingredient. */
+function uniqueWarnings(entries: readonly CostPreviewSizeTO[]): CostWarningTO[] {
+    const seen = new Set<string>();
+    const unique: CostWarningTO[] = [];
+    for (const entry of entries) {
+        for (const warning of entry.summary.warnings) {
+            const id = warningId(warning);
+            if (seen.has(id)) continue;
+            seen.add(id);
+            unique.push(warning);
+        }
+    }
+    return unique;
+}
+
+interface FigureProps {
+    label: string;
+    value: string;
+    testId: string;
+    /** Set on a margin: red only when it is a loss. */
+    negative?: boolean;
+    /** Beside the label (the "Incomplete" chip). */
+    flag?: React.ReactNode;
+}
+
+/** One line of a size's figures: what it is on the left, the number on the right. */
+function Figure({ label, value, testId, negative, flag }: FigureProps): React.JSX.Element {
+    return (
+        <>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }}>
+                    {label}
+                </Typography>
+                {flag}
+            </Box>
+            <Typography
+                variant="body2"
+                data-testid={testId}
+                data-negative={negative === true ? "true" : undefined}
+                sx={{ fontWeight: 700, textAlign: "right", color: negative === true ? NEGATIVE_COLOR : ADMIN_TEXT, fontVariantNumeric: "tabular-nums" }}
+            >
+                {value}
+            </Typography>
+        </>
+    );
+}
+
+interface CostLinesProps {
+    sizeKey: SizeKey;
+    lines: readonly CostLineTO[];
+}
+
+/** The ingredients behind a size's cost: how much of each, what a unit of it costs and where that cost comes from. */
+function CostLines({ sizeKey, lines }: CostLinesProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    return (
+        <Box sx={{ mt: 0.5 }}>
+            {lines.map(line => {
+                const unit = unitTextOf(line.unit, key => t(key));
+                return (
+                    <Box
+                        key={line.componentId}
+                        data-testid={`menu-cost-${sizeKey}-line-${line.componentId}`}
+                        sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: 1, alignItems: "center", py: 0.75, borderTop: `1px solid ${ADMIN_HAIRLINE}` }}
+                    >
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: ADMIN_TEXT, wordBreak: "break-word" }}>
+                            {line.componentName}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: ADMIN_TEXT, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                            {formatBd(line.lineCost)}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
+                            {unit === null ? formatAmount(line.amount) : `${formatAmount(line.amount)} ${unit}`}
+                            {" · "}
+                            {unit === null ? t("cost.unitCostNoUnit", { cost: formatUnitCost(line.unitCost) }) : t("cost.unitCost", { cost: formatUnitCost(line.unitCost), unit })}
+                        </Typography>
+                        <CostSourceChip source={line.costSource} testId={`menu-cost-${sizeKey}-line-${line.componentId}-source`} />
+                    </Box>
+                );
+            })}
+        </Box>
+    );
+}
+
+interface SizeCostProps {
+    size: CostSize;
+    /** What the server worked out for this size; undefined when the size has no ingredients yet. */
+    entry: CostPreviewSizeTO | undefined;
+}
+
+function SizeCost({ size, entry }: SizeCostProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const [showLines, setShowLines] = useState(false);
+    const { key } = size;
+
+    return (
+        <Box data-testid={`menu-cost-size-${key}`} sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.25 }}>
+            <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, mb: 0.5 }}>{t(sizeLabelKey(size.size))}</Typography>
+            {entry === undefined ? (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }}>
+                    {t("cost.sizeEmpty")}
+                </Typography>
+            ) : (
+                <>
+                    <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: 1, rowGap: 0.25 }}>
+                        <Figure
+                            label={t("cost.total")}
+                            value={formatBd(entry.summary.totalCost)}
+                            testId={`menu-cost-${key}-total`}
+                            flag={
+                                entry.summary.complete ? undefined : (
+                                    <Chip size="small" color="warning" label={t("cost.incomplete")} data-testid={`menu-cost-${key}-incomplete`} />
+                                )
+                            }
+                        />
+                        <Figure label={t("cost.price")} value={formatBd(entry.summary.price)} testId={`menu-cost-${key}-price`} />
+                        <Figure
+                            label={t("cost.margin")}
+                            value={formatBd(entry.summary.margin)}
+                            testId={`menu-cost-${key}-margin`}
+                            negative={isNegative(entry.summary.margin)}
+                        />
+                        <Figure label={t("cost.foodCost")} value={formatPercent(entry.summary.foodCostPercent)} testId={`menu-cost-${key}-food-cost`} />
+                        <Figure label={t("cost.keetaPrice")} value={formatBd(entry.summary.keetaPrice)} testId={`menu-cost-${key}-keeta-price`} />
+                        <Figure
+                            label={t("cost.keetaMargin")}
+                            value={formatBd(entry.summary.keetaMargin)}
+                            testId={`menu-cost-${key}-keeta-margin`}
+                            negative={isNegative(entry.summary.keetaMargin)}
+                        />
+                        <Figure
+                            label={t("cost.keetaFoodCost")}
+                            value={formatPercent(entry.summary.keetaFoodCostPercent)}
+                            testId={`menu-cost-${key}-keeta-food-cost`}
+                        />
+                    </Box>
+                    <Button
+                        size="small"
+                        onClick={() => setShowLines(open => !open)}
+                        aria-expanded={showLines}
+                        endIcon={<ExpandMoreRoundedIcon sx={{ transform: showLines ? "rotate(180deg)" : "none", transition: "transform 150ms" }} />}
+                        sx={{ textTransform: "none", mt: 0.5, ml: -1 }}
+                        data-testid={`menu-cost-${key}-lines-toggle`}
+                    >
+                        {t("cost.showLines", { total: entry.lines.length })}
+                    </Button>
+                    {showLines && <CostLines sizeKey={key} lines={entry.lines} />}
+                </>
+            )}
+        </Box>
+    );
+}
+
+interface CostWarningsProps {
+    warnings: readonly CostWarningTO[];
+    onOpenIngredient: (componentId: number) => void;
+}
+
+/** What the server could not cost properly. A fault of the ingredient itself offers to open its sheet. */
+function CostWarnings({ warnings, onOpenIngredient }: CostWarningsProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const { ingredients } = useIngredientStore();
+
+    return (
+        <Alert severity="warning" sx={{ mt: 1.5 }} data-testid="menu-cost-warnings">
+            {warnings.map((warning, index) => {
+                // The ingredient is the store's, so a warning about one that is not there (not loaded, or deleted) names and links nothing.
+                const ingredient = warning.componentId === null ? undefined : ingredients.find(known => known.id === warning.componentId);
+                const labelKey = costWarningLabelKey(warning.code);
+                let text = warning.message;
+                if (labelKey !== null) {
+                    text = ingredient === undefined ? t(labelKey) : t("cost.warningFor", { warning: t(labelKey), ingredient: ingredient.name });
+                }
+                return (
+                    // The server may repeat a message for another ingredient, so the position settles the key.
+                    <Box key={`${index}-${warningId(warning)}`} data-testid={`menu-cost-warning-${index}`} sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1 }}>
+                        <Typography variant="body2">{text}</Typography>
+                        {ingredient !== undefined && linksToIngredient(warning.code) && (
+                            <Button
+                                size="small"
+                                color="inherit"
+                                onClick={() => onOpenIngredient(ingredient.id)}
+                                sx={{ textTransform: "none", textDecoration: "underline" }}
+                                data-testid={`menu-cost-warning-${index}-open`}
+                            >
+                                {t("cost.openIngredient")}
+                            </Button>
+                        )}
+                    </Box>
+                );
+            })}
+        </Alert>
+    );
+}
+
+function entriesByKey(entries: readonly CostPreviewSizeTO[] | undefined): Map<string, CostPreviewSizeTO> {
+    return new Map((entries ?? []).map((entry): [string, CostPreviewSizeTO] => [entry.key, entry]));
+}
+
+/**
+ * What the item costs to make, size by size, against both prices: the live answer of the cost preview. The last
+ * figures stay on screen, dimmed, while the next ones are worked out; only a loss is drawn in red.
+ */
+export function CostPanel({ sizes, hasRecipe, preview, onOpenIngredient }: CostPanelProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const { result, loading, error, retry } = preview;
+    const entries = useMemo(() => entriesByKey(result?.sizes), [result]);
+    const warnings = useMemo(() => uniqueWarnings(result?.sizes ?? []), [result]);
+
+    if (!hasRecipe) {
+        return (
+            <FoldableCard title={t("cost.title")} testId="menu-cost">
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-cost-no-recipe">
+                    {t("cost.noRecipe")}
+                </Typography>
+            </FoldableCard>
+        );
+    }
+
+    return (
+        <FoldableCard title={t("cost.title")} testId="menu-cost">
+            {error !== null && (
+                <Alert
+                    severity="error"
+                    sx={{ mb: 1.5 }}
+                    data-testid="menu-cost-error"
+                    action={
+                        <Button color="inherit" size="small" onClick={retry} data-testid="menu-cost-retry">
+                            {t("common.retry")}
+                        </Button>
+                    }
+                >
+                    {t("cost.loadFailed", { error })}
+                </Alert>
+            )}
+            {result === null && loading && <CircularProgress size={22} data-testid="menu-cost-loading" />}
+            {result === null && !loading && error === null && (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-cost-empty">
+                    {t("cost.empty")}
+                </Typography>
+            )}
+            {result !== null && (
+                <Box aria-busy={loading} sx={{ opacity: loading ? 0.5 : 1, transition: "opacity 150ms" }}>
+                    <Box sx={{ display: "grid", gap: 1 }}>
+                        {sizes.map(size => (
+                            <SizeCost key={size.key} size={size} entry={entries.get(size.key)} />
+                        ))}
+                    </Box>
+                    {warnings.length > 0 && <CostWarnings warnings={warnings} onOpenIngredient={onOpenIngredient} />}
+                </Box>
+            )}
+        </FoldableCard>
+    );
+}
+
+/**
+ * The phone's compact cost: the food cost of each size in one line above the footer, where the full panel is
+ * far down the page. Shown below `md` only, where the editor is a single column.
+ */
+export function CostStrip({ sizes, preview }: CostStripProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const entries = useMemo(() => entriesByKey(preview.result?.sizes), [preview.result]);
+
+    return (
+        <Box
+            data-testid="menu-cost-strip"
+            role="group"
+            aria-label={t("cost.foodCost")}
+            aria-busy={preview.loading}
+            sx={{
+                display: { xs: "flex", md: "none" },
+                justifyContent: "center",
+                flexWrap: "wrap",
+                columnGap: 2.5,
+                px: 1.5,
+                py: 0.75,
+                bgcolor: ADMIN_PAGE_BG,
+                borderTop: `1px solid ${ADMIN_HAIRLINE}`,
+                opacity: preview.loading ? 0.5 : 1,
+                transition: "opacity 150ms",
+            }}
+        >
+            {sizes.map(size => (
+                <Typography key={size.key} variant="body2" sx={{ fontWeight: 600, color: ADMIN_TEXT }} data-testid={`menu-cost-strip-${size.key}`}>
+                    {`${t(sizeLabelKey(size.size))} ${formatPercent(entries.get(size.key)?.summary.foodCostPercent)}`}
+                </Typography>
+            ))}
+        </Box>
+    );
+}

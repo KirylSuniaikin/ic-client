@@ -22,11 +22,19 @@ import {CircularTimer} from "../../../../shared/components/CircularTimer";
 import BluetoothPrinterService from "../../../../services/BluetoothPrinterService";
 import {usePreciseCountdown} from "../../../../shared/hooks/usePreciseCountdown";
 import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
-import type {Order, OrderItem, ComboItemTO, KitchenPartStatus} from '../../../order/types';
+import type {Order, OrderItem, OrderType, ComboItemTO, KitchenPartStatus} from '../../../order/types';
 import {NO_CUSTOMER_PHONE} from '../../../order/types';
 import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
 import {visibleOrderNotes} from '../utils/orderNotes';
 import {KEETA_COLOR, TALABAT_COLOR} from '../../_shared/channelColors';
+import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
+import {isKeetaReviewOn} from "../../keeta/keetaReview";
+import {KeetaCardDetails} from "../../keeta/orders/card/KeetaCardDetails";
+import {KeetaOrderFees} from "../../keeta/orders/card/KeetaOrderFees";
+import {KeetaOrderStatus} from "../../keeta/orders/card/KeetaOrderStatus";
+import {KeetaReceiptSheet} from "../../keeta/orders/card/KeetaReceiptSheet";
+import {KeetaCancelDialogs} from "../../keeta/orders/card/KeetaCancelDialogs";
+import {useKeetaCancel} from "../../keeta/orders/card/useKeetaCancel";
 
 const colorRed = '#E44B4C';
 const colorBeige = '#FCF4DD';
@@ -123,9 +131,26 @@ function renderComboDescription(comboItems: ComboItemTO[]): JSX.Element[] {
     });
 }
 
-export function renderItemDetails(item: OrderItem): JSX.Element | null {
+/**
+ * K30: only the Keeta mapper writes a combo line's own options into its note. A website/POS combo
+ * line can still carry a note (OrderMapper stores it verbatim, and resolveKitchenNote parses legacy
+ * descriptions), so the row is gated on Keeta to leave every other card unchanged.
+ */
+function renderComboLineNote(item: OrderItem, orderType?: OrderType): JSX.Element | null {
+    if (orderType !== "Keeta") return null;
+    const note = resolveKitchenNote(item);
+    return note ? (
+        <Box sx={{mt: 1, ml: 1}}>
+            <Typography variant="body2" sx={{color: colorRed}}>
+                + {note}
+            </Typography>
+        </Box>
+    ) : null;
+}
+
+export function renderItemDetails(item: OrderItem, orderType?: OrderType): JSX.Element | null {
     if (item.category === "Combo Deals" && Array.isArray(item.comboItemTO)) {
-        return <>{renderComboDescription(item.comboItemTO)}</>;
+        return <>{renderComboLineNote(item, orderType)}{renderComboDescription(item.comboItemTO)}</>;
     }
 
     const lines = buildTicketLines(item);
@@ -162,6 +187,9 @@ interface OrderCardProps {
     // Asked when a per-part hand-over is refused because the shown rider is stale: the board
     // re-reads this order's parts so the button names the current rider.
     onPartHandOverConflict?: (orderId: string) => void;
+    // Asked once Keeta has taken the cancel of an Open-API order. The board drops the card on the backend's
+    // /order-cancelled frame; a list no frame feeds (the history) uses this to drop it.
+    onKeetaCancelled?: (order: Order) => void;
 }
 
 /**
@@ -243,11 +271,17 @@ function OrderCard({
                        },
                        onPartHandOverConflict = () => {
                        },
+                       onKeetaCancelled,
                    }: OrderCardProps): JSX.Element {
     const formattedTime = formatTime(order.order_created);
     const visibleNotes = visibleOrderNotes(order.notes);
+    // Defined only for a live Open-API Keeta order. Scraper Keeta, Jahez and every other order have no feed
+    // state, and their card is exactly what it always was.
+    const keetaState = useKeetaOrderFeedContext().stateForOrder(order.id);
+    const keetaCancel = useKeetaCancel(order, onKeetaCancelled);
     const [extraSec] = useState(0);
     const [editOpen, setEditOpen] = useState(false);
+    const [receiptOpen, setReceiptOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
     const [handOverError, setHandOverError] = useState<string | null>(null);
@@ -357,6 +391,7 @@ function OrderCard({
 
     const isCritical = timeLeft < 60;
     const isDelivery = order.order_type === "Delivery";
+    const showKeetaExtras = order.order_type === "Keeta" && (isHistory || isKeetaReviewOn());
 
 
     const cardBorderColor = !isHistory
@@ -425,7 +460,9 @@ function OrderCard({
                                     backgroundColor: "#FDF1F1"
                                 }
                             }}
-                            onClick={() => onDeleteClick(order)}
+                            // The backend refuses a plain delete of an order still live on Keeta, so an
+                            // Open-API card cancels through Keeta instead.
+                            onClick={() => keetaState ? keetaCancel.begin() : onDeleteClick(order)}
                         >
                             <DeleteIcon sx={{fontSize: 26}}/>
                         </IconButton>
@@ -449,7 +486,14 @@ function OrderCard({
                             <strong>Date:</strong> {order.order_created_formatted}
                         </Typography>
                     )}
-                    {order.order_type !== "Jahez" && (!isTalabatOrder(order) || hasLinkedPhone(order)) && (
+                    {/* Keeta gives no real customer phone (masked or absent), so a Keeta card shows the
+                        name alone, and nothing at all when Keeta gave no name. */}
+                    {order.order_type === "Keeta" && Boolean(order.customer_name?.trim()) && (
+                        <Typography variant="body2">
+                            <strong>Customer Info:</strong> {order.customer_name}
+                        </Typography>
+                    )}
+                    {order.order_type !== "Jahez" && order.order_type !== "Keeta" && (!isTalabatOrder(order) || hasLinkedPhone(order)) && (
                         <Typography variant="body2">
                             <strong>Customer Info:</strong> {order.customer_name || "Rabotyaga"} ({order.phone_number})
                         </Typography>
@@ -475,6 +519,9 @@ function OrderCard({
                             <strong>Payment type:</strong> {order.payment_type}
                         </Typography>
                     )}
+                    {isHistory && order.order_type === "Keeta" && <KeetaOrderStatus order={order}/>}
+                    {keetaState && <KeetaCardDetails state={keetaState}/>}
+                    {showKeetaExtras && <KeetaOrderFees orderId={Number(order.id)}/>}
                 </Box>
 
                 <Divider sx={{my: 2}}/>
@@ -526,7 +573,7 @@ function OrderCard({
                                     )}
                             </Typography>
 
-                            {renderItemDetails(item)}
+                            {renderItemDetails(item, order.order_type)}
                         </Box>
                     ))}
                 </Box>
@@ -728,6 +775,22 @@ function OrderCard({
                             )}
                         </>
                     )}
+                    {showKeetaExtras && (
+                        <Button
+                            variant="outlined"
+                            size="small"
+                            sx={{
+                                borderColor: colorRed,
+                                color: colorRed,
+                                // White under the red text so it reads on the yellow Keeta card.
+                                backgroundColor: "white",
+                                borderRadius: 4,
+                                "&:hover": {backgroundColor: "#FDF1F1"}
+                            }}
+                            onClick={() => setReceiptOpen(true)}>
+                            RECEIPT
+                        </Button>
+                    )}
                     {order.order_type !== "Jahez" && order.order_type !== "Keeta" && !isTalabatOrder(order) && (
 
                         <Button
@@ -774,6 +837,10 @@ function OrderCard({
                 severity="error"
                 handleClose={() => setHandOverError(null)}
             />
+            {receiptOpen && <KeetaReceiptSheet order={order} onClose={() => setReceiptOpen(false)}/>}
+            {keetaState && (
+                <KeetaCancelDialogs cancel={keetaCancel} orderNumber={formatExternalId(keetaState.orderViewId)}/>
+            )}
         </Card>
     );
 }

@@ -1,4 +1,4 @@
-import { imageMap } from "../../../shared/utils/imageMap";
+import { menuPhotoFor } from "../../../shared/utils/imageMap";
 import type { CartItem, Customization, Topping } from "../types";
 import {
     extrasFromCustomizations,
@@ -91,7 +91,7 @@ export function hydrateOrderItemsForEdit(items: EditableOrderItem[]): CartItem[]
         const additions = hydrateAdditions(item.customizations ?? [], item.description);
         return {
             ...item,
-            photo: imageMap[item.name] || item.photo,
+            photo: menuPhotoFor(item.name, item.photo),
             quantity: item.quantity || 1,
             discountAmount: item.discountAmount ?? 0,
             amount: parseFloat(String(item.amount)),
@@ -110,7 +110,7 @@ export function hydrateOrderItemsForEdit(items: EditableOrderItem[]): CartItem[]
                 ? item.comboItemTO.map((ci: Partial<CartItem> & { description?: string }) => ({
                     ...normalizeComboItem(ci),
                     // ci comes from JSON.parse; photo is present at runtime but not in Partial<CartItem>
-                    photo: imageMap[ci.name ?? ''] || ci.photo,
+                    photo: menuPhotoFor(ci.name, ci.photo),
                 }))
                 : [],
         };

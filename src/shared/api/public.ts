@@ -1,7 +1,7 @@
 import { logger } from "../utils/logger";
 import { authFetch, BASE_URL, DEFAULT_BRANCH_ID, DEFAULT_RETRY_DELAYS_MS, fetchWithRetryPolicy, reportIfServerError, reportNetworkError } from './client';
 import { applyClientPlatform } from './clientPlatform';
-import { imageMap, mapOrderImages, mapOrdersImages } from '../utils/imageMap';
+import { menuPhotoFor, mapOrderImages, mapOrdersImages } from '../utils/imageMap';
 import type { IBranch } from '../../domains/management/inventory/types';
 import type { BenefitPaySession, BpgCheckoutResult, BpgPaymentResult, BpgRetryResult } from '../../domains/payment/types';
 import type {
@@ -73,7 +73,7 @@ export async function fetchBaseAppInfo(
     if (data.menu) {
         data.menu = data.menu.map((item: BaseAppInfoResponse['menu'][number]) => ({
             ...item,
-            photo: imageMap[item.name] || item.photo
+            photo: menuPhotoFor(item.name, item.photo)
         }));
     }
 

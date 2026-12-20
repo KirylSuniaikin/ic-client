@@ -37,7 +37,7 @@ jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
 
 import { fetchStatistics } from "../../../../shared/api/public";
-import { fetchDoughUsage } from "../../../../shared/api/management";
+import { fetchDoughUsage, getBusinessBranchMonths, getBusinessStats } from "../../../../shared/api/management";
 
 const mockFetchStatistics = jest.mocked(fetchStatistics);
 const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
@@ -85,6 +85,13 @@ describe("StatisticsComponent", () => {
     // dimension -- so it is OWNER-only, mirroring the SecurityConfig matcher. These assertions are
     // about the tab STRIP: a role that must not see it must not be offered it.
     describe("Business tab visibility", () => {
+        beforeEach(() => {
+            jest.mocked(getBusinessBranchMonths).mockResolvedValue({
+                months: [], previousMonth: "2026-01", branches: [], allTime: {orders: 0, grossRevenue: 0, since: null},
+            });
+            jest.mocked(getBusinessStats).mockReturnValue(new Promise(() => undefined));
+        });
+
         it("offers the Business tab to an OWNER", () => {
             renderWithTwoBranches(StaffRoles.OWNER);
 
@@ -245,12 +252,12 @@ describe("StatisticsComponent", () => {
             );
 
             expect(screen.queryByRole("tab", { name: "Delivery" })).toBeNull();
-            expect(screen.queryByRole("tab", { name: "Performance" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Dashboard" })).toBeNull();
         });
     });
 
     describe("reduced statistics (Performance tab only)", () => {
-        const allTabs = ["Performance", "Business", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"];
+        const allTabs = ["Dashboard", "Business", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"];
 
         it("gives a MANAGER no tab strip and no branch picker, only the date-range button", () => {
             // Two branches in scope so the picker would otherwise show — proves the MANAGER guard.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "@jest/globals";
-import { extrasCost, toppingsCost, pizzaUnitPrice } from "./pricing";
+import { extrasCost, toppingsCost, pizzaUnitPrice, isFreePrice } from "./pricing";
 import type { ExtraIngr, Topping } from "../types";
 
 const EXTRAS: ExtraIngr[] = [
@@ -99,5 +99,19 @@ describe("pizzaUnitPrice", () => {
         });
 
         expect(price).toBe(3);
+    });
+});
+
+describe("isFreePrice", () => {
+    it("should treat 0, 0.00 strings and a missing price as free", () => {
+        expect(isFreePrice(0)).toBe(true);
+        expect(isFreePrice("0.00")).toBe(true);
+        expect(isFreePrice(null)).toBe(true);
+        expect(isFreePrice(undefined)).toBe(true);
+    });
+
+    it("should not treat a real price as free", () => {
+        expect(isFreePrice(0.5)).toBe(false);
+        expect(isFreePrice("0.59")).toBe(false);
     });
 });

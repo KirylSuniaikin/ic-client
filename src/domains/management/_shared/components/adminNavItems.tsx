@@ -15,6 +15,8 @@ import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
+import RestaurantMenuOutlinedIcon from "@mui/icons-material/RestaurantMenuOutlined";
+import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import { StaffRoles, hasCityAccess, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
@@ -47,6 +49,10 @@ export type AdminNavHandlers = {
     onAccountManagerOpen: () => void;
     /** POS write-offs: items that left stock without being sold. */
     onWriteOffsOpen: () => void;
+    /** The owner's Menu screen: items, extras & drizzles and ingredients. */
+    onMenuEditorOpen: () => void;
+    /** The owner's Channels screen: Keeta's stores, hours, menu sync state, history and technical settings. */
+    onAggregatorsOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -139,6 +145,18 @@ export function buildAdminNavSections(
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},
     ];
 
+    // OWNER only, mirroring the backend gate on /api/keeta/admin/** -- SUPER_MANAGER shares the
+    // manager item set above and would only be 403'd. It bypasses filterByRole for that reason: the
+    // allowlist there is "manager and up", which is wider than this row.
+    // Like every other row, a row whose handler was not supplied is not built.
+    const ownerCandidates: AdminNavCandidate[] = role === StaffRoles.OWNER
+        ? [
+            {label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen},
+            {label: "Channels", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen},
+        ]
+        : [];
+    const ownerOnly: AdminNavItem[] = ownerCandidates.flatMap(({onClick, ...item}) => onClick ? [{...item, onClick}] : []);
+
     // A row is built only if its label is allowed for the role AND its handler was supplied.
     const filterByRole = (items: AdminNavCandidate[]): AdminNavItem[] =>
         items.flatMap(({onClick, ...item}) =>
@@ -150,6 +168,6 @@ export function buildAdminNavSections(
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},
-        {title: "Management", items: filterByRole(management)},
+        {title: "Management", items: [...filterByRole(management), ...ownerOnly]},
     ];
 }

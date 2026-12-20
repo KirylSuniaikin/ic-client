@@ -198,15 +198,15 @@ describe("AccountingReportPopup", () => {
             expect(screen.queryByPlaceholderText("Report title")).toBeNull();
         });
 
-        it("titles the top bar on one line and adds entries from a floating + button, not the bar", async () => {
+        it("titles the top bar on one line and adds entries from an Add button in the bar on a PC", async () => {
             renderPopup({ mode: "new", reportId: undefined });
             await findTable();
 
             const bar = screen.getByRole("banner");
             expect(within(bar).getByRole("heading", { name: "New accounting report" }).classList.contains("MuiTypography-noWrap")).toBe(true);
-            expect(within(bar).queryByRole("button", { name: /add/i })).toBeNull();
+            expect(within(bar).getByRole("button", { name: "Add entry" }).textContent).toBe("Add");
             expect(within(bar).getByRole("button", { name: "Save" })).toBeTruthy();
-            expect(screen.getByRole("button", { name: "Add entry" }).classList.contains("MuiFab-root")).toBe(true);
+            expect(document.querySelector(".MuiFab-root")).toBeNull();
         });
 
         it("survives a report payload with no entries", async () => {

@@ -6,6 +6,8 @@ import { useAuth } from "../domains/auth/context/AuthProvider";
 import {StaffRoles, isManagerRole} from "../domains/auth/types";
 import type { UseAdminOrdersResult } from "../domains/management/orders/hooks/useAdminOrders";
 import { useAdminOrders } from "../domains/management/orders/hooks/useAdminOrders";
+import { useKeetaOrderFeed } from "../domains/management/keeta/orders/hooks/useKeetaOrderFeed";
+import { KeetaOrderFeedContext } from "../domains/management/keeta/orders/KeetaOrderFeedContext";
 import { useDough } from "../domains/management/dough/hooks/useDough";
 import { useDeleteOrder } from "../domains/management/orders/hooks/useDeleteOrder";
 import { useOrderActions } from "../domains/management/orders/hooks/useOrderActions";
@@ -33,6 +35,10 @@ import DoughSection from "../domains/management/dough/components/DoughSection";
 import TaskBoardScreen from "../domains/management/tasks/components/TaskBoardScreen";
 import { ExternalOrderAlert } from "../domains/management/orders/components/ExternalOrderAlert";
 import { EditedOrderAlert } from "../domains/management/orders/components/EditedOrderAlert";
+import { KeetaOrderIntake } from "../domains/management/keeta/orders/intake/KeetaOrderIntake";
+import { KeetaOutForDelivery } from "../domains/management/keeta/orders/board/KeetaOutForDelivery";
+import { isKeetaReviewOn } from "../domains/management/keeta/keetaReview";
+import { KeetaOrderNotices } from "../domains/management/keeta/notices/KeetaOrderNotices";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
 import StationScreen from "../domains/management/stations/components/StationScreen";
 import PersonalHome from "../domains/management/personal/components/PersonalHome";
@@ -58,8 +64,14 @@ function parseOptionalId(raw: string | null): number | undefined {
 // MANAGER, SUPER_MANAGER and OWNER only watch the order board; the kitchen tablet owns printing and
 // the new-order alarm. A module-level wrapper (not a conditional argument) keeps the call to
 // useAdminOrders unconditional-looking and its signature untouched for the other roles.
-function useQuietAdminOrders(branchId: string | null, stopSound: () => void, enabled: boolean): UseAdminOrdersResult {
-    return useAdminOrders(branchId, stopSound, enabled, false);
+type KeetaOrderCheck = ((orderId: string) => boolean) | undefined;
+function useQuietAdminOrders(branchId: string | null, stopSound: () => void, enabled: boolean,
+                             isKeetaOpenApiOrder: KeetaOrderCheck): UseAdminOrdersResult {
+    return useAdminOrders(branchId, stopSound, enabled, false, isKeetaOpenApiOrder);
+}
+function useLoudAdminOrders(branchId: string | null, stopSound: () => void, enabled: boolean,
+                            isKeetaOpenApiOrder: KeetaOrderCheck): UseAdminOrdersResult {
+    return useAdminOrders(branchId, stopSound, enabled, true, isKeetaOpenApiOrder);
 }
 
 // A MANAGER's order board is hidden (their main screen is the personal home), so the toggle moves
@@ -124,12 +136,15 @@ function AdminHomePage(): JSX.Element {
     // every frame published while the board was open is gone for good.
     // The manager's home keeps it live too: the open/close buttons read their stage from it.
     const ordersLive = !isReviewer && (ui.activeAdminTab === 'orders' || ui.activeAdminTab === 'team');
+    // The Keeta Open-API orders, on every tab: unlike the order desk's subscriptions, which live only on the
+    // orders tab, a New Keeta order must reach staff wherever they are. A REVIEWER may not read the list.
+    const keetaFeed = useKeetaOrderFeed(isReviewer ? null : selectedBranchIdStr);
     const isQuietRole = isManagerRole(role);
     // Role is fixed for the life of the page, so this always resolves to the same hook.
-    const useOrders = isQuietRole ? useQuietAdminOrders : useAdminOrders;
+    const useOrders = isQuietRole ? useQuietAdminOrders : useLoudAdminOrders;
     const { orders, setOrders, alertOrder, setAlertOrder, editedOrder, setEditedOrder, workloadLevel, setWorkloadLevel,
-        cashStage, eventStage, doughStatus, setDoughStatus, doughAlertOpen, doughAlertMessage, clearDoughAlert, loading, refreshOrderParts,
-    } = useOrders(selectedBranchIdStr, stopSoundProxy, ordersLive);
+        cashStage, eventStage, doughStatus, setDoughStatus, doughAlertOpen, doughAlertMessage, clearDoughAlert, loading, refreshOrderParts, refreshBaseInfo,
+    } = useOrders(selectedBranchIdStr, stopSoundProxy, ordersLive, keetaFeed.isOpenApiOrder);
     const { stopSound } = useAlertAudio(alertOrder, editedOrder);
     audioStopRef.current = stopSound;
     const { deleteDialogOpen, orderToDelete, handleDeleteClick, confirmDelete, cancelDelete } = useDeleteOrder(id => setOrders(prev => prev.filter(o => o.id !== id)));
@@ -179,6 +194,7 @@ function AdminHomePage(): JSX.Element {
     return (
         <LtrBoundary>
         <ManagementBranchScopeProvider branches={availableBranches ?? []} homeBranch={selectedBranch}>
+        <KeetaOrderFeedContext.Provider value={keetaFeed}>
         <div className="p-4 max-w-4xl mx-auto" translate="no">
             {ui.cashWarning && (
                 <Box sx={{ position: 'fixed', top: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 2000, width: '90%', maxWidth: 480 }}>
@@ -203,6 +219,8 @@ function AdminHomePage(): JSX.Element {
                     branches={availableBranches ?? undefined} onBranchChange={setSelectedBranch} selectedBranch={selectedBranch}
                     onBlacklistopen={() => ui.setBlacklistOpen(true)} onCashRegisterOpen={() => ui.setCashRegisterOpen(true)}
                     onAccountingOpen={() => ui.setAccountingOpen(true)} onAccountManagerOpen={() => ui.setAccountManagerOpen(true)}
+                    onMenuEditorOpen={() => ui.setMenuEditorOpen(true)}
+                    onAggregatorsOpen={() => ui.setAggregatorsOpen(true)}
                     onCourierDispatcherOpen={() => ui.setCourierDispatcherOpen(true)}
                     onWriteOffsOpen={() => ui.setWriteOffsOpen(true)}
                     activeTab={ui.activeAdminTab}
@@ -212,8 +230,8 @@ function AdminHomePage(): JSX.Element {
                 />
             )}
             {selectedBranch && (<>
-                <ShiftPopup isOpen={ui.shiftPopupOpen} onClose={() => ui.setShiftPopupOpen(false)} stage={eventStage} branchId={String(selectedBranch.id)} />
-                <CashPopup isOpen={ui.cashPopupOpen} onClose={() => ui.setCashPopupOpen(false)} stage={cashStage} branchId={String(selectedBranch.id)} onCashWarning={ui.setCashWarning} />
+                <ShiftPopup isOpen={ui.shiftPopupOpen} onClose={() => ui.setShiftPopupOpen(false)} stage={eventStage} branchId={String(selectedBranch.id)} onSubmitted={refreshBaseInfo} />
+                <CashPopup isOpen={ui.cashPopupOpen} onClose={() => ui.setCashPopupOpen(false)} stage={cashStage} branchId={String(selectedBranch.id)} onCashWarning={ui.setCashWarning} onSubmitted={refreshBaseInfo} />
             </>)}
             {showStations && selectedBranch && !ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && (
                 <StationScreen
@@ -238,6 +256,9 @@ function AdminHomePage(): JSX.Element {
                         onPickedUpClick={o => setOrders(prev => prev.filter(x => x.id !== o.id))}
                         onOvenClick={o => setOrders(prev => prev.map(x => x.id === o.id ? { ...x, status: "Oven" } : x))}
                         onPartHandOverConflict={id => { void refreshOrderParts(id); }} />)}
+                    {isKeetaReviewOn() && selectedBranchIdStr && (
+                        <KeetaOutForDelivery branchId={selectedBranchIdStr} onDeleteClick={handleDeleteClick} />
+                    )}
                 </Box>
             )}
             {!ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && showTeamPanel && branchForComponents && (
@@ -264,15 +285,20 @@ function AdminHomePage(): JSX.Element {
                 accountingOpen={ui.accountingOpen} onAccountingClose={() => ui.setAccountingOpen(false)}
                 accountManagerOpen={ui.accountManagerOpen} onAccountManagerClose={() => ui.setAccountManagerOpen(false)} role={role}
                 writeOffsOpen={ui.writeOffsOpen} onWriteOffsClose={() => ui.setWriteOffsOpen(false)}
+                menuEditorOpen={ui.menuEditorOpen} onMenuEditorClose={() => ui.setMenuEditorOpen(false)}
+                aggregatorsOpen={ui.aggregatorsOpen} onAggregatorsClose={() => ui.setAggregatorsOpen(false)}
                 courierDispatcherOpen={ui.courierDispatcherOpen}
                 onCourierDispatcherClose={() => ui.setCourierDispatcherOpen(false)} />
             <ExternalOrderAlert alertOrder={alertOrder} onDismiss={() => { stopSound(); setAlertOrder(null); }} onStopSound={stopSound} {...orderActions} />
+            <KeetaOrderIntake />
+            <KeetaOrderNotices branchId={isReviewer ? null : selectedBranchIdStr} />
             <EditedOrderAlert editedOrder={editedOrder} onClose={() => { stopSound(); setEditedOrder(null); }} />
             <DeleteOrderDialog open={deleteDialogOpen} order={orderToDelete} onConfirm={confirmDelete} onCancel={cancelDelete} />
             {/* Suppressed rather than cleared while the board is open: a dough shortage is still
                 true when the manager comes back, so the warning is hidden, not thrown away. */}
             <ErrorSnackbar open={doughAlertOpen && !showBoardPanel} message={doughAlertMessage} severity="error" handleClose={clearDoughAlert} />
         </div>
+        </KeetaOrderFeedContext.Provider>
         </ManagementBranchScopeProvider>
         </LtrBoundary>
     );

@@ -31,6 +31,8 @@ export const BACKGROUND_REFRESH_DELAY_MS = 600;
 
 type UseBusinessStats = {
     loading: boolean;
+    /** True once a load has finished, whatever its outcome: tells "not asked yet" from "failed". */
+    loaded: boolean;
     data: BusinessStatsResponse | null;
     range: MonthRange;
     rangeLabel: string;
@@ -221,8 +223,21 @@ function saveErrorMessage(job: SaveJob, error: unknown): string {
     return `Couldn't ${what}: ${describeSaveError(error)}`;
 }
 
-export function useBusinessStats(): UseBusinessStats {
+type UseBusinessStatsOptions = {
+    /**
+     * False holds the report back until something needs it: the Business overview is served by its
+     * own small endpoint, so the full report is only fetched once a tab that reads it is opened.
+     */
+    enabled?: boolean;
+    /** How many months before the current one the range opens on. */
+    monthsBack?: number;
+};
+
+export function useBusinessStats(
+    {enabled = true, monthsBack = DEFAULT_MONTHS_BACK}: UseBusinessStatsOptions = {}
+): UseBusinessStats {
     const [loading, setLoading] = useState<boolean>(false);
+    const [loaded, setLoaded] = useState<boolean>(false);
     // The server's figures as last received. What the screen shows is this plus `pending`.
     const [server, setServer] = useState<BusinessStatsResponse | null>(null);
     const [pending, setPending] = useState<ReadonlyMap<string, PendingCell>>(NO_PENDING);
@@ -230,7 +245,7 @@ export function useBusinessStats(): UseBusinessStats {
     const [channelSaveError, setChannelSaveError] = useState<string | null>(null);
     const [range, setRangeState] = useState<MonthRange>(() => {
         const to = startOfThisMonth();
-        return {from: subMonths(to, DEFAULT_MONTHS_BACK), to};
+        return {from: subMonths(to, monthsBack), to};
     });
 
     // Queued saves run after awaits, long before React re-renders, so they read and write these
@@ -285,6 +300,7 @@ export function useBusinessStats(): UseBusinessStats {
         } catch (e) {
             logger.error("Failed to load business stats", e);
         } finally {
+            setLoaded(true);
             if (!silent) {
                 loudRefreshesRef.current -= 1;
                 if (loudRefreshesRef.current === 0) setLoading(false);
@@ -301,8 +317,8 @@ export function useBusinessStats(): UseBusinessStats {
     }, []);
 
     useEffect(() => {
-        void refresh();
-    }, [refresh]);
+        if (enabled) void refresh();
+    }, [refresh, enabled]);
 
     // A save still in flight when the screen closes would otherwise schedule a full report refetch
     // after this cleanup has run.
@@ -474,7 +490,7 @@ export function useBusinessStats(): UseBusinessStats {
     }, [range.from, range.to]);
 
     return {
-        loading, data, range, rangeLabel, setRange, refresh,
+        loading, loaded, data, range, rangeLabel, setRange, refresh,
         saveChannelCell, revertChannelRow, channelSaving, channelErrors, channelSaveError, clearChannelSaveError,
     };
 }

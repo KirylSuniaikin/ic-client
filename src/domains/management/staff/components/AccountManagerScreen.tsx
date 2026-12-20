@@ -50,7 +50,7 @@ import HireStaffDrawer from "./HireStaffDrawer";
 import CreateWorkstationDrawer from "./CreateWorkstationDrawer";
 import AddAccountSheet from "./AddAccountSheet";
 import type { AddAccountKind } from "./AddAccountSheet";
-import { AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import DeactivateStaffDialog from "./DeactivateStaffDialog";
 import ResetPasswordDrawer from "./ResetPasswordDrawer";
 import EditStaffDrawer from "./EditStaffDrawer";
@@ -485,6 +485,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
             <ManagementTopBar
                 title="Account Manager"
                 onBack={onClose}
+                actions={<AddButton ariaLabel="Add account" onClick={() => setAddOpen(true)} testId="staff-add-button" />}
             />
 
             <Box sx={{ maxWidth: 1000, mx: "auto", px: { xs: 1, sm: 3 }, pt: { xs: 1.5, sm: 2.5 }, pb: ADD_FAB_CLEARANCE }}>
@@ -733,7 +734,8 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 ))}
             </Box>
 
-            {/* One "+" for both kinds of account, bottom-right on a phone and a PC alike. */}
+            {/* One Add for both kinds of account: the floating "+" on a phone, "+ Add" in the top bar
+                on a tablet or PC (the app-wide AddFab/AddButton split). */}
             <AddFab ariaLabel="Add account" onClick={() => setAddOpen(true)} testId="staff-add-fab" />
             <AddAccountSheet
                 open={addOpen}

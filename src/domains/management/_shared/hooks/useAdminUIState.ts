@@ -24,6 +24,8 @@ export type AdminUIState = {
     courierDispatcherOpen: boolean; setCourierDispatcherOpen: (v: boolean) => void;
     accountManagerOpen: boolean; setAccountManagerOpen: (v: boolean) => void;
     writeOffsOpen: boolean; setWriteOffsOpen: (v: boolean) => void;
+    menuEditorOpen: boolean; setMenuEditorOpen: (v: boolean) => void;
+    aggregatorsOpen: boolean; setAggregatorsOpen: (v: boolean) => void;
     activeAdminTab: AdminTabKey; setActiveAdminTab: (v: AdminTabKey) => void;
 };
 
@@ -53,6 +55,8 @@ export function useAdminUIState(): AdminUIState {
     const [courierDispatcherOpen, setCourierDispatcherOpen] = useState(false);
     const [accountManagerOpen, setAccountManagerOpen] = useState(false);
     const [writeOffsOpen, setWriteOffsOpen] = useState(false);
+    const [menuEditorOpen, setMenuEditorOpen] = useState(false);
+    const [aggregatorsOpen, setAggregatorsOpen] = useState(false);
     const [activeAdminTab, setActiveAdminTab] = useState<AdminTabKey>(() => defaultAdminTab(role));
 
     return {
@@ -73,6 +77,8 @@ export function useAdminUIState(): AdminUIState {
         courierDispatcherOpen, setCourierDispatcherOpen,
         accountManagerOpen, setAccountManagerOpen,
         writeOffsOpen, setWriteOffsOpen,
+        menuEditorOpen, setMenuEditorOpen,
+        aggregatorsOpen, setAggregatorsOpen,
         activeAdminTab, setActiveAdminTab,
     };
 }

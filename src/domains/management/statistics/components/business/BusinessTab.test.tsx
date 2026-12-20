@@ -660,7 +660,7 @@ describe("BusinessTab", () => {
                 .toBeTruthy();
         });
 
-        it("explains that the figures are live and why the Performance tab can differ", async () => {
+        it("explains that the figures are live and why the Dashboard tab can differ", async () => {
             renderTab();
 
             await userEvent.hover(await screen.findByRole("img", { name: /About .*Channel performance/ }));
