@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Box, Button, CircularProgress} from '@mui/material';
+import {Box, Button, CircularProgress, useMediaQuery, useTheme} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {SectionTabs} from "../../_shared/components/SectionTabs";
 import {ConsumptionStatistics} from "../../consumption/components/ConsumptionStatistics";
@@ -12,14 +12,18 @@ import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import {StaffSummaryContent} from "../../shift/components/StaffSummaryContent";
 import PrepPlanTable from "./PrepPlanTable";
 import BusinessTab from "./business/BusinessTab";
-import type {BusinessView} from "./business/BusinessTab";
+import BusinessNotices from "./business/BusinessNotices";
+import AnalyticsSwitcher, {isCardPick} from "./business/AnalyticsSwitcher";
+import type {AnalyticsPick} from "./business/AnalyticsSwitcher";
+import CardDownloadButton from "../../_shared/components/CardDownloadButton";
+import {downloadBusinessSheet} from "../../../../shared/api/management";
 import PricingCostCardsSection from "./PricingCostCardsSection";
 import MonthRangePickerPopover from "./business/MonthRangePickerPopover";
 import {useBusinessStats} from "../hooks/useBusinessStats";
 import {useBranchMonths} from "../hooks/useBranchMonths";
+import {useNoticeDismissals} from "../hooks/useNoticeDismissals";
 import BranchMonthsOverview from "./business/BranchMonthsOverview";
 import {metricDef} from "../utils/branchMonthsMath";
-import type {OverviewMetric} from "../utils/branchMonthsMath";
 import {format} from "date-fns";
 import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
 import {PerformanceTab} from "./tabs/PerformanceTab";
@@ -45,20 +49,16 @@ interface StatisticsComponentProps {
 
 type StatsMode = "Performance" | "Business" | "Delivery" | "Consumption" | "Pricing" | "Reports" | "Shifts";
 
-/** Business opens on six months: comparing one figure across months is the point of its overview. */
+/** Analytics opens on six months: comparing one figure across months is the point of its overview. */
 const BUSINESS_MONTHS_BACK = 5;
 
-/** The Business tab's own sections: the overview, then one per part of the full report. */
-type BusinessSection = "overview" | BusinessView;
-const BUSINESS_SECTIONS: { value: BusinessSection; label: string }[] = [
-    { value: "overview", label: "Overview" },
-    { value: "keyMetrics", label: "Key metrics" },
-    { value: "pnl", label: "Profit & loss" },
-    { value: "expenses", label: "Expenses" },
-    { value: "foodCost", label: "Food cost" },
-    { value: "spoilage", label: "Spoilage" },
-    { value: "channels", label: "Channels & fees" },
-];
+/**
+ * The report card shown under the branch table for a figure that has one, so picking Spoilage or
+ * Food cost % shows both the per-month figure and the card that explains it.
+ */
+function cardUnderTable(pick: AnalyticsPick): "spoilage" | "foodCost" | null {
+    return pick === "spoilage" || pick === "foodCost" ? pick : null;
+}
 
 export default function StatisticsComponent({onClose, branchId, role}: StatisticsComponentProps): JSX.Element {
     // StatisticsComponent only receives a raw branchId string (not the full IBranch the
@@ -118,20 +118,25 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     // in domains/auth/types.ts, to match this file's existing convention of inlining role checks.
     const canSeeCostCards = role === StaffRoles.MANAGER || hasCityAccess(role);
     const [mode, setMode] = useState<StatsMode>(canSeePerformance ? "Performance" : "Consumption");
+    const theme = useTheme();
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [dateRangeAnchorEl, setDateRangeAnchorEl] = useState<HTMLElement | null>(null);
     const [monthRangeAnchorEl, setMonthRangeAnchorEl] = useState<HTMLElement | null>(null);
 
-    // The Business tab loads nothing until it is first opened, and its overview comes from its own
-    // small endpoint. The full report (pivot, profit statement, stock reconciliation for every
-    // month of the range) waits until a section that reads it is opened, or the overview is asked
-    // for a figure only the profit statement has. Once loaded, each stays loaded.
-    const [businessSection, setBusinessSection] = useState<BusinessSection>("overview");
-    const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>("revenue");
+    // The Analytics tab (internally still "Business") loads nothing until it is first opened, and its
+    // branch table comes from its own small endpoint. The full report (pivot, profit statement, stock
+    // reconciliation for every month of the range) waits until a pick reads it: a report card, a
+    // figure only the profit statement has, or a figure with a card under the table. Once loaded,
+    // each stays loaded.
+    const [analyticsPick, setAnalyticsPick] = useState<AnalyticsPick>("revenue");
     const [businessOpened, setBusinessOpened] = useState<boolean>(false);
     const [reportWanted, setReportWanted] = useState<boolean>(false);
     const onBusiness = mode === "Business" && canSeeBusiness;
-    const needsReport = onBusiness
-        && (businessSection !== "overview" || !metricDef(overviewMetric).perBranch);
+    const pickIsCard = isCardPick(analyticsPick);
+    const tableMetric = pickIsCard ? null : analyticsPick;
+    const needsReport = onBusiness && (pickIsCard
+        || cardUnderTable(analyticsPick) !== null
+        || (tableMetric !== null && !metricDef(tableMetric).perBranch));
     useEffect(() => {
         if (onBusiness) setBusinessOpened(true);
         if (needsReport) setReportWanted(true);
@@ -142,6 +147,15 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     const branchMonths = useBranchMonths(
         format(businessStats.range.from, "yyyy-MM"), format(businessStats.range.to, "yyyy-MM"), loadsBusiness);
     const refreshBusinessStats = businessStats.refresh;
+    // The hidden-notices list rides with the report: notices only exist once the report has loaded.
+    const noticeDismissals = useNoticeDismissals(loadsReport);
+    const exportFrom = format(businessStats.range.from, "yyyy-MM");
+    const exportTo = format(businessStats.range.to, "yyyy-MM");
+    // The whole range as one Excel workbook, one sheet per table, whatever is picked on screen.
+    const downloadAnalytics = useCallback(async () => {
+        const {blob} = await downloadBusinessSheet(exportFrom, exportTo);
+        return {blob, filename: `IC-Pizza-Analytics-${exportFrom}-${exportTo}.xlsx`};
+    }, [exportFrom, exportTo]);
 
     // products.unit is a costing input (the per-gram / per-ml division of a batch ingredient's
     // price), and the server drops its cached cost cards when it changes -- so the cost cards right
@@ -191,10 +205,10 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     // Delivery reads the same range as Performance -- both grids are fetched by the same
     // refresh, so hiding the picker on one of them would leave a range nobody could change.
     const showDateRangeButton = mode === "Performance" || mode === "Delivery";
-    // Business Stats deliberately opts into NO branch control: it is a business-level report, and a
+    // Analytics deliberately opts into NO branch control: it is a business-level report, and a
     // branch selector on it would be a lie. It takes a MONTH range instead of the day-grained
-    // picker, because the report has no day grain at all.
-    const showMonthRangeButton = mode === "Business";
+    // picker, because the report has no day grain at all. Its switcher sits beside the dates.
+    const showMonthRangeButton = onBusiness;
     const showFilterRow = showMultiBranchControl || showSingleBranchControl
         || showDateRangeButton || showMonthRangeButton;
 
@@ -231,7 +245,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         ariaLabel="Statistics sections"
                         options={[
                             { value: "Performance", label: "Dashboard", visible: canSeePerformance },
-                            { value: "Business", label: "Business", visible: canSeeBusiness },
+                            { value: "Business", label: "Analytics", visible: canSeeBusiness },
                             // Same gate as Performance, and not a cosmetic one: every endpoint behind
                             // this tab is /api/management/delivery/**, which is MANAGER-and-up.
                             { value: "Delivery", label: "Delivery", visible: canSeePerformance },
@@ -251,7 +265,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         backgroundColor: "#fbfaf6",
                         display: "flex",
                         alignItems: "center",
-                        flexWrap: "wrap",
+                        // On a phone the Analytics row is the dates and one dropdown, side by side.
+                        flexWrap: onBusiness && isPhone ? "nowrap" : "wrap",
                         gap: 1,
                     }}>
                         {showMultiBranchControl && (
@@ -306,7 +321,9 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     size="small"
                                     startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
                                     onClick={(e) => setMonthRangeAnchorEl(e.currentTarget)}
-                                    sx={PICKER_PILL_SX}
+                                    sx={isPhone
+                                        ? {...PICKER_PILL_SX, height: 44, flex: "none", whiteSpace: "nowrap"}
+                                        : PICKER_PILL_SX}
                                 >
                                     {businessStats.rangeLabel}
                                 </Button>
@@ -323,6 +340,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                         setMonthRangeAnchorEl(null);
                                     }}
                                 />
+                                <AnalyticsSwitcher value={analyticsPick} onChange={setAnalyticsPick}/>
                             </>
                         )}
                     </Box>
@@ -345,44 +363,44 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             sellStats={sellStats}
                         />
                     )}
-                    {onBusiness && (
-                        <Box sx={{mb: 1.5}}>
-                            <SectionTabs<BusinessSection>
-                                value={businessSection}
-                                onChange={setBusinessSection}
-                                ariaLabel="Business sections"
-                                options={BUSINESS_SECTIONS}
-                            />
-                        </Box>
+                    {onBusiness && businessStats.data !== null && (
+                        <BusinessNotices notices={businessStats.data.notices} dismissals={noticeDismissals}/>
                     )}
-                    {onBusiness && businessSection === "overview" && (
+                    {onBusiness && tableMetric !== null && (
                         <BranchMonthsOverview
                             data={branchMonths.data}
                             loading={branchMonths.loading}
                             failed={branchMonths.failed}
-                            metric={overviewMetric}
-                            onMetricChange={setOverviewMetric}
+                            metric={tableMetric}
+                            actions={<CardDownloadButton cardName="Analytics as Excel" onDownload={downloadAnalytics}/>}
                             profitAndLoss={businessStats.data?.profitAndLoss ?? null}
                             profitAndLossLoading={businessStats.loading || !businessStats.loaded}
                         />
                     )}
-                    {onBusiness && businessSection !== "overview" && (
-                        <BusinessTab
-                            // Keyed by section so each opens fresh rather than inheriting the last
-                            // one's collapsed state.
-                            key={businessSection}
-                            view={businessSection}
-                            data={businessStats.data}
-                            // Until the first answer the report is still on its way, not missing.
-                            loading={businessStats.loading || !businessStats.loaded}
-                            onRefresh={businessStats.refresh}
-                            channelSaving={businessStats.channelSaving}
-                            channelErrors={businessStats.channelErrors}
-                            channelSaveError={businessStats.channelSaveError}
-                            onSaveChannelCell={businessStats.saveChannelCell}
-                            onRevertChannelRow={businessStats.revertChannelRow}
-                            onDismissChannelSaveError={businessStats.clearChannelSaveError}
-                        />
+                    {onBusiness && pickIsCard && (
+                        <Box sx={{display: "flex", justifyContent: "flex-end", mt: 1}}>
+                            <CardDownloadButton cardName="Analytics as Excel" onDownload={downloadAnalytics}/>
+                        </Box>
+                    )}
+                    {onBusiness && (pickIsCard || cardUnderTable(analyticsPick) !== null) && (
+                        <Box sx={{mt: pickIsCard ? 0 : 1.5}}>
+                            <BusinessTab
+                                // Keyed by pick so each opens fresh rather than inheriting the last
+                                // one's collapsed state.
+                                key={analyticsPick}
+                                view={pickIsCard ? analyticsPick : cardUnderTable(analyticsPick) ?? undefined}
+                                data={businessStats.data}
+                                // Until the first answer the report is still on its way, not missing.
+                                loading={businessStats.loading || !businessStats.loaded}
+                                onRefresh={businessStats.refresh}
+                                channelSaving={businessStats.channelSaving}
+                                channelErrors={businessStats.channelErrors}
+                                channelSaveError={businessStats.channelSaveError}
+                                onSaveChannelCell={businessStats.saveChannelCell}
+                                onRevertChannelRow={businessStats.revertChannelRow}
+                                onDismissChannelSaveError={businessStats.clearChannelSaveError}
+                            />
+                        </Box>
                     )}
                     {mode === "Delivery" && (
                         <DeliveryTab

@@ -173,24 +173,3 @@ export function formatChange(change: Change | null): string {
     const arrow = change.direction === "up" ? "▲" : "▼";
     return `${arrow} ${Math.abs(change.amount).toFixed(1)}${change.inPoints ? " pt" : "%"}`;
 }
-
-function csvCell(text: string): string {
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-/** The table as CSV: each month's value followed by its change from the month before. */
-export function overviewCsv(rows: OverviewRow[], months: string[], def: MetricDef): string {
-    const plain = (value: number | null): string => value === null ? "" : value.toFixed(def.decimals);
-    const header = [def.heading, ...months.flatMap(m => [m, `${m} change`])];
-    const withTotal = rows.some(r => r.total !== null);
-    const withShare = rows.some(r => r.share !== null);
-    if (withTotal) header.push(def.additive ? "Total" : "Average");
-    if (withShare) header.push("Share %");
-    const lines = rows.map(row => {
-        const line = [row.name, ...row.cells.flatMap(c => [plain(c.value), formatChange(c.change)])];
-        if (withTotal) line.push(plain(row.total));
-        if (withShare) line.push(row.share === null ? "" : row.share.toFixed(1));
-        return line;
-    });
-    return [header, ...lines].map(line => line.map(csvCell).join(",")).join("\n");
-}

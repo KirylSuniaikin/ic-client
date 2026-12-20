@@ -1,11 +1,18 @@
+/** How long the object URL outlives the click: Safari reads it after click() returns. */
+export const DOWNLOAD_URL_LIFETIME_MS = 60_000;
+
 export function downloadBlob(blob: Blob, filename: string): void {
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;
     link.download = filename;
+    link.rel = "noopener";
+    link.style.display = "none";
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
-    // Object URLs are heap that never frees itself; on an all-day tablet shift these add up.
-    URL.revokeObjectURL(objectUrl);
+    link.remove();
+    // Revoking right after click() cancels the download in Safari, which starts it asynchronously.
+    // Still revoked in the end: object URLs are heap that never frees itself, and on an all-day
+    // tablet shift these add up.
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), DOWNLOAD_URL_LIFETIME_MS);
 }

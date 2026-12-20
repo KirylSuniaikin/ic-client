@@ -95,7 +95,7 @@ describe("StatisticsComponent", () => {
     // Business Stats is the consolidated company P&L, owner withdrawals included, and has no branch
     // dimension -- so it is OWNER-only, mirroring the SecurityConfig matcher. These assertions are
     // about the tab STRIP: a role that must not see it must not be offered it.
-    describe("Business tab visibility", () => {
+    describe("Analytics (Business) tab visibility", () => {
         beforeEach(() => {
             jest.mocked(getBusinessBranchMonths).mockResolvedValue({
                 months: [], previousMonth: "2026-01", branches: [], allTime: {orders: 0, grossRevenue: 0, since: null},
@@ -103,38 +103,38 @@ describe("StatisticsComponent", () => {
             jest.mocked(getBusinessStats).mockReturnValue(new Promise(() => undefined));
         });
 
-        it("offers the Business tab to an OWNER", () => {
+        it("offers the Analytics tab to an OWNER", () => {
             renderAs(StaffRoles.OWNER);
 
-            expect(screen.queryByRole("tab", { name: "Business" })).toBeTruthy();
+            expect(screen.queryByRole("tab", { name: "Analytics" })).toBeTruthy();
         });
 
-        it("hides the Business tab from a SUPER_MANAGER, who sees every other tab", () => {
+        it("hides the Analytics tab from a SUPER_MANAGER, who sees every other tab", () => {
             // The load-bearing case: city-level access reaches Performance and Shifts, so this is
             // what proves the gate is OWNER-only rather than just "not a cook".
             renderAs(StaffRoles.SUPER_MANAGER);
 
-            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Analytics" })).toBeNull();
             expect(screen.queryByRole("tab", { name: "Dashboard" })).toBeTruthy();
         });
 
-        it("hides the Business tab from a MANAGER", () => {
+        it("hides the Analytics tab from a MANAGER", () => {
             renderAs(StaffRoles.MANAGER);
 
-            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Analytics" })).toBeNull();
         });
 
-        it("hides the Business tab from a COOK", () => {
+        it("hides the Analytics tab from a COOK", () => {
             renderAs(StaffRoles.COOK);
 
-            expect(screen.queryByRole("tab", { name: "Business" })).toBeNull();
+            expect(screen.queryByRole("tab", { name: "Analytics" })).toBeNull();
         });
 
-        it("shows no branch control and no date-range button on Business", async () => {
+        it("shows no branch control and no date-range button on Analytics", async () => {
             // Business level by design: a branch selector here would be a lie, and the day-grained
             // range picker is the wrong instrument for a monthly report.
             renderAs(StaffRoles.OWNER);
-            await switchTab("Business");
+            await switchTab("Analytics");
 
             expect(screen.queryByRole("combobox")).toBeNull();
             const today = formatStatDate(new Date());

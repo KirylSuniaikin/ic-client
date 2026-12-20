@@ -268,6 +268,14 @@ export type BusinessStatsResponse = {
     writeOffs: WriteOffReport;
 };
 
+// GET /api/business-stats/notice-dismissals: an info notice hidden for every owner. The notice
+// stays hidden while its number is no higher than `count`.
+export type NoticeDismissal = {
+    key: string;
+    count: number;
+    dismissedAt: string;
+};
+
 // Mirrors backend BranchMonthsResponse (GET /api/business-stats/branches): the Business overview.
 export type BranchMonthCell = {
     period: string;          // yyyy-MM
