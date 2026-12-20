@@ -85,6 +85,7 @@ import type {
     HireStaffRequest,
     HiredStaffTO,
     CreatedWorkstationTO,
+    WorkstationLoginCodeTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -227,6 +228,7 @@ export const createWorkstation = jest.fn<Promise<CreatedWorkstationTO>, [CreateW
 export const hireStaff = jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>();
 export const getStaffAdminList = jest.fn<Promise<StaffAdminTO[]>, [string?]>();
 export const resetStaffPassword = jest.fn<Promise<void>, [number, string]>();
+export const resetWorkstationLoginCode = jest.fn<Promise<WorkstationLoginCodeTO>, [number]>();
 export const setStaffEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>();
 export const setStaffBranch = jest.fn<Promise<StaffAdminTO>, [number, string]>();
 export const getCurrentStaff = jest.fn<Promise<CurrentStaffTO>, []>();

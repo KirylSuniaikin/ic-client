@@ -52,10 +52,15 @@ function passwordInput(container: HTMLElement): HTMLInputElement {
     return input;
 }
 
+// Six digits, so it is accepted by the Workstation code field as well as the Personal password field.
 function fillAndSubmitLogin(container: HTMLElement): void {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "casey" } });
-    fireEvent.change(passwordInput(container), { target: { value: "secret" } });
+    fireEvent.change(passwordInput(container), { target: { value: "042195" } });
     fireEvent.click(screen.getByRole("button", { name: "Login" }));
+}
+
+function loginButton(): HTMLButtonElement {
+    return screen.getByRole("button", { name: "Login" }) as HTMLButtonElement;
 }
 
 // Unsigned, but structurally valid: jwtDecode only reads the payload segment.
@@ -293,6 +298,74 @@ describe("AuthPage", () => {
             const probe = screen.getByTestId("location-probe");
             expect(probe.getAttribute("data-pathname")).toBe("/admin");
             expect(probe.getAttribute("data-search")).toBe("");
+        });
+    });
+
+    describe("workstation login code", () => {
+        it("asks for a 6-digit numeric code instead of a password", () => {
+            localStorage.setItem("login_account_type", "WORKSTATION");
+            renderPage();
+
+            const input = screen.getByTestId("login-code-input") as HTMLInputElement;
+            expect(screen.getByText("6-digit code", { selector: "label *, label" })).not.toBeNull();
+            expect(input.getAttribute("inputmode")).toBe("numeric");
+            expect(input.getAttribute("pattern")).toBe("[0-9]*");
+            expect(input.getAttribute("maxlength")).toBe("6");
+            expect(input.getAttribute("autocomplete")).toBe("off");
+            expect(input.type).toBe("password");
+        });
+
+        it("drops anything that is not a digit and stops at six", () => {
+            localStorage.setItem("login_account_type", "WORKSTATION");
+            renderPage();
+            const input = screen.getByTestId("login-code-input") as HTMLInputElement;
+
+            fireEvent.change(input, { target: { value: "04a2-1 95789" } });
+
+            expect(input.value).toBe("042195");
+        });
+
+        it("keeps Login disabled until all six digits are in, then sends them as the password", async () => {
+            localStorage.setItem("login_account_type", "WORKSTATION");
+            mockLoginResponse(tokenWithRole("WORKSTATION"));
+            const { login } = renderPage();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "ws-saar-1" } });
+            const input = screen.getByTestId("login-code-input") as HTMLInputElement;
+
+            fireEvent.change(input, { target: { value: "04219" } });
+            expect(loginButton().disabled).toBe(true);
+            fireEvent.change(input, { target: { value: "042195" } });
+            expect(loginButton().disabled).toBe(false);
+            fireEvent.click(loginButton());
+
+            await waitFor(() => expect(mockInitiateAuth).toHaveBeenCalledWith({ username: "ws-saar-1", password: "042195" }));
+            await waitFor(() => expect(login).toHaveBeenCalled());
+        });
+
+        it("keeps the free-text password field for a Personal account", () => {
+            localStorage.setItem("login_account_type", "PERSONAL");
+            const { container } = renderPage();
+
+            expect(screen.queryByTestId("login-code-input")).toBeNull();
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "casey" } });
+            fireEvent.change(passwordInput(container), { target: { value: "s3cret pass!" } });
+
+            expect(passwordInput(container).value).toBe("s3cret pass!");
+            expect(loginButton().disabled).toBe(false);
+        });
+
+        it("shows the server's message when sign-in is throttled", async () => {
+            localStorage.setItem("login_account_type", "WORKSTATION");
+            mockInitiateAuth.mockImplementation(async () => new Response(
+                JSON.stringify({ message: "Too many sign-in attempts. Try again later." }),
+                { status: 429, headers: { "Retry-After": "900" } },
+            ));
+            const { container, login } = renderPage();
+
+            fillAndSubmitLogin(container);
+
+            expect(await screen.findByText("Too many sign-in attempts. Try again later.")).not.toBeNull();
+            expect(login).not.toHaveBeenCalled();
         });
     });
 

@@ -47,6 +47,7 @@ import {
     updateComponentCost,
     createVendor,
     createWorkstation,
+    resetWorkstationLoginCode,
     fetchMyMonthHours,
     getMyShiftReports,
     ensureMyCurrentShiftReport,
@@ -330,7 +331,7 @@ describe("getCurrentStaff", () => {
 // ── workstation + own-scope endpoints ─────────────────────────────────────────
 
 function workstationResponse(): Response {
-    const created: CreatedWorkstationTO = { id: 9, username: "ws-1-1", fullName: null, role: StaffRoles.WORKSTATION, pricePerHour: null, cprNumber: null, branchId: "b1" };
+    const created: CreatedWorkstationTO = { id: 9, username: "ws-1-1", fullName: null, role: StaffRoles.WORKSTATION, pricePerHour: null, cprNumber: null, branchId: "b1", loginCode: "042195" };
     return new Response(JSON.stringify(created), { status: 201, headers: { "Content-Type": "application/json" } });
 }
 
@@ -342,19 +343,40 @@ describe("createWorkstation", () => {
     it("POSTs the request to /staff/workstations and returns the created account", async () => {
         mockAuthFetch.mockResolvedValueOnce(workstationResponse());
 
-        const result = await createWorkstation({ password: "pw", branchId: "b1" });
+        const result = await createWorkstation({ branchId: "b1" });
 
         const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
         expect(url).toContain("/staff/workstations");
         expect(init.method).toBe("POST");
-        expect(JSON.parse(init.body as string)).toEqual({ password: "pw", branchId: "b1" });
+        expect(JSON.parse(init.body as string)).toEqual({ branchId: "b1" });
         expect(result.username).toBe("ws-1-1");
+        expect(result.loginCode).toBe("042195");
     });
 
     it("throws on a non-ok status", async () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
-        await expect(createWorkstation({ password: "pw" })).rejects.toThrow("403");
+        await expect(createWorkstation({})).rejects.toThrow("403");
+    });
+});
+
+describe("resetWorkstationLoginCode", () => {
+    it("PUTs to /staff/{id}/password with no body and returns the server's code", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson({ loginCode: "000731" }));
+
+        const result = await resetWorkstationLoginCode(9);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/staff/9/password");
+        expect(init.method).toBe("PUT");
+        expect(init.body).toBeUndefined();
+        expect(result.loginCode).toBe("000731");
+    });
+
+    it("throws on a non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(resetWorkstationLoginCode(9)).rejects.toThrow("403");
     });
 });
 

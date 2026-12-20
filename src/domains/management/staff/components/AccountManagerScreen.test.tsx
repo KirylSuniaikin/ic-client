@@ -120,6 +120,7 @@ function staffAccountsValue(overrides: Partial<UseStaffAccountsResult> = {}): Us
         create: jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>(),
         createWorkstation: jest.fn<Promise<CreatedWorkstationTO>, [CreateWorkstationRequest]>(),
         resetPassword: jest.fn<Promise<void>, [number, string]>(),
+        resetWorkstationCode: jest.fn<Promise<string>, [number]>(),
         setEnabled: jest.fn<Promise<StaffAdminTO>, [number, boolean]>(),
         disconnectTelegram: jest.fn<Promise<StaffAdminTO>, [number]>(),
         changeBranch: jest.fn<Promise<StaffAdminTO>, [number, string]>(),

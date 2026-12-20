@@ -8,7 +8,6 @@ import { hasCityAccess } from "../../../auth/types";
 import ResponsiveSheet, { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
 import { BRAND_BUTTON_SX, ROUNDED_FIELD_SX, roundedMenuProps } from "../../_shared/components/roundedSelect";
 import type { IBranch } from "../../inventory/types";
-import { generatePassword } from "../utils/generatePassword";
 import CredentialsRevealPanel from "./CredentialsRevealPanel";
 import type { CreateWorkstationRequest, CreatedWorkstationTO } from "../types";
 
@@ -22,6 +21,8 @@ export interface CreateWorkstationDrawerProps {
 
 export const WORKSTATION_NAME_HELPER =
     "The login name is generated from the branch name when you create it (for example ws-saar-1). It will not change if the branch is renamed later.";
+export const WORKSTATION_CODE_HELPER =
+    "A 6-digit login code is generated for you and shown once, right after you create the workstation.";
 export const WORKSTATION_NAME_FIXED_NOTE =
     "This login name is fixed. It stays the same even if the branch is renamed.";
 
@@ -29,13 +30,12 @@ export default function CreateWorkstationDrawer({ open, onClose, create, default
     const { role } = useAuth();
     const cityAccess = hasCityAccess(role);
 
-    const [password, setPassword] = useState("");
     const [branches, setBranches] = useState<IBranch[]>([]);
     const [branchesLoaded, setBranchesLoaded] = useState(false);
     const [selectedBranchId, setSelectedBranchId] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
-    const [credentials, setCredentials] = useState<{ username: string; password: string } | null>(null);
+    const [credentials, setCredentials] = useState<{ username: string; loginCode: string } | null>(null);
 
     // Fetched here for the same reason HireStaffDrawer does: the ambient branch scope is not the
     // full list for a city-level caller.
@@ -59,10 +59,9 @@ export default function CreateWorkstationDrawer({ open, onClose, create, default
         setSelectedBranchId(String(seed.id));
     }, [cityAccess, branches, selectedBranchId, defaultBranchId]);
 
-    // One-time reveal: once dismissed nothing here keeps the plaintext password.
+    // One-time reveal: once dismissed nothing here keeps the plaintext code.
     useEffect(() => {
         if (open) return;
-        setPassword("");
         setSelectedBranchId("");
         setBranchesLoaded(false);
         setFormError(null);
@@ -70,17 +69,17 @@ export default function CreateWorkstationDrawer({ open, onClose, create, default
         setSubmitting(false);
     }, [open]);
 
-    const canSubmit = password.trim() !== "" && (!cityAccess || selectedBranchId !== "");
+    const canSubmit = !cityAccess || selectedBranchId !== "";
 
     const handleSubmit = async (): Promise<void> => {
         if (!canSubmit) return;
         setSubmitting(true);
         setFormError(null);
         // A MANAGER's own branch is used server-side regardless, so branchId is sent for city roles only.
-        const request: CreateWorkstationRequest = cityAccess ? { password, branchId: selectedBranchId } : { password };
+        const request: CreateWorkstationRequest = cityAccess ? { branchId: selectedBranchId } : {};
         try {
             const created = await create(request);
-            setCredentials({ username: created.username, password });
+            setCredentials({ username: created.username, loginCode: created.loginCode });
         } catch (err) {
             logger.error("Failed to create workstation:", err);
             setFormError(err instanceof Error ? err.message : "Failed to create workstation");
@@ -101,7 +100,8 @@ export default function CreateWorkstationDrawer({ open, onClose, create, default
                     <CredentialsRevealPanel
                         title="Workstation created 🎉"
                         username={credentials.username}
-                        password={credentials.password}
+                        password={credentials.loginCode}
+                        secretKind="loginCode"
                         telegramLink={null}
                         onDone={onClose}
                         testIdPrefix="create-workstation"
@@ -128,23 +128,12 @@ export default function CreateWorkstationDrawer({ open, onClose, create, default
                         {WORKSTATION_NAME_HELPER}
                     </Typography>
 
-                    <Box sx={{ display: "flex", gap: 1, mb: 2 }}>
-                        <TextField
-                            label="Password"
-                            fullWidth
-                            value={password}
-                            onChange={e => setPassword(e.target.value)}
-                            data-testid="create-workstation-password"
-                        />
-                        <Button
-                            variant="outlined"
-                            onClick={() => setPassword(generatePassword())}
-                            data-testid="create-workstation-generate-password"
-                            sx={{ borderRadius: "12px", whiteSpace: "nowrap", borderColor: "#d9d6cd", color: "#4a4f57" }}
-                        >
-                            Generate
-                        </Button>
-                    </Box>
+                    <Typography
+                        sx={{ mb: 2, fontSize: "0.85rem", color: "#6b7079" }}
+                        data-testid="create-workstation-code-helper"
+                    >
+                        {WORKSTATION_CODE_HELPER}
+                    </Typography>
 
                     {cityAccess && (
                         !branchesLoaded || branches.length > 0 ? (

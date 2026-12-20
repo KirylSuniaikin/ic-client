@@ -82,6 +82,7 @@ import type {
     HireStaffRequest,
     HiredStaffTO,
     CreatedWorkstationTO,
+    WorkstationLoginCodeTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -675,6 +676,17 @@ export async function resetStaffPassword(id: number, password: string): Promise<
         body: JSON.stringify({ password }),
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+// Same endpoint as resetStaffPassword, but for a WORKSTATION: no body goes up, and the server's
+// freshly generated 6-digit login code comes back -- the only time it is ever sent.
+export async function resetWorkstationLoginCode(id: number): Promise<WorkstationLoginCodeTO> {
+    const res = await authFetch(BASE_URL + `/staff/${id}/password`, {
+        method: "PUT",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
 }
 
 // Returns the updated row so the roster can reconcile in place; refetching would fight the

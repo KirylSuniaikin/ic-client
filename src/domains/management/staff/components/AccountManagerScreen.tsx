@@ -115,7 +115,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     // non-city role a one-element array, so this is the role gate for free. Same shape as
     // InventoryPage / CashRegisterPopup / HistoryComponent.
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
-    const { staff, loading, error, create, createWorkstation, resetPassword, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
+    const { staff, loading, error, create, createWorkstation, resetPassword, resetWorkstationCode, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
     const { scores, error: scoresError, refresh: refreshScores } = useRosterScores(scopedBranch.id);
 
     const [hireOpen, setHireOpen] = useState(false);
@@ -775,6 +775,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 target={resetTarget}
                 onClose={() => setResetTarget(null)}
                 resetPassword={resetPassword}
+                resetWorkstationCode={resetWorkstationCode}
             />
 
             <EditStaffDrawer

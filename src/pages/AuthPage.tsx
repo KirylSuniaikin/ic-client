@@ -14,6 +14,7 @@ import {MyTokenPayload, StaffRoles} from "../domains/auth/types";
 import {AccountType, readStoredAccountType, storeAccountType} from "../domains/auth/accountType";
 import {AccountTypeChooser} from "../domains/auth/components/AccountTypeChooser";
 import {AccountTypeHeader} from "../domains/auth/components/AccountTypeHeader";
+import {LOGIN_CODE_LENGTH, isCompleteLoginCode, sanitizeLoginCode} from "../domains/auth/loginCode";
 const brandRed = "#E44B4C";
 const brandRedHover = "#CC4344";
 const brandGray = "#f3f3f3";
@@ -35,6 +36,10 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
         fixedAccountType ? null : readStoredAccountType());
     const [mismatchMessage, setMismatchMessage] = useState('');
     const accountType: AccountType | null = fixedAccountType ?? chosenType;
+    // A workstation signs in with its server-generated 6-digit code, not a password. A workstation
+    // still on a pre-code password cannot type it here and needs a reset from Account Manager.
+    const isWorkstation = accountType === "WORKSTATION";
+    const secretReady = isWorkstation ? isCompleteLoginCode(password) : password.length > 0;
     const {login} = useAuth();
 
     const navigate = useNavigate();
@@ -216,14 +221,23 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                             />
 
                             <TextField
-                                label="Password"
+                                label={isWorkstation ? "6-digit code" : "Password"}
+                                helperText={isWorkstation ? "No code yet? Ask a manager to reset this workstation in Account Manager." : undefined}
                                 type={showPassword ? 'text' : 'password'}
                                 variant="outlined"
                                 fullWidth
                                 required
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                onChange={(e) => setPassword(isWorkstation ? sanitizeLoginCode(e.target.value) : e.target.value)}
                                 disabled={loading}
+                                inputProps={isWorkstation ? {
+                                    inputMode: "numeric",
+                                    pattern: "[0-9]*",
+                                    maxLength: LOGIN_CODE_LENGTH,
+                                    // Not "one-time-code": iOS would offer SMS codes, and this one never arrives by SMS.
+                                    autoComplete: "off",
+                                    "data-testid": "login-code-input",
+                                } : undefined}
                                 InputProps={{
                                     endAdornment: (
                                         <InputAdornment position="end">
@@ -243,7 +257,7 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                                 variant="contained"
                                 size="large"
                                 fullWidth
-                                disabled={loading || username.length === 0 || password.length === 0}
+                                disabled={loading || username.length === 0 || !secretReady}
                                 sx={{
                                     mt: 2,
                                     py: 1.8,

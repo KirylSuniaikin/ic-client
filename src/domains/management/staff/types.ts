@@ -101,16 +101,24 @@ export function getHireableRoles(role: StaffRoles | null): StaffRoles[] {
 }
 
 // POST /api/staff/workstations. branchId is honoured for SUPER_MANAGER and OWNER only; a
-// MANAGER's own branch is used regardless.
+// MANAGER's own branch is used regardless. No password: the server generates the login code and
+// rejects any password sent with this request.
 export type CreateWorkstationRequest = {
-    password: string;
     branchId?: string | null;
 };
 
 // A workstation has no person behind it, so name and rate are always null (task-spec §5.3).
+// loginCode is the 6-digit code the tablet signs in with -- returned this once, never again.
 export type CreatedWorkstationTO = Omit<HiredStaffTO, 'fullName' | 'pricePerHour'> & {
     fullName: null;
     pricePerHour: null;
+    loginCode: string;
+};
+
+// PUT /api/staff/{id}/password on a WORKSTATION (sent with no body): the server generates a new
+// 6-digit code and this is the only response that ever carries it.
+export type WorkstationLoginCodeTO = {
+    loginCode: string;
 };
 
 // PUT /api/staff/{id}/password. The plaintext is generated here and travels once, to be hashed;

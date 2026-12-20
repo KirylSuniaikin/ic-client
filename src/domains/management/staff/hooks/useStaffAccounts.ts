@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { logger } from "../../../../shared/utils/logger";
-import { createWorkstation, disconnectStaffTelegram, getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
+import { createWorkstation, disconnectStaffTelegram, getStaffAdminList, hireStaff, resetStaffPassword, resetWorkstationLoginCode, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
 import type { CreateWorkstationRequest, CreatedWorkstationTO, HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
 
 export interface UseStaffAccountsResult {
@@ -10,6 +10,8 @@ export interface UseStaffAccountsResult {
     create: (request: HireStaffRequest) => Promise<HiredStaffTO>;
     createWorkstation: (request: CreateWorkstationRequest) => Promise<CreatedWorkstationTO>;
     resetPassword: (id: number, password: string) => Promise<void>;
+    /** Resolves to the new 6-digit code -- the only time the client ever sees it. */
+    resetWorkstationCode: (id: number) => Promise<string>;
     setEnabled: (id: number, enabled: boolean) => Promise<StaffAdminTO>;
     disconnectTelegram: (id: number) => Promise<StaffAdminTO>;
     changeBranch: (id: number, branchId: string) => Promise<StaffAdminTO>;
@@ -106,6 +108,11 @@ export function useStaffAccounts(branchId?: string): UseStaffAccountsResult {
         await resetStaffPassword(id, password);
     }, []);
 
+    const resetWorkstationCode = useCallback(async (id: number): Promise<string> => {
+        const { loginCode } = await resetWorkstationLoginCode(id);
+        return loginCode;
+    }, []);
+
     // Writes back the row the server returned rather than flipping the flag locally, so a
     // rejected request leaves the roster untouched instead of showing a state that never landed.
     const setEnabled = useCallback(async (id: number, enabled: boolean): Promise<StaffAdminTO> => {
@@ -154,5 +161,5 @@ export function useStaffAccounts(branchId?: string): UseStaffAccountsResult {
 
     const refresh = useCallback((): void => setRefreshToken(prev => prev + 1), []);
 
-    return { staff, loading, error, create, createWorkstation: createWorkstationAccount, resetPassword, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails, refresh };
+    return { staff, loading, error, create, createWorkstation: createWorkstationAccount, resetPassword, resetWorkstationCode, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails, refresh };
 }

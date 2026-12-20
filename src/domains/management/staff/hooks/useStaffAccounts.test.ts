@@ -140,7 +140,7 @@ describe("useStaffAccounts", () => {
         mockGetStaffAdminList.mockResolvedValue([makeStaff()]);
         const created: CreatedWorkstationTO = {
             id: 5, username: "ws-branch3-1", fullName: null, role: StaffRoles.WORKSTATION,
-            pricePerHour: null, cprNumber: null, branchId: "branch-1",
+            pricePerHour: null, cprNumber: null, branchId: "branch-1", loginCode: "042195",
         };
         mockCreateWorkstation.mockResolvedValue(created);
 
@@ -148,10 +148,10 @@ describe("useStaffAccounts", () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         await act(async () => {
-            await result.current.createWorkstation({ password: "pw", branchId: "branch-1" });
+            await result.current.createWorkstation({ branchId: "branch-1" });
         });
 
-        expect(mockCreateWorkstation).toHaveBeenCalledWith({ password: "pw", branchId: "branch-1" });
+        expect(mockCreateWorkstation).toHaveBeenCalledWith({ branchId: "branch-1" });
         expect(result.current.staff[1]).toMatchObject({ id: 5, username: "ws-branch3-1", role: StaffRoles.WORKSTATION, enabled: true });
     });
 
@@ -159,14 +159,14 @@ describe("useStaffAccounts", () => {
         mockGetStaffAdminList.mockResolvedValue([makeStaff()]);
         mockCreateWorkstation.mockResolvedValue({
             id: 6, username: "ws-seef-1", fullName: null, role: StaffRoles.WORKSTATION,
-            pricePerHour: null, cprNumber: null, branchId: "branch-2",
+            pricePerHour: null, cprNumber: null, branchId: "branch-2", loginCode: "000007",
         });
 
         const { result } = renderHook(() => useStaffAccounts("branch-1"));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         await act(async () => {
-            await result.current.createWorkstation({ password: "pw", branchId: "branch-2" });
+            await result.current.createWorkstation({ branchId: "branch-2" });
         });
 
         expect(result.current.staff).toEqual([makeStaff()]);
@@ -180,7 +180,7 @@ describe("useStaffAccounts", () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         await expect(act(async () => {
-            await result.current.createWorkstation({ password: "pw" });
+            await result.current.createWorkstation({});
         })).rejects.toThrow("HTTP 409");
         expect(result.current.staff).toEqual([makeStaff()]);
     });

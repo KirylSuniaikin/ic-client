@@ -1,12 +1,13 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
-import { Alert, Box, Button, Stack, TextField } from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import ResponsiveSheet from "../../_shared/components/ResponsiveSheet";
 import { BRAND_BUTTON_SX, NEUTRAL_BUTTON_SX } from "../../_shared/components/roundedSelect";
 import { logger } from "../../../../shared/utils/logger";
 import { shortStaffName, staffDisplayName } from "../../../../shared/utils/staffName";
 import { generatePassword } from "../utils/generatePassword";
 import type { StaffAdminTO } from "../types";
+import { StaffRoles } from "../../../auth/types";
 import CredentialsRevealPanel from "./CredentialsRevealPanel";
 
 
@@ -15,6 +16,8 @@ export interface ResetPasswordDrawerProps {
     target: StaffAdminTO | null;
     onClose: () => void;
     resetPassword: (id: number, password: string) => Promise<void>;
+    /** Workstations only: the server generates the new 6-digit code and this resolves to it. */
+    resetWorkstationCode: (id: number) => Promise<string>;
 }
 
 export default function ResetPasswordDrawer({
@@ -22,7 +25,10 @@ export default function ResetPasswordDrawer({
     target,
     onClose,
     resetPassword,
+    resetWorkstationCode,
 }: ResetPasswordDrawerProps): React.JSX.Element {
+    // A workstation never gets a typed password: its 6-digit code is generated server-side.
+    const isWorkstation = target?.role === StaffRoles.WORKSTATION;
     const [password, setPassword] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
@@ -31,8 +37,8 @@ export default function ResetPasswordDrawer({
     // Seeded on open: unlike hire, where the manager is filling five fields anyway, a reset has
     // exactly one input and the generated value is the answer almost every time.
     useEffect(() => {
-        if (open) setPassword(generatePassword());
-    }, [open]);
+        if (open && !isWorkstation) setPassword(generatePassword());
+    }, [open, isWorkstation]);
 
     // One-time reveal: once dismissed, nothing here still holds the plaintext.
     useEffect(() => {
@@ -44,11 +50,16 @@ export default function ResetPasswordDrawer({
     }, [open]);
 
     const handleSubmit = async (): Promise<void> => {
-        if (!target || password.trim() === "") return;
+        if (!target || (!isWorkstation && password.trim() === "")) return;
         setSubmitting(true);
         setFormError(null);
         try {
-            await resetPassword(target.id, password);
+            if (isWorkstation) {
+                // The code lives only in this drawer's state; the close effect wipes it.
+                setPassword(await resetWorkstationCode(target.id));
+            } else {
+                await resetPassword(target.id, password);
+            }
             setRevealed(true);
         } catch (err) {
             logger.error("Failed to reset staff password:", err);
@@ -63,15 +74,16 @@ export default function ResetPasswordDrawer({
         <ResponsiveSheet
             open={open}
             onClose={onClose}
-            title={revealed ? undefined : "Reset password"}
+            title={revealed ? undefined : isWorkstation ? "New login code" : "Reset password"}
             subtitle={revealed ? undefined : `${target ? shortStaffName(staffDisplayName(target)) : undefined} (${target?.username})`}
             testId="reset-password-drawer"
         >
             {revealed && target ? (
                 <CredentialsRevealPanel
-                    title="Password reset"
+                    title={isWorkstation ? "New login code" : "Password reset"}
                     username={target.username}
                     password={password}
+                    secretKind={isWorkstation ? "loginCode" : "password"}
                     onDone={onClose}
                     testIdPrefix="reset-password"
                 />
@@ -83,42 +95,53 @@ export default function ResetPasswordDrawer({
                         </Alert>
                     )}
 
-                    <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-                        <TextField
-                            label="New password"
-                            fullWidth
-                            value={password}
-                            onChange={e => setPassword(e.target.value)}
-                            data-testid="reset-password-field"
-                        />
-                        <Button
-                            variant="outlined"
-                            onClick={() => setPassword(generatePassword())}
-                            sx={{ whiteSpace: "nowrap", borderRadius: "12px", borderColor: "#d9d6cd", color: "#4a4f57" }}
-                            data-testid="reset-password-generate"
+                    {isWorkstation ? (
+                        <Typography
+                            sx={{ mb: 2, fontSize: "0.9rem", color: "#4a4f57" }}
+                            data-testid="reset-password-code-helper"
                         >
-                            Generate
-                        </Button>
-                    </Stack>
+                            A new 6-digit login code will be generated and shown once. The old code
+                            stops working straight away.
+                        </Typography>
+                    ) : (
+                        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+                            <TextField
+                                label="New password"
+                                fullWidth
+                                value={password}
+                                onChange={e => setPassword(e.target.value)}
+                                data-testid="reset-password-field"
+                            />
+                            <Button
+                                variant="outlined"
+                                onClick={() => setPassword(generatePassword())}
+                                sx={{ whiteSpace: "nowrap", borderRadius: "12px", borderColor: "#d9d6cd", color: "#4a4f57" }}
+                                data-testid="reset-password-generate"
+                            >
+                                Generate
+                            </Button>
+                        </Stack>
+                    )}
 
                     {/* Says the true thing: there is no passwordChangedAt and no revocation
                         list, so a token issued before this reset keeps working until it
                         expires. Deactivation is the action that cuts access immediately. */}
                     <Alert severity="info" sx={{ mb: 2.5 }}>
-                        Resetting does not sign this person out. To end their current session,
-                        deactivate the account.
+                        {isWorkstation
+                            ? "Tablets that are already signed in stay signed in. To sign them out, deactivate the workstation."
+                            : "Resetting does not sign this person out. To end their current session, deactivate the account."}
                     </Alert>
 
                     <Button
                         fullWidth
                         variant="contained"
                         disableElevation
-                        disabled={submitting || password.trim() === ""}
+                        disabled={submitting || (!isWorkstation && password.trim() === "")}
                         onClick={() => { void handleSubmit(); }}
                         sx={{ ...BRAND_BUTTON_SX, mb: 1 }}
                         data-testid="reset-password-submit"
                     >
-                        Reset password
+                        {isWorkstation ? "Generate new code" : "Reset password"}
                     </Button>
                     <Button
                         fullWidth
