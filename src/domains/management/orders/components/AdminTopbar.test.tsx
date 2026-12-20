@@ -1,16 +1,31 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import AdminTopbar from "./AdminTopbar";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import { fetchMyDiscipline, fetchMyWorkSummary } from "../../../../shared/api/management";
+import { useKeetaStoreState } from "../../keeta/store/useKeetaStoreState";
+import { makeStore } from "../../keeta/keetaFixtures.testutil";
+import { ThemeProvider } from "@mui/material/styles";
+import baseTheme from "../../../../shared/utils/theme";
+import { emotionRulesFor } from "../../couriers/components/emotionRules.testutil";
+// The Keeta pill words itself from the keetaAdmin namespace.
+import "../../../../shared/i18n";
 
 // AdminTopbar calls updateWorkload (public.ts) from its own Workload <Select>; mocked so no
 // unhandled network call happens if a test interacts with it (none of the tests below do).
 jest.mock("../../../../shared/api/public");
 // The identity block opens MyProfileDrawer, which reads the discipline API; mocked so no call is made.
 jest.mock("../../../../shared/api/management");
+// The pill's shop list and its STOMP topic: mocked so the bar reads no network and each test sets the shops.
+jest.mock("../../keeta/store/useKeetaStoreState");
+
+const mockUseKeetaStoreState = jest.mocked(useKeetaStoreState);
+
+beforeEach(() => {
+    mockUseKeetaStoreState.mockReturnValue({ shops: [], replaceShop: jest.fn() });
+});
 
 const selectedBranch: IBranch = { id: "1", externalId: "ext-1", branchNo: 1, branchName: "Test Branch", locale: "en", latitude: null, longitude: null };
 
@@ -28,7 +43,13 @@ const MANAGER_ONLY_LABELS = [
 
 const SHARED_LABELS = ["Order History", "Logout"];
 
-function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "orders"): void {
+function renderTopbar(
+    role: StaffRoles | null,
+    activeTab: "orders" | "board" = "orders",
+    onAggregatorsOpen: () => void = jest.fn(),
+    onMenuEditorOpen: () => void = jest.fn(),
+    wrapper?: React.JSXElementConstructor<{ children: React.ReactNode }>
+): void {
     render(
         <AdminTopbar
             onOpenHistory={jest.fn()}
@@ -54,14 +75,38 @@ function renderTopbar(role: StaffRoles | null, activeTab: "orders" | "board" = "
             onAccountingOpen={jest.fn()}
             onAccountManagerOpen={jest.fn()}
             onWriteOffsOpen={jest.fn()}
+            onMenuEditorOpen={onMenuEditorOpen}
+            onAggregatorsOpen={onAggregatorsOpen}
             onCourierDispatcherOpen={jest.fn()}
             activeTab={activeTab}
             onSwitchSurface={jest.fn()}
             role={role}
             logout={jest.fn()}
             userName="Test User"
-        />
+        />,
+        { wrapper }
     );
+}
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The declarations of the element's own emotion rule (no :hover / nested selector), the last one of each property winning. */
+function ownDeclarations(element: Element): Map<string, string> {
+    const css = emotionRulesFor(element);
+    const declarations = new Map<string, string>();
+    Array.from(element.classList)
+        .filter(name => name.startsWith("css-"))
+        .forEach(name => {
+            const rule = new RegExp(`(?:^|\\} )\\.${escapeRegExp(name)} \\{([^}]*)\\}`).exec(css);
+            if (rule === null) return;
+            rule[1].split(";").forEach(declaration => {
+                const colon = declaration.indexOf(":");
+                if (colon > 0) declarations.set(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
+            });
+        });
+    return declarations;
 }
 
 function openMenu(): void {
@@ -328,5 +373,191 @@ describe("AdminTopbar — My profile button", () => {
 
         expect(screen.getByLabelText("My profile")).toBe(screen.getByTestId("admin-topbar-profile-button"));
         expect(screen.getByTestId("admin-topbar-user").textContent).toBe("Test User");
+    });
+});
+
+// The nav rows are built from the handlers AdminTopbar forwards, so a handler dropped on the way would
+// leave the Aggregators row visible and dead. adminNavItems.test.tsx covers the row; this covers the wiring.
+describe("AdminTopbar — Channels nav row", () => {
+    it("calls onAggregatorsOpen when an OWNER taps Channels in the nav drawer", () => {
+        const onAggregatorsOpen = jest.fn();
+        renderTopbar(StaffRoles.OWNER, "orders", onAggregatorsOpen);
+        openMenu();
+
+        fireEvent.click(screen.getByText("Channels"));
+
+        expect(onAggregatorsOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it("calls onMenuEditorOpen when an OWNER taps Menu in the nav drawer", () => {
+        const onMenuEditorOpen = jest.fn();
+        renderTopbar(StaffRoles.OWNER, "orders", jest.fn(), onMenuEditorOpen);
+        openMenu();
+
+        fireEvent.click(screen.getByText("Menu"));
+
+        expect(onMenuEditorOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        "shows no Channels row in the nav drawer for role %s",
+        role => {
+            renderTopbar(role);
+            openMenu();
+
+            expect(screen.queryByText("Channels")).toBeNull();
+            expect(screen.queryByText("Menu")).toBeNull();
+            expect(screen.queryByText("Keeta")).toBeNull();
+        }
+    );
+});
+
+// Keeta's open/closed state is a small pill per shop in the bar, from md up (KeetaStorePills has its own tests).
+describe("AdminTopbar — Keeta store pill", () => {
+    const OPEN_SHOP = makeStore().state;
+
+    beforeEach(() => {
+        mockUseKeetaStoreState.mockReset();
+        // Like the real hook, a null branch lists nothing.
+        mockUseKeetaStoreState.mockImplementation(branchId => ({
+            shops: branchId === null ? [] : [OPEN_SHOP],
+            replaceShop: jest.fn(),
+        }));
+    });
+
+    afterEach(() => {
+        // A leftover stub would flip every later test in this file to the wide layout.
+        Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    // jsdom implements no matchMedia, so useMediaQuery reads false unless stubbed (GroupSheet.test.tsx convention).
+    function stubMatchMedia(matches: boolean): void {
+        Object.defineProperty(window, "matchMedia", {
+            writable: true,
+            configurable: true,
+            value: (query: string) => ({
+                matches,
+                media: query,
+                onchange: null,
+                addListener: (): void => {},
+                removeListener: (): void => {},
+                addEventListener: (): void => {},
+                removeEventListener: (): void => {},
+                dispatchEvent: (): boolean => false,
+            }),
+        });
+    }
+
+    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "shows the Keeta pill on a wide screen for role %s",
+        role => {
+            stubMatchMedia(true);
+            renderTopbar(role);
+
+            expect(screen.getByTestId("keeta-store-pill-101").getAttribute("data-tone")).toBe("open");
+        }
+    );
+
+    it.each([StaffRoles.REVIEWER, null])("shows no Keeta pill for role %s", role => {
+        stubMatchMedia(true);
+        renderTopbar(role);
+
+        expect(screen.queryByTestId("keeta-store-pills")).toBeNull();
+        expect(mockUseKeetaStoreState).not.toHaveBeenCalledWith(expect.any(String));
+    });
+
+    it("shows no Keeta pill and reads no shops on a phone", () => {
+        stubMatchMedia(false);
+        renderTopbar(StaffRoles.MANAGER);
+
+        expect(screen.queryByTestId("keeta-store-pills")).toBeNull();
+        expect(mockUseKeetaStoreState).toHaveBeenCalledWith(null);
+        expect(mockUseKeetaStoreState).not.toHaveBeenCalledWith(expect.any(String));
+    });
+
+    it("asks for the shops of the selected branch", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.MANAGER);
+
+        expect(mockUseKeetaStoreState).toHaveBeenLastCalledWith("1");
+    });
+
+    it("shows the pill on the board tab too", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.MANAGER, "board");
+
+        expect(screen.getByTestId("keeta-store-pill-101")).toBeTruthy();
+    });
+
+    it("sizes the Keeta pill like the Branch and Workload selects", () => {
+        stubMatchMedia(true);
+        // The app's theme, so body1 resolves to the same font size for the pill as for the selects.
+        const Themed = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
+            <ThemeProvider theme={baseTheme}>{children}</ThemeProvider>
+        );
+        renderTopbar(StaffRoles.OWNER, "orders", jest.fn(), jest.fn(), Themed);
+
+        const pill = ownDeclarations(screen.getByTestId("keeta-store-pill-101"));
+        const comboboxes = screen.getAllByRole("combobox");
+        const selectRoots = comboboxes.map(combobox => {
+            const root = combobox.closest(".MuiOutlinedInput-root");
+            if (root === null) throw new Error("combobox is not inside an outlined input");
+            return ownDeclarations(root);
+        });
+
+        expect(selectRoots).toHaveLength(2);
+        selectRoots.forEach(select => {
+            ["border-radius", "font-size", "font-weight"].forEach(property => {
+                expect([property, select.get(property)]).not.toEqual([property, undefined]);
+                expect([property, pill.get(property)]).toEqual([property, select.get(property)]);
+            });
+        });
+        // The pill's height is 1px + 1.4375em + 8.5px; pin the select metrics it is derived from, so a MUI
+        // change to the small input's inset fails here instead of silently unlevelling the pill.
+        comboboxes.forEach(combobox => {
+            const input = ownDeclarations(combobox);
+            expect([input.get("padding"), input.get("padding-top"), input.get("height")]).toEqual([
+                "8.5px 14px",
+                "1px",
+                "1.4375em",
+            ]);
+        });
+        expect(pill.get("height")).toBe("calc(1.4375em + 9.5px)");
+    });
+
+    it("keeps the Branch and Workload selects at their 9999px radius and weight 500", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.OWNER);
+
+        const selectRoots = screen.getAllByRole("combobox").map(combobox => {
+            const root = combobox.closest(".MuiOutlinedInput-root");
+            if (root === null) throw new Error("combobox is not inside an outlined input");
+            return ownDeclarations(root);
+        });
+
+        expect(selectRoots).toHaveLength(2);
+        selectRoots.forEach(select => {
+            expect([select.get("border-radius"), select.get("font-weight")]).toEqual(["9999px", "500"]);
+        });
+    });
+
+    it("keeps the pill at the select height next to the menu button on the board tab", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.MANAGER, "board");
+
+        expect(screen.queryAllByRole("combobox")).toHaveLength(0);
+        expect(ownDeclarations(screen.getByTestId("keeta-store-pill-101")).get("height")).toBe("calc(1.4375em + 9.5px)");
+    });
+
+    it("leaves the round menu button at its own 40 px, not the pill height", () => {
+        stubMatchMedia(true);
+        renderTopbar(StaffRoles.OWNER);
+
+        const menuButton = screen.getByTestId("MenuIcon").closest("button");
+        if (menuButton === null) throw new Error("MenuIcon is not inside a button");
+        const button = ownDeclarations(menuButton);
+
+        expect(button.get("height")).toBe("40px");
+        expect(button.get("border-radius")).toBe("999px");
     });
 });

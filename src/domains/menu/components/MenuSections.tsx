@@ -4,11 +4,25 @@ import { Box } from "@mui/material";
 import SectionRow from "./SectionRow";
 import type { CartItem, MenuItem } from '../types';
 import type { GroupWithCategory } from './MenuItemCardHorizontal';
-import type { CategoryGroups } from '../../../shared/utils/menuUtils';
-import {is} from "date-fns/locale";
+import type { MenuSectionModel } from '../../../shared/utils/menuUtils';
+import { useLocalizedItem } from "../../../shared/hooks/useLocalizedItem";
+
+// The 8 built-in categories keep their `menu` namespace titles; any other category is titled from
+// the snapshot, so a custom category never needs a locale key. A Map, not an object literal: the
+// owner types category names, and a name like "constructor" must not hit Object.prototype.
+const BUILT_IN_SECTION_TITLE_KEYS: ReadonlyMap<string, string> = new Map([
+    ["Ramadan", "sections.ramadanOffers"],
+    ["Baguette Pizzas", "sections.baguettePizzas"],
+    ["Brick Pizzas", "sections.detroitBrickPizzas"],
+    ["Combo Deals", "sections.comboDeals"],
+    ["Pizzas", "sections.pizzas"],
+    ["Sides", "sections.sides"],
+    ["Sauces", "sections.sauces"],
+    ["Beverages", "sections.beverages"],
+]);
 
 interface MenuSectionsProps {
-    groups: CategoryGroups;
+    sections: MenuSectionModel[];
     handleOpenPopup: (group: GroupWithCategory, item?: MenuItem) => void;
     handleRemoveItemFromCart: (item: CartItem) => void;
     handleAddToCart: (item: CartItem) => void;
@@ -18,7 +32,7 @@ interface MenuSectionsProps {
 }
 
 export default function MenuSections({
-    groups,
+    sections,
     handleOpenPopup,
     handleRemoveItemFromCart,
     handleAddToCart,
@@ -27,37 +41,40 @@ export default function MenuSections({
     isAdmin,
 }: MenuSectionsProps): JSX.Element {
     const { t } = useTranslation("menu");
+    const { name: localizeName } = useLocalizedItem();
     const bestRef = useRef<HTMLDivElement | null>(null);
 
-    const sections = [
-        { title: t("sections.ramadanOffers"), items: groups.ramadan as GroupWithCategory[] },
-        { title: t("sections.bestsellers"), items: groups.bestsellers as GroupWithCategory[], isBestSellerBlock: true },
-        { title: t("sections.baguettePizzas"), items: groups.pizzaBaguettes as GroupWithCategory[] },
-        { title: t("sections.detroitBrickPizzas"), items: groups.brickPizzas as GroupWithCategory[] },
-        { title: t("sections.comboDeals"), items: groups.combos as GroupWithCategory[] },
-        { title: t("sections.pizzas"), items: groups.pizzas as GroupWithCategory[] },
-        { title: t("sections.sides"), items: groups.sides as GroupWithCategory[] },
-        { title: t("sections.sauces"), items: groups.sauces as GroupWithCategory[] },
-        { title: t("sections.beverages"), items: groups.beverages as GroupWithCategory[] },
-    ].filter(s => s.items.length > 0);
+    function titleOf(section: MenuSectionModel): string {
+        if (section.kind === "bestsellers") return t("sections.bestsellers");
+        const key = BUILT_IN_SECTION_TITLE_KEYS.get(section.name);
+        if (key) return t(key);
+        return section.category ? localizeName(section.category) : section.name;
+    }
 
     return (
         <Box sx={{ pt: 1.3, pb: 12 }}>
-            {sections.map((section, idx, arr) => (
-                <SectionRow
-                    key={section.title}
-                    section={section}
-                    idx={idx}
-                    isLast={idx === arr.length - 1}
-                    bestRef={section.isBestSellerBlock ? bestRef : null}
-                    handleOpenPopup={handleOpenPopup}
-                    handleRemoveItemFromCart={handleRemoveItemFromCart}
-                    handleAddToCart={handleAddToCart}
-                    handleChangeQuantity={handleChangeQuantity}
-                    cartItems={cartItems}
-                    isAdmin={isAdmin}
-                />
-            ))}
+            {sections.map((section, idx, arr) => {
+                const isBestSellerBlock = section.kind === "bestsellers";
+                return (
+                    <SectionRow
+                        key={section.key}
+                        section={{
+                            title: titleOf(section),
+                            items: section.groups,
+                            ...(isBestSellerBlock ? { isBestSellerBlock: true } : {}),
+                        }}
+                        idx={idx}
+                        isLast={idx === arr.length - 1}
+                        bestRef={isBestSellerBlock ? bestRef : null}
+                        handleOpenPopup={handleOpenPopup}
+                        handleRemoveItemFromCart={handleRemoveItemFromCart}
+                        handleAddToCart={handleAddToCart}
+                        handleChangeQuantity={handleChangeQuantity}
+                        cartItems={cartItems}
+                        isAdmin={isAdmin}
+                    />
+                );
+            })}
         </Box>
     );
 }

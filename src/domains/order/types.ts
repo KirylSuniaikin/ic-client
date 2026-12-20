@@ -1,4 +1,4 @@
-import type {MenuItem, ExtraIngr, Topping, Customization} from '../menu/types';
+import type {MenuItem, ExtraIngr, Topping, Customization, PublicMenuCategory} from '../menu/types';
 import type { WorkingHoursSchedule } from '../../shared/api/management';
 
 export class ItemsUnavailableError extends Error {
@@ -197,6 +197,8 @@ export type BaseAppInfoResponse = {
   isSDoughAvailable: boolean;
   userInfo: { name: string; phone: string } | null;
   workingHours?: WorkingHoursSchedule | null;
+  // Optional: older backends and cached responses lack it (the menu then falls back to the default order).
+  categories?: PublicMenuCategory[];
 };
 
 export type AdminBaseInfo = {
@@ -328,7 +330,8 @@ export type EditOrderRequest = {
 
 export type OrderHistoryFilter =
     | { type: 'orderId'; value: number }
-    | { type: 'externalId'; value: number }
+    // A string, not a number: Keeta's order id has 15 to 16 digits and can exceed 2^53, which a number would round.
+    | { type: 'externalId'; value: string }
     | { type: 'customerName'; value: string }
     | { type: 'orderNo'; value: string }
     | { type: 'phone'; value: string }

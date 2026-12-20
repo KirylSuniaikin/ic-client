@@ -102,10 +102,16 @@ async function fetchActiveOrders(branchId: string): Promise<Order[]> {
         ?? (response as unknown as Order[]);
 }
 
+/**
+ * @param isKeetaOpenApiOrder says whether an order arriving on the board is one the Keeta Open API feed
+ *        already shows staff (in its own intake panel, with its own sound). Such an order is still added
+ *        and printed, but does not raise this board's alert; without it every order does, as before.
+ */
 export function useAdminOrders(
     branchId: string | null,
     stopSound: () => void,
     enabled: boolean = true,
+    isKeetaOpenApiOrder?: (orderId: string) => boolean,
 ): UseAdminOrdersResult {
     const [orders, setOrders] = useState<Order[]>([]);
     const [alertOrder, setAlertOrder] = useState<Order | null>(null);
@@ -151,6 +157,8 @@ export function useAdminOrders(
 
     const stopSoundRef = useRef(stopSound);
     stopSoundRef.current = stopSound;
+    const isKeetaOpenApiOrderRef = useRef(isKeetaOpenApiOrder);
+    isKeetaOpenApiOrderRef.current = isKeetaOpenApiOrder;
     const alertOrderRef = useRef<Order | null>(null);
     alertOrderRef.current = alertOrder;
 
@@ -244,7 +252,7 @@ export function useAdminOrders(
                         if (suppressedIdsRef.current.has(id)) {
                             suppressedIdsRef.current.delete(id);
                             localStorage.setItem(SUPPRESS_KEY, JSON.stringify([...suppressedIdsRef.current]));
-                        } else {
+                        } else if (!isKeetaOpenApiOrderRef.current?.(id)) {
                             setAlertOrder(newOrder);
                         }
                     }
@@ -349,6 +357,9 @@ export function useAdminOrders(
                     const status = payload.status;
 
                     if (status === 'Picked Up') {
+                        setOrders(prev => prev.filter(o => getStringId(o) !== orderId));
+                    } else if (status === 'Delivered' && ordersRef.current.some(o => getStringId(o) === orderId && o.order_type === 'Keeta')) {
+                        // Keeta can report an order delivered without a pick-up before it.
                         setOrders(prev => prev.filter(o => getStringId(o) !== orderId));
                     } else {
                         setOrders(prev =>

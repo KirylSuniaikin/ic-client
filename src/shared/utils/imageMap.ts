@@ -35,6 +35,37 @@ export const imageMap: Record<string, string> = {
   "Smoked Turkey & Mushroom Baguette Pizza": "/menuImages/Smoked-Turkey-Mushroom-Baguette-Pizza.webp",
 };
 
+// KEEP IN SYNC with the backend route and ic-pizza-mobile/utils/imageMap.ts.
+export const OWN_MENU_PHOTO_PATH = "/api/public/menu-photos/";
+// Host-agnostic: the web calls api.ic-pizza.com, the mobile app calls icpizza-back.onrender.com.
+const OWN = /^https?:\/\/[^/?#]+\/api\/public\/menu-photos\/[^?#]+/i;
+
+export function isOwnMenuPhoto(p: string | null | undefined): p is string {
+    return typeof p === "string" && OWN.test(p);
+}
+
+// Legacy photos are absolute postimg links and the bundled map exists to beat them, so only a
+// photo the owner uploaded through our own backend may win over the map.
+export function menuPhotoFor(name: string | null | undefined, photo: string | undefined): string | undefined {
+    return isOwnMenuPhoto(photo) ? photo : (name ? imageMap[name] : undefined) || photo;
+}
+
+// The order-detail response carries no photo, so the live menu is the only source of our uploaded
+// photo there: the first row with this exact name (case-sensitive, like imageMap) whose photo is
+// ours. A legacy link is never adopted, so every thumbnail that is not ours resolves as before.
+// KEEP IN SYNC with ic-pizza-mobile/utils/imageMap.ts.
+export function ownMenuPhotoByName(
+    menu: ReadonlyArray<{ name: string; photo?: string | null }>,
+    name: string,
+): string | undefined {
+    for (const row of menu) {
+        if (row.name === name && isOwnMenuPhoto(row.photo)) {
+            return row.photo;
+        }
+    }
+    return undefined;
+}
+
 // ComboItemTO does not declare photo; this local extension captures what the API
 // actually returns at runtime so we can map photos without changing the shared type.
 type ComboItemWithPhoto = ComboItemTO & { photo?: string };
@@ -49,17 +80,17 @@ type OrderItemExtended = Omit<OrderItem, 'comboItemTO'> & {
 export function mapItemImage(item: OrderItemExtended): OrderItemExtended {
     return {
         ...item,
-        photo: imageMap[item.name] || item.photo,
+        photo: menuPhotoFor(item.name, item.photo),
         comboItemTO: Array.isArray(item.comboItemTO)
             ? item.comboItemTO.map((ci) => ({
                 ...ci,
-                photo: imageMap[ci.name] || ci.photo,
+                photo: menuPhotoFor(ci.name, ci.photo),
             }))
             : item.comboItemTO,
         comboItems: Array.isArray(item.comboItems)
             ? item.comboItems.map((ci) => ({
                 ...ci,
-                photo: imageMap[ci.name] || ci.photo,
+                photo: menuPhotoFor(ci.name, ci.photo),
             }))
             : item.comboItems,
     };

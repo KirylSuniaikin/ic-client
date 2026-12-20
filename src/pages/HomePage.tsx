@@ -24,7 +24,7 @@ import { useScrolledAboveViewport } from "../shared/hooks/useScrolledAboveViewpo
 import { useTapGuard } from "../shared/hooks/useTapGuard";
 import { useImagePreloader } from "../shared/hooks/useImagePreloader";
 import { useStaleBundleReload } from "../shared/hooks/useStaleBundleReload";
-import { groupItemsByCategory, groupAvailableItemsByName, collectPreloadUrls } from "../shared/utils/menuUtils";
+import { buildMenuSections, groupAvailableItemsByName, collectPreloadUrls } from "../shared/utils/menuUtils";
 import { isWithinWorkingHours } from "../domains/schedule/utils/isWithinWorkingHours";
 import { TextButton } from "../shared/components/typography";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
@@ -217,15 +217,24 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
 
     // Grouping is computed above the loader gate (not after it, where it is consumed) because the
     // preloader needs the photo URLs while the loader is still up. Both helpers are pure.
-    const { availableGroups, groups } = useMemo(() => {
-        const available = groupAvailableItemsByName(menu.menuData, isAdmin);
-        return { availableGroups: available, groups: groupItemsByCategory(available as Parameters<typeof groupItemsByCategory>[0]) };
-    }, [menu.menuData, isAdmin]);
+    const { availableGroups, sections, pizzas, brickPizzas, beverages, sauces } = useMemo(() => {
+        // Runtime groups carry category and is_best_seller (groupAvailableItemsByName's MenuGroup).
+        const available = groupAvailableItemsByName(menu.menuData, isAdmin) as Parameters<typeof buildMenuSections>[0];
+        const inCategory = (category: string): typeof available => available.filter(group => group.category === category);
+        return {
+            availableGroups: available,
+            sections: buildMenuSections(available, menu.categories),
+            pizzas: inCategory("Pizzas"),
+            brickPizzas: inCategory("Brick Pizzas"),
+            beverages: inCategory("Beverages"),
+            sauces: inCategory("Sauces"),
+        };
+    }, [menu.menuData, menu.categories, isAdmin]);
 
     // Menu photos are only requested once MenuSections mounts — which used to be the instant the
     // loader disappeared, so the customer watched the cards fill in one white box at a time. Warm
     // the first screenful while the loader is still animating and hold it until they are decoded.
-    const preloadUrls = useMemo(() => collectPreloadUrls(groups, PRELOAD_IMAGE_COUNT), [groups]);
+    const preloadUrls = useMemo(() => collectPreloadUrls(sections, PRELOAD_IMAGE_COUNT), [sections]);
     const menuImagesReady = useImagePreloader(preloadUrls);
 
     // Rendered ahead of the loading/error early-returns below so a crawler (or react-snap at
@@ -391,7 +400,7 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
             {!isAdmin && <HeroSection isKiosk={isKiosk} branches={menu.availableBranches} workingHours={menu.workingHours} hideTopBar={showActiveOrderCard} onAdminGesture={handleRepairGesture} onBranchClick={branchSwitch.openPicker} />}
             <Box ref={menuTopRef} />
             <MenuSections
-                groups={groups}
+                sections={sections}
                 handleOpenPopup={handleOpenPopup as (group: GroupWithCategory, item?: MenuItem) => void}
                 handleRemoveItemFromCart={cart.handleRemoveItemFromCart}
                 handleAddToCart={cart.handleAddToCart}
@@ -416,8 +425,9 @@ function HomePage({ userParam, recommendedIds, giftId }: HomePageProps): JSX.Ele
                 branchSelector={menu.branchSelector} setBranchSelector={menu.setBranchSelector}
                 kiosk={kiosk}
                 refreshMenu={menu.refreshMenu}
-                pizzas={groups.pizzas} brickPizzas={groups.brickPizzas}
-                beverages={groups.beverages} sauces={groups.sauces}
+                pizzas={pizzas} brickPizzas={brickPizzas}
+                beverages={beverages} sauces={sauces}
+                categories={menu.categories}
                 isAdmin={isAdmin} isKiosk={isKiosk} adminBranchId={adminBranchId}
                 workingHours={menu.workingHours}
                 customerBranchGateOpen={menu.customerBranchGateOpen}

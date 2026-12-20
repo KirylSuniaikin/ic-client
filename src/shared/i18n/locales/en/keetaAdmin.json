@@ -1,0 +1,439 @@
+{
+    "title": "Keeta",
+    "disabledBanner": "Integration disabled — nothing is sent to Keeta",
+    "channel": {
+        "menuTitle": "Menu on Keeta",
+        "menuHint": "When each store was last synced and what is live on Keeta. Sync to channels on the Menu screen sends to every store at once.",
+        "technical": "Technical",
+        "technicalHint": "Authorization, connection test and webhooks. Rarely needed."
+    },
+    "keetaAnswer": "Keeta answered {{code}}: {{message}}",
+    "keetaAnswerNoCode": "Keeta said: {{message}}",
+    "storePill": {
+        "label": "Keeta",
+        "ariaLabel": "{{status}}. Tap to pause or resume Keeta orders."
+    },
+    "common": {
+        "none": "—",
+        "yes": "Yes",
+        "no": "No",
+        "cancel": "Cancel",
+        "retry": "Retry",
+        "requestFailed": "Request failed"
+    },
+    "days": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+    },
+    "events": {
+        "1101": "Opening hours changed (1101)",
+        "1102": "Store status changed (1102)",
+        "1201": "Picture sync result (1201)",
+        "1202": "Menu sync result (1202)",
+        "1301": "Store authorized (1301)",
+        "1302": "Store authorization removed (1302)",
+        "1303": "Brand authorization removed (1303)",
+        "unknown": "Event {{id}}"
+    },
+    "outcomes": {
+        "DRY_RUN": "Dry run complete. Nothing was sent.",
+        "SUBMITTED": "Sent to Keeta.",
+        "PUSHED": "Hours sent to Keeta.",
+        "COMPARED": "Compared with Keeta.",
+        "INVALID": "Not sent: the data has errors that must be fixed first.",
+        "CLOSED_WEEK": "Not sent: our schedule has no open day, and a fully closed week is not pushed from here.",
+        "NO_SCHEDULE": "This branch has no working hours saved, so there is nothing to push.",
+        "SHOP_NOT_FOUND": "This shop is not among the authorized Keeta shops.",
+        "SHOP_REMOVED": "This shop has left the authorized list, so nothing can be sent for it.",
+        "SHOP_NOT_MAPPED": "This shop is not linked to a branch yet. Link it to a branch under Channels → Keeta → Shops first.",
+        "BRANCH_NOT_FOUND": "That branch does not exist.",
+        "DISABLED": "The Keeta integration is switched off, so nothing was sent.",
+        "NO_ACTIVE_TOKEN": "There is no active Keeta authorization. Authorize the brand in Keeta first.",
+        "BUSY": "Another menu, store or hours operation is running. Try again in a moment.",
+        "KEETA_REJECTED": "Keeta refused the request.",
+        "KEETA_UNREACHABLE": "Keeta could not be reached.",
+        "UNKNOWN": "Unexpected answer: {{outcome}}"
+    },
+    "status": {
+        "loadFailed": "Could not load the Keeta status: {{error}}",
+        "keetaStatuses": {
+            "3": "Open",
+            "4": "Resting"
+        },
+        "restStatuses": {
+            "0": "Not enabled",
+            "1": "Available",
+            "2": "Unavailable"
+        },
+        "stateSources": {
+            "OUR_CALL": "Our own call",
+            "STORE_DETAILS": "Store details read",
+            "WEBHOOK": "Keeta webhook"
+        },
+        "integration": {
+            "title": "Integration",
+            "integration": "Integration",
+            "on": "Enabled",
+            "off": "Disabled",
+            "signatureMode": "Webhook signature check",
+            "ipCheckMode": "Webhook IP check",
+            "modes": {
+                "OFF": "Off",
+                "LOG": "Log only",
+                "ENFORCE": "Enforced"
+            },
+            "token": "Authorization",
+            "noToken": "None stored",
+            "tokenStatuses": {
+                "ACTIVE": "Active",
+                "REVOKED": "Revoked",
+                "SUPERSEDED": "Superseded"
+            },
+            "expiresAt": "Expires",
+            "lastRefreshAt": "Last refresh",
+            "lastRefreshError": "The last token refresh failed: {{error}}",
+            "refresh": {
+                "button": "Refresh token",
+                "success": "Token refreshed",
+                "cooldown": "Keeta allows one refresh a minute — try again in {{seconds}} s",
+                "lockedByOther": "Another token refresh is already running. Try again in a moment.",
+                "failed": "Keeta did not accept the refresh: {{error}}",
+                "failedNoDetail": "Keeta did not accept the refresh. The old authorization is kept.",
+                "requestFailed": "The token refresh could not be completed: {{error}}",
+                "unreachable": "Could not reach the server. Check your connection and try again."
+            }
+        },
+        "shops": {
+            "title": "Shops",
+            "hint": "Each authorized Keeta shop serves its menu and hours from one branch.",
+            "empty": "No shop is authorized yet. Authorize the brand's shops in Keeta, and they will appear here.",
+            "unnamed": "Unnamed shop",
+            "shopId": "Shop {{id}}",
+            "removed": "Removed",
+            "authorizedAt": "Authorized {{at}}",
+            "removedAt": "removed {{at}}",
+            "branch": "Branch",
+            "notMapped": "Not linked to a branch"
+        },
+        "connection": {
+            "title": "Connection test",
+            "hint": "Calls Keeta with the stored authorization and checks every authorized shop.",
+            "run": "Run connection test",
+            "passed": "The connection test passed.",
+            "failed": "The connection test found a problem.",
+            "resourcesOk": "Authorized resources read: brand {{brandId}}, {{shopCount}} shops.",
+            "resourcesFailed": "Keeta did not return the authorized resources.",
+            "shopOk": "{{name}} answered (status: {{status}}).",
+            "shopFailed": "{{name}} did not answer."
+        },
+        "webhooks": {
+            "title": "Webhooks",
+            "lastReceived": "Last received, by event",
+            "none": "No webhook has been received yet.",
+            "inbox": "Inbox",
+            "inboxCount": "{{status}}: {{total}}",
+            "inboxStatuses": {
+                "RECEIVED": "Received",
+                "PROCESSED": "Processed",
+                "IGNORED": "Ignored",
+                "FAILED": "Failed"
+            }
+        },
+        "store": {
+            "title": "{{name}}: store and hours",
+            "headline": {
+                "unknown": "Keeta's status has not been learned yet.",
+                "pausedByUs": "Paused from our POS: Keeta is not receiving delivery orders.",
+                "platformOverride": "Keeta is blocking delivery orders (platform or merchant portal).",
+                "open": "Open and taking delivery orders.",
+                "closed": "Not taking delivery orders."
+            },
+            "pausedByUs": "Paused by us",
+            "pausedBy": "Yes, by {{who}} at {{at}}",
+            "platformOverrideLabel": "Platform override",
+            "keetaStatus": "Keeta status",
+            "delivery": "Delivery",
+            "pickup": "Pickup",
+            "learned": "Learned from"
+        },
+        "hours": {
+            "title": "Opening hours",
+            "compare": "Compare hours",
+            "push": "Push hours",
+            "comparison": "Comparison with Keeta",
+            "notCompared": "Not compared yet",
+            "matchesShort": "Matches",
+            "differsShort": "Differs",
+            "keetaHoursAt": "Keeta hours reported",
+            "checkedAt": "Last checked",
+            "lastPushAt": "Last push",
+            "previewTitle": "Push hours to Keeta",
+            "previewHint": "This is the week that will replace Keeta's opening hours for this shop.",
+            "confirmPush": "Send to Keeta",
+            "unusable": "Our schedule cannot be turned into Keeta hours, so nothing could be compared.",
+            "matches": "Our weekly hours match Keeta's.",
+            "differs": "Our weekly hours differ from Keeta's on the days marked below.",
+            "differsChip": "Differs",
+            "closed": "Closed",
+            "day": "Day",
+            "ours": "Ours",
+            "keeta": "Keeta"
+        }
+    },
+    "sync": {
+        "counts": {
+            "categories": "Categories",
+            "spus": "Products",
+            "groups": "Choice groups",
+            "options": "Options",
+            "specialty": "Featured",
+            "spusSoldOut": "Products sold out",
+            "optionsSoldOut": "Options sold out",
+            "excluded": "Left out (not offered)"
+        },
+        "review": {
+            "valid": "The menu passed every check.",
+            "invalid": "The menu has {{total}} errors. It cannot be sent until they are fixed.",
+            "errors": "Errors ({{total}})",
+            "warnings": "Warnings ({{total}})",
+            "fixErrors": "Fix the errors above, then check the menu again."
+        },
+        "history": {
+            "title": "Sync history",
+            "reload": "Reload history",
+            "empty": "No sync has been sent yet.",
+            "states": {
+                "PENDING": "Waiting for Keeta",
+                "COMPLETED": "Completed",
+                "COMPLETED_WITH_ERRORS": "Completed with errors",
+                "UNSOLICITED": "Reported by Keeta"
+            },
+            "unsolicited": "Keeta reported a result we did not request.",
+            "requested": "Requested by {{who}} at {{at}}",
+            "counts": "{{categories}} categories · {{products}} products · {{groups}} groups · {{options}} options",
+            "result": "Result received {{at}}, {{errors}} product errors",
+            "noResult": "Waiting for Keeta's result",
+            "pictureResult": "pictures {{at}}, {{errors}} errors",
+            "showErrors": "Show errors",
+            "hideErrors": "Hide errors",
+            "productErrors": "Products Keeta could not apply ({{total}})",
+            "pictureErrors": "Pictures Keeta could not bind ({{total}})"
+        }
+    },
+    "modifiers": {
+        "status": {
+            "onSale": "On sale",
+            "soldOut": "Sold out",
+            "soldOutNotAvailable": "Sold out (not available at the branch)",
+            "soldOutRequiredGroup": "Sold out (a required choice has nothing on sale)",
+            "notOnKeeta": "Not on Keeta",
+            "notAvailableNote": "Not available at {{branches}}. The POS availability switch controls it; this switch can only keep it sold out.",
+            "requiredGroupNote": "A required choice group has no option on sale, so Keeta cannot sell it.",
+            "switchLabel": "Sell {{name}} on Keeta",
+            "loadFailed": "Could not read the Keeta statuses: {{error}}",
+            "toast": {
+                "soldOut": "Sold out on Keeta",
+                "onSale": "On sale on Keeta",
+                "staysSoldOut": "Saved. It stays sold out on Keeta because it is not available at {{branches}}.",
+                "staysSoldOutRequiredGroup": "Saved. It stays sold out on Keeta because a required choice group has nothing on sale.",
+                "requiredGroup": "This is the last option on sale in a required group, so these products go sold out on Keeta: {{products}}.",
+                "savedNotPushed": "Saved. It reaches Keeta at the next Send to Keeta.",
+                "notChangedOn": "Not changed on {{shop}}: {{why}}.",
+                "shop": "shop {{id}}",
+                "why": {
+                    "refused": "Keeta refused it: {{reason}}",
+                    "refusedBare": "Keeta refused it",
+                    "unreachable": "Keeta could not be reached",
+                    "busy": "another menu update was running",
+                    "notConnected": "Keeta is not connected"
+                },
+                "busy": "Keeta is busy with another menu update, so nothing was changed. Try again in a minute.",
+                "notConnected": "Keeta is not connected, so nothing was changed. Reconnect it under Channels → Keeta → Technical.",
+                "refused": "Keeta refused the change, so nothing was changed: {{reason}}",
+                "refusedBare": "Keeta refused the change, so nothing was changed.",
+                "unreachable": "Keeta could not be reached, so nothing was changed. Try again.",
+                "requestFailed": "Could not change the Keeta status: {{error}}"
+            }
+        },
+        "save": "Save",
+        "delete": "Delete",
+        "create": "Create",
+        "dragHandle": "Move {{name}}: drag, or use the arrow keys",
+        "builtFromMenu": "Built from your menu",
+        "lockedReason": "Built from your menu — follows the menu editor.",
+        "validation": {
+            "required": "Required",
+            "tooLong": "At most {{max}} characters",
+            "notNumber": "Enter an amount such as 0.50",
+            "negative": "Cannot be negative",
+            "tooManyDecimals": "At most {{decimals}} decimals"
+        },
+        "roles": {
+            "EXTRAS_S": "Extras, small",
+            "EXTRAS_M": "Extras, medium",
+            "EXTRAS_L": "Extras, large",
+            "DRIZZLE": "Drizzles",
+            "DOUGH": "Dough",
+            "GARLIC": "Garlic",
+            "CHERRY": "Cherry",
+            "REMOVE": "Remove ingredients",
+            "BETTER_TOGETHER": "Better together",
+            "COMBO_PIZZA_S": "Combo pizza, small",
+            "COMBO_PIZZA_M": "Combo pizza, medium",
+            "COMBO_PIZZA_L": "Combo pizza, large",
+            "COMBO_BRICK": "Combo brick",
+            "COMBO_DRINK": "Combo drink",
+            "COMBO_SAUCE": "Combo sauce",
+            "CUSTOM": "Custom"
+        },
+        "groups": {
+            "title": "Choice groups",
+            "hint": "The option lists a product can offer, such as extras or a sauce choice. Open a group to edit its options and limits.",
+            "add": "Add choice group",
+            "loadFailed": "Could not load the choice groups: {{error}}",
+            "empty": "No choice group yet.",
+            "custom": "Your groups",
+            "seeded": "Built from your menu",
+            "required": "Required",
+            "optional": "Optional",
+            "optionTotal": "Options: {{total}}",
+            "usedBy": "Used by: {{total}}",
+            "limitsAny": "Choose any number",
+            "limitsAtLeast": "Choose at least {{min}}",
+            "limitsUpTo": "Choose up to {{max}}",
+            "limitsExactly": "Choose exactly {{min}}",
+            "limitsRange": "Choose {{min}} to {{max}}"
+        },
+        "group": {
+            "addTitle": "Add choice group",
+            "editTitle": "Edit choice group",
+            "loadFailed": "Could not load the choice group: {{error}}",
+            "refreshFailed": "Could not reload the group: {{error}}",
+            "created": "The group is saved. Add its options below.",
+            "name": "Name",
+            "nameAr": "Arabic name",
+            "nameStandard": "Empty keeps the standard wording for this group.",
+            "min": "Fewest to choose",
+            "minInvalid": "Enter a whole number, 0 or more.",
+            "max": "Most to choose",
+            "maxHint": "Empty means as many as there are options.",
+            "maxInvalid": "Enter a whole number, 1 or more, or leave it empty.",
+            "requiredHint": "A minimum of 1 or more makes the group required: the customer must choose. 0 makes it optional.",
+            "repeatable": "A customer can pick the same option more than once",
+            "lockedDelete": "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed.",
+            "emptyRequired": "This group is required but has no options yet. Send to Keeta will stop until it has one.",
+            "deleteTitle": "Delete choice group?",
+            "deleteUsed": "Products using it: {{products}}. Options opening it: {{options}}. Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
+            "deleteUnused": "Nothing uses “{{name}}”. It leaves the Keeta menu at the next send.",
+            "usageFailed": "Could not check what uses this group: {{error}}"
+        },
+        "options": {
+            "title": "Options",
+            "saveFirst": "Save the group first, then add its options.",
+            "empty": "This group has no options yet.",
+            "add": "Add option",
+            "noPrice": "No Keeta price",
+            "price": "BD {{price}}",
+            "reorderLocked": "The order of ingredient-removal options follows the menu editor.",
+            "requiredSoldOut": "No option of this required group is on sale, so the products offering it are sold out on Keeta.",
+            "boundTo": "Bound to {{name}} ({{kind}})",
+            "opens_one": "Opens 1 group",
+            "opens_other": "Opens {{count}} groups",
+            "sourceKinds": {
+                "FLAG": "Built in",
+                "EXTRA": "Extra",
+                "TOPPING": "Drizzle",
+                "COMPONENT": "Ingredient",
+                "MENU_ITEM": "Menu item",
+                "FREE": "Keeta-only option"
+            }
+        },
+        "option": {
+            "addTitle": "Add option",
+            "editTitle": "Edit option",
+            "madeFromFixed": "Made from: {{kind}}. This cannot be changed.",
+            "name": "Name",
+            "nameAr": "Arabic name",
+            "nameInherited": "Empty keeps the wording taken from the item the option is made from.",
+            "price": "Keeta price (BD)",
+            "priceHint": "Up to 2 decimals. Empty means no price yet, and Send to Keeta will stop until it has one.",
+            "priceLocked": "Follows the menu editor's Keeta price.",
+            "deleteTitle": "Delete option?",
+            "deleteMessage": "Delete “{{name}}”? It leaves the Keeta menu at the next send.",
+            "relatedTitle": "Related product",
+            "relatedHint": "Binds the option to a product of the menu, such as the pizza or the drink of a combo.",
+            "relatedProduct": "Product",
+            "relatedNone": "None",
+            "relatedUnknown": "Product {{id}}",
+            "relatedLoadFailed": "Could not load the products: {{error}}",
+            "relatedBlocked": "The option opens nested groups, and Keeta allows either nested groups or a related product, not both; remove the nested groups first",
+            "kindSpu": "Whole product",
+            "kindSku": "One size",
+            "kindHintSpu": "Bound as the whole product.",
+            "kindHintSku": "Bound as one size of the product. The product's own choice groups come with it.",
+            "nestedTitle": "Nested groups",
+            "nestedHint": "Groups the customer sees once this option is chosen. Keeta allows two layers of choices.",
+            "nestedBlocked": "The option is bound to a product, and Keeta allows either a related product or nested groups, not both; clear the product first",
+            "nestedHiddenByProduct": "Remove the product to add nested groups instead.",
+            "relationFailed": "The option was saved, but its related product or nested groups were not: {{error}}"
+        },
+        "products": {
+            "title": "Products",
+            "hint": "Pick a Keeta product to choose which groups it offers, and in which order.",
+            "loadFailed": "Could not load the Keeta products: {{error}}",
+            "empty": "No Keeta product yet.",
+            "uncategorised": "No category",
+            "search": "Search products",
+            "searchClear": "Clear search",
+            "noMatch": "No product matches “{{query}}”."
+        },
+        "productLinks": {
+            "title": "Choice groups offered",
+            "loadFailed": "Could not load the product: {{error}}",
+            "hint": "Customers see the groups in this order. Drag to change it."
+        },
+        "productSpec": {
+            "title": "Keeta size name",
+            "spec": "Size name",
+            "specAr": "Size name (Arabic)",
+            "hint": "Leave blank to show the size word.",
+            "shownNone": "Keeta shows no size name for this product.",
+            "shownEn": "Keeta shows “{{en}}”.",
+            "shownBoth": "Keeta shows “{{en}}” / “{{ar}}”.",
+            "noCategory": "This product has no Keeta category, so its size name cannot be changed here.",
+            "linksFailed": "The size name was saved, but the groups were not: {{error}}"
+        },
+        "groupLinks": {
+            "empty": "No choice group is linked.",
+            "add": "Add a choice group",
+            "unknown": "Group {{id}}",
+            "remove": "Remove {{name}}",
+            "option": "{{name}} ({{role}})"
+        },
+        "groupProducts": {
+            "title": "Products that offer this group",
+            "hint": "Choose every Keeta product that offers this group. A product added here gets the group last in its list.",
+            "pick": "Add products",
+            "empty": "No product offers this group yet.",
+            "saveFirst": "Save the group first, then choose its products.",
+            "usageFailed": "Could not load the products that offer this group: {{error}}",
+            "saveFailed": "The group's details are saved, but its products are not: {{error}}"
+        },
+        "keetaOnly": "Keeta only"
+    },
+    "orderFees": {
+        "title": "Keeta fees",
+        "productPrice": "Products",
+        "discounts": "Discounts",
+        "customerPaid": "Customer paid",
+        "commission": "Keeta commission",
+        "activityFee": "Activity fee",
+        "payout": "Your payout",
+        "failed": "Keeta fees could not be loaded"
+    }
+}

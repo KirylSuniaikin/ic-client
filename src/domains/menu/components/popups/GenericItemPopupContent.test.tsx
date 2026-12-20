@@ -7,7 +7,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import "../../../../shared/i18n";
 
 import GenericItemPopupContent from "./GenericItemPopupContent";
-import type { CartItem, Group, MenuItem } from "../../types";
+import type { CartItem, Group, MenuItem, PublicMenuCategory } from "../../types";
 import { clearMatchMedia, stubMatchMedia } from "../../../../shared/hooks/stubMatchMedia.testutil";
 
 function makeBrickItem(overrides: Partial<MenuItem> = {}): MenuItem {
@@ -168,5 +168,165 @@ describe("GenericItemPopupContent — PC layout", () => {
 
         const [products] = onAddToCart.mock.calls[0];
         expect(products[0].note).toBe("");
+    });
+});
+
+const WRAPS: PublicMenuCategory = {
+    id: 9, name: "Wraps", name_ar: "لفائف", built_in: false, sizes: "SML", removable_shown: true,
+};
+
+function wrapRow(id: number, size: string, price: number, overrides: Partial<MenuItem> = {}): MenuItem {
+    return makeBrickItem({
+        id, name: "Chicken Wrap", category: "Wraps", size, price,
+        recipe_components: [
+            { id: 1, name: "Onion", deletable: true },
+            { id: 2, name: "Garlic Sauce", deletable: true },
+        ],
+        ...overrides,
+    });
+}
+
+function renderCustom(group: Group, category: PublicMenuCategory | null = WRAPS) {
+    const onAddToCart = jest.fn<void, [CartItem[]]>();
+    render(
+        <GenericItemPopupContent
+            open
+            onClose={jest.fn()}
+            group={group}
+            onAddToCart={onAddToCart}
+            crossSellItems={[]}
+            category={category}
+        />
+    );
+    return { onAddToCart };
+}
+
+function sizeButton(size: string): HTMLElement | null {
+    return screen.queryByRole("button", { name: size });
+}
+
+function addButtonText(): string {
+    return screen.getByRole("button", { name: /^Add ·/ }).textContent ?? "";
+}
+
+describe("GenericItemPopupContent — custom categories", () => {
+    it("shows no size selector for a built-in category, even with several rows", () => {
+        const sides: PublicMenuCategory = { ...WRAPS, id: 6, name: "Sides", built_in: true };
+        renderCustom(
+            { name: "Chicken Wrap", items: [wrapRow(1, "S", 2, { category: "Sides" }), wrapRow(2, "M", 3, { category: "Sides" })] },
+            sides,
+        );
+
+        expect(sizeButton("S")).toBeNull();
+        expect(sizeButton("M")).toBeNull();
+        expect(screen.queryByText("Onion")).toBeNull();
+    });
+
+    it("shows no size selector for a custom group with one size", () => {
+        renderCustom({ name: "Chicken Wrap", items: [wrapRow(1, "M", 3)] });
+
+        expect(sizeButton("M")).toBeNull();
+    });
+
+    it("sells the one available size when the others are sold out, with no selector", () => {
+        const { onAddToCart } = renderCustom({
+            name: "Chicken Wrap",
+            items: [wrapRow(1, "S", 2, { available: false }), wrapRow(2, "M", 3), wrapRow(3, "L", 4, { available: false })],
+        });
+
+        expect(sizeButton("M")).toBeNull();
+        clickAdd();
+
+        expect(onAddToCart.mock.calls[0][0][0]).toMatchObject({ id: 2, size: "M", amount: 3 });
+    });
+
+    it("opens on the first available size in S, M, L order when S is sold out, whatever the row order", () => {
+        const { onAddToCart } = renderCustom({
+            name: "Chicken Wrap",
+            items: [wrapRow(3, "L", 4), wrapRow(2, "M", 3), wrapRow(1, "S", 2, { available: false })],
+        });
+
+        expect(sizeButton("M")?.getAttribute("aria-pressed")).toBe("true");
+        expect(addButtonText()).toContain("3.00");
+        clickAdd();
+
+        expect(onAddToCart.mock.calls[0][0][0]).toMatchObject({ id: 2, size: "M", amount: 3 });
+    });
+
+    it("keeps the raised quantity and sends no new ViewContent on a size switch", () => {
+        const track = jest.fn();
+        window.ttq = { track };
+        const { onAddToCart } = renderCustom({
+            name: "Chicken Wrap", items: [wrapRow(1, "S", 2), wrapRow(2, "M", 3)],
+        });
+        expect(track).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByRole("button", { name: "+" }));
+        fireEvent.click(screen.getByRole("button", { name: "+" }));
+        const medium = sizeButton("M");
+        if (!medium) throw new Error("no M size button");
+        fireEvent.click(medium);
+
+        expect(addButtonText()).toContain("9.00");
+        clickAdd();
+        expect(onAddToCart.mock.calls[0][0][0]).toMatchObject({ id: 2, size: "M", quantity: 3, amount: 3 });
+        expect(track).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens on S, and a size switch moves the price and the cart line to that row", () => {
+        const { onAddToCart } = renderCustom({
+            name: "Chicken Wrap", items: [wrapRow(3, "L", 4), wrapRow(1, "S", 2), wrapRow(2, "M", 3)],
+        });
+
+        expect(sizeButton("S")?.getAttribute("aria-pressed")).toBe("true");
+        expect(addButtonText()).toContain("2.00");
+
+        const medium = sizeButton("M");
+        if (!medium) throw new Error("no M size button");
+        fireEvent.click(medium);
+
+        expect(addButtonText()).toContain("3.00");
+        clickAdd();
+        expect(onAddToCart.mock.calls[0][0][0]).toMatchObject({ id: 2, size: "M", amount: 3, note: "" });
+    });
+
+    it("keeps a removal across a size switch only where the component exists", () => {
+        const { onAddToCart } = renderCustom({
+            name: "Chicken Wrap",
+            items: [wrapRow(1, "S", 2), wrapRow(2, "M", 3, { recipe_components: [{ id: 1, name: "Onion", deletable: true }] })],
+        });
+
+        fireEvent.click(screen.getByText("Onion"));
+        fireEvent.click(screen.getByText("Garlic Sauce"));
+        const medium = sizeButton("M");
+        if (!medium) throw new Error("no M size button");
+        fireEvent.click(medium);
+        clickAdd();
+
+        const [products] = onAddToCart.mock.calls[0];
+        expect(products[0].description).toBe("-(Onion)");
+        expect(products[0].customizations).toEqual([
+            { action: "REMOVE", componentId: 1, quantity: 1, name: "Onion" },
+        ]);
+    });
+
+    it("sends no removal and shows no removal line or note when removal is off", () => {
+        const { onAddToCart } = renderCustom(
+            { name: "Chicken Wrap", items: [wrapRow(1, "S", 2), wrapRow(2, "M", 3)] },
+            { ...WRAPS, removable_shown: false },
+        );
+
+        expect(screen.queryByText("Onion")).toBeNull();
+        expect(screen.queryByLabelText("Add a note")).toBeNull();
+        clickAdd();
+
+        expect(onAddToCart.mock.calls[0][0][0]).toMatchObject({ description: "", customizations: [], note: "" });
+    });
+
+    it("shows the removal line but no note field for a custom item with removal on", () => {
+        renderCustom({ name: "Chicken Wrap", items: [wrapRow(1, "S", 2)] });
+
+        expect(screen.getByText("Onion")).toBeTruthy();
+        expect(screen.queryByLabelText("Add a note")).toBeNull();
     });
 });

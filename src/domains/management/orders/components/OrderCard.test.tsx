@@ -21,7 +21,7 @@ jest.mock("../../../../shared/api/dispatcher");
 
 import * as publicApi from "../../../../shared/api/public";
 import { markHandedOverToCourier, markPartHandedOverToCourier } from "../../../../shared/api/dispatcher";
-import OrderCard from "./OrderCard";
+import OrderCard, { renderItemDetails } from "./OrderCard";
 // The edit popup EDIT now opens resolves its copy through useTranslation("orderEdit").
 import "../../../../shared/i18n";
 
@@ -830,5 +830,77 @@ describe("OrderCard — EDIT", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Close" }));
 
         await waitFor(() => expect(screen.queryByText("Edit order #4821")).toBeNull());
+    });
+});
+
+// The ticket order is the kitchen's and stays fixed; a custom category is simply unknown to it.
+describe("OrderCard — a line of an owner-created category", () => {
+    function line(name: string, category: string): Order["items"][number] {
+        return { name, category, size: "", quantity: 1, amount: 1, description: "" };
+    }
+
+    it("renders a Wraps line after the built-in lines", () => {
+        renderCard(makeOrder({
+            items: [
+                line("Chicken Wrap", "Wraps"),
+                line("Water", "Beverages"),
+                line("Pepperoni", "Pizzas"),
+            ],
+        }));
+
+        const names = screen.getAllByText(/^(Chicken Wrap|Water|Pepperoni)$/).map(element => element.textContent);
+        expect(names).toEqual(["Pepperoni", "Water", "Chicken Wrap"]);
+    });
+});
+
+// K30: Keeta writes a combo line's own options (e.g. Gift Wrap) into that line's note.
+describe("OrderCard — the note of a Keeta combo line", () => {
+    function comboLine(overrides: Partial<Order["items"][number]> = {}): Order["items"][number] {
+        return {
+            name: "Pizza Combo",
+            category: "Combo Deals",
+            size: "",
+            quantity: 1,
+            amount: 6,
+            description: "",
+            comboItemTO: [{
+                name: "Margherita",
+                size: "Medium",
+                category: "Pizzas",
+                isThinDough: false,
+                isGarlicCrust: false,
+                description: "",
+                quantity: 1,
+            }],
+            ...overrides,
+        };
+    }
+
+    function markupOf(details: JSX.Element | null): string {
+        return render(<>{details}</>).container.innerHTML;
+    }
+
+    it("shows the combo line's note above its pick", () => {
+        renderCard(makeOrder({
+            order_type: "Keeta",
+            external_id: "756823555550101",
+            items: [comboLine({ noteTranslated: "Gift Wrap" })],
+        }));
+
+        const note = screen.getByText("+ Gift Wrap");
+        const pick = screen.getByText(/^Margherita/);
+        expect(note.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("renders a Keeta combo line with no note exactly as before", () => {
+        const item = comboLine();
+
+        expect(markupOf(renderItemDetails(item, "Keeta"))).toBe(markupOf(renderItemDetails(item)));
+    });
+
+    it("leaves a non-Keeta combo line's note off the card", () => {
+        const withNote = comboLine({ note: "Gift Wrap", description: "+ ring the bell" });
+
+        expect(markupOf(renderItemDetails(withNote, "Pick Up"))).toBe(markupOf(renderItemDetails(comboLine())));
     });
 });

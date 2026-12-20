@@ -18,6 +18,8 @@ function makeHandlers(): AdminNavHandlers {
         onBlacklistopen: jest.fn(),
         onAccountManagerOpen: jest.fn(),
         onWriteOffsOpen: jest.fn(),
+        onMenuEditorOpen: jest.fn(),
+        onAggregatorsOpen: jest.fn(),
         onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
@@ -163,6 +165,74 @@ describe("buildAdminNavSections", () => {
             expect(labelsOf(sections)).not.toContain("Account Manager");
         }
     );
+
+    // The Channels screen (formerly Aggregators) sits behind /api/keeta/admin/**, which SecurityConfig gates to OWNER alone.
+    // SUPER_MANAGER is the role worth asserting against: it shares every other manager-and-up row, so
+    // a gate that merely excluded COOK would prove nothing.
+    describe("Channels", () => {
+        it("puts Channels in the Management section for an OWNER", () => {
+            const sections = buildAdminNavSections(StaffRoles.OWNER, makeHandlers());
+            const management = sections.find(s => s.title === "Management");
+
+            expect(management?.items.map(item => item.label)).toContain("Channels");
+        });
+
+        it("wires Channels to onAggregatorsOpen", () => {
+            const handlers = makeHandlers();
+            const item = buildAdminNavSections(StaffRoles.OWNER, handlers)
+                .flatMap(s => s.items).find(i => i.label === "Channels");
+
+            expect(item).toBeTruthy();
+            item?.onClick();
+
+            expect(handlers.onAggregatorsOpen).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+            "hides Channels from role %s",
+            role => {
+                expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Channels");
+            }
+        );
+
+        it("no longer shows a Keeta row to the OWNER", () => {
+            expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()))).not.toContain("Keeta");
+        });
+
+        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Menu and Channels", () => {
+            const owner = labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()));
+            const superManager = labelsOf(buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers()));
+
+            expect(owner.filter(label => label !== "Channels" && label !== "Menu").sort()).toEqual(superManager.sort());
+        });
+    });
+
+    describe("Menu", () => {
+        it("puts Menu right before Channels in the Management section for an OWNER", () => {
+            const management = buildAdminNavSections(StaffRoles.OWNER, makeHandlers()).find(s => s.title === "Management");
+            const labels = management?.items.map(item => item.label) ?? [];
+
+            expect(labels.indexOf("Menu")).toBeGreaterThan(-1);
+            expect(labels.indexOf("Channels")).toBe(labels.indexOf("Menu") + 1);
+        });
+
+        it("wires Menu to onMenuEditorOpen", () => {
+            const handlers = makeHandlers();
+            const item = buildAdminNavSections(StaffRoles.OWNER, handlers).flatMap(s => s.items).find(i => i.label === "Menu");
+
+            item?.onClick();
+
+            expect(item).toBeTruthy();
+            expect(handlers.onMenuEditorOpen).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+            "hides Menu from role %s",
+            role => {
+                expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Menu");
+            }
+        );
+    });
 
     // One row, not two: whichever surface you are NOT on is the one worth offering.
     describe("order desk / task board toggle", () => {
