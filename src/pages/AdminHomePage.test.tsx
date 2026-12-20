@@ -268,6 +268,7 @@ function adminOrdersValue(): UseAdminOrdersResult {
         clearDoughAlert: jest.fn(),
         loading: false,
         refreshOrderParts: jest.fn(),
+        refreshBaseInfo: jest.fn(),
     };
 }
 

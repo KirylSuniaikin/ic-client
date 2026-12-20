@@ -30,7 +30,7 @@ import type {
 } from '../../domains/management/purchases/types';
 import { DuplicateVendorNameError, ReceiptAiUnavailableError, ReceiptUnreadableError } from '../../domains/management/purchases/types';
 import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
-import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
+import type { BranchMonthsResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
 import type { BusinessExportSection, ReportExportType } from '../../domains/management/statistics/types';
 import { reportExportFallbackFilename } from '../../domains/management/statistics/reportExport';
@@ -1496,6 +1496,19 @@ export async function getBusinessStats(from: string, to: string): Promise<Busine
     const params = new URLSearchParams({ from, to });
 
     const res = await authFetch(BASE_URL + `/business-stats?${params}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" }
+    });
+
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return await res.json();
+}
+
+/** The Business overview: orders, revenue and spoilage per branch per month. OWNER only. */
+export async function getBusinessBranchMonths(from: string, to: string): Promise<BranchMonthsResponse> {
+    const params = new URLSearchParams({ from, to });
+
+    const res = await authFetch(BASE_URL + `/business-stats/branches?${params}`, {
         method: "GET",
         headers: { "Content-Type": "application/json" }
     });
