@@ -28,6 +28,8 @@ type WriteOffMonthPopupProps = {
     canAddEntry: boolean;
     onAddEntry: () => void;
     onDeleteClick: (entry: WriteOffTO) => void;
+    /** False for a COOK: no filter bar (search, Person, Reason, sort chooser); the headers still sort. */
+    showFilters: boolean;
 };
 
 function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
@@ -48,7 +50,7 @@ function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
  */
 export function WriteOffMonthPopup({
     month, onClose, entries, filters, onFiltersChange, sort, onSortChange,
-    error, onDismissError, canAddEntry, onAddEntry, onDeleteClick,
+    error, onDismissError, canAddEntry, onAddEntry, onDeleteClick, showFilters,
 }: WriteOffMonthPopupProps): React.JSX.Element {
     const { report, loading } = entries;
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
@@ -97,7 +99,7 @@ export function WriteOffMonthPopup({
                     )
                 ) : (
                     <>
-                        {(rows.length > 0 || filtered) && (
+                        {showFilters && (rows.length > 0 || filtered) && (
                             <Box sx={{ mb: 1.5 }}>
                                 <TableFilterBar
                                     search={filters.item}

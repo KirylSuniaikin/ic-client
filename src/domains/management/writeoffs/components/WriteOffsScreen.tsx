@@ -68,6 +68,9 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
     const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const canRecord = picker !== null;
+    // A cook records only staff food and reads a short list of their own, so the reason picker and
+    // the report's filters are left out for them; the server enforces the reason.
+    const isCook = role === StaffRoles.COOK;
     const currentMonth = months.find(m => m.isCurrent) ?? null;
 
     // Closing the month resets its filters and sort, so the next one opens unfiltered.
@@ -178,6 +181,7 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
                 canAddEntry={selectedMonth?.isCurrent === true && canRecord}
                 onAddEntry={() => setEntrySheetOpen(true)}
                 onDeleteClick={setPendingDelete}
+                showFilters={!isCook}
             />
 
             {picker !== null && (
@@ -186,6 +190,7 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
                     onClose={() => setEntrySheetOpen(false)}
                     picker={picker}
                     onSubmit={handleSubmit}
+                    fixedReason={isCook ? "STAFF_FOOD" : null}
                 />
             )}
 

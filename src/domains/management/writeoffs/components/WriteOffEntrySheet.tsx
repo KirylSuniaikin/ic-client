@@ -24,6 +24,11 @@ type WriteOffEntrySheetProps = {
     onClose: () => void;
     picker: WriteOffPickerTO;
     onSubmit: (draft: WriteOffDraft) => Promise<void>;  // rejects → sheet shows error
+    /**
+     * Set for a COOK: every entry is staff food, so the Reason field is not shown and this is sent.
+     * The server enforces the same rule whatever arrives.
+     */
+    fixedReason?: WriteOffReason | null;
 };
 
 const NOTE_MAX_LENGTH = 500;
@@ -81,19 +86,23 @@ function quantityHelper(unit: MeasureUnit | null): string | undefined {
 }
 
 /** Bottom sheet on a phone, centred dialog on a PC. Its body unmounts on close, so each opening starts empty. */
-export function WriteOffEntrySheet({ open, onClose, picker, onSubmit }: WriteOffEntrySheetProps): React.JSX.Element {
+export function WriteOffEntrySheet({ open, onClose, picker, onSubmit, fixedReason = null }: WriteOffEntrySheetProps): React.JSX.Element {
     return (
         <ResponsiveSheet open={open} onClose={onClose} title="New spoilage entry" testId="write-off-entry-sheet">
-            <WriteOffEntryForm picker={picker} onSubmit={onSubmit} />
+            <WriteOffEntryForm picker={picker} onSubmit={onSubmit} fixedReason={fixedReason} />
         </ResponsiveSheet>
     );
 }
 
-function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "picker" | "onSubmit">): React.JSX.Element {
+function WriteOffEntryForm({ picker, onSubmit, fixedReason }: {
+    picker: WriteOffPickerTO;
+    onSubmit: WriteOffEntrySheetProps["onSubmit"];
+    fixedReason: WriteOffReason | null;
+}): React.JSX.Element {
     const items = useMemo(() => withoutDuplicateNames(picker.items), [picker.items]);
     const [item, setItem] = useState<WriteOffPickerItem | null>(null);
     const [quantity, setQuantity] = useState<string>("");
-    const [reason, setReason] = useState<WriteOffReason | "">("");
+    const [reason, setReason] = useState<WriteOffReason | "">(fixedReason ?? "");
     const [note, setNote] = useState<string>("");
     // Only MANAGER and above get a people list from the server; everyone else records for themselves.
     const people = picker.people ?? null;
@@ -207,20 +216,22 @@ function WriteOffEntryForm({ picker, onSubmit }: Pick<WriteOffEntrySheetProps, "
                 sx={{ mb: 2, ...FIELD_SX }}
             />
 
-            <TextField
-                select
-                label="Reason"
-                fullWidth
-                value={reason}
-                onChange={e => handleReasonChange(e.target.value)}
-                SelectProps={{ MenuProps: roundedMenuProps(SHEET_Z_INDEX + 10) }}
-                sx={{ mb: 2, ...FIELD_SX }}
-                data-testid="write-off-reason"
-            >
-                {picker.reasons.map(option => (
-                    <MenuItem key={option.reason} value={option.reason}>{option.label}</MenuItem>
-                ))}
-            </TextField>
+            {fixedReason === null && (
+                <TextField
+                    select
+                    label="Reason"
+                    fullWidth
+                    value={reason}
+                    onChange={e => handleReasonChange(e.target.value)}
+                    SelectProps={{ MenuProps: roundedMenuProps(SHEET_Z_INDEX + 10) }}
+                    sx={{ mb: 2, ...FIELD_SX }}
+                    data-testid="write-off-reason"
+                >
+                    {picker.reasons.map(option => (
+                        <MenuItem key={option.reason} value={option.reason}>{option.label}</MenuItem>
+                    ))}
+                </TextField>
+            )}
 
             {people !== null && (
                 <Autocomplete<WriteOffPersonOption, false, false, true>

@@ -388,6 +388,50 @@ describe("WriteOffEntrySheet — for whom (MANAGER and above)", () => {
     });
 });
 
+describe("WriteOffEntrySheet with a fixed reason (a cook)", () => {
+    function renderCookSheet() {
+        const onSubmit = jest.fn<Promise<void>, [WriteOffDraft]>().mockResolvedValue(undefined);
+        render(
+            <WriteOffEntrySheet open onClose={jest.fn<void, []>()} picker={makePicker()} onSubmit={onSubmit} fixedReason="STAFF_FOOD" />,
+        );
+        return { onSubmit };
+    }
+
+    it("shows no Reason field", () => {
+        renderCookSheet();
+
+        expect(screen.queryByTestId("write-off-reason")).toBeNull();
+        expect(screen.queryByLabelText("Reason")).toBeNull();
+    });
+
+    it("can be saved with only an item and a quantity, and sends staff food", async () => {
+        const { onSubmit } = renderCookSheet();
+        pickItem(/^Mozzarella$/);
+        typeQuantity("311");
+
+        expect(saveButton().disabled).toBe(false);
+        fireEvent.click(saveButton());
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSubmit.mock.calls[0][0]).toEqual({
+            itemType: "PRODUCT", itemId: 31, quantity: 311, reason: "STAFF_FOOD", note: null,
+        });
+    });
+});
+
+describe("WriteOffEntrySheet without a fixed reason (a manager)", () => {
+    it("shows the Reason field and keeps Save disabled until one is picked", () => {
+        renderSheet();
+        pickItem(/^Mozzarella$/);
+        typeQuantity("311");
+
+        expect(screen.getByTestId("write-off-reason")).toBeTruthy();
+        expect(saveButton().disabled).toBe(true);
+        pickReason("Spoilage");
+        expect(saveButton().disabled).toBe(false);
+    });
+});
+
 describe("resolveForWhom", () => {
     it("matches a typed name to the one staff member with that name, any case", () => {
         expect(resolveForWhom(" ahmed ali ", PEOPLE)).toEqual({ forStaffId: 7, forName: null });

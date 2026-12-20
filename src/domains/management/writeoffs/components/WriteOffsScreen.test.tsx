@@ -356,7 +356,7 @@ describe("WriteOffsScreen", () => {
 
         it("puts an item search and Person and Reason pills above the table, with the count, and no filters in the headers", async () => {
             mockFetchReport.mockResolvedValue(makeReport({ hasMore: true, totalElements: 9 }));
-            await openCurrentMonth(StaffRoles.COOK);
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
             expect(screen.getByRole("button", { name: "Filter by Person" }).textContent).toBe("+ Person");
@@ -368,9 +368,29 @@ describe("WriteOffsScreen", () => {
                 expect(screen.queryByRole("button", { name })).toBeNull());
         });
 
+        it("gives a cook no filter bar: no item search, no Person or Reason pill, no count", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ hasMore: true, totalElements: 9 }));
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-1"]);
+            expect(screen.queryByRole("textbox", { name: "Search item" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Filter by Person" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Filter by Reason" })).toBeNull();
+            expect(screen.queryByTestId("table-filter-count")).toBeNull();
+            expect(lastQuery()).toEqual({ ...FIRST_PAGE, sort: null, inputers: [], reasons: [], item: "" });
+        });
+
+        it("still lets a cook sort by a column header", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Item" }));
+
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ sort: { column: "item", dir: "asc" } })));
+        });
+
         it("offers in the pills the whole month's people and reasons, not only the loaded rows", async () => {
             mockFetchReport.mockResolvedValue(makeReport({ inputerOptions: [...makeReport().inputerOptions, { key: "name-Zed", label: "Zed" }] }));
-            await openCurrentMonth(StaffRoles.COOK);
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             openPill("Person");
             expect(menuOptions()).toEqual(["All", "Ali", "Sara", "Zed"]);
@@ -598,7 +618,7 @@ describe("WriteOffsScreen", () => {
     describe("Add entry", () => {
         it("shows in the current month and records into the selected branch, then reloads the report", async () => {
             mockCreate.mockResolvedValue(makeEntry(9));
-            await openCurrentMonth();
+            await openCurrentMonth(StaffRoles.MANAGER);
             mockFetchReport.mockClear();
 
             fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
@@ -616,6 +636,23 @@ describe("WriteOffsScreen", () => {
             await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
             await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining({ page: 0 })));
             await waitFor(() => expect(mockFetchMonths).toHaveBeenCalledTimes(2));
+        });
+
+        it("asks a cook for no reason and records the entry as staff food", async () => {
+            mockCreate.mockResolvedValue(makeEntry(9));
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
+            const sheet = await screen.findByTestId("write-off-entry-sheet");
+            expect(within(sheet).queryByTestId("write-off-reason")).toBeNull();
+            fireEvent.keyDown(within(sheet).getByTestId("write-off-item-input"), { key: "ArrowDown" });
+            fireEvent.click(screen.getByRole("option", { name: "Mozzarella" }));
+            fireEvent.change(within(sheet).getByTestId("write-off-quantity"), { target: { value: "311" } });
+            fireEvent.click(within(sheet).getByTestId("write-off-save"));
+
+            await waitFor(() => expect(mockCreate).toHaveBeenCalledWith({
+                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "STAFF_FOOD", note: null, branchId: "branch-uuid",
+            }));
         });
 
         it("is an Add button in the top bar on a PC, not a floating +", async () => {
@@ -740,8 +777,8 @@ describe("WriteOffsScreen", () => {
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, sort: { column: "cost", dir: "desc" } })));
         });
 
-        it("offers a cook no Cost sort", async () => {
-            await openCurrentMonth(StaffRoles.COOK);
+        it("offers no Cost sort when the report carries no money", async () => {
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
 
@@ -816,7 +853,7 @@ describe("WriteOffsScreen", () => {
 
         it("renders the report as one full-width table whose headers sort", async () => {
             stubMatchMedia(isPhone);
-            await openCurrentMonth();
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             const table = within(screen.getByTestId("write-off-report")).getByRole("table", { name: "Spoilage entries" });
 
@@ -825,6 +862,30 @@ describe("WriteOffsScreen", () => {
             ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
                 expect(within(table).getByRole("button", { name })).toBeTruthy());
             expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
+        });
+
+        it("gives a cook the sortable table with no filter bar and no Filter & sort button", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth(StaffRoles.COOK);
+
+            const table = within(screen.getByTestId("write-off-report")).getByRole("table", { name: "Spoilage entries" });
+
+            ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
+                expect(within(table).getByRole("button", { name })).toBeTruthy());
+            expect(screen.queryByRole("textbox", { name: "Search item" })).toBeNull();
+            expect(screen.queryByRole("button", { name: /^Filter & sort/ })).toBeNull();
+        });
+
+        it("opens a cook's entry sheet in the right shell without a Reason field", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
+            const sheet = await screen.findByTestId("write-off-entry-sheet");
+
+            expect(sheet.closest(sheetSelector)).toBeTruthy();
+            expect(within(sheet).queryByTestId("write-off-reason")).toBeNull();
+            expect(within(sheet).getByTestId("write-off-item-input")).toBeTruthy();
         });
     });
 
