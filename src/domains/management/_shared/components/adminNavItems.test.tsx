@@ -45,7 +45,7 @@ describe("buildAdminNavSections", () => {
     // The §6 matrix, one row per role, on the order desk. Spoilage (main's feature) is offered to
     // COOK and the manager-level set only.
     it.each([
-        [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config"]],
+        [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config", "Inventory"]],
         [StaffRoles.COOK, ["Shifts", "Spoilage"]],
         [StaffRoles.MANAGER, [...MANAGER_ROWS, "Task Board"]],
         [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board"]],
@@ -109,11 +109,22 @@ describe("buildAdminNavSections", () => {
         expect(labelsOf(sections).sort()).toEqual(["Shifts", "Spoilage"]);
     });
 
-    it("gives a WORKSTATION exactly New Order, Order History and Config, and no Shifts", () => {
+    it("gives a WORKSTATION exactly New Order, Order History, Config and Inventory, and no Shifts", () => {
         const sections = buildAdminNavSections(StaffRoles.WORKSTATION, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(["Config", "New Order", "Order History"]);
+        expect(labelsOf(sections).sort()).toEqual(["Config", "Inventory", "New Order", "Order History"]);
         expect(labelsOf(sections)).not.toContain("Shifts");
+    });
+
+    it("opens the inventory screen from a WORKSTATION's Inventory row", () => {
+        const handlers = makeHandlers();
+        const inventory = buildAdminNavSections(StaffRoles.WORKSTATION, handlers)
+            .flatMap(s => s.items)
+            .find(item => item.label === "Inventory");
+
+        inventory?.onClick();
+
+        expect(handlers.onManagementPageOpen).toHaveBeenCalledTimes(1);
     });
 
     describe("partial handlers", () => {

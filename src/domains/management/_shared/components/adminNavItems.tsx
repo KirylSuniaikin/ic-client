@@ -81,7 +81,8 @@ export function buildAdminNavSections(
     const isOwner = role === StaffRoles.OWNER;
 
     // Membership follows the role matrix (KITCHEN_STATIONS_SPEC section 6). A kitchen tablet
-    // (WORKSTATION) runs the order desk and its own item availability (Config); a COOK's
+    // (WORKSTATION) runs the order desk and its own item availability (Config), and edits its own
+    // branch's existing inventory reports (Inventory, no new report); a COOK's
     // personal account only reaches its own shifts; managers and up never take orders (no New
     // Order) and Accounting is the owner's alone. All sets match what the backend allowlists.
     const managerLabels: string[] = [
@@ -95,7 +96,7 @@ export function buildAdminNavSections(
     const visibleLabels: Set<string> = isReviewer
         ? new Set(["Order History"])
         : isWorkstation
-            ? new Set(["New Order", "Order History", "Config"])
+            ? new Set(["New Order", "Order History", "Config", "Inventory"])
             : isCook
                 ? new Set(["Shifts", "Spoilage"])
                 : new Set(isOwner ? [...managerLabels, "Accounting"] : managerLabels);

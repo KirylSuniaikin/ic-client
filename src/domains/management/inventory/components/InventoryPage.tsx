@@ -24,9 +24,11 @@ type Props = {
     branch: IBranch;
     user: IUser;
     role?: StaffRoles | null;
+    /** False hides every way to start a new report; existing reports still open and save. */
+    canCreate?: boolean;
 };
 
-export default function ManagementPage({isOpen, onClose, branch, user, role}: Props) {
+export default function ManagementPage({isOpen, onClose, branch, user, role, canCreate = true}: Props) {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(branch);
     const [reports, setReports] = useState<IManagementResponse[]>([]);
     const [error, setError] = useState<string | null>(null);
@@ -110,7 +112,7 @@ export default function ManagementPage({isOpen, onClose, branch, user, role}: Pr
                             onBranchChange={setScopedBranch}
                         />
                     ) : undefined}
-                    actions={
+                    actions={canCreate ? (
                         <Button
                             variant="contained"
                             onClick={handleCreateReportClick}
@@ -118,7 +120,7 @@ export default function ManagementPage({isOpen, onClose, branch, user, role}: Pr
                         >
                             New Report
                         </Button>
-                    }
+                    ) : undefined}
                 />
                 <Container maxWidth="lg" sx={{py: 3, backgroundColor: "#fbfaf6"}}>
                     {loading ? (
