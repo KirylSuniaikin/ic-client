@@ -10,6 +10,8 @@ export type WriteOffMonth = {
     isCurrent: boolean;
     /** Spoilage at cost in BD; null when the caller may not see money. */
     total: number | null;
+    /** The id to delete it by, when it is empty and the caller may; null otherwise. */
+    deletableId: number | null;
 };
 
 /** One card per report, in the server's order: newest month first, then newest report. */
@@ -20,6 +22,8 @@ export function toWriteOffReportCards(reports: WriteOffReportCardTO[], currentMo
         title: r.title,
         isCurrent: r.month === currentMonth,
         total: r.totalCost === null ? null : Number(r.totalCost),
+        // The server sends the count to MANAGER and above only, the roles that may delete.
+        deletableId: r.entryCount === 0 ? r.reportId : null,
     }));
 }
 
@@ -38,6 +42,7 @@ export function toWriteOffMonths(
         title: titles?.[yearMonth] || toMonthPrefix(yearMonth),
         isCurrent: index === 0,
         total: totals === null ? null : Number(totals[yearMonth] ?? 0),
+        deletableId: null,
     }));
 }
 

@@ -1967,6 +1967,12 @@ export async function createWriteOffReport(branchId: string): Promise<WriteOffRe
     return res.json();
 }
 
+/** Only an empty report can go: the server answers 409 for one that holds entries. */
+export async function deleteWriteOffReport(reportId: number): Promise<void> {
+    const res = await authFetch(BASE_URL + "/write-offs/reports/" + reportId, { method: "DELETE" });
+    if (!res.ok) throw await saveRequestError(res);
+}
+
 export async function fetchWriteOffReportEntries(
     branchId: string, report: WriteOffReportRef, query: WriteOffEntriesQuery,
 ): Promise<WriteOffReportEntriesTO> {

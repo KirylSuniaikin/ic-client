@@ -344,6 +344,7 @@ export const fetchMyWriteOffSummary = jest.fn<Promise<WriteOffMySummaryTO>, []>(
 export const fetchWriteOffMonths = jest.fn<Promise<WriteOffMonthsTO>, [string]>();
 export const fetchWriteOffReportEntries =
     jest.fn<Promise<WriteOffReportEntriesTO>, [string, WriteOffReportRef, WriteOffEntriesQuery]>();
+export const deleteWriteOffReport = jest.fn<Promise<void>, [number]>();
 export const createWriteOffReport = jest.fn<Promise<WriteOffReportCardTO>, [string]>();
 export const createWriteOff = jest.fn<Promise<WriteOffTO>, [CreateWriteOffRequest]>();
 export const deleteWriteOff = jest.fn<Promise<void>, [number]>();

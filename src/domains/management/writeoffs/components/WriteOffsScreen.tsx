@@ -4,9 +4,11 @@ import { Alert, Box, Container, Dialog, Skeleton, Stack, Typography } from "@mui
 import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import { BranchSelectorComponent } from "../../_shared/components/BranchSelectorComponent";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
+import { ConfirmSheet } from "../../_shared/components/ConfirmSheet";
 import { ConfirmNewReportSheet } from "../../_shared/components/ConfirmNewReportSheet";
 import { useBranchScope } from "../../_shared/hooks/useBranchScope";
 import { useNewReportGuard } from "../../_shared/hooks/useNewReportGuard";
+import { deleteWriteOffReport } from "../../../../shared/api/management";
 import { logger } from "../../../../shared/utils/logger";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
@@ -60,7 +62,7 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
     // its first entry creates one.
     const selectedMonth: WriteOffMonth | null = months.find(m => m.ref === selectedRef || m.yearMonth === selectedRef)
         ?? (selectedRef !== null && selectedRef === currentMonth
-            ? { ref: currentMonth, yearMonth: currentMonth, title: monthsState.titles?.[currentMonth] ?? "", isCurrent: true, total: null }
+            ? { ref: currentMonth, yearMonth: currentMonth, title: monthsState.titles?.[currentMonth] ?? "", isCurrent: true, total: null, deletableId: null }
             : null);
     const [filters, setFilters] = useState<WriteOffFilters>(NO_FILTERS);
     const [sort, setSort] = useState<WriteOffSort | null>(null);
@@ -110,6 +112,25 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
     });
     // Without the list nobody can tell whether this month already has a report.
     const canCreate = currentMonth !== null;
+
+    // `report` outlives `open` so the closing sheet keeps its sentence.
+    const [reportDelete, setReportDelete] =
+        useState<{ open: boolean; report: WriteOffMonth | null; busy: boolean; error: string | null }>(
+            { open: false, report: null, busy: false, error: null });
+    const handleDeleteReport = async (): Promise<void> => {
+        const id = reportDelete.report?.deletableId ?? null;
+        if (id === null || reportDelete.busy) return;
+        setReportDelete(prev => ({ ...prev, busy: true, error: null }));
+        try {
+            await deleteWriteOffReport(id);
+            setReportDelete(prev => ({ ...prev, open: false, busy: false }));
+        } catch (err) {
+            logger.error("Failed to delete a spoilage report:", err);
+            setReportDelete(prev => ({ ...prev, busy: false, error: err instanceof Error ? err.message : String(err) }));
+        }
+        // After a refusal too: it means the report is no longer as listed.
+        monthsState.reload();
+    };
 
     // Closing the month resets its filters and sort, so the next one opens unfiltered.
     const handleCloseMonth = (): void => {
@@ -202,6 +223,7 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
                                     month={month}
                                     onOpen={m => setSelectedRef(m.ref)}
                                     canDownload={role === StaffRoles.OWNER}
+                                    onDelete={m => setReportDelete({ open: true, report: m, busy: false, error: null })}
                                 />
                             ))}
                         </Stack>
@@ -213,6 +235,18 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
             </Dialog>
 
             <ConfirmNewReportSheet {...guard.sheetProps} />
+            <ConfirmSheet
+                open={reportDelete.open}
+                title="Delete this report?"
+                message={`${reportDelete.report?.title ?? ""} is empty and will be deleted for good.`}
+                confirmLabel="Delete"
+                cancelLabel="Cancel"
+                busy={reportDelete.busy}
+                error={reportDelete.error}
+                onConfirm={() => { void handleDeleteReport(); }}
+                onCancel={() => setReportDelete(prev => ({ ...prev, open: false }))}
+                testId="delete-spoilage-report"
+            />
 
             <WriteOffMonthPopup
                 month={selectedMonth}

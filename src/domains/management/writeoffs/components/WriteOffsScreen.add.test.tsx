@@ -10,6 +10,7 @@ jest.mock("../../../../shared/api/management");
 import {
     createWriteOff,
     createWriteOffReport,
+    deleteWriteOffReport,
     fetchWriteOffMonths,
     fetchWriteOffPicker,
     fetchWriteOffReportEntries,
@@ -19,6 +20,7 @@ import { WriteOffsScreen } from "./WriteOffsScreen";
 const mockMonths = jest.mocked(fetchWriteOffMonths);
 const mockReport = jest.mocked(fetchWriteOffReportEntries);
 const mockCreateReport = jest.mocked(createWriteOffReport);
+const mockDeleteReport = jest.mocked(deleteWriteOffReport);
 const mockCreateEntry = jest.mocked(createWriteOff);
 
 const branch: IBranch = {
@@ -26,9 +28,9 @@ const branch: IBranch = {
     latitude: null, longitude: null,
 };
 
-const DEC = { reportId: 9, month: "2026-12", title: "dec-26-bh-main", totalCost: 4.75 };
-const DEC_2 = { reportId: 12, month: "2026-12", title: "dec-26-bh-main (2)", totalCost: 0 };
-const NOV = { reportId: 5, month: "2026-11", title: "nov-26-bh-main", totalCost: 1 };
+const DEC = { reportId: 9, month: "2026-12", title: "dec-26-bh-main", totalCost: 4.75, entryCount: 3 };
+const DEC_2 = { reportId: 12, month: "2026-12", title: "dec-26-bh-main (2)", totalCost: 0, entryCount: 0 };
+const NOV = { reportId: 5, month: "2026-11", title: "nov-26-bh-main", totalCost: 1, entryCount: 1 };
 
 function months(reports: NonNullable<WriteOffMonthsTO["reports"]>): WriteOffMonthsTO {
     return { months: ["2026-12", "2026-11"], titles: { "2026-12": "dec-26-bh-main" }, currentMonth: "2026-12", reports };
@@ -152,6 +154,52 @@ describe.each([
 
         expect(mockCreateEntry).toHaveBeenCalledWith(expect.objectContaining({ reportId: 9, branchId: "branch-uuid" }));
         expect(mockCreateReport).not.toHaveBeenCalled();
+    });
+});
+
+describe.each([["phone", 375], ["PC", 1280]])("deleting a spoilage report on a %s", (_device, width) => {
+    beforeEach(() => {
+        setWidth(width);
+        mockMonths.mockResolvedValue(months([DEC_2, DEC, NOV]));
+        mockDeleteReport.mockResolvedValue(undefined);
+    });
+
+    it("is offered on the empty report only, and deletes after confirming without opening it", async () => {
+        await renderList();
+        expect(screen.getAllByRole("button", { name: /^Delete / })).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole("button", { name: "Delete dec-26-bh-main (2)" }));
+        expect(await screen.findByText("dec-26-bh-main (2) is empty and will be deleted for good.")).toBeTruthy();
+        mockMonths.mockResolvedValue(months([DEC, NOV]));
+        fireEvent.click(screen.getByTestId("delete-spoilage-report-confirm"));
+
+        await waitFor(() => expect(screen.queryByTestId("write-off-month-12")).toBeNull());
+        expect(mockDeleteReport).toHaveBeenCalledWith(12);
+        expect(mockReport).not.toHaveBeenCalled();
+    });
+
+    it("deletes nothing on Cancel", async () => {
+        await renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Delete dec-26-bh-main (2)" }));
+        fireEvent.click(await screen.findByTestId("delete-spoilage-report-cancel"));
+
+        expect(mockDeleteReport).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's refusal on the sheet", async () => {
+        mockDeleteReport.mockRejectedValue(new Error("This report has entries, so it can't be deleted"));
+        await renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Delete dec-26-bh-main (2)" }));
+        fireEvent.click(await screen.findByTestId("delete-spoilage-report-confirm"));
+
+        expect((await screen.findByTestId("delete-spoilage-report-error")).textContent).toContain("has entries");
+    });
+
+    it("is never offered to a cook, whose list carries no counts", async () => {
+        mockMonths.mockResolvedValue(months([DEC_2, NOV].map(r => ({ ...r, totalCost: null, entryCount: null }))));
+        await renderList(StaffRoles.COOK);
+
+        expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
     });
 });
 

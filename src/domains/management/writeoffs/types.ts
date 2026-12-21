@@ -95,6 +95,7 @@ export interface WriteOffReportCardTO {
     month: string;                // "YYYY-MM"
     title: string;                // dec-26-bh-al-hidd, the month's second one dec-26-bh-al-hidd (2)
     totalCost: number | null;     // BD; null below MANAGER
+    entryCount: number | null;    // 0 = may be deleted; null below MANAGER
 }
 
 /** Which report to read: a report id, or a month ("YYYY-MM") for that month's newest report. */

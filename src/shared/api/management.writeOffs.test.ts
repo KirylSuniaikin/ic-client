@@ -7,7 +7,7 @@ import type {
 jest.mock("./client");
 
 import { authFetch, PreResponseNetworkError } from "./client";
-import { createWriteOffReport, createWriteOff, deleteWriteOff, fetchMyWriteOffSummary, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
+import { createWriteOffReport, deleteWriteOffReport, createWriteOff, deleteWriteOff, fetchMyWriteOffSummary, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
 
 const mockAuthFetch = jest.mocked(authFetch);
 
@@ -150,8 +150,18 @@ describe("spoilage reports by id", () => {
         expect(mockAuthFetch.mock.calls[0][0]).toBe("http://test-api.com/api/write-offs/report/entries?reportId=12&page=0&size=30");
     });
 
+    it("DELETEs a report by id and passes the server's refusal on", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await deleteWriteOffReport(12);
+        expect(mockAuthFetch.mock.calls[0][0]).toBe("http://test-api.com/api/write-offs/reports/12");
+        expect(mockAuthFetch.mock.calls[0][1]?.method).toBe("DELETE");
+
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "nope" }, 409));
+        await expect(deleteWriteOffReport(12)).rejects.toThrow();
+    });
+
     it("POSTs a new report for the branch, never retried", async () => {
-        const card = { reportId: 12, month: "2026-12", title: "dec-26-bh (2)", totalCost: null };
+        const card = { reportId: 12, month: "2026-12", title: "dec-26-bh (2)", totalCost: null, entryCount: null };
         mockAuthFetch.mockResolvedValueOnce(jsonResponse(card, 200));
 
         await expect(createWriteOffReport(BRANCH)).resolves.toEqual(card);
