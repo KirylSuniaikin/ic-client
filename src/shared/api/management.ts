@@ -115,7 +115,9 @@ import type {
     WriteOffEntriesQuery,
     WriteOffMonthsTO,
     WriteOffMySummaryTO,
+    WriteOffReportCardTO,
     WriteOffReportEntriesTO,
+    WriteOffReportRef,
     WriteOffPickerTO,
     WriteOffTO
 } from '../../domains/management/writeoffs/types';
@@ -1927,10 +1929,25 @@ export async function fetchWriteOffMonths(branchId: string): Promise<WriteOffMon
     return res.json();
 }
 
+export async function createWriteOffReport(branchId: string): Promise<WriteOffReportCardTO> {
+    const res = await authFetch(BASE_URL + "/write-offs/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ branchId }),
+    });
+    if (!res.ok) throw await saveRequestError(res);
+    return res.json();
+}
+
 export async function fetchWriteOffReportEntries(
-    branchId: string, month: string, query: WriteOffEntriesQuery,
+    branchId: string, report: WriteOffReportRef, query: WriteOffEntriesQuery,
 ): Promise<WriteOffReportEntriesTO> {
-    const params = new URLSearchParams({ branchId, month, page: String(query.page), size: String(query.size) });
+    const params = new URLSearchParams({
+        // A report id already names its branch.
+        ...(typeof report === "number" ? { reportId: String(report) } : { branchId, month: report }),
+        page: String(query.page),
+        size: String(query.size),
+    });
     if (query.sort !== null) {
         params.set("sort", query.sort.column);
         params.set("dir", query.sort.dir);

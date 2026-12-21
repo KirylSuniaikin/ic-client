@@ -37,13 +37,13 @@ function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
 }
 
 /**
- * One month's spoilage report as one flat table, like the sheet it replaced, under the same filter
+ * One spoilage report as one flat table, like the sheet it replaced, under the same filter
  * bar as the Statistics tables (see {@link TableFilterBar}): an item search, Person and Reason, the
  * "N of M" count and Clear; on a phone a "Filter & sort" sheet with chips. The column headers sort.
  * The month's total, from MANAGER up, sits in the top bar as "Total X BD" (the bare figure on a
  * phone); adding is the floating "+" bottom-right, while the month takes entries. The server filters,
  * sorts and totals; rows arrive a page at a time as the table is scrolled. The
- * server decides what the caller may see: their own entries and the kitchen's for everyone, other
+ * server decides what the caller may see: their own entries for everyone, other
  * people's entries and every BD amount from MANAGER up. Filtering by a person shows what that
  * person's entries cost. Full-screen and full-width like the purchases table; on a phone the table
  * scrolls inside its own box.

@@ -123,17 +123,10 @@ async function waitForMonths(): Promise<void> {
     await waitFor(() => expect(screen.queryByTestId("write-off-skeletons")).toBeNull());
 }
 
-function addButton(): HTMLButtonElement {
-    const button = screen.getByRole("button", { name: "Add" });
-    if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
-    return button;
-}
-
 async function openCurrentMonth(role: StaffRoles | null = StaffRoles.COOK): Promise<void> {
     renderScreen(role);
     await waitForMonths();
-    await waitFor(() => expect(addButton().disabled).toBe(false));
-    fireEvent.click(addButton());
+    fireEvent.click(screen.getByTestId("write-off-month-2026-12"));
     await screen.findByTestId("write-off-report");
 }
 
@@ -259,23 +252,6 @@ describe("WriteOffsScreen", () => {
             await waitForMonths();
 
             expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
-        });
-    });
-
-    describe("Add", () => {
-        it("is the topbar button and opens the current month's report for the selected branch", async () => {
-            await openCurrentMonth();
-
-            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining(FIRST_PAGE));
-            expect(screen.queryByRole("button", { name: "New spoilage entry" })).toBeNull();
-        });
-
-        it("is disabled until the months have loaded", () => {
-            mockFetchMonths.mockReturnValue(new Promise(() => {}));
-
-            renderScreen();
-
-            expect(addButton().disabled).toBe(true);
         });
     });
 
@@ -631,7 +607,7 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(within(sheet).getByTestId("write-off-save"));
 
             await waitFor(() => expect(mockCreate).toHaveBeenCalledWith({
-                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "SPOILAGE", note: null, branchId: "branch-uuid",
+                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "SPOILAGE", note: null, branchId: "branch-uuid", reportId: 11,
             }));
             await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
             await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining({ page: 0 })));
@@ -651,7 +627,7 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(within(sheet).getByTestId("write-off-save"));
 
             await waitFor(() => expect(mockCreate).toHaveBeenCalledWith({
-                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "STAFF_FOOD", note: null, branchId: "branch-uuid",
+                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "STAFF_FOOD", note: null, branchId: "branch-uuid", reportId: 11,
             }));
         });
 

@@ -7,7 +7,7 @@ import type {
 jest.mock("./client");
 
 import { authFetch, PreResponseNetworkError } from "./client";
-import { createWriteOff, deleteWriteOff, fetchMyWriteOffSummary, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
+import { createWriteOffReport, createWriteOff, deleteWriteOff, fetchMyWriteOffSummary, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
 
 const mockAuthFetch = jest.mocked(authFetch);
 
@@ -138,6 +138,29 @@ describe("fetchWriteOffReportEntries", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
         await expect(fetchWriteOffReportEntries(BRANCH, "2026-12", NO_QUERY)).rejects.toThrow("HTTP 403");
+    });
+});
+
+describe("spoilage reports by id", () => {
+    it("reads a report by its id alone, without month or branch", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 200));
+
+        await fetchWriteOffReportEntries(BRANCH, 12, { page: 0, size: 30, sort: null, inputers: [], reasons: [], item: "" });
+
+        expect(mockAuthFetch.mock.calls[0][0]).toBe("http://test-api.com/api/write-offs/report/entries?reportId=12&page=0&size=30");
+    });
+
+    it("POSTs a new report for the branch, never retried", async () => {
+        const card = { reportId: 12, month: "2026-12", title: "dec-26-bh (2)", totalCost: null };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(card, 200));
+
+        await expect(createWriteOffReport(BRANCH)).resolves.toEqual(card);
+
+        const [url, init, retry] = mockAuthFetch.mock.calls[0];
+        expect(url).toBe("http://test-api.com/api/write-offs/reports");
+        expect(init?.method).toBe("POST");
+        expect(JSON.parse(String(init?.body))).toEqual({ branchId: BRANCH });
+        expect(retry).toBeUndefined();
     });
 });
 

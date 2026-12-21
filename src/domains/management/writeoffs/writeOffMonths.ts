@@ -1,6 +1,10 @@
 import { toMonthPrefix } from "../statistics/reportExport";
+import type { WriteOffReportCardTO, WriteOffReportRef } from "./types";
 
+/** One card of the spoilage list: one report. A month may hold several. */
 export type WriteOffMonth = {
+    /** What opens it: its report id, or its month when the server gave no id. */
+    ref: WriteOffReportRef;
     yearMonth: string;
     title: string;
     isCurrent: boolean;
@@ -8,18 +12,37 @@ export type WriteOffMonth = {
     total: number | null;
 };
 
+/** One card per report, in the server's order: newest month first, then newest report. */
+export function toWriteOffReportCards(reports: WriteOffReportCardTO[], currentMonth: string | null): WriteOffMonth[] {
+    return reports.map(r => ({
+        ref: r.reportId,
+        yearMonth: r.month,
+        title: r.title,
+        isCurrent: r.month === currentMonth,
+        total: r.totalCost === null ? null : Number(r.totalCost),
+    }));
+}
+
 /**
- * The server lists only months that have entries, plus always the current one, newest first — so the
- * first is the current month and nothing here ever invents a month. A month is titled with the
- * report name the server built (dec-26-bh-al-hidd); the bare month (dec-26) when it sent none.
+ * For a server that lists months and not reports: it lists only months that have entries, plus always
+ * the current one, newest first — so the first is the current month and nothing here ever invents a
+ * month. A month is titled with the report name the server built (dec-26-bh-al-hidd); the bare month
+ * (dec-26) when it sent none.
  */
 export function toWriteOffMonths(
     yearMonths: string[], totals: Record<string, number> | null = null, titles: Record<string, string> | null = null,
 ): WriteOffMonth[] {
     return yearMonths.map((yearMonth, index) => ({
+        ref: yearMonth,
         yearMonth,
         title: titles?.[yearMonth] || toMonthPrefix(yearMonth),
         isCurrent: index === 0,
         total: totals === null ? null : Number(totals[yearMonth] ?? 0),
     }));
+}
+
+/** "2026-12" → "December 2026". */
+export function yearMonthLabel(yearMonth: string): string {
+    return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" })
+        .format(new Date(`${yearMonth}-01T00:00:00Z`));
 }

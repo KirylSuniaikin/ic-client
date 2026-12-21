@@ -44,6 +44,9 @@ export interface CreateWriteOffRequest {
     // forStaffId for a staff member, forName for a person with no account (e.g. an investor).
     forStaffId?: number | null;
     forName?: string | null;     // trimmed, ≤ 100
+    // The report the entry goes into, one of the current month; absent = the month's newest one,
+    // created if there is none.
+    reportId?: number;
 }
 
 // DELETE /api/write-offs/{id} → 204
@@ -77,11 +80,29 @@ export interface WriteOffMonthsTO {
     totals?: Record<string, number> | null;
     /** Each month's report name (dec-26-bh-al-hidd), every role; absent from servers before it was added. */
     titles?: Record<string, string> | null;
+    /** "YYYY-MM", the 05:00-boundary business month; absent from an older server, like `reports`. */
+    currentMonth?: string;
+    /**
+     * Every report on its own, newest first; a month may hold several. The current month is in only
+     * when it has a report, even an empty one.
+     */
+    reports?: WriteOffReportCardTO[];
 }
 
-// GET /api/write-offs/report/entries → one page of a branch's spoilage report for a business month,
-// filtered and sorted on the server. The server decides what the caller sees: below MANAGER their own
-// entries plus the kitchen's and no BD; MANAGER and above every entry with costs.
+// POST /api/write-offs/reports {branchId} → 200: always a new, empty report for the current month
+export interface WriteOffReportCardTO {
+    reportId: number;
+    month: string;                // "YYYY-MM"
+    title: string;                // dec-26-bh-al-hidd, the month's second one dec-26-bh-al-hidd (2)
+    totalCost: number | null;     // BD; null below MANAGER
+}
+
+/** Which report to read: a report id, or a month ("YYYY-MM") for that month's newest report. */
+export type WriteOffReportRef = number | string;
+
+// GET /api/write-offs/report/entries → one page of a branch's spoilage report, filtered and sorted on
+// the server. The server decides what the caller sees: below MANAGER their own entries and no BD;
+// MANAGER and above every entry with costs.
 export type WriteOffEntriesSortColumn = "item" | "quantity" | "reason" | "inputer" | "date" | "cost";
 export interface WriteOffEntriesQuery {
     page: number;                 // 0-based
