@@ -309,6 +309,7 @@ describe("AuthPage", () => {
             const input = screen.getByTestId("login-code-input") as HTMLInputElement;
             expect(screen.getByText("Code", { selector: "label *, label" })).not.toBeNull();
             expect(screen.queryByText(/6-digit/i)).toBeNull();
+            expect(screen.queryByText(/No code yet/i)).toBeNull();
             expect(input.getAttribute("inputmode")).toBe("numeric");
             expect(input.getAttribute("pattern")).toBe("[0-9]*");
             expect(input.getAttribute("maxlength")).toBe("6");

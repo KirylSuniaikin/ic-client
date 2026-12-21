@@ -222,7 +222,6 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
 
                             <TextField
                                 label={isWorkstation ? "Code" : "Password"}
-                                helperText={isWorkstation ? "No code yet? Ask a manager to reset this workstation in Account Manager." : undefined}
                                 type={showPassword ? 'text' : 'password'}
                                 variant="outlined"
                                 fullWidth
