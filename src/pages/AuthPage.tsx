@@ -81,6 +81,11 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
 
         try {
             const res = await initiateAuth({username: username, password: password});
+            // The backend answers wrong credentials with an empty 401, which res.json() cannot parse.
+            if (res.status === 401) {
+                showError(isWorkstation ? "Wrong username or code" : "Wrong username or password");
+                return;
+            }
             const data = await res.json();
             if (!res.ok) {
                 const errorMessage = "Failed to login";
@@ -216,6 +221,8 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
                                 disabled={loading}
+                                // Usernames are case-sensitive, and phone keyboards capitalise the first letter.
+                                inputProps={{autoCapitalize: "none", autoCorrect: "off", spellCheck: false}}
                                 sx={{
                                     '& .MuiOutlinedInput-root': { borderRadius: '10px' }
                                 }}

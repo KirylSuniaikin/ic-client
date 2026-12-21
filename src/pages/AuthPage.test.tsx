@@ -275,6 +275,14 @@ describe("AuthPage", () => {
         });
     });
 
+    it("stops the keyboard from capitalising or correcting the case-sensitive username", () => {
+        renderPage({ fixedAccountType: "PERSONAL" });
+        const username = screen.getByRole("textbox");
+        expect(username.getAttribute("autocapitalize")).toBe("none");
+        expect(username.getAttribute("autocorrect")).toBe("off");
+        expect(username.getAttribute("spellcheck")).toBe("false");
+    });
+
     it("opts the staff login surface out of browser auto-translate", () => {
         const { container } = renderPage();
         expect(container.querySelector('[translate="no"]')).not.toBeNull();
@@ -354,6 +362,20 @@ describe("AuthPage", () => {
 
             expect(passwordInput(container).value).toBe("s3cret pass!");
             expect(loginButton().disabled).toBe(false);
+        });
+
+        it.each([
+            ["WORKSTATION", "Wrong username or code"],
+            ["PERSONAL", "Wrong username or password"],
+        ] as const)("says the credentials are wrong when the server answers an empty 401 (%s)", async (type, message) => {
+            localStorage.setItem("login_account_type", type);
+            mockInitiateAuth.mockImplementation(async () => new Response(null, { status: 401 }));
+            const { container, login } = renderPage();
+
+            fillAndSubmitLogin(container);
+
+            expect(await screen.findByText(message)).not.toBeNull();
+            expect(login).not.toHaveBeenCalled();
         });
 
         it("shows the server's message when sign-in is throttled", async () => {

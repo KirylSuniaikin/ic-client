@@ -181,6 +181,21 @@ describe("AppRouter", () => {
         });
     });
 
+    describe("/privacy/staff route", () => {
+        it.each(["/privacy/staff", "/privacy/staff/delete-data"])("opens %s on the staff apps' policy", path => {
+            const originalScrollIntoView = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = jest.fn() as unknown as typeof Element.prototype.scrollIntoView;
+            try {
+                renderPrivacyAt(path);
+
+                expect(selectedTabName()).toBe("IC Kitchen and IC Crew (staff)");
+                expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(path.endsWith("delete-data") ? 1 : 0);
+            } finally {
+                Element.prototype.scrollIntoView = originalScrollIntoView;
+            }
+        });
+    });
+
     describe("/privacy/delivery route", () => {
         it("opens the privacy page directly on the Astra Courier policy", () => {
             renderPrivacyAt("/privacy/delivery");
