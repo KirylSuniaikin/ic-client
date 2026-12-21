@@ -1,8 +1,6 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useCallback, useEffect, useMemo, useState} from "react";
 import {BasePurchaseResponse, PrefilledPurchase} from "../types";
-import {useReceiptCapture} from "../receiptAi/useReceiptCapture";
-import {ReceiptCaptureFlow} from "./ReceiptCaptureFlow";
 import {getReports, getUser} from "../../../../shared/api/management";
 import {IBranch, IUser} from "../../inventory/types";
 import {
@@ -56,16 +54,6 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
         purchaseId?: number;
         prefill?: PrefilledPurchase;
     }>({open: false, mode: "new"});
-
-    // "Add" starts the photo flow; its two exits open the one editor, prefilled or with only the photo pinned.
-    const capture = useReceiptCapture({
-        onPrefill: (prefill) => setPurchasePopup({open: true, mode: "new", prefill}),
-        onManual: (photo) => setPurchasePopup({
-            open: true,
-            mode: "new",
-            prefill: photo ? {invoices: [], photo} : undefined,
-        }),
-    });
 
     // Windows the loaded list; the outstanding banner and the report count below still read the
     // FULL list, which is exactly why this pages the view and not the request.
@@ -129,6 +117,7 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
         );
     }, [purchaseReports]);
 
+    // "Add" opens a new, empty report; invoices (by photo or by hand) are added inside it.
     function handleCreatePurchaseClick() {
         setPurchasePopup({open: true, mode: "new"});
     }
@@ -159,7 +148,7 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                         <Button
                             variant="contained"
                             disableElevation
-                            onClick={capture.open}
+                            onClick={handleCreatePurchaseClick}
                             data-testid="add-purchase"
                             sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND }}
                         >
@@ -268,7 +257,7 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                             <ReceiptLongRoundedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
                             <Typography color="text.secondary">No purchase reports yet</Typography>
                             <Button
-                                onClick={capture.open}
+                                onClick={handleCreatePurchaseClick}
                                 sx={{ textTransform: "none", fontWeight: 700, color: BRAND }}
                             >
                                 Create the first one
@@ -292,8 +281,6 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                     )}
                 </Container>
             </Dialog>
-
-            <ReceiptCaptureFlow capture={capture} onManualEntry={handleCreatePurchaseClick} />
 
             <UnpaidInvoicesDrawer
                 open={unpaidDrawerOpen}
