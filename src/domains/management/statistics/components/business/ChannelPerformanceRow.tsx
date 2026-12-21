@@ -1,5 +1,5 @@
 import React, {useState} from "react";
-import {Box, CircularProgress, IconButton, TableCell, TableRow, Tooltip} from "@mui/material";
+import {Box, CircularProgress, IconButton, TableCell, Tooltip} from "@mui/material";
 import {alpha} from "@mui/material/styles";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
@@ -7,16 +7,16 @@ import type {ChannelField, ChannelPerformanceRow as ChannelRow} from "../../type
 import {DecimalCellInput} from "../../../../../shared/components/DecimalCellInput";
 import {fmt3} from "../../../../../shared/utils/decimalUtils";
 import {BRAND_RED} from "../../../../../shared/utils/theme";
-import {CHANNEL_FIELD_LABELS, formatBd} from "./businessFormat";
+import {CHANNEL_FIELD_LABELS, formatBd, growthOf, shortMonthLabel} from "./businessFormat";
+import GrowthBadge from "./GrowthBadge";
 
 type Props = {
     row: ChannelRow;
-    savingOrders: boolean;
-    savingGrossRevenue: boolean;
-    savingAppFees: boolean;
-    errorOrders: string | null;
-    errorGrossRevenue: string | null;
-    errorAppFees: string | null;
+    field: ChannelField;
+    /** The same channel's figure the month before, for the growth line; null when it has none. */
+    previous: number | null;
+    saving: boolean;
+    error: string | null;
     onCommitCell: (row: ChannelRow, field: ChannelField, raw: string) => void;
     onRevert: (row: ChannelRow) => void;
 };
@@ -73,12 +73,13 @@ const inputSx = {
     },
 } as const;
 
-const numberCellSx = {px: 1, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums"} as const;
-
 // The whole pill reads as the input, so a click on its padding or status gutter must not be a dead
 // spot. preventDefault keeps that mousedown from blurring the input it is about to focus.
 function focusPillInput(e: React.MouseEvent<HTMLElement>): void {
     if (e.target instanceof HTMLInputElement) return;
+    // The revert button lives in the pill's gutter; pressing it must not pull focus into the input,
+    // where the figure would stay frozen on the draft instead of showing the reverted one.
+    if (e.target instanceof Element && e.target.closest("button")) return;
     e.preventDefault();
     e.currentTarget.querySelector("input")?.focus();
 }
@@ -90,31 +91,47 @@ function liveFigure(row: ChannelRow, field: ChannelField): string | null {
     return null;
 }
 
-type EditableCellProps = {
-    row: ChannelRow;
-    field: ChannelField;
-    value: number | null;
-    overridden: boolean;
-    saving: boolean;
-    error: string | null;
-    onCommitCell: Props["onCommitCell"];
-};
+function effectiveValue(row: ChannelRow, field: ChannelField): number | null {
+    if (field === "orders") return row.effectiveOrders;
+    if (field === "grossRevenue") return row.effectiveGrossRevenue;
+    return row.effectiveAppFees;
+}
 
-function EditableCell(
-    {row, field, value, overridden, saving, error, onCommitCell}: EditableCellProps
+function isOverridden(row: ChannelRow, field: ChannelField): boolean {
+    if (field === "orders") return row.overrideOrders !== null;
+    if (field === "grossRevenue") return row.overrideGrossRevenue !== null;
+    return row.overrideAppFees !== null;
+}
+
+/**
+ * One editable figure: one channel, one month, one field. The channel table is a pivot — months
+ * across — so a cell is the unit that has to stay put, not a row.
+ *
+ * <p>Memoized on its own props, so a save elsewhere — or the PATCH answer replacing a month —
+ * leaves it alone. Requires `onCommitCell` and `onRevert` to be stable.
+ */
+function ChannelCellInner(
+    {row, field, previous, saving, error, onCommitCell, onRevert}: Props
 ): React.JSX.Element {
+    const value = effectiveValue(row, field);
+    const overridden = isOverridden(row, field);
     // Shown exactly as it is edited: no thousands separators, because the parser reads a comma as
     // the decimal point, so they would have to be stripped on focus and the figure would slide
     // sideways under the caret the moment editing starts.
     const shown = value === null ? "" : field === "orders" ? String(value) : fmt3(value);
     const live = liveFigure(row, field);
     const editedBy = `Edited${row.updatedByName ? ` by ${row.updatedByName}` : ""}`;
+    const month = shortMonthLabel(row.period);
     // Held in state rather than styled with :focus-within, which jsdom's selector engine throws on
     // — and a thrown stylesheet match breaks every later test that reads a computed style.
     const [focused, setFocused] = useState<boolean>(false);
+    // The app fee is not part of a revert, so only the two figures that come from orders offer it.
+    const canRevert = overridden && !saving && !error && field !== "appFees";
 
     return (
-        <TableCell align="right" data-testid={`cell-${field}-${row.channelKey}`} sx={{px: 1, py: 0.5}}>
+        <TableCell align="right"
+                   data-testid={`cell-${field}-${row.channelKey}-${row.period}`}
+                   sx={{px: 1, py: 0.5}}>
             <Box
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
@@ -135,6 +152,21 @@ function EditableCell(
                                 sx={{fontSize: 14, color: BRAND_RED}}
                             />
                         </Tooltip>
+                    ) : canRevert ? (
+                        <Tooltip title="Revert orders and gross revenue to the figures from orders. The app fee is kept."
+                                 disableInteractive>
+                            <IconButton
+                                size="small"
+                                aria-label={`Revert ${row.channelLabel} ${month}`}
+                                // Out of the tab order: Tab walks the figures, and a revert is a
+                                // deliberate click rather than a stop on the way down a column.
+                                tabIndex={-1}
+                                onClick={() => onRevert(row)}
+                                sx={{p: 0}}
+                            >
+                                <RestartAltRoundedIcon sx={{fontSize: 14}}/>
+                            </IconButton>
+                        </Tooltip>
                     ) : null}
                 </Box>
                 {/* Not on focus: while typing, a tooltip would sit over the cell below — the one
@@ -154,61 +186,23 @@ function EditableCell(
                             commitOnlyIfEdited
                             onCommit={raw => onCommitCell(row, field, raw)}
                             inputProps={{
-                                "aria-label": `${CHANNEL_FIELD_LABELS[field]} ${row.channelLabel}`,
+                                "aria-label": `${CHANNEL_FIELD_LABELS[field]} ${row.channelLabel} ${month}`,
                                 "data-field": field,
+                                "data-period": row.period,
                             }}
                             sx={inputSx}
                         />
                     </Box>
                 </Tooltip>
             </Box>
+            {/* Padded like the pill's text so the growth lines up under the figure, not the gutter. */}
+            <Box sx={{pr: 0.75}}>
+                <GrowthBadge growth={growthOf(value, previous)}
+                             lowerIsBetter={field === "appFees"}
+                             testId={`growth-${field}-${row.channelKey}-${row.period}`}/>
+            </Box>
         </TableCell>
     );
 }
 
-/**
- * One channel's month. Memoized on its own props, so a save on another row — or the PATCH answer
- * replacing the month — leaves it alone. Requires `onCommitCell` and `onRevert` to be stable.
- */
-function ChannelPerformanceRowInner({
-                                        row, savingOrders, savingGrossRevenue, savingAppFees,
-                                        errorOrders, errorGrossRevenue, errorAppFees, onCommitCell, onRevert,
-                                    }: Props): React.JSX.Element {
-    return (
-        <TableRow hover>
-            <TableCell sx={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
-                {row.channelLabel}
-            </TableCell>
-            <EditableCell row={row} field="orders" value={row.effectiveOrders}
-                          overridden={row.overrideOrders !== null}
-                          saving={savingOrders} error={errorOrders} onCommitCell={onCommitCell}/>
-            <EditableCell row={row} field="grossRevenue" value={row.effectiveGrossRevenue}
-                          overridden={row.overrideGrossRevenue !== null}
-                          saving={savingGrossRevenue} error={errorGrossRevenue} onCommitCell={onCommitCell}/>
-            <EditableCell row={row} field="appFees" value={row.effectiveAppFees}
-                          overridden={row.overrideAppFees !== null}
-                          saving={savingAppFees} error={errorAppFees} onCommitCell={onCommitCell}/>
-            <TableCell align="right" sx={numberCellSx}>{formatBd(row.netRevenue)}</TableCell>
-            <TableCell align="right" sx={numberCellSx}>
-                {row.appCommissionPercent === null ? "—" : `${row.appCommissionPercent.toFixed(1)}%`}
-            </TableCell>
-            <TableCell align="right" sx={{px: 0.5}}>
-                <Tooltip title="Revert orders and gross revenue to the figures from orders. The app fee is kept.">
-                    <span>
-                        <IconButton
-                            size="small"
-                            aria-label={`Revert ${row.channelLabel}`}
-                            // The app fee is not part of a revert, so a fee alone leaves nothing to revert.
-                            disabled={row.overrideOrders === null && row.overrideGrossRevenue === null}
-                            onClick={() => onRevert(row)}
-                        >
-                            <RestartAltRoundedIcon fontSize="small"/>
-                        </IconButton>
-                    </span>
-                </Tooltip>
-            </TableCell>
-        </TableRow>
-    );
-}
-
-export const ChannelPerformanceRow = React.memo(ChannelPerformanceRowInner);
+export const ChannelCell = React.memo(ChannelCellInner);

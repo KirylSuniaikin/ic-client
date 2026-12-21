@@ -14,7 +14,7 @@ type Option = {value: AnalyticsPick; label: string; menuLabel: string};
 
 const TABLE_OPTIONS: Option[] = OVERVIEW_METRICS.map(m => ({value: m.key, label: m.label, menuLabel: m.label}));
 const CARD_OPTIONS: Option[] = [
-    {value: "keyMetrics", label: "Key metrics", menuLabel: "Key metrics"},
+    {value: "keyMetrics", label: "KPI", menuLabel: "KPI"},
     {value: "pnl", label: "P&L", menuLabel: "Profit & loss"},
     {value: "expenses", label: "Expenses", menuLabel: "Expenses"},
     {value: "channels", label: "Channels & fees", menuLabel: "Channels & fees"},

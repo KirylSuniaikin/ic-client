@@ -59,7 +59,7 @@ const report = {
 
 const TABLE_PILLS = ["Revenue", "Orders", "Avg order", "Spoilage", "Food cost %", "Net profit"];
 const CARD_PILLS: [string, string][] = [
-    ["Key metrics", "keyMetrics"], ["Profit & loss", "pnl"], ["Expenses", "expenses"], ["Channels & fees", "channels"],
+    ["KPI", "keyMetrics"], ["Profit & loss", "pnl"], ["Expenses", "expenses"], ["Channels & fees", "channels"],
 ];
 
 async function renderAnalytics(role: StaffRoles = StaffRoles.OWNER): Promise<void> {
@@ -203,7 +203,7 @@ describe("StatisticsComponent — Analytics tab", () => {
     it("shows a card as loading, never as failed, before the report's first answer", async () => {
         mockBusinessStats.mockReturnValue(new Promise(() => undefined));
         await renderAnalytics();
-        await userEvent.click(pill("Key metrics"));
+        await userEvent.click(pill("KPI"));
 
         expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("true");
     });
@@ -213,7 +213,7 @@ describe("StatisticsComponent — Analytics tab", () => {
         await screen.findByTestId("overview-row-hidd");
         expect(screen.queryByText(/could not be costed/)).toBeNull();
 
-        await userEvent.click(pill("Key metrics"));
+        await userEvent.click(pill("KPI"));
 
         expect(await screen.findByText(/60 write-off lines/)).toBeTruthy();
         expect(mockDismissals).toHaveBeenCalledTimes(1);
@@ -227,7 +227,7 @@ describe("StatisticsComponent — Analytics tab", () => {
         });
         jest.mocked(dismissNotice).mockResolvedValue(undefined);
         await renderAnalytics();
-        await userEvent.click(pill("Key metrics"));
+        await userEvent.click(pill("KPI"));
 
         await userEvent.click(await screen.findByRole("button", {name: "Hide this note for all owners"}));
 
