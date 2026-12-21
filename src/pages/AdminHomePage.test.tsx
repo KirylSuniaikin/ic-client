@@ -438,16 +438,6 @@ describe("AdminHomePage REVIEWER role", () => {
         expect(screen.getByTestId("team-screen")).toBeTruthy();
     });
 
-    // NOTE: the AdminTopbar stub always renders the switch button; the real per-role rows (a MANAGER
-    // gets "Team" on the board) are asserted in adminNavItems.test.tsx.
-    it("disables useAdminOrders once a MANAGER switches to the task board", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
-
-        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false, expect.any(Function));
-    });
-
     it("enables useAdminOrders, still quiet, once an OWNER switches to the order board", () => {
         renderAdminHomePage(StaffRoles.OWNER);
         expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false, expect.any(Function));
@@ -746,36 +736,13 @@ describe("AdminHomePage board tab gating", () => {
         }
     );
 
-    it("switches a MANAGER between the team screen and the task board, never the order desk", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
-
-        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-
-        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
-        expect(screen.queryByTestId("team-screen")).toBeNull();
-        expect(screen.queryByText("S Dough")).toBeNull();
-
-        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-
-        expect(screen.getByTestId("team-screen")).toBeTruthy();
-        expect(screen.queryByTestId("task-board-panel")).toBeNull();
-    });
-
-    // The other half of the isManagerRole branch: a role with no board access must still land on
+    // The other half of the hasCityAccess branch: a role with no board access must still land on
     // the order desk, not on a board it has no tab to leave.
     it("opens on the order desk for a non-manager role", () => {
         renderAdminHomePage(StaffRoles.COOK);
 
         expect(screen.queryByText("S Dough")).toBeTruthy();
         expect(screen.queryByTestId("task-board-panel")).toBeNull();
-    });
-
-    it("renders TaskBoardScreen with role passed through, for role MANAGER", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
-        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
-
-        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
-        expect(screen.queryByTestId("staff-board-sidebar-stub")).toBeNull();
     });
 
     it("renders TaskBoardScreen with the sidebar stub absent, for role SUPER_MANAGER", () => {
@@ -808,9 +775,7 @@ describe("AdminHomePage Keeta Open-API orders", () => {
     });
 
     it("follows the selected branch on the task board too", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
-
-        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER);
 
         expect(screen.getByTestId("task-board-panel")).toBeTruthy();
         expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
@@ -845,7 +810,7 @@ describe("AdminHomePage Keeta Open-API orders", () => {
     });
 
     it("renders both entry shells on the board tab and on the orders tab", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER);
 
         expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
         expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
@@ -1029,15 +994,17 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
         jest.clearAllMocks();
     });
 
-    it("pulls a MANAGER off the team screen onto the task board for a deep link", () => {
+    it("keeps a MANAGER, who has no task board, on their home with orders live for a deep link", () => {
         renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=42");
 
-        expect(screen.getByTestId("task-board-panel").getAttribute("data-auto-open-card-id")).toBe("42");
-        expect(screen.queryByTestId("team-screen")).toBeNull();
+        expect(screen.getByTestId("team-screen")).toBeTruthy();
+        expect(screen.queryByTestId("task-board-panel")).toBeNull();
+        expect(screen.queryByText("S Dough")).toBeNull();
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
     });
 
     it("parses taskCardId/assigneeId from the URL and passes them through to TaskBoardScreen", () => {
-        renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=42&assigneeId=7");
+        renderAdminHomePage(StaffRoles.OWNER, "/admin?taskCardId=42&assigneeId=7");
 
         const panel = screen.getByTestId("task-board-panel");
         expect(panel.getAttribute("data-auto-open-card-id")).toBe("42");
@@ -1077,7 +1044,7 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
     });
 
     it("strips taskCardId/assigneeId from the URL once TaskBoardScreen reports the deep link handled", () => {
-        renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=42&assigneeId=7");
+        renderAdminHomePage(StaffRoles.OWNER, "/admin?taskCardId=42&assigneeId=7");
 
         fireEvent.click(screen.getByTestId("task-board-panel-auto-open-handled"));
 

@@ -132,7 +132,6 @@ export default function AdminTopbar({
         }
     }
 
-    const isReviewer = role === StaffRoles.REVIEWER;
     // A workstation is a shared kitchen tablet, not a person: no profile, no work summary.
     const isWorkstation = role === StaffRoles.WORKSTATION;
     // The board is a different surface with different controls: a branch switcher and a
@@ -251,9 +250,8 @@ export default function AdminTopbar({
                     ></BranchSelectorComponent>
                 )}
 
-                {/* Workload, Cash and Shift all mutate branch state, and the backend 403s a
-                    REVIEWER on every one of them. Hide rather than let them fail on click. */}
-                {!isReviewer && !onBoard && (
+                {/* Belongs to the order board: the city-level roles there, and the kitchen tablet. */}
+                {(hasCityAccess(role) || isWorkstation) && !onBoard && (
                     <FormControl size="small" sx={{minWidth: 80, borderColor: colorRed}}>
                         <InputLabel>Workload</InputLabel>
                         <Select

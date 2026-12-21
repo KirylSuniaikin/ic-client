@@ -111,7 +111,9 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
         onCreate: () => { void createReport(); },
     });
     // Without the list nobody can tell whether this month already has a report.
-    const canCreate = currentMonth !== null;
+    const listLoaded = currentMonth !== null;
+    // A cook only adds entries; the month's report appears with the first one, or a manager creates it.
+    const mayCreate = !isCook;
 
     // `report` outlives `open` so the closing sheet keeps its sentence.
     const [reportDelete, setReportDelete] =
@@ -188,14 +190,14 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
                             onBranchChange={setScopedBranch}
                         />
                     ) : undefined}
-                    actions={
+                    actions={mayCreate ? (
                         <AddButton
                             ariaLabel="Add report"
                             testId="add-spoilage-report"
                             onClick={guard.requestCreate}
-                            disabled={!canCreate}
+                            disabled={!listLoaded}
                         />
-                    }
+                    ) : undefined}
                 />
 
                 <Container maxWidth="sm" sx={{ pt: 2, pb: ADD_FAB_CLEARANCE }}>
@@ -211,7 +213,7 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
                                 <Skeleton key={i} variant="rounded" height={72} sx={{ borderRadius: 4 }} />
                             ))}
                         </Stack>
-                    ) : months.length === 0 && canCreate ? (
+                    ) : months.length === 0 && listLoaded ? (
                         <Box sx={{ mt: 2, p: 3, border: "1px dashed", borderColor: "divider", borderRadius: 2, textAlign: "center" }}>
                             <Typography color="text.secondary">No reports yet</Typography>
                         </Box>
@@ -229,7 +231,7 @@ export function WriteOffsScreen({ open, onClose, branch, role, initialMonth }: W
                         </Stack>
                     )}
                 </Container>
-                {canCreate && (
+                {mayCreate && listLoaded && (
                     <AddFab ariaLabel="Add report" testId="add-spoilage-report-fab" onClick={guard.requestCreate} />
                 )}
             </Dialog>

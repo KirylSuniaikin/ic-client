@@ -13,11 +13,10 @@ import TwoWheelerOutlinedIcon from "@mui/icons-material/TwoWheelerOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
-import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
 import RestaurantMenuOutlinedIcon from "@mui/icons-material/RestaurantMenuOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
-import { StaffRoles, hasCityAccess, isManagerRole } from "../../../auth/types";
+import { StaffRoles, hasCityAccess } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
 
@@ -104,20 +103,14 @@ export function buildAdminNavSections(
     // /api/write-offs/** -- a null role otherwise falls through to the manager set above.
     if (role === null) visibleLabels.delete("Spoilage");
 
-    // One toggle, not two rows: whichever surface you are NOT on is the one worth offering. A
-    // MANAGER's order board is hidden (their main screen is the team screen), so only the
-    // city-level roles are offered the way back to the order board.
+    // One toggle, not two rows: whichever surface you are NOT on is the one worth offering.
+    // City-level roles only: a MANAGER has neither the task board nor the order board.
     const onSwitchSurface = handlers.onSwitchSurface;
     const surfaceToggle: AdminNavItem[] = [];
-    if (onSwitchSurface) {
+    if (onSwitchSurface && hasCityAccess(role)) {
         if (activeTab === "board") {
-            if (hasCityAccess(role)) {
-                surfaceToggle.push({label: "Order Board", icon: <DashboardOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
-            } else if (role === StaffRoles.MANAGER) {
-                // Their main screen is the team screen; without this row the task board is a dead end.
-                surfaceToggle.push({label: "Team", icon: <GroupsOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
-            }
-        } else if (isManagerRole(role)) {
+            surfaceToggle.push({label: "Order Board", icon: <DashboardOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
+        } else {
             surfaceToggle.push({label: "Task Board", icon: <ViewKanbanOutlinedIcon fontSize="small"/>, onClick: onSwitchSurface});
         }
     }
@@ -165,7 +158,7 @@ export function buildAdminNavSections(
         );
 
     return [
-        // The surface toggle bypasses filterByRole: its own gate is isManagerRole, and it carries
+        // The surface toggle bypasses filterByRole: its own gate is hasCityAccess, and it carries
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},

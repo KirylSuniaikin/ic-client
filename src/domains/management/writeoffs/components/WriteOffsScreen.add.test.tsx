@@ -110,6 +110,16 @@ describe.each([
         expect(screen.queryByTestId(hidden)).toBeNull();
     });
 
+    it("offers a cook no new report, only an entry inside this month's", async () => {
+        await renderList(StaffRoles.COOK);
+
+        expect(screen.getByTestId("write-off-month-9")).toBeTruthy();
+        expect(screen.queryByTestId(shown)).toBeNull();
+        expect(screen.queryByTestId(hidden)).toBeNull();
+        fireEvent.click(screen.getByTestId("write-off-month-9"));
+        expect(await screen.findByRole("button", { name: "Add entry" })).toBeTruthy();
+    });
+
     it("asks first when this month has a report, and Cancel creates nothing", async () => {
         await renderList();
 

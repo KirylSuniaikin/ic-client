@@ -117,18 +117,21 @@ function openMenu(): void {
 }
 
 describe("AdminTopbar — role-based branch controls", () => {
-    it("hides the Workload selector for role REVIEWER", () => {
-        renderTopbar(StaffRoles.REVIEWER);
-
-        expect(screen.queryByRole("combobox")).toBeNull();
-    });
-
-    it.each([StaffRoles.MANAGER, StaffRoles.COOK])(
-        "still renders the Workload selector for role %s (regression)",
+    it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        "hides the Workload selector for role %s",
         role => {
             renderTopbar(role);
 
-            expect(screen.getByRole("combobox")).toBeTruthy();
+            expect(screen.queryByText("Workload", { selector: "label" })).toBeNull();
+        }
+    );
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "shows the Workload selector on the order board for role %s",
+        role => {
+            renderTopbar(role);
+
+            expect(screen.getByText("Workload", { selector: "label" })).toBeTruthy();
         }
     );
 
@@ -158,7 +161,7 @@ describe("AdminTopbar — role-based branch controls", () => {
     // The task board has neither orders to dial a workload for nor a branch to scope.
     describe("on the task board", () => {
         it("hides the Workload selector", () => {
-            renderTopbar(StaffRoles.MANAGER, "board");
+            renderTopbar(StaffRoles.SUPER_MANAGER, "board");
 
             expect(screen.queryByText("Workload", { selector: "label" })).toBeNull();
         });
