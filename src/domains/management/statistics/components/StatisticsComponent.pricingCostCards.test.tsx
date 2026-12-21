@@ -204,7 +204,7 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             });
         });
 
-        it("does not load the Business Stats report until the Business tab is opened", async () => {
+        it("does not load the Business Stats report until the Analytics tab is opened", async () => {
             renderAs(StaffRoles.OWNER);
             await saveOreganoCost();
             await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
@@ -216,8 +216,8 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.OWNER);
             // The report loads when a Business section that reads it is first opened -- wait for that call to
             // settle and clear it, so the assertion below is only about the save.
-            await switchTab("Business");
-            await switchTab("Profit & loss");
+            await switchTab("Analytics");
+            await userEvent.click(screen.getByRole("button", { name: "Profit & loss" }));
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
             mockBusinessStats.mockClear();
 
@@ -254,8 +254,8 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
         async function openPricing(role: StaffRoles): Promise<void> {
             renderAs(role);
             if (role === StaffRoles.OWNER) {
-                await switchTab("Business");
-                await switchTab("Profit & loss");
+                await switchTab("Analytics");
+                await userEvent.click(screen.getByRole("button", { name: "Profit & loss" }));
                 await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
             }
             await switchTab("Pricing");

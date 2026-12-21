@@ -985,10 +985,11 @@ describe("BusinessTab", () => {
         });
     });
 
-    it("surfaces the server's notices", async () => {
+    it("leaves the server's notices to the Analytics tab, which shows them once above every view", async () => {
         renderTab();
 
-        expect(await screen.findByText(/includes orders recorded before branches existed/)).toBeTruthy();
+        await screen.findByText("📊 Key metrics");
+        expect(screen.queryByText(/includes orders recorded before branches existed/)).toBeNull();
     });
 
     it("says the report could not be loaded when it is absent", async () => {

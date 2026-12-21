@@ -1892,7 +1892,7 @@ describe("downloadReportExport", () => {
     it("GETs the export URL with one repeated reports param per type and returns the header filename", async () => {
         mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
             status: 200,
-            headers: { "Content-Disposition": 'attachment; filename="nov-26-reports.zip"' },
+            headers: { "Content-Disposition": 'attachment; filename="nov-26-reports.xlsx"' },
         }));
 
         const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "ACCOUNTING"]);
@@ -1900,24 +1900,24 @@ describe("downloadReportExport", () => {
         const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
         expect(calledUrl).toBe("http://test-api.com/api/reports/export?branchId=b1&month=2026-11&reports=SHIFTS&reports=ACCOUNTING");
         expect(init.method).toBe("GET");
-        expect(result.filename).toBe("nov-26-reports.zip");
+        expect(result.filename).toBe("nov-26-reports.xlsx");
         expect(result.blob).toBeInstanceOf(Blob);
     });
 
-    it("falls back to the single-report CSV name when the header is absent", async () => {
-        mockAuthFetch.mockResolvedValueOnce(new Response("csv", { status: 200 }));
+    it("falls back to the single-report Excel name when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
 
         const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"]);
 
-        expect(result.filename).toBe("nov-26-shifts.csv");
+        expect(result.filename).toBe("nov-26-shifts.xlsx");
     });
 
-    it("falls back to the ZIP name for two or more reports when the header is absent", async () => {
+    it("falls back to one workbook's name for two or more reports when the header is absent", async () => {
         mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
 
         const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "PURCHASE"]);
 
-        expect(result.filename).toBe("nov-26-reports.zip");
+        expect(result.filename).toBe("nov-26-reports.xlsx");
     });
 
     it("throws the server message on a 403", async () => {
@@ -1957,7 +1957,7 @@ describe("downloadBusinessSheet", () => {
 
         const [calledUrl] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
         expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-11&to=2026-11");
-        expect(result.filename).toBe("business-report.xlsx");
+        expect(result.filename).toBe("IC-Pizza-Analytics-2026-11-2026-11.xlsx");
     });
 
     it("throws the server message on a 403", async () => {
@@ -1971,5 +1971,45 @@ describe("downloadBusinessSheet", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
 
         await expect(discipline.downloadBusinessSheet("2026-11", "2026-11")).rejects.toThrow("HTTP 500");
+    });
+});
+
+describe("notice dismissals", () => {
+    it("GETs the hidden notices", async () => {
+        const list = [{ key: "write-off-line", count: 60, dismissedAt: "2026-12-01T10:00:00Z" }];
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(list, 200));
+
+        await expect(discipline.getNoticeDismissals()).resolves.toEqual(list);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/notice-dismissals");
+        expect(init.method).toBe("GET");
+    });
+
+    it("throws when the list cannot be loaded", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+        await expect(discipline.getNoticeDismissals()).rejects.toThrow("Response: 500");
+    });
+
+    it("PUTs a dismissal with its count, the key escaped into the path", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+        await discipline.dismissNotice("write-off line", 60);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/notice-dismissals/write-off%20line");
+        expect(init.method).toBe("PUT");
+        expect(JSON.parse(init.body as string)).toEqual({ count: 60 });
+    });
+
+    it("DELETEs a dismissal, and throws the server's message when refused", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await discipline.undismissNotice("write-off-line");
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/notice-dismissals/write-off-line");
+        expect(init.method).toBe("DELETE");
+
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Owner only" }, 403));
+        await expect(discipline.undismissNotice("write-off-line")).rejects.toThrow("Owner only");
     });
 });

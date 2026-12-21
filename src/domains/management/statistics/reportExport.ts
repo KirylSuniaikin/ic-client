@@ -7,7 +7,7 @@ export interface ReportExportOption {
     ownerOnly: boolean;
 }
 
-// The array order is the canonical order: the backend writes ZIP entries in it, and requests send it.
+// The array order is the canonical order: the backend writes the workbook's sheets in it, and requests send it.
 export const REPORT_EXPORT_OPTIONS: ReadonlyArray<ReportExportOption> = [
     { type: "SHIFTS", label: "Shifts", slug: "shifts", ownerOnly: false },
     { type: "CONSUMPTION", label: "Consumption", slug: "consumption", ownerOnly: false },
@@ -77,7 +77,7 @@ export function reportExportFallbackFilename(
     if (distinct.length === 1) {
         // Card-only types (INVENTORY) have no picker option; their slug is the lower-cased type.
         const option = REPORT_EXPORT_OPTIONS.find((candidate) => candidate.type === distinct[0]);
-        return `${prefix}-${option?.slug ?? distinct[0].toLowerCase()}.csv`;
+        return `${prefix}-${option?.slug ?? distinct[0].toLowerCase()}.xlsx`;
     }
-    return `${prefix}-reports.zip`;
+    return `${prefix}-reports.xlsx`;
 }
