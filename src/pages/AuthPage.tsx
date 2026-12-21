@@ -201,11 +201,13 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                         {accountType === null ? (
                             <AccountTypeChooser onSelect={handleSelectType} disabled={loading} />
                         ) : (<>
-                        <AccountTypeHeader
-                            type={accountType}
-                            onChange={fixedAccountType ? undefined : handleChangeType}
-                            disabled={loading}
-                        />
+                        {!fixedAccountType && (
+                            <AccountTypeHeader
+                                type={accountType}
+                                onChange={handleChangeType}
+                                disabled={loading}
+                            />
+                        )}
 
                         {mismatchMessage && (
                             <Alert severity="error" sx={{ mb: 2 }}>{mismatchMessage}</Alert>
