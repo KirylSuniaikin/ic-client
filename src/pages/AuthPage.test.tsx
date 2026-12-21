@@ -394,7 +394,7 @@ describe("AuthPage", () => {
     });
 
     describe("fixedAccountType", () => {
-        it("skips step 1, shows no Change control and ignores storage", () => {
+        it("skips step 1, shows no account-type label or Change control and ignores storage", () => {
             localStorage.setItem("login_account_type", "PERSONAL");
             const setSpy = jest.spyOn(Storage.prototype, "setItem");
             const getSpy = jest.spyOn(Storage.prototype, "getItem");
@@ -402,7 +402,7 @@ describe("AuthPage", () => {
                 renderPage({ fixedAccountType: "WORKSTATION" });
                 expect(screen.queryByText("How are you signing in?")).toBeNull();
                 expect(screen.getByRole("textbox")).not.toBeNull();
-                expect(screen.getByText("Workstation")).not.toBeNull();
+                expect(screen.queryByText("Workstation")).toBeNull();
                 expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
                 expect(setSpy).not.toHaveBeenCalled();
                 expect(getSpy).not.toHaveBeenCalledWith("login_account_type");
