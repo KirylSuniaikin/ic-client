@@ -6,7 +6,7 @@ import {OVERVIEW_METRICS} from "../../utils/branchMonthsMath";
 import type {OverviewMetric} from "../../utils/branchMonthsMath";
 
 /** A report card shown full width in place of the branch table. */
-export type AnalyticsCard = "keyMetrics" | "pnl" | "expenses" | "channels";
+export type AnalyticsCard = "keyMetrics" | "pnl" | "expenses" | "channels" | "allTime";
 /** What the Analytics tab shows: one figure across the branch table, or one report card. */
 export type AnalyticsPick = OverviewMetric | AnalyticsCard;
 
@@ -18,6 +18,7 @@ const CARD_OPTIONS: Option[] = [
     {value: "pnl", label: "P&L", menuLabel: "Profit & loss"},
     {value: "expenses", label: "Expenses", menuLabel: "Expenses"},
     {value: "channels", label: "Channels & fees", menuLabel: "Channels & fees"},
+    {value: "allTime", label: "All-time", menuLabel: "All-time stats"},
 ];
 
 export function isCardPick(pick: AnalyticsPick): pick is AnalyticsCard {

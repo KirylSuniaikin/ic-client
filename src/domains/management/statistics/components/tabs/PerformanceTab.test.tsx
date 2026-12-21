@@ -6,10 +6,9 @@ import type {UseDashboard} from "../../hooks/useDashboard";
 import type {DashboardBranch, DashboardMetrics, DashboardResponse, DeliveryAvailabilityStats} from "../../types";
 
 // Both Details tables are @mui/x-data-grid, which cannot load in this jest environment (no
-// TextEncoder); they have their own suites. GlobalStatsCard is likewise covered by its own.
+// TextEncoder); they have their own suites.
 jest.mock("../TopProductsTable", () => ({TopProductsTable: () => <div data-testid="top-products"/>}));
 jest.mock("../RevenueByHourTable", () => ({RevenueByHourTable: () => <div data-testid="revenue-by-hour"/>}));
-jest.mock("../performance/GlobalStatsCard", () => ({GlobalStatsCard: () => <div data-testid="global-stats"/>}));
 
 // jsdom implements no matchMedia, so useMediaQuery reads false (desktop) unless stubbed.
 function stubViewportAsPhone(matches: boolean): void {
@@ -93,7 +92,6 @@ function renderTab(dashboard: UseDashboard, selectedBranchCount: number = 1): vo
             selectedBranchCount={selectedBranchCount}
             rangeStats={null}
             sellStats={[]}
-            globalStats={null}
         />
     );
 }
@@ -302,7 +300,7 @@ describe.each([
         stubViewportAsPhone(phone);
         renderTab(hookState());
 
-        for (const title of ["Items sold", "Revenue by hour", "No courier by hour", "All-time stats"]) {
+        for (const title of ["Items sold", "Revenue by hour", "No courier by hour"]) {
             expect(screen.getByRole("button", {name: `Expand ${title}`})).toBeTruthy();
         }
         expect(screen.queryByTestId("revenue-by-hour")).toBeNull();

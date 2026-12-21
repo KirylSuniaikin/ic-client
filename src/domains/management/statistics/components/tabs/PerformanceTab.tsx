@@ -1,7 +1,6 @@
 import React from "react";
 import {Alert, Box, Button, Grid, Typography} from "@mui/material";
 import CollapsibleCard from "../business/CollapsibleCard";
-import {GlobalStatsCard} from "../performance/GlobalStatsCard";
 import {TopProductsTable} from "../TopProductsTable";
 import {RevenueByHourTable} from "../RevenueByHourTable";
 import {StatSkeleton} from "../performance/statPlaceholders";
@@ -23,7 +22,6 @@ type Props = {
     /** get_statistics, still the source of the Details cards. */
     rangeStats: StatsResponse | null;
     sellStats: SellsByHourStat[];
-    globalStats: StatsResponse | null;
 };
 
 function SkeletonGrid({count, size}: {count: number; size: {xs: number; sm?: number; md: number}}): JSX.Element {
@@ -36,7 +34,7 @@ function SkeletonGrid({count, size}: {count: number; size: {xs: number; sm?: num
     );
 }
 
-export function PerformanceTab({dashboard, selectedBranchCount, rangeStats, sellStats, globalStats}: Props): JSX.Element {
+export function PerformanceTab({dashboard, selectedBranchCount, rangeStats, sellStats}: Props): JSX.Element {
     const {data, availability, loading, error, availabilityError, reload} = dashboard;
     const missingAvailabilityReason = availabilityError === null ? NO_OPEN_TIME : AVAILABILITY_FAILED;
     const showData = !loading && data !== null;
@@ -122,9 +120,6 @@ export function PerformanceTab({dashboard, selectedBranchCount, rangeStats, sell
                 {loading ? <StatSkeleton lines={4}/> : (
                     <NoCourierByHourGrid stats={availability.current} missingReason={`${missingAvailabilityReason}.`}/>
                 )}
-            </CollapsibleCard>
-            <CollapsibleCard title="All-time stats">
-                <GlobalStatsCard stats={globalStats}/>
             </CollapsibleCard>
         </Box>
     );
