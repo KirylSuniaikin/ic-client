@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import AdminTopbar from "./AdminTopbar";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
-import { fetchMyDiscipline, fetchMyWorkSummary } from "../../../../shared/api/management";
+import { fetchMyDiscipline, fetchMyMonthHours } from "../../../../shared/api/management";
 import { useKeetaStoreState } from "../../keeta/store/useKeetaStoreState";
 import { makeStore } from "../../keeta/keetaFixtures.testutil";
 import { ThemeProvider } from "@mui/material/styles";
@@ -30,14 +30,12 @@ beforeEach(() => {
 const selectedBranch: IBranch = { id: "1", externalId: "ext-1", branchNo: 1, branchName: "Test Branch", locale: "en", latitude: null, longitude: null };
 
 const MANAGER_ONLY_LABELS = [
-    "New Order",
     "Shifts",
     "Statistics",
     "Config",
     "Inventory",
     "Purchase",
     "Cash Register",
-    "Accounting",
     "Blacklist",
 ];
 
@@ -46,6 +44,7 @@ const SHARED_LABELS = ["Order History", "Logout"];
 function renderTopbar(
     role: StaffRoles | null,
     activeTab: "orders" | "board" = "orders",
+    stationSelector?: React.ReactNode,
     onAggregatorsOpen: () => void = jest.fn(),
     onMenuEditorOpen: () => void = jest.fn(),
     wrapper?: React.JSXElementConstructor<{ children: React.ReactNode }>
@@ -83,6 +82,7 @@ function renderTopbar(
             role={role}
             logout={jest.fn()}
             userName="Test User"
+            stationSelector={stationSelector}
         />,
         { wrapper }
     );
@@ -123,7 +123,7 @@ describe("AdminTopbar — role-based branch controls", () => {
         expect(screen.queryByRole("combobox")).toBeNull();
     });
 
-    it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.SUPERVISOR])(
+    it.each([StaffRoles.MANAGER, StaffRoles.COOK])(
         "still renders the Workload selector for role %s (regression)",
         role => {
             renderTopbar(role);
@@ -136,7 +136,7 @@ describe("AdminTopbar — role-based branch controls", () => {
     // screen size. Duplicating them on the bar cost the width that the signed-in identity needs,
     // and only ever appeared from `sm` up, so a phone already had to use the drawer.
     describe("Cash and Shift are no longer duplicated on the bar", () => {
-        it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.OWNER])(
+        it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.OWNER])(
             "renders no Cash/Shift button on the bar for role %s",
             role => {
                 renderTopbar(role);
@@ -213,7 +213,7 @@ describe("AdminTopbar — role-based menu items", () => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        MANAGER_ONLY_LABELS.forEach(label => {
+        [...MANAGER_ONLY_LABELS, "New Order", "Accounting"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
     });
@@ -254,41 +254,49 @@ describe("AdminTopbar — role-based menu items", () => {
         });
     });
 
-    it("renders the existing cook item list for role COOK (regression)", () => {
+    it("renders only Shifts and Logout for role COOK", () => {
         renderTopbar(StaffRoles.COOK);
         openMenu();
 
-        // Cook items: New Order, Shifts, Order History, Config, Statistics, Logout —
-        // notably Inventory/Purchase/Cash Register/Accounting/Blacklist are cook-excluded too.
-        ["New Order", "Shifts", "Order History", "Config", "Statistics", "Logout"].forEach(label => {
+        ["Shifts", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        ["Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist"].forEach(label => {
+        ["New Order", "Order History", "Config", "Statistics", "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
     });
 
-    it("renders the cook item list plus Cash Register for role SUPERVISOR, with Logout last", () => {
-        renderTopbar(StaffRoles.SUPERVISOR);
+    it("renders exactly New Order, Order History, Inventory and Logout, with no Cash/Shift buttons, for role WORKSTATION", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
         openMenu();
 
-        // SUPERVISOR = COOK base items + Cash Register + Logout.
-        ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Logout"].forEach(label => {
+        ["New Order", "Order History", "Inventory", "Logout"].forEach(label => {
             expect(screen.getByText(label)).toBeTruthy();
         });
 
-        // No manager-only entries besides the one it's explicitly granted (Cash Register).
-        ["Inventory", "Purchase", "Accounting", "Blacklist"].forEach(label => {
+        [...MANAGER_ONLY_LABELS.filter(l => l !== "Config" && l !== "Inventory"), "Accounting", "Open Cash", "Open Shift"].forEach(label => {
             expect(screen.queryByText(label)).toBeNull();
         });
+    });
 
-        // Logout is always the last entry in every role's menu.
-        const cashRegister = screen.getByText("Cash Register");
-        const logout = screen.getByText("Logout");
-        expect(
-            cashRegister.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER])(
+        "renders no Open Cash / Open Shift buttons in the drawer for role %s",
+        role => {
+            renderTopbar(role);
+            openMenu();
+
+            expect(screen.queryByText("Open Cash")).toBeNull();
+            expect(screen.queryByText("Open Shift")).toBeNull();
+        }
+    );
+
+    it("renders Accounting for an OWNER and never a New Order row for a manager-level role", () => {
+        renderTopbar(StaffRoles.OWNER);
+        openMenu();
+
+        expect(screen.getByText("Accounting")).toBeTruthy();
+        expect(screen.queryByText("New Order")).toBeNull();
     });
 
     // Kitchen staff are the ones who log write-offs (DECISIONS Q1).
@@ -353,20 +361,57 @@ describe("AdminTopbar — My profile button", () => {
         "opens the profile drawer for role %s and calls no discipline API beforehand",
         role => {
             jest.mocked(fetchMyDiscipline).mockReset().mockReturnValue(new Promise(() => undefined));
-            jest.mocked(fetchMyWorkSummary).mockReset().mockReturnValue(new Promise(() => undefined));
+            jest.mocked(fetchMyMonthHours).mockReset().mockReturnValue(new Promise(() => undefined));
             renderTopbar(role);
 
             expect(fetchMyDiscipline).not.toHaveBeenCalled();
-            expect(fetchMyWorkSummary).not.toHaveBeenCalled();
+            expect(fetchMyMonthHours).not.toHaveBeenCalled();
             expect(screen.queryByTestId("my-profile-drawer")).toBeNull();
 
             fireEvent.click(screen.getByTestId("admin-topbar-profile-button"));
 
             expect(screen.getByTestId("my-profile-drawer")).toBeTruthy();
             expect(fetchMyDiscipline).toHaveBeenCalledTimes(1);
-            expect(fetchMyWorkSummary).toHaveBeenCalledTimes(1);
+            expect(fetchMyMonthHours).toHaveBeenCalledTimes(1);
         }
     );
+
+    it("renders no profile button, no profile drawer and no discipline call for role WORKSTATION", () => {
+        jest.mocked(fetchMyDiscipline).mockReset();
+        jest.mocked(fetchMyMonthHours).mockReset();
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        expect(screen.queryByTestId("admin-topbar-profile-button")).toBeNull();
+        expect(screen.queryByTestId("admin-topbar-user")).toBeNull();
+        expect(screen.queryByTestId("my-profile-drawer")).toBeNull();
+        expect(fetchMyDiscipline).not.toHaveBeenCalled();
+        expect(fetchMyMonthHours).not.toHaveBeenCalled();
+    });
+
+    it("shows Workstation in the top-left corner for role WORKSTATION, before the bar's controls", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        const label = screen.getByTestId("admin-topbar-workstation");
+        expect(label.textContent).toBe("Workstation");
+        const bar = label.parentElement;
+        expect(bar?.firstElementChild).toBe(label);
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        "shows no Workstation label for role %s",
+        role => {
+            renderTopbar(role);
+
+            expect(screen.queryByTestId("admin-topbar-workstation")).toBeNull();
+            expect(screen.queryByText("Workstation")).toBeNull();
+        }
+    );
+
+    it("keeps the workload selector for role WORKSTATION", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        expect(screen.getByRole("combobox")).toBeTruthy();
+    });
 
     it("exposes the button with the My profile aria-label and keeps the user text unchanged", () => {
         renderTopbar(StaffRoles.MANAGER);
@@ -376,12 +421,58 @@ describe("AdminTopbar — My profile button", () => {
     });
 });
 
+describe("AdminTopbar — station selector slot", () => {
+    it("renders the supplied station selector", () => {
+        renderTopbar(StaffRoles.WORKSTATION, "orders", <div data-testid="station-slot" />);
+
+        expect(screen.getByTestId("station-slot")).toBeTruthy();
+    });
+
+    it("renders no slot content when none is supplied", () => {
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        expect(screen.queryByTestId("station-slot")).toBeNull();
+    });
+});
+
+describe("AdminTopbar — phone and desktop widths", () => {
+    const originalWidth = window.innerWidth;
+    afterEach(() => {
+        window.innerWidth = originalWidth;
+    });
+
+    const CASES: ReadonlyArray<readonly [StaffRoles, number]> = [
+        [StaffRoles.MANAGER, 375],
+        [StaffRoles.MANAGER, 1280],
+        [StaffRoles.SUPER_MANAGER, 375],
+        [StaffRoles.SUPER_MANAGER, 1280],
+    ];
+
+    it.each([375, 1280])("keeps the Workstation label on a single line at width %i", width => {
+        window.innerWidth = width;
+        renderTopbar(StaffRoles.WORKSTATION);
+
+        const label = screen.getByTestId("admin-topbar-workstation");
+        expect(label.textContent).toBe("Workstation");
+        expect(label.className).toContain("MuiTypography-noWrap");
+    });
+
+    it.each(CASES)("keeps the identity name on a single line for %s at width %i", (role, width) => {
+        window.innerWidth = width;
+        renderTopbar(role);
+
+        const name = screen.getByTestId("admin-topbar-user");
+        expect(name.textContent).toBe("Test User");
+        expect(name.className).toContain("MuiTypography-noWrap");
+    });
+});
+
 // The nav rows are built from the handlers AdminTopbar forwards, so a handler dropped on the way would
 // leave the Aggregators row visible and dead. adminNavItems.test.tsx covers the row; this covers the wiring.
 describe("AdminTopbar — Channels nav row", () => {
     it("calls onAggregatorsOpen when an OWNER taps Channels in the nav drawer", () => {
         const onAggregatorsOpen = jest.fn();
-        renderTopbar(StaffRoles.OWNER, "orders", onAggregatorsOpen);
+        renderTopbar(StaffRoles.OWNER, "orders", undefined, onAggregatorsOpen);
         openMenu();
 
         fireEvent.click(screen.getByText("Channels"));
@@ -391,7 +482,7 @@ describe("AdminTopbar — Channels nav row", () => {
 
     it("calls onMenuEditorOpen when an OWNER taps Menu in the nav drawer", () => {
         const onMenuEditorOpen = jest.fn();
-        renderTopbar(StaffRoles.OWNER, "orders", jest.fn(), onMenuEditorOpen);
+        renderTopbar(StaffRoles.OWNER, "orders", undefined, jest.fn(), onMenuEditorOpen);
         openMenu();
 
         fireEvent.click(screen.getByText("Menu"));
@@ -399,7 +490,7 @@ describe("AdminTopbar — Channels nav row", () => {
         expect(onMenuEditorOpen).toHaveBeenCalledTimes(1);
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "shows no Channels row in the nav drawer for role %s",
         role => {
             renderTopbar(role);
@@ -448,7 +539,7 @@ describe("AdminTopbar — Keeta store pill", () => {
         });
     }
 
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+    it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
         "shows the Keeta pill on a wide screen for role %s",
         role => {
             stubMatchMedia(true);
@@ -495,7 +586,7 @@ describe("AdminTopbar — Keeta store pill", () => {
         const Themed = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
             <ThemeProvider theme={baseTheme}>{children}</ThemeProvider>
         );
-        renderTopbar(StaffRoles.OWNER, "orders", jest.fn(), jest.fn(), Themed);
+        renderTopbar(StaffRoles.OWNER, "orders", undefined, jest.fn(), jest.fn(), Themed);
 
         const pill = ownDeclarations(screen.getByTestId("keeta-store-pill-101"));
         const comboboxes = screen.getAllByRole("combobox");

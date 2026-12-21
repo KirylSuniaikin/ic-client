@@ -132,18 +132,20 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
 
     // task-spec.md §4 item 10: fires only when Pricing is active AND the viewer is MANAGER+.
     describe("cost-card fetch gate", () => {
-        it("does not fetch cost cards for a MANAGER on the default Performance tab", async () => {
-            renderAs(StaffRoles.MANAGER);
+        // MANAGER and SUPER_MANAGER only get the Performance tab, so they can never reach the cost cards.
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("offers a %s no Pricing tab and fetches no cost cards", async (role) => {
+            renderAs(role);
 
             // useStatistics' own mount fetch is a timing proxy: once it has resolved, any other
             // mount-time effect (including a wrongly-gated useCostCards) would have fired too.
             await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            expect(screen.queryByRole("tab", { name: "Pricing" })).toBeNull();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
 
-        it("fetches cost cards for a MANAGER once the Pricing tab is opened", async () => {
-            renderAs(StaffRoles.MANAGER);
+        it("fetches cost cards for an OWNER once the Pricing tab is opened", async () => {
+            renderAs(StaffRoles.OWNER);
             await switchTab("Pricing");
 
             await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(1));
@@ -152,17 +154,6 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
 
         it("never fetches cost cards for a COOK, even after switching to the Pricing tab", async () => {
             renderAs(StaffRoles.COOK);
-            await switchTab("Pricing");
-
-            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
-            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
-            expect(mockFetchStatistics).not.toHaveBeenCalled();
-            expect(mockCostCards).not.toHaveBeenCalled();
-            expect(mockComponents).not.toHaveBeenCalled();
-        });
-
-        it("never fetches cost cards for a SUPERVISOR, even after switching to the Pricing tab", async () => {
-            renderAs(StaffRoles.SUPERVISOR);
             await switchTab("Pricing");
 
             // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
@@ -225,27 +216,6 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
 
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
         });
-
-        it("does not refresh the Business Stats report when a MANAGER saves a component cost", async () => {
-            renderAs(StaffRoles.MANAGER);
-
-            await saveOreganoCost();
-            // Prove the save actually completed (useCostCards refetches components once the write
-            // resolves) before asserting the absence of a refresh call — otherwise "not called"
-            // could just mean "too early".
-            await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
-
-            expect(mockBusinessStats).not.toHaveBeenCalled();
-        });
-
-        it("does not refresh the Business Stats report when a SUPER_MANAGER saves a component cost", async () => {
-            renderAs(StaffRoles.SUPER_MANAGER);
-
-            await saveOreganoCost();
-            await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
-
-            expect(mockBusinessStats).not.toHaveBeenCalled();
-        });
     });
 
     // products.unit feeds the batch-ingredient cost the cards print, and the server evicts its
@@ -275,15 +245,6 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(2));
             expect(mockComponents).toHaveBeenCalledTimes(2);
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
-        });
-
-        it("refetches the cost cards but not the Business Stats report when a MANAGER saves a unit", async () => {
-            await openPricing(StaffRoles.MANAGER);
-
-            saveProductSettings({ unit: "PIECES" });
-
-            await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(2));
-            expect(mockBusinessStats).not.toHaveBeenCalled();
         });
 
         it("leaves the cost cards alone when a save changed no unit", async () => {

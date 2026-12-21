@@ -28,7 +28,7 @@ import type {
     VendorTO
 } from "../../../domains/management/purchases/types";
 import type {
-    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, DeliveryEnabledResponse, PdfDownload, ReportExportDownload
+    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, MySalarySlipTO, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload, ReportExportDownload
 } from '../management';
 import type {
     CancelViolationRequest,
@@ -41,7 +41,7 @@ import type {
     ExplanationRequest,
     IssuePreviewTO,
     IssueViolationRequest,
-    MyWorkSummaryTO,
+    MyMonthHoursTO,
     RefusalActRequest,
     RejectDisputeRequest,
     RosterScoreTO,
@@ -60,6 +60,9 @@ import type {
     CreateShiftReportTO,
     EditShiftReportTO,
     MonthlyShiftReport,
+    MyShiftReportSummaryTO,
+    MyShiftReportTO,
+    SaveMyShiftsRequest,
     ShiftDateRange,
     ShiftReportTO,
     StaffOption
@@ -77,9 +80,12 @@ import type {
     TaskCardImageMetaTO
 } from '../../../domains/management/tasks/types';
 import type {
+    CreateWorkstationRequest,
     CurrentStaffTO,
     HireStaffRequest,
     HiredStaffTO,
+    CreatedWorkstationTO,
+    WorkstationLoginCodeTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -98,7 +104,10 @@ import type {
     CreateWriteOffRequest,
     WriteOffEntriesQuery,
     WriteOffMonthsTO,
+    WriteOffMySummaryTO,
+    WriteOffReportCardTO,
     WriteOffReportEntriesTO,
+    WriteOffReportRef,
     WriteOffPickerTO,
     WriteOffTO
 } from '../../../domains/management/writeoffs/types';
@@ -110,6 +119,7 @@ import type {
 export const initiateAuth = jest.fn<Promise<Response>, [AuthRequest]>();
 
 export const fetchAllBranches = jest.fn<Promise<IBranch[]>, []>();
+export const fetchAccessibleBranches = jest.fn<Promise<IBranch[]>, [boolean]>();
 export const getBranchInfo = jest.fn<Promise<IBranch>, [string]>();
 
 export const getAllBannedCstmrs = jest.fn<Promise<BlackListCstmr[]>, []>();
@@ -117,6 +127,8 @@ export const getAllBannedCstmrs = jest.fn<Promise<BlackListCstmr[]>, []>();
 export const getWorkingHours = jest.fn<Promise<WorkingHoursResponse | null>, [string]>();
 export const putWorkingHours = jest.fn<Promise<WorkingHoursResponse>, [WorkingHoursRequest]>();
 export const putDeliveryEnabled = jest.fn<Promise<DeliveryEnabledResponse>, [string, boolean]>();
+export const putDoughWidgetEnabled = jest.fn<Promise<DoughWidgetEnabledResponse>, [string, boolean]>();
+export const putStationsEnabled = jest.fn<Promise<StationsEnabledResponse>, [string, boolean]>();
 
 // Purchase/Inventory popups (Phase 2 — decimal-placeholder component tests).
 export const fetchProducts = jest.fn<Promise<ProductTO[]>, []>();
@@ -214,9 +226,11 @@ export const putDoughInventory = jest.fn<Promise<DoughStatus>, [string, DoughSta
 export const putDoughAvailability = jest.fn<Promise<DoughStatus>, [string, DoughAvailabilityFlags]>();
 
 // Staff hiring (Task 2c).
+export const createWorkstation = jest.fn<Promise<CreatedWorkstationTO>, [CreateWorkstationRequest]>();
 export const hireStaff = jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>();
 export const getStaffAdminList = jest.fn<Promise<StaffAdminTO[]>, [string?]>();
 export const resetStaffPassword = jest.fn<Promise<void>, [number, string]>();
+export const resetWorkstationLoginCode = jest.fn<Promise<WorkstationLoginCodeTO>, [number]>();
 export const setStaffEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>();
 export const setStaffBranch = jest.fn<Promise<StaffAdminTO>, [number, string]>();
 export const getCurrentStaff = jest.fn<Promise<CurrentStaffTO>, []>();
@@ -231,6 +245,8 @@ export const updateStaffPayroll = jest.fn<Promise<StaffAdminTO>, [number, Update
 export const updateStaffDetails = jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffDetailsRequest]>();
 export const getSalarySlipPreview = jest.fn<Promise<SalarySlipForm>, [number, string, ShiftDateRange?]>();
 export const downloadSalarySlip = jest.fn<Promise<SalarySlipDownload>, [number, string, SalarySlipForm]>();
+export const fetchMySalarySlips = jest.fn<Promise<MySalarySlipTO[]>, []>();
+export const downloadMySalarySlip = jest.fn<Promise<SalarySlipDownload>, [string]>();
 export const downloadBusinessSheet = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<BusinessExportSection>?]>();
 export const downloadReportExport = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<ReportExportType>]>();
 
@@ -296,7 +312,11 @@ export const fetchDisciplineCatalog = jest.fn<Promise<CatalogCategoryTO[]>, []>(
 export const fetchRosterScores = jest.fn<Promise<RosterScoreTO[]>, [string]>();
 export const fetchStaffDiscipline = jest.fn<Promise<StaffDisciplineTO>, [number]>();
 export const fetchMyDiscipline = jest.fn<Promise<StaffDisciplineTO>, []>();
-export const fetchMyWorkSummary = jest.fn<Promise<MyWorkSummaryTO>, []>();
+export const fetchMyMonthHours = jest.fn<Promise<MyMonthHoursTO>, []>();
+export const getMyShiftReports = jest.fn<Promise<MyShiftReportSummaryTO[]>, []>();
+export const ensureMyCurrentShiftReport = jest.fn<Promise<MyShiftReportTO>, []>();
+export const getMyShiftReport = jest.fn<Promise<MyShiftReportTO>, [number]>();
+export const saveMyShiftReport = jest.fn<Promise<MyShiftReportTO>, [number, SaveMyShiftsRequest]>();
 export const previewViolation = jest.fn<Promise<IssuePreviewTO>, [number, IssueViolationRequest]>();
 export const issueViolation = jest.fn<Promise<ViolationTO>, [number, IssueViolationRequest]>();
 export const uploadViolationPhoto = jest.fn<Promise<ViolationPhotoMetaTO>, [number, Blob]>();
@@ -320,8 +340,11 @@ export const updatePayrollSettings = jest.fn<Promise<PayrollSettingsTO>, [Update
 
 // Write-offs (POS -> Write-offs screen).
 export const fetchWriteOffPicker = jest.fn<Promise<WriteOffPickerTO>, []>();
+export const fetchMyWriteOffSummary = jest.fn<Promise<WriteOffMySummaryTO>, []>();
 export const fetchWriteOffMonths = jest.fn<Promise<WriteOffMonthsTO>, [string]>();
 export const fetchWriteOffReportEntries =
-    jest.fn<Promise<WriteOffReportEntriesTO>, [string, string, WriteOffEntriesQuery]>();
+    jest.fn<Promise<WriteOffReportEntriesTO>, [string, WriteOffReportRef, WriteOffEntriesQuery]>();
+export const deleteWriteOffReport = jest.fn<Promise<void>, [number]>();
+export const createWriteOffReport = jest.fn<Promise<WriteOffReportCardTO>, [string]>();
 export const createWriteOff = jest.fn<Promise<WriteOffTO>, [CreateWriteOffRequest]>();
 export const deleteWriteOff = jest.fn<Promise<void>, [number]>();

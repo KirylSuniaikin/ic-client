@@ -65,7 +65,7 @@ describe("ReportsExportCard", () => {
             expect(screen.getByText("Monthly Excel workbooks for analysis, one sheet per report")).toBeTruthy();
         });
 
-        it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER, null])("renders nothing for %s", (role) => {
+        it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("renders nothing for %s", (role) => {
             const { container } = renderCard(role);
 
             expect(container.firstChild).toBeNull();

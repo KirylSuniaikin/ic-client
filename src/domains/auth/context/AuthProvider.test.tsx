@@ -117,6 +117,23 @@ describe("AuthProvider", () => {
         expect(mockGetCurrentStaff).not.toHaveBeenCalled();
     });
 
+    // A workstation token carries no exp claim: it must stay signed in indefinitely.
+    it("stays signed in on a token without an exp claim", async () => {
+        mockJwtDecode.mockReturnValue({
+            sub: "ws-3-1",
+            role: StaffRoles.WORKSTATION,
+            userId: 412,
+            branchId: "branch-from-token",
+        });
+        mockGetCurrentStaff.mockResolvedValue(currentStaff({ role: StaffRoles.WORKSTATION }));
+
+        renderAuth();
+
+        await waitFor(() => expect(screen.getByTestId("role").textContent).toBe(StaffRoles.WORKSTATION));
+        expect(localStorage.getItem("jwt_token")).toBe("a.b.c");
+        expect(screen.getByTestId("username").textContent).toBe("ws-3-1");
+    });
+
     it("clears the stored token when it has already expired", async () => {
         mockJwtDecode.mockReturnValue({
             exp: Math.floor(Date.now() / 1000) - 10,

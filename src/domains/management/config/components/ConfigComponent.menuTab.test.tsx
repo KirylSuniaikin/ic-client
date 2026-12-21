@@ -139,7 +139,7 @@ afterEach(() => {
 });
 
 describe("ConfigComponent — the Menu tab for every role", () => {
-    const EVERY_ROLE = [StaffRoles.OWNER, StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, null];
+    const EVERY_ROLE = [StaffRoles.OWNER, StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, null];
 
     it.each(EVERY_ROLE)("holds exactly today's children in the scroll area for %s", async role => {
         await renderLoadedConfig(role);

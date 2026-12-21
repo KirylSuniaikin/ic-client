@@ -1,0 +1,89 @@
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import React from "react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import ConfigComponent from "./ConfigComponent";
+import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
+import { fetchBaseAppInfo } from "../../../../shared/api/public";
+import { getDoughInventory } from "../../../../shared/api/management";
+import { StaffRoles } from "../../../auth/types";
+import type { IBranch } from "../../inventory/types";
+import type { BaseAppInfoResponse } from "../../../order/types";
+import type { DoughStatus } from "../../dough/types";
+
+jest.mock("../../../../shared/api/public");
+jest.mock("../../../../shared/api/management");
+
+jest.mock("./ScheduleView", () => ({ __esModule: true, default: () => <div>ScheduleProbe</div> }));
+jest.mock("./DeliverySwitch", () => ({ __esModule: true, default: () => <div>DeliverySwitchProbe</div> }));
+jest.mock("./DoughWidgetSwitch", () => ({ __esModule: true, default: () => <div>DoughWidgetProbe</div> }));
+jest.mock("./DeliveryZonesSection", () => ({ __esModule: true, default: () => <div>ZonesProbe</div> }));
+jest.mock("./PenaltiesView", () => ({ __esModule: true, default: () => <div>PenaltiesProbe</div> }));
+jest.mock("./PayrollView", () => ({ __esModule: true, default: () => <div>PayrollProbe</div> }));
+
+const BRANCH_A: IBranch = {
+    id: "branch-a", externalId: "A", branchNo: 1, branchName: "Al Hidd", locale: "en",
+    latitude: 26.2285, longitude: 50.586, deliveryEnabled: true, doughWidgetEnabled: false,
+};
+const BRANCH_B: IBranch = { ...BRANCH_A, id: "branch-b", branchName: "Riffa" };
+
+function renderConfig(role: StaffRoles, branches: IBranch[]): void {
+    render(
+        <ManagementBranchScopeProvider branches={branches} homeBranch={BRANCH_A}>
+            <ConfigComponent isOpen onClose={jest.fn()} selectedBranch={BRANCH_A} role={role} />
+        </ManagementBranchScopeProvider>,
+    );
+}
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(fetchBaseAppInfo).mockResolvedValue({ menu: [] } as unknown as BaseAppInfoResponse);
+    jest.mocked(getDoughInventory).mockResolvedValue({ S: 0, M: 0, L: 0, Brick: 0 } as unknown as DoughStatus);
+});
+
+describe("ConfigComponent — WORKSTATION", () => {
+    it("shows availability only: no tab strip, no other sections", async () => {
+        renderConfig(StaffRoles.WORKSTATION, [BRANCH_A]);
+        await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
+
+        for (const name of ["Menu", "Schedule", "Delivery", "Penalties", "Payroll"]) {
+            expect(screen.queryByRole("tab", { name })).toBeNull();
+        }
+        expect(screen.queryByText("DeliverySwitchProbe")).toBeNull();
+        expect(screen.queryByText("DoughWidgetProbe")).toBeNull();
+        expect(screen.queryByText("ScheduleProbe")).toBeNull();
+        expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    });
+
+    it("reads its own branch and shows no branch picker even if several are in scope", async () => {
+        renderConfig(StaffRoles.WORKSTATION, [BRANCH_A, BRANCH_B]);
+        await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
+
+        expect(jest.mocked(fetchBaseAppInfo)).toHaveBeenCalledWith(null, "branch-a");
+        expect(screen.queryByText("Branch", { selector: "label" })).toBeNull();
+    });
+
+    it("control: a SUPER_MANAGER with the same two branches does get the picker", async () => {
+        renderConfig(StaffRoles.SUPER_MANAGER, [BRANCH_A, BRANCH_B]);
+        await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
+
+        expect(screen.getByText("Branch", { selector: "label" })).toBeTruthy();
+    });
+});
+
+describe("ConfigComponent — MANAGER", () => {
+    it("still sees the Menu, Schedule and Delivery sections", async () => {
+        renderConfig(StaffRoles.MANAGER, [BRANCH_A]);
+        await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
+
+        expect(screen.getByRole("tab", { name: "Menu" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Schedule" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Delivery" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("tab", { name: "Delivery" }));
+        await waitFor(() => expect(screen.getByText("DeliverySwitchProbe")).toBeTruthy());
+        expect(screen.getByText("DoughWidgetProbe")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
+        await waitFor(() => expect(screen.getByText("ScheduleProbe")).toBeTruthy());
+    });
+});

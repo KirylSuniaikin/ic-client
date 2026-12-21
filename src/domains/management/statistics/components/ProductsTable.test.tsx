@@ -88,7 +88,7 @@ describe("ProductsTable", () => {
             },
         );
 
-        it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
+        it.each([StaffRoles.COOK, StaffRoles.REVIEWER])(
             "shows %s the settings read-only, with no Add product",
             async (role) => {
                 renderExpanded(<ProductsTable role={role}/>);

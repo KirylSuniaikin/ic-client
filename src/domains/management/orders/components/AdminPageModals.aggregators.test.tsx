@@ -93,7 +93,7 @@ describe("AdminPageModals Aggregators screen", () => {
         expect(screen.queryByTestId("aggregators-screen-stub")).toBeNull();
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "mounts nothing for role %s even when the flag is open",
         role => {
             renderModals(true, role);
@@ -125,7 +125,7 @@ describe("AdminPageModals Menu screen", () => {
         expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "mounts nothing for role %s even when the flag is open",
         role => {
             renderModals(false, role, undefined, true);

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { Order } from '../../../order/types';
 import {useAuth} from "../../../auth/context/AuthProvider";
-import {isManagerRole} from "../../../auth/types";
+import {isManagerRole, StaffRoles} from "../../../auth/types";
 
-export type AdminTabKey = 'orders' | 'board';
+export type AdminTabKey = 'orders' | 'board' | 'team';
 
 export type AdminUIState = {
     isHistoryOpen: boolean; setIsHistoryOpen: (v: boolean) => void;
@@ -29,6 +29,13 @@ export type AdminUIState = {
     activeAdminTab: AdminTabKey; setActiveAdminTab: (v: AdminTabKey) => void;
 };
 
+// A MANAGER lands on the team screen; SUPER_MANAGER and OWNER on the task board; everyone else
+// (workstation, cook, reviewer) on the order desk.
+export function defaultAdminTab(role: StaffRoles | null): AdminTabKey {
+    if (role === StaffRoles.MANAGER) return 'team';
+    return isManagerRole(role) ? 'board' : 'orders';
+}
+
 export function useAdminUIState(): AdminUIState {
     const { role } = useAuth();
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -50,7 +57,7 @@ export function useAdminUIState(): AdminUIState {
     const [writeOffsOpen, setWriteOffsOpen] = useState(false);
     const [menuEditorOpen, setMenuEditorOpen] = useState(false);
     const [aggregatorsOpen, setAggregatorsOpen] = useState(false);
-    const [activeAdminTab, setActiveAdminTab] = useState<AdminTabKey>(() => (isManagerRole(role) ? 'board' : 'orders'));
+    const [activeAdminTab, setActiveAdminTab] = useState<AdminTabKey>(() => defaultAdminTab(role));
 
     return {
         isHistoryOpen, setIsHistoryOpen,

@@ -50,7 +50,7 @@ describe("ConsumptionStatistics download icon", () => {
     });
 
     it("is hidden below MANAGER", async () => {
-        await renderCard("nov-26-consumption", "b1", StaffRoles.SUPERVISOR);
+        await renderCard("nov-26-consumption", "b1", StaffRoles.WORKSTATION);
         expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
     });
 });

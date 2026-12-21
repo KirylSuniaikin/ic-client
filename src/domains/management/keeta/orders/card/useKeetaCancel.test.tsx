@@ -108,7 +108,7 @@ describe("useKeetaCancel", () => {
             }
         );
 
-        it.each([[StaffRoles.COOK], [StaffRoles.SUPERVISOR], [StaffRoles.REVIEWER], [null]])(
+        it.each([[StaffRoles.COOK], [StaffRoles.WORKSTATION], [StaffRoles.REVIEWER], [null]])(
             "tells a %s it is a manager's job, and opens nothing",
             role => {
                 const { result } = setup(role);

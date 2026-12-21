@@ -7,6 +7,7 @@ import type { Order, WorkloadLevel, ShiftEventType } from '../../../order/types'
 import type { DoughStatus } from '../../dough/types';
 import { isDoughAlert } from '../../dough/types';
 import BluetoothPrinterService from '../../../../services/BluetoothPrinterService';
+import { CASH_STAGE_FLOW, EVENT_STAGE_FLOW } from '../../shift/utils/shiftStage';
 
 export interface UseAdminOrdersResult {
     orders: Order[];
@@ -34,16 +35,6 @@ const SUPPRESS_KEY = 'suppressSoundIds';
 // Ids of orders THIS tablet just edited: their order-updates frame refreshes the card without the
 // "order was edited" alert and sound. Written by the route-based edit mode and the edit popup.
 export const EDITED_ORDER_ID_KEY = 'editedOrderId';
-
-const CASH_STAGE_FLOW: Record<string, ShiftEventType> = {
-    OPEN_SHIFT_CASH_CHECK: 'CLOSE_SHIFT_CASH_CHECK',
-    CLOSE_SHIFT_CASH_CHECK: 'OPEN_SHIFT_CASH_CHECK',
-};
-
-const EVENT_STAGE_FLOW: Record<string, ShiftEventType> = {
-    OPEN_SHIFT_EVENT: 'CLOSE_SHIFT_EVENT',
-    CLOSE_SHIFT_EVENT: 'OPEN_SHIFT_EVENT',
-};
 
 // Forward-only ranking of the kitchen status flow. Used to ignore stale/out-of-order
 // status frames (e.g. a backend-retried "Oven" landing after "Ready") that would move
@@ -111,6 +102,9 @@ export function useAdminOrders(
     branchId: string | null,
     stopSound: () => void,
     enabled: boolean = true,
+    // Off for the roles that only watch the board (MANAGER, SUPER_MANAGER, OWNER): printing the
+    // ticket and raising the new-order alarm belong to the kitchen tablet, not a manager's screen.
+    printAndAlert: boolean = true,
     isKeetaOpenApiOrder?: (orderId: string) => boolean,
 ): UseAdminOrdersResult {
     const [orders, setOrders] = useState<Order[]>([]);
@@ -217,6 +211,16 @@ export function useAdminOrders(
         const subscriptions: StompSubscription[] = [];
         let cancelled = false;
 
+        // The backend keys retries on orderId alone, so a passive viewer's ack would cancel the
+        // retry meant for the kitchen tablet. Only the printing/alerting tablet confirms delivery.
+        const ack = (orderId: unknown): void => {
+            if (!printAndAlert) return;
+            socket.publish({
+                destination: '/app/orders/ack',
+                body: JSON.stringify({ orderId }),
+            });
+        };
+
         const unregister = connectSocket(() => {
             if (cancelled) return;
 
@@ -238,9 +242,11 @@ export function useAdminOrders(
                         suppressedIdsRef.current = new Set();
                     }
 
-                    BluetoothPrinterService.printOrder(newOrder)
-                        .then(() => logger.debug('🖨️ Auto print success'))
-                        .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    if (printAndAlert) {
+                        BluetoothPrinterService.printOrder(newOrder)
+                            .then(() => logger.debug('🖨️ Auto print success'))
+                            .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    }
 
                     const alreadyExists = ordersRef.current.some(o => normalizeId(o.id) === id);
                     if (!alreadyExists) {
@@ -252,15 +258,12 @@ export function useAdminOrders(
                         if (suppressedIdsRef.current.has(id)) {
                             suppressedIdsRef.current.delete(id);
                             localStorage.setItem(SUPPRESS_KEY, JSON.stringify([...suppressedIdsRef.current]));
-                        } else if (!isKeetaOpenApiOrderRef.current?.(id)) {
+                        } else if (printAndAlert && !isKeetaOpenApiOrderRef.current?.(id)) {
                             setAlertOrder(newOrder);
                         }
                     }
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: newOrder.id }),
-                    });
+                    ack(newOrder.id);
                 })
             );
 
@@ -269,14 +272,13 @@ export function useAdminOrders(
                     const updatedOrder = JSON.parse(frame.body) as Order;
                     const id = normalizeId(String(updatedOrder.id));
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: updatedOrder.id }),
-                    });
+                    ack(updatedOrder.id);
 
-                    BluetoothPrinterService.printOrder(updatedOrder)
-                        .then(() => logger.debug('🖨️ Auto print success'))
-                        .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    if (printAndAlert) {
+                        BluetoothPrinterService.printOrder(updatedOrder)
+                            .then(() => logger.debug('🖨️ Auto print success'))
+                            .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    }
 
                     setOrders(prev => prev.map(o => o.id === updatedOrder.id ? updatedOrder : o));
 
@@ -290,7 +292,7 @@ export function useAdminOrders(
                     if (suppressedIdsRef.current.has(id)) {
                         suppressedIdsRef.current.delete(id);
                         localStorage.setItem(EDITED_ORDER_ID_KEY, JSON.stringify([...suppressedIdsRef.current]));
-                    } else {
+                    } else if (printAndAlert) {
                         setEditedOrder(updatedOrder);
                     }
                 })
@@ -307,10 +309,7 @@ export function useAdminOrders(
                         )
                     );
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: paidOrderId }),
-                    });
+                    ack(paidOrderId);
                 })
             );
 
@@ -322,10 +321,7 @@ export function useAdminOrders(
                     stopSoundRef.current();
                     setAlertOrder(null);
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: acceptedOrderId }),
-                    });
+                    ack(acceptedOrderId);
                 })
             );
 
@@ -343,10 +339,7 @@ export function useAdminOrders(
                     }
                     setOrders(prev => prev.filter(o => getStringId(o) !== cancelledOrderId));
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: cancelledOrderId }),
-                    });
+                    ack(cancelledOrderId);
                 })
             );
 
@@ -383,10 +376,7 @@ export function useAdminOrders(
                         );
                     }
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: orderId }),
-                    });
+                    ack(orderId);
                 })
             );
 
@@ -506,7 +496,7 @@ export function useAdminOrders(
             unregister();
             subscriptions.forEach(sub => sub.unsubscribe());
         };
-    }, [branchId, enabled, refreshBaseInfo]);
+    }, [branchId, enabled, printAndAlert, refreshBaseInfo]);
 
     const clearDoughAlert = (): void => {
         setDoughAlertOpen(false);

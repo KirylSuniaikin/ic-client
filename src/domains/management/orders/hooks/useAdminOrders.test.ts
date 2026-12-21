@@ -452,6 +452,20 @@ describe("useAdminOrders — auto-print", () => {
         expect(mockPrintOrder).toHaveBeenCalledTimes(1);
         expect(mockPrintOrder).toHaveBeenCalledWith(order);
     });
+
+    it.each([NEW_ORDER_TOPIC, ORDER_UPDATES_TOPIC])(
+        "neither prints nor raises the alarm for an order on %s when printAndAlert is false",
+        async topic => {
+            const { result } = renderHook(() => useAdminOrders("branch-1", stopSound, true, false));
+            await act(async () => {});
+            const order = orderWith(2, "Pick Up");
+
+            act(() => sendFrame(topic, order));
+
+            expect(mockPrintOrder).not.toHaveBeenCalled();
+            expect(result.current.alertOrder).toBeNull();
+        }
+    );
 });
 
 // An Open-API Keeta order has its own panel and its own sound on every tab. When the accepted order reaches
@@ -496,7 +510,7 @@ describe("useAdminOrders — the board's alert for an order the Keeta feed knows
     ): Promise<RenderHookResult<UseAdminOrdersResult, unknown>> {
         let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
         await act(async () => {
-            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, isKeetaOpenApiOrder));
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, true, isKeetaOpenApiOrder));
         });
         return view;
     }
@@ -538,7 +552,7 @@ describe("useAdminOrders — the board's alert for an order the Keeta feed knows
         let isKeetaOrder = (_orderId: string): boolean => false;
         let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
         await act(async () => {
-            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, isKeetaOrder));
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, true, isKeetaOrder));
         });
         isKeetaOrder = (orderId: string): boolean => orderId === "1";
         view.rerender();
@@ -908,6 +922,81 @@ describe("useAdminOrders — split assignment refresh (T7)", () => {
         await act(async () => { await view.result.current.refreshOrderParts("7"); });
 
         expect(view.result.current.orders[0].parts).toEqual(fresh);
+    });
+});
+
+describe("useAdminOrders — printAndAlert flag", () => {
+    const stopSound = jest.fn<void, []>();
+    let handlers: Record<string, (msg: IMessage) => void>;
+
+    // Only .body is read by the handlers; cast the partial frame to IMessage.
+    const frame = (body: object): IMessage => ({ body: JSON.stringify(body) } as unknown as IMessage);
+
+    beforeEach(() => {
+        handlers = {};
+        mockConnectSocket.mockImplementation((onConnect: () => void) => {
+            onConnect();
+            return jest.fn<void, []>();
+        });
+        mockSubscribe.mockImplementation((destination: string, cb: (msg: IMessage) => void) => {
+            handlers[destination] = cb;
+            return makeSub(destination);
+        });
+        mockGetBaseAdminInfo.mockResolvedValue(undefined);
+        mockGetAllActiveOrders.mockResolvedValue([]);
+        mockPrintOrder.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it("prints and raises the alert for a new order by default", async () => {
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        await act(async () => { await handlers["/topic/branch-1/orders"](frame({ id: 5 })); });
+
+        expect(mockPrintOrder).toHaveBeenCalledTimes(1);
+        expect(view.result.current.alertOrder).not.toBeNull();
+    });
+
+    it("still adds the order but neither prints nor alerts when printAndAlert is false", async () => {
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, false));
+        });
+
+        await act(async () => { await handlers["/topic/branch-1/orders"](frame({ id: 5 })); });
+
+        expect(view.result.current.orders).toHaveLength(1);
+        expect(mockPrintOrder).not.toHaveBeenCalled();
+        expect(view.result.current.alertOrder).toBeNull();
+    });
+
+    it("neither prints nor raises the edited-order alert on an update when printAndAlert is false", async () => {
+        let view!: RenderHookResult<UseAdminOrdersResult, unknown>;
+        await act(async () => {
+            view = renderHook(() => useAdminOrders("branch-1", stopSound, true, false));
+        });
+
+        await act(async () => { await handlers["/topic/branch-1/order-updates"](frame({ id: 5 })); });
+
+        expect(mockPrintOrder).not.toHaveBeenCalled();
+        expect(view.result.current.editedOrder).toBeNull();
+    });
+
+    it("publishes no ack when printAndAlert is false, but still acks by default", async () => {
+        await act(async () => { renderHook(() => useAdminOrders("branch-1", stopSound, true, false)); });
+        await act(async () => { await handlers["/topic/branch-1/orders"](frame({ id: 5 })); });
+        await act(async () => { handlers["/topic/branch-1/order-status-updated"](frame({ orderId: 5, status: "Oven" })); });
+        expect(jest.mocked(socket.publish)).not.toHaveBeenCalled();
+
+        await act(async () => { renderHook(() => useAdminOrders("branch-1", stopSound)); });
+        await act(async () => { await handlers["/topic/branch-1/orders"](frame({ id: 6 })); });
+        expect(jest.mocked(socket.publish)).toHaveBeenCalledWith(expect.objectContaining({ destination: "/app/orders/ack" }));
     });
 });
 

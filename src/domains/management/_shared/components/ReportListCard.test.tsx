@@ -47,6 +47,17 @@ describe("ReportListCard", () => {
         expect(onOpen).not.toHaveBeenCalled();
     });
 
+    it("keeps the title and subheader on one line, ending in an ellipsis, so every card is the same height", () => {
+        renderCard();
+
+        for (const text of ["dec-26-bh-al-hidd-salman", "Total: 12 BHD"]) {
+            const style = window.getComputedStyle(screen.getByText(text));
+            expect(style.whiteSpace).toBe("nowrap");
+            expect(style.textOverflow).toBe("ellipsis");
+            expect(style.overflow).toBe("hidden");
+        }
+    });
+
     it("is focusable", () => {
         renderCard();
 

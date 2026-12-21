@@ -24,8 +24,8 @@ export function PurchaseCard({ report, onEditClick, branchId, role }: PurchaseCa
             onOpen={onEditClick}
             testId={`purchase-card-${report.id}`}
             title={
-                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 700, minWidth: 0 }}>
                         {report.title}
                     </Typography>
                     {/* Nothing is rendered at zero — a permanent "Unpaid 0" would train
@@ -37,7 +37,7 @@ export function PurchaseCard({ report, onEditClick, branchId, role }: PurchaseCa
                             variant="outlined"
                             data-testid={`unpaid-badge-${report.id}`}
                             label={`Unpaid ${unpaidCount} · ${Number(report.unpaidAmount ?? 0).toFixed(3)}`}
-                            sx={{ fontWeight: 700 }}
+                            sx={{ fontWeight: 700, flexShrink: 0 }}
                         />
                     )}
                 </Stack>
@@ -45,7 +45,7 @@ export function PurchaseCard({ report, onEditClick, branchId, role }: PurchaseCa
             subheader={
                 // 3dp, because the unpaid chip directly above it is 3dp — two different
                 // precisions on one card read as two different kinds of number.
-                <Stack direction="row" alignItems="baseline" gap={1} flexWrap="wrap">
+                <Stack direction="row" alignItems="baseline" gap={1} sx={{ minWidth: 0 }}>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: "text.primary" }}>
                         {Number(report.finalPrice ?? 0).toFixed(3)} BHD
                     </Typography>

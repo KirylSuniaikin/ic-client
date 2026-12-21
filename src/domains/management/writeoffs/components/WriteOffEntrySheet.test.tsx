@@ -349,6 +349,13 @@ describe("WriteOffEntrySheet — for whom (MANAGER and above)", () => {
         expect(screen.queryByTestId("write-off-for-whom")).toBeNull();
     });
 
+    it("puts the hint in the placeholder, with no helper text under the field", () => {
+        renderManagerSheet();
+
+        expect(forWhomInput().getAttribute("placeholder")).toBe("Empty = you. Pick staff or type a name");
+        expect(screen.queryByText(/Leave empty for yourself/)).toBeNull();
+    });
+
     it("books to the manager themselves when left empty", async () => {
         const { onSubmit } = renderManagerSheet();
         fillValidGramsForm();
@@ -385,6 +392,50 @@ describe("WriteOffEntrySheet — for whom (MANAGER and above)", () => {
     it("caps a typed name at 100 characters", () => {
         renderManagerSheet();
         expect(forWhomInput().maxLength).toBe(100);
+    });
+});
+
+describe("WriteOffEntrySheet with a fixed reason (a cook)", () => {
+    function renderCookSheet() {
+        const onSubmit = jest.fn<Promise<void>, [WriteOffDraft]>().mockResolvedValue(undefined);
+        render(
+            <WriteOffEntrySheet open onClose={jest.fn<void, []>()} picker={makePicker()} onSubmit={onSubmit} fixedReason="STAFF_FOOD" />,
+        );
+        return { onSubmit };
+    }
+
+    it("shows no Reason field", () => {
+        renderCookSheet();
+
+        expect(screen.queryByTestId("write-off-reason")).toBeNull();
+        expect(screen.queryByLabelText("Reason")).toBeNull();
+    });
+
+    it("can be saved with only an item and a quantity, and sends staff food", async () => {
+        const { onSubmit } = renderCookSheet();
+        pickItem(/^Mozzarella$/);
+        typeQuantity("311");
+
+        expect(saveButton().disabled).toBe(false);
+        fireEvent.click(saveButton());
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSubmit.mock.calls[0][0]).toEqual({
+            itemType: "PRODUCT", itemId: 31, quantity: 311, reason: "STAFF_FOOD", note: null,
+        });
+    });
+});
+
+describe("WriteOffEntrySheet without a fixed reason (a manager)", () => {
+    it("shows the Reason field and keeps Save disabled until one is picked", () => {
+        renderSheet();
+        pickItem(/^Mozzarella$/);
+        typeQuantity("311");
+
+        expect(screen.getByTestId("write-off-reason")).toBeTruthy();
+        expect(saveButton().disabled).toBe(true);
+        pickReason("Spoilage");
+        expect(saveButton().disabled).toBe(false);
     });
 });
 
