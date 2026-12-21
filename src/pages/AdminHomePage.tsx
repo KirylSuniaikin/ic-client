@@ -3,7 +3,7 @@ import { Alert, Box } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
 import { LoadingIndicator } from "../shared/components/LoadingIndicator";
 import { useAuth } from "../domains/auth/context/AuthProvider";
-import {StaffRoles, isManagerRole} from "../domains/auth/types";
+import {StaffRoles, hasCityAccess, isManagerRole} from "../domains/auth/types";
 import type { UseAdminOrdersResult } from "../domains/management/orders/hooks/useAdminOrders";
 import { useAdminOrders } from "../domains/management/orders/hooks/useAdminOrders";
 import { useKeetaOrderFeed } from "../domains/management/keeta/orders/hooks/useKeetaOrderFeed";
@@ -74,11 +74,8 @@ function useLoudAdminOrders(branchId: string | null, stopSound: () => void, enab
     return useAdminOrders(branchId, stopSound, enabled, true, isKeetaOpenApiOrder);
 }
 
-// A MANAGER's order board is hidden (their main screen is the personal home), so the toggle moves
-// them between the home and the task board; the city-level roles move between the task
-// board and the live order board.
-function nextSurface(role: StaffRoles | null, current: AdminTabKey): AdminTabKey {
-    if (role === StaffRoles.MANAGER) return current === 'board' ? 'team' : 'board';
+// Only the city-level roles have two surfaces: the task board and the live order board.
+function nextSurface(current: AdminTabKey): AdminTabKey {
     return current === 'board' ? 'orders' : 'board';
 }
 
@@ -127,15 +124,16 @@ function AdminHomePage(): JSX.Element {
     // Unknown (undefined) counts as off: only an explicit true runs the station flow.
     const showStations = isWorkstation && selectedBranch?.stationsEnabled === true;
     const [station, setStation] = useSelectedStation();
-    const isBoardEligible = isManagerRole(role);
-    const showTeamPanel = role === StaffRoles.MANAGER && ui.activeAdminTab === 'team';
+    const isBoardEligible = hasCityAccess(role);
+    // Whatever the tab says: a task link from Telegram must not take a MANAGER off their home.
+    const showTeamPanel = role === StaffRoles.MANAGER;
     const showBoardPanel = isBoardEligible && ui.activeAdminTab === 'board';
     // The order desk's STOMP subscriptions live only while the order desk is on screen. Flipping
     // this tears the subscriptions down (`enabled` is in useAdminOrders' effect deps) and flipping
     // it back re-subscribes AND refetches, which matters because STOMP topics are not durable —
     // every frame published while the board was open is gone for good.
     // The manager's home keeps it live too: the open/close buttons read their stage from it.
-    const ordersLive = !isReviewer && (ui.activeAdminTab === 'orders' || ui.activeAdminTab === 'team');
+    const ordersLive = !isReviewer && !showBoardPanel;
     // The Keeta Open-API orders, on every tab: unlike the order desk's subscriptions, which live only on the
     // orders tab, a New Keeta order must reach staff wherever they are. A REVIEWER may not read the list.
     const keetaFeed = useKeetaOrderFeed(isReviewer ? null : selectedBranchIdStr);
@@ -224,7 +222,7 @@ function AdminHomePage(): JSX.Element {
                     onCourierDispatcherOpen={() => ui.setCourierDispatcherOpen(true)}
                     onWriteOffsOpen={() => ui.setWriteOffsOpen(true)}
                     activeTab={ui.activeAdminTab}
-                    onSwitchSurface={() => ui.setActiveAdminTab(nextSurface(role, ui.activeAdminTab))}
+                    onSwitchSurface={() => ui.setActiveAdminTab(nextSurface(ui.activeAdminTab))}
                     role={role} logout={logout} userName={fullName ?? username ?? ""}
                     stationSelector={showStations ? <StationSelect value={station} onChange={setStation} /> : undefined}
                 />

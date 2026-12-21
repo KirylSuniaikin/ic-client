@@ -47,7 +47,7 @@ describe("buildAdminNavSections", () => {
     it.each([
         [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config", "Inventory"]],
         [StaffRoles.COOK, ["Shifts", "Spoilage"]],
-        [StaffRoles.MANAGER, [...MANAGER_ROWS, "Task Board"]],
+        [StaffRoles.MANAGER, MANAGER_ROWS],
         [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board"]],
         [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board", "Menu", "Channels"]],
         [StaffRoles.REVIEWER, ["Order History"]],
@@ -81,25 +81,14 @@ describe("buildAdminNavSections", () => {
         expect(onBoard(StaffRoles.MANAGER)).not.toContain("Order Board");
     });
 
-    it("gives a MANAGER on the task board a Team row back to the team screen", () => {
-        const labels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers(), "board"));
-
-        expect(labels).toContain("Team");
-        expect(labels).not.toContain("Order Board");
-        expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers(), "board"))).not.toContain("Team");
-    });
-
-    // The board is the one item a null role does NOT inherit from the manager default: it is
-    // gated on isManagerRole, which is also what AdminHomePage uses to decide whether the board
-    // renders at all -- a row that switched to a surface that never appears would be a dead end.
-    // Write-offs is the other: the backend 403s a null role on /api/write-offs/**, so the row
-    // could only ever fail (task-spec I2).
-    it("gives a null role the same set as MANAGER, minus the board toggle and Spoilage", () => {
+    // The backend 403s a null role on /api/write-offs/**, so the row could only ever fail
+    // (task-spec I2).
+    it("gives a null role the same set as MANAGER, minus Spoilage", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
         expect(labelsOf(sections).sort()).toEqual(
-            managerLabels.filter(l => l !== "Task Board" && l !== "Spoilage").sort()
+            managerLabels.filter(l => l !== "Spoilage").sort()
         );
     });
 
@@ -305,7 +294,7 @@ describe("buildAdminNavSections", () => {
     // One row, not two: whichever surface you are NOT on is the one worth offering.
     describe("order desk / task board toggle", () => {
         it("offers Task Board while the order desk is showing", () => {
-            const sections = buildAdminNavSections(StaffRoles.MANAGER, makeHandlers(), "orders");
+            const sections = buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers(), "orders");
             const operations = sections.find(s => s.title === "Operations");
 
             expect(operations?.items.map(i => i.label)).toContain("Task Board");
@@ -337,7 +326,7 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onSwitchSurface).toHaveBeenCalledTimes(2);
         });
 
-        it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
+        it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
             "offers no board toggle to role %s, in either direction",
             role => {
                 for (const tab of ["orders", "board"] as const) {
