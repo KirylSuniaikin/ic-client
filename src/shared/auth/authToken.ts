@@ -1,11 +1,11 @@
 import type { SecureStoragePluginPlugin } from "capacitor-secure-storage-plugin";
-import { isKitchenShell } from "../platform/kitchenShell";
+import { getStaffShell } from "../platform/staffShell";
 import { logger } from "../utils/logger";
 
 export const AUTH_TOKEN_STORAGE_KEY: string = "jwt_token";
 export const AUTH_TOKEN_INIT_TIMEOUT_MS: number = 5000;
 
-// Secure mode = Kitchen shell AND init has run. Anywhere else (web, the legacy live-URL APK, tests
+// Secure mode = a bundled staff app (Kitchen, Crew) AND init has run. Anywhere else (web, the legacy live-URL APK, tests
 // that mock the shell without init) every call goes straight to localStorage, exactly as before.
 let initialised = false;
 let cache: string | null = null;
@@ -17,7 +17,7 @@ let inFlight = 0;
 let tail: Promise<void> = Promise.resolve();
 
 function inSecureMode(): boolean {
-    return initialised && isKitchenShell();
+    return initialised && getStaffShell() !== null;
 }
 
 function removeLegacyCopy(): void {
@@ -126,7 +126,7 @@ async function loadFromSecureStorage(isAbandoned: () => boolean): Promise<void> 
 export function initAuthTokenStorage(): Promise<void> {
     if (initPromise) return initPromise;
 
-    if (!isKitchenShell()) {
+    if (getStaffShell() === null) {
         initPromise = Promise.resolve();
         return initPromise;
     }

@@ -1,4 +1,4 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { beforeEach, afterEach, jest, describe, it, expect } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -38,6 +38,10 @@ jest.mock("../domains/auth/components/ProtectedRoute", () => ({
 }));
 
 let mockIsKitchenShell = false;
+let mockIsCrewShell = false;
+jest.mock("../shared/platform/crewShell", () => ({
+    isCrewShell: () => mockIsCrewShell,
+}));
 
 jest.mock("../shared/platform/kitchenShell", () => ({
     isKitchenShell: () => mockIsKitchenShell,
@@ -140,6 +144,23 @@ describe("AppRouter", () => {
             } finally {
                 mockIsKitchenShell = false;
             }
+        });
+    });
+
+    describe("in the Crew shell", () => {
+        beforeEach(() => { mockIsCrewShell = true; });
+        afterEach(() => { mockIsCrewShell = false; });
+
+        it("starts on /admin", () => {
+            renderAt("/");
+
+            expect(screen.getByText("stub-admin-page")).toBeTruthy();
+        });
+
+        it("only offers the personal login", () => {
+            renderAt("/auth");
+
+            expect(screen.getByText("stub-auth-page").getAttribute("data-fixed-type")).toBe("PERSONAL");
         });
     });
 

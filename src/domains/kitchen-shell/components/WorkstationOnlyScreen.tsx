@@ -6,11 +6,14 @@ import { KITCHEN_SHELL_COPY } from "../copy";
 
 interface WorkstationOnlyScreenProps {
     onBackToSignIn: () => void;
+    copy?: { title: string; body: string; button: string };
 }
 
 // Layout follows AuthPage (staff surface): centred column, translate="no", brand-red CTA.
-export function WorkstationOnlyScreen({ onBackToSignIn }: WorkstationOnlyScreenProps): React.JSX.Element {
-    const copy = KITCHEN_SHELL_COPY.workstationOnly;
+export function WorkstationOnlyScreen({
+    onBackToSignIn,
+    copy = KITCHEN_SHELL_COPY.workstationOnly,
+}: WorkstationOnlyScreenProps): React.JSX.Element {
     return (
         <Box
             translate="no"

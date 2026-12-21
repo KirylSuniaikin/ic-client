@@ -1,4 +1,6 @@
 import { authFetch, BASE_URL, DEFAULT_RETRY_DELAYS_MS } from './client';
+import { isCrewShell } from '../platform/crewShell';
+import { openFileInCrewShell } from '../platform/saveFile';
 import { CLIENT_PLATFORM_HEADER, CLIENT_PLATFORM_WEB } from './clientPlatform';
 import type {
     CreateProductRequest,
@@ -1475,6 +1477,10 @@ export async function downloadTaskCardAttachment(cardId: number, attachmentId: n
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
     const blob = await res.blob();
+    if (isCrewShell()) {
+        await openFileInCrewShell(blob, filename);
+        return;
+    }
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;

@@ -1,6 +1,10 @@
 import { BASE_URL } from "./client";
-import { applyClientPlatform, CLIENT_PLATFORM_KITCHEN_VERSION_GATE } from "./clientPlatform";
-import { KITCHEN_APP_VERSION } from "../platform/kitchenApp";
+import {
+    applyClientPlatform,
+    CLIENT_PLATFORM_CREW_VERSION_GATE,
+    CLIENT_PLATFORM_KITCHEN_VERSION_GATE,
+} from "./clientPlatform";
+import { getStaffShell, STAFF_SHELL_VERSION } from "../platform/staffShell";
 
 export type VersionStatus = "OK" | "UPDATE_AVAILABLE" | "UPDATE_REQUIRED";
 
@@ -50,8 +54,9 @@ function parseResponse(body: unknown): AppVersionStatusResponse {
 // Plain fetch, not authFetch: the endpoint is public, and authFetch retries and redirects on 401.
 export async function fetchAppVersionStatus(signal?: AbortSignal): Promise<AppVersionStatusResponse> {
     const headers = new Headers();
-    applyClientPlatform(headers, CLIENT_PLATFORM_KITCHEN_VERSION_GATE);
-    headers.set(APP_VERSION_HEADER, KITCHEN_APP_VERSION);
+    const shell = getStaffShell() ?? "kitchen";
+    applyClientPlatform(headers, shell === "crew" ? CLIENT_PLATFORM_CREW_VERSION_GATE : CLIENT_PLATFORM_KITCHEN_VERSION_GATE);
+    headers.set(APP_VERSION_HEADER, STAFF_SHELL_VERSION[shell]);
     const response = await fetch(`${BASE_URL}/app-version`, { method: "GET", headers, signal });
     if (!response.ok) {
         throw new AppVersionCheckError(`app-version check failed with HTTP ${response.status}`);

@@ -6,9 +6,15 @@ export const KITCHEN_SHELL_COPY = {
         body: "The account you signed in with can't use IC Kitchen, so you have been signed out. Sign in with the workstation account for this branch.",
         button: "Back to sign in",
     },
+    personalOnly: {
+        title: "This app is for personal accounts",
+        body: "You signed in with a workstation account, so you have been signed out. Use IC Kitchen on the kitchen tablet, and sign in here with your own account.",
+        button: "Back to sign in",
+    },
     updateRequired: {
         title: "Update required",
         body: "This version of IC Kitchen is no longer supported. Install the latest version from Google Play to keep receiving orders.",
+        crewBody: "This version of IC Crew is no longer supported. Install the latest version to keep using it.",
         installedLabel: "Installed version",
         minimumLabel: "Minimum required version",
         openStore: "Open Google Play",

@@ -1,12 +1,13 @@
-// Inside the Kitchen shell the staff JWT is held in secure storage through shared/auth/authToken.ts;
+// Inside the bundled staff apps (Kitchen, Crew) the staff JWT is held in secure storage through shared/auth/authToken.ts;
 // web and the legacy live-URL APK still use localStorage.
 // Residual risk: the token lives in JS memory while the app runs. Workstation JWTs have no `exp`,
 // so they still need server-side revocation.
 import React, { useEffect } from "react";
 import { clearAuthToken } from "../../../shared/auth/authToken";
 import { useAuth } from "../../auth/context/AuthProvider";
-import { isKitchenShell } from "../../../shared/platform/kitchenShell";
-import { isKitchenAllowedRole } from "../kitchenRole";
+import { getStaffShell, StaffShell } from "../../../shared/platform/staffShell";
+import { KITCHEN_SHELL_COPY } from "../copy";
+import { isCrewAllowedRole, isKitchenAllowedRole } from "../kitchenRole";
 import { useVersionGate } from "../hooks/useVersionGate";
 import { WorkstationOnlyScreen } from "./WorkstationOnlyScreen";
 import { UpdateRequiredScreen } from "./UpdateRequiredScreen";
@@ -15,10 +16,11 @@ interface KitchenShellGatesProps {
     children: React.ReactNode;
 }
 
-function ActiveGates({ children }: KitchenShellGatesProps): React.JSX.Element {
+function ActiveGates({ children, shell }: KitchenShellGatesProps & { shell: StaffShell }): React.JSX.Element {
     const { role, logout } = useAuth();
     const version = useVersionGate(true);
-    const roleBlocked = role !== null && role !== undefined && !isKitchenAllowedRole(role);
+    const roleBlocked = role !== null && role !== undefined
+        && !(shell === "crew" ? isCrewAllowedRole(role) : isKitchenAllowedRole(role));
 
     useEffect(() => {
         if (roleBlocked) {
@@ -31,14 +33,20 @@ function ActiveGates({ children }: KitchenShellGatesProps): React.JSX.Element {
         return <UpdateRequiredScreen minSupportedVersion={version.minSupportedVersion} storeUrl={version.storeUrl} />;
     }
     if (roleBlocked) {
-        return <WorkstationOnlyScreen onBackToSignIn={logout} />;
+        return (
+            <WorkstationOnlyScreen
+                onBackToSignIn={logout}
+                copy={shell === "crew" ? KITCHEN_SHELL_COPY.personalOnly : KITCHEN_SHELL_COPY.workstationOnly}
+            />
+        );
     }
     return <>{children}</>;
 }
 
 export function KitchenShellGates({ children }: KitchenShellGatesProps): React.JSX.Element {
-    if (!isKitchenShell()) {
+    const shell = getStaffShell();
+    if (shell === null) {
         return <>{children}</>;
     }
-    return <ActiveGates>{children}</ActiveGates>;
+    return <ActiveGates shell={shell}>{children}</ActiveGates>;
 }

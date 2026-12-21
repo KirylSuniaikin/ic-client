@@ -3,6 +3,7 @@ import BluetoothSerial from "cordova-plugin-bluetooth-serial";
 import type { Order } from '../domains/order/types';
 import { buildTicketLines, resolveKitchenNote } from '../domains/menu/utils/orderLines';
 import { splitGrossVat } from '../shared/utils/decimalUtils';
+import { isCrewShell } from '../shared/platform/crewShell';
 import { getThisTabletPrints, subscribeThisTabletPrints } from './printing/thisTabletPrints';
 import { CONNECT_TIMEOUT_MS, MONITOR_HEALTHY_INTERVAL_MS, nextMonitorDelayMs } from './printing/reconnectBackoff';
 import { fetchKeetaOrder } from '../shared/api/keetaOrders';
@@ -136,7 +137,8 @@ class BluetoothPrinterService {
     // which throws a ReferenceError in a plain (non-Cordova) browser. Probing `window.cordova`
     // detects the bridge's absence without our code ever touching that bare identifier itself.
     private isNativeBridgeAvailable(): boolean {
-        return typeof window !== 'undefined' && window.cordova !== undefined;
+        // IC Crew runs on personal phones and ships without the printer plugin.
+        return typeof window !== 'undefined' && window.cordova !== undefined && !isCrewShell();
     }
 
     async init(): Promise<void> {

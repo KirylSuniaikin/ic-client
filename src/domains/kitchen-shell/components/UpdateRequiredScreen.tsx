@@ -2,7 +2,7 @@ import React from "react";
 import { Box, Link, Typography } from "@mui/material";
 import SystemUpdateRoundedIcon from "@mui/icons-material/SystemUpdateRounded";
 import { BRAND_RED } from "../../../shared/utils/theme";
-import { KITCHEN_APP_VERSION } from "../../../shared/platform/kitchenApp";
+import { getStaffShell, STAFF_SHELL_VERSION } from "../../../shared/platform/staffShell";
 import { KITCHEN_SHELL_COPY } from "../copy";
 
 interface UpdateRequiredScreenProps {
@@ -23,6 +23,7 @@ function isHttpsUrl(value: string | null): value is string {
 // Full screen, deliberately no dismiss control.
 export function UpdateRequiredScreen({ minSupportedVersion, storeUrl }: UpdateRequiredScreenProps): React.JSX.Element {
     const copy = KITCHEN_SHELL_COPY.updateRequired;
+    const shell = getStaffShell() ?? "kitchen";
     return (
         <Box
             translate="no"
@@ -34,9 +35,9 @@ export function UpdateRequiredScreen({ minSupportedVersion, storeUrl }: UpdateRe
                 <Typography variant="h5" component="h1" sx={{ fontWeight: 700, color: "#3b352c", mb: 1.5 }}>
                     {copy.title}
                 </Typography>
-                <Typography sx={{ color: "#8a807a", mb: 2 }}>{copy.body}</Typography>
+                <Typography sx={{ color: "#8a807a", mb: 2 }}>{shell === "crew" ? copy.crewBody : copy.body}</Typography>
                 <Typography sx={{ color: "#3b352c" }}>
-                    {copy.installedLabel}: {KITCHEN_APP_VERSION}
+                    {copy.installedLabel}: {STAFF_SHELL_VERSION[shell]}
                 </Typography>
                 <Typography sx={{ color: "#3b352c", mb: 3 }}>
                     {copy.minimumLabel}: {minSupportedVersion ?? "—"}
