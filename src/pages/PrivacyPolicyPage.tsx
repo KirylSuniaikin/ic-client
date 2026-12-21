@@ -12,6 +12,7 @@ const LAST_UPDATED = '26 October 2026';
 // Its own date rather than LAST_UPDATED: the two policies change independently, and re-dating the
 // customer policy for a rider-only change would tell customers something changed for them.
 const COURIER_APP_EFFECTIVE_DATE = '6 October 2026';
+const STAFF_APPS_EFFECTIVE_DATE = '21 December 2026';
 
 const COMPANY_LEGAL_NAME = 'IC PIZZA W.L.L.';
 const COMPANY_ADDRESS = 'Bahrain, Hidd, Block 101, Road 114, Building 1284, Shop 0';
@@ -21,7 +22,7 @@ const CONTACT_EMAIL = 'andrew@ic-pizza.com';
 // runs it and controls the riders' data, and this one sentence is all that changes on that day.
 const COURIER_APP_CONTROLLER = `Astra Courier is operated by ${COMPANY_LEGAL_NAME}, ${COMPANY_ADDRESS}, for its delivery service, and ${COMPANY_LEGAL_NAME} ("we", "us") is the controller of the personal data described on this tab.`;
 
-const TAB_ORDER = ['ic-pizza', 'delivery'] as const;
+const TAB_ORDER = ['ic-pizza', 'delivery', 'staff'] as const;
 export type PrivacyPolicyTab = (typeof TAB_ORDER)[number];
 
 interface PolicyTabDefinition {
@@ -49,6 +50,13 @@ const POLICY_TABS: Record<PrivacyPolicyTab, PolicyTabDefinition> = {
         seoTitle: 'Astra Courier Privacy Policy | IC Pizza',
         seoDescription: "How the Astra Courier app used by IC Pizza's delivery riders collects, uses and protects rider data, including background location and delivery photos.",
     },
+    staff: {
+        label: 'IC Kitchen and IC Crew (staff)',
+        path: '/privacy/staff',
+        heading: 'IC Kitchen and IC Crew Privacy Policy',
+        seoTitle: 'IC Kitchen and IC Crew Privacy Policy | IC Pizza',
+        seoDescription: 'How the IC Kitchen and IC Crew apps used by IC Pizza staff handle, use and protect staff data.',
+    },
 };
 
 // The App Store asks where a customer deletes their account; this id lets a link land on the steps.
@@ -58,6 +66,7 @@ export const DELETE_ACCOUNT_SECTION_ID = 'delete-account';
 // so the section has an id and a route of its own (/privacy/delivery/delete-data).
 export const DELETE_DATA_SECTION_ID = 'delete-data';
 const DELETE_DATA_PATH = '/privacy/delivery/delete-data';
+const STAFF_DELETE_DATA_PATH = '/privacy/staff/delete-data';
 
 function tabElementId(tab: PrivacyPolicyTab): string {
     return `privacy-policy-tab-${tab}`;
@@ -570,6 +579,214 @@ function AstraCourierPolicy(): JSX.Element {
     );
 }
 
+function StaffAppsPolicy(): JSX.Element {
+    return (
+        <>
+            <Typography variant="body2" color="text.secondary" sx={{mt: 1}}>
+                Effective date: {STAFF_APPS_EFFECTIVE_DATE}
+            </Typography>
+
+            <Divider sx={{my: 3}}/>
+
+            <P>
+                This policy explains what personal data the IC Kitchen and IC Crew apps handle about
+                the people who work at IC Pizza, why we need it, who can see it, how long we keep it,
+                and how you can ask us for a copy or have it deleted.
+            </P>
+            <P>
+                <strong>IC Kitchen</strong> runs on the restaurant&apos;s tablets and is signed in
+                with a shared workstation account. <strong>IC Crew</strong> runs on a staff
+                member&apos;s own phone and is signed in with their personal account. Accounts are
+                created by us; neither app has a sign-up. If you order food from IC Pizza, the IC
+                Pizza tab of this page applies to you instead.
+            </P>
+
+            <Section title="1. Who we are">
+                <P>
+                    Both apps are operated by {COMPANY_LEGAL_NAME}, {COMPANY_ADDRESS}, which is the
+                    controller of the personal data described on this tab. For any question about
+                    this policy or about your data, write to{' '}
+                    <Link href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</Link>.
+                </P>
+            </Section>
+
+            <Section title="2. What the apps handle">
+                <Box component="ul" sx={{pl: 3, mt: 0}}>
+                    <Bullet>
+                        <strong>Account details</strong> — your username, role and branch and, if we
+                        add it, your full name. When you sign in, the app sends your username and
+                        password or code to our server, which checks them. The app keeps only a
+                        session token, in the device&apos;s secure storage.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Work records</strong> — your shifts and hours, your staff food, the
+                        inventory, spoilage and other reports you fill in, and the tasks you are
+                        given. Reports filled in on a shared tablet carry the name chosen on it.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Payroll and HR records</strong> — your CPR number, pay and
+                        allowances, salary slips and disciplinary records, where we hold them. IC
+                        Crew shows you your own.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Photos and files you attach</strong> — for example a photo of a
+                        purchase invoice or a file on a task. The app receives only what you take or
+                        choose; it does not browse your gallery.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Customer order details</strong> — the orders staff prepare, including
+                        the customer&apos;s name and phone number where given. The IC Pizza tab
+                        explains how we handle customer data.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Technical information</strong> — the app&apos;s name and version, so
+                        we can tell you when an update is required, and the network address a sign-in
+                        comes from, counted for a short time to stop password guessing.
+                    </Bullet>
+                </Box>
+                <P>
+                    IC Kitchen uses Bluetooth only to print orders on the restaurant&apos;s receipt
+                    printer. Neither app collects your location, and neither contains advertising or
+                    analytics about staff.
+                </P>
+            </Section>
+
+            <Section title="3. Why we need it">
+                <Box component="ul" sx={{pl: 3, mt: 0}}>
+                    <Bullet>To prepare and hand over customers&apos; orders.</Bullet>
+                    <Bullet>To plan shifts, count hours and pay salaries.</Bullet>
+                    <Bullet>To keep track of stock, spoilage, purchases and tasks.</Bullet>
+                    <Bullet>To meet our obligations as an employer and our accounting duties.</Bullet>
+                    <Bullet>To keep accounts secure and the apps up to date.</Bullet>
+                </Box>
+            </Section>
+
+            <Section title="4. Who can see it">
+                <P>
+                    We do not sell staff data and do not use it for advertising. It is seen only by:
+                </P>
+                <Box component="ul" sx={{pl: 3, mt: 0}}>
+                    <Bullet>
+                        <strong>Our managers and owners</strong> — for the staff and branches they
+                        are responsible for.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Colleagues at your branch</strong> — your name, for example in the
+                        list used to fill in shifts and reports.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Telegram</strong> — if you connect your Telegram account, we send you
+                        your salary slips and disciplinary notices there.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Google (Gemini)</strong> — reads photos of purchase invoices to fill
+                        in the purchase for you.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Hosting and infrastructure providers</strong> — who store the data on
+                        our behalf.
+                    </Bullet>
+                </Box>
+            </Section>
+
+            <Section title="5. How long we keep it">
+                <Box component="ul" sx={{pl: 3, mt: 0}}>
+                    <Bullet>
+                        <strong>Account details and work records</strong> — while you work with us,
+                        and afterwards for as long as we need them to run the business.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Payroll, HR and accounting records</strong> — for as long as
+                        Bahrain&apos;s employment, accounting and tax rules require.
+                    </Bullet>
+                    <Bullet>
+                        <strong>Photos of invoices, accounting entries and tasks</strong> — about 400
+                        days, then deleted automatically.
+                    </Bullet>
+                </Box>
+            </Section>
+
+            <Section title="6. Your choices">
+                <Box component="ul" sx={{pl: 3, mt: 0}}>
+                    <Bullet>
+                        You can withdraw the Bluetooth permission in the tablet&apos;s settings.
+                        Without it IC Kitchen still works but cannot print.
+                    </Bullet>
+                    <Bullet>
+                        You can ask us for a copy of your data or ask us to correct it — write to{' '}
+                        <Link href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</Link>. To have it
+                        deleted, follow the steps in{' '}
+                        <Link component={RouterLink} to={STAFF_DELETE_DATA_PATH}>Delete your data</Link>.
+                    </Bullet>
+                </Box>
+            </Section>
+
+            <Section title="7. Delete your data" id={DELETE_DATA_SECTION_ID}>
+                <P>
+                    You can ask us to delete your staff account and the data linked to it at any time,
+                    including after you stop working with us.
+                </P>
+                <Box component="ol" sx={{pl: 3, mt: 0}}>
+                    <Bullet>
+                        Send an email to{' '}
+                        <Link href={`mailto:${CONTACT_EMAIL}`}>
+                            {CONTACT_EMAIL}
+                        </Link>{' '}
+                        with the subject &quot;Staff account - delete my data&quot;. You can also ask
+                        your manager to send it for you.
+                    </Bullet>
+                    <Bullet>
+                        Include your full name and your username, so we can find the account. Never
+                        send your password or code.
+                    </Bullet>
+                    <Bullet>
+                        We confirm that we received your request within 7 days, may ask you to confirm
+                        that it is you, and complete the deletion within 30 days. We email you when it
+                        is done.
+                    </Bullet>
+                </Box>
+                <P>
+                    <strong>What we delete:</strong> your account, so you can no longer sign in, your
+                    Telegram connection, and the personal details we no longer need.
+                </P>
+                <P>
+                    <strong>What we keep:</strong> payroll, HR and accounting records, including hours
+                    worked and salary slips, for as long as Bahrain&apos;s employment, accounting and
+                    tax rules require.
+                </P>
+            </Section>
+
+            <Section title="8. Security">
+                <P>
+                    All traffic between the apps and our servers is encrypted in transit, and the
+                    session token is kept in the device&apos;s secure storage. What an account can see
+                    depends on its role.
+                </P>
+            </Section>
+
+            <Section title="9. Children">
+                <P>
+                    The apps are intended only for our staff. We do not knowingly collect data from
+                    children.
+                </P>
+            </Section>
+
+            <Section title="10. Changes">
+                <P>
+                    If we change this policy we will update the effective date at the top of this
+                    tab.
+                </P>
+            </Section>
+        </>
+    );
+}
+
+const POLICY_CONTENT: Record<PrivacyPolicyTab, () => JSX.Element> = {
+    'ic-pizza': IcPizzaPolicy,
+    delivery: AstraCourierPolicy,
+    staff: StaffAppsPolicy,
+};
+
 interface PrivacyPolicyPageProps {
     tab: PrivacyPolicyTab;
     /** Scrolls this section into view on open: a link can then point at one part of a policy. */
@@ -578,6 +795,7 @@ interface PrivacyPolicyPageProps {
 
 export function PrivacyPolicyPage({tab, focusSectionId}: PrivacyPolicyPageProps): JSX.Element {
     const active = POLICY_TABS[tab];
+    const Policy = POLICY_CONTENT[tab];
     useEffect(() => {
         if (focusSectionId) {
             document.getElementById(focusSectionId)?.scrollIntoView();
@@ -615,7 +833,7 @@ export function PrivacyPolicyPage({tab, focusSectionId}: PrivacyPolicyPageProps)
             </Tabs>
 
             <Box role="tabpanel" aria-labelledby={tabElementId(tab)} sx={{mt: 2}}>
-                {tab === 'delivery' ? <AstraCourierPolicy/> : <IcPizzaPolicy/>}
+                <Policy/>
             </Box>
         </Container>
     );

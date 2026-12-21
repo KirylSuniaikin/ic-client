@@ -283,6 +283,35 @@ describe("PrivacyPolicyPage", () => {
         });
     });
 
+    describe("IC Kitchen and IC Crew tab", () => {
+        it("shows the staff policy with its own heading, date, URL and tab selected", () => {
+            renderPolicy("staff", "/privacy/staff");
+
+            expect(screen.getByRole("heading", { level: 1, name: "IC Kitchen and IC Crew Privacy Policy" })).toBeTruthy();
+            expect(screen.getByText("Effective date: 21 December 2026")).toBeTruthy();
+            const tab = screen.getByRole("tab", { name: "IC Kitchen and IC Crew (staff)" });
+            expect(tab.getAttribute("aria-selected")).toBe("true");
+            expect(tab.getAttribute("href")).toBe("/privacy/staff");
+            expect(screen.queryByText(/Astra Courier app collects/)).toBeNull();
+        });
+
+        it("discloses payroll records, Bluetooth, and the outside services that receive staff data", () => {
+            renderPolicy("staff", "/privacy/staff");
+
+            expect(screen.getByText(/your CPR number, pay and allowances, salary slips and disciplinary records/)).toBeTruthy();
+            expect(screen.getByText(/uses Bluetooth only to print orders/)).toBeTruthy();
+            expect(screen.getByText("Telegram")).toBeTruthy();
+            expect(screen.getByText("Google (Gemini)")).toBeTruthy();
+        });
+
+        it("gives the deletion steps their own section and link", () => {
+            renderPolicy("staff", "/privacy/staff");
+
+            expect(document.getElementById(DELETE_DATA_SECTION_ID)?.textContent).toMatch(/Staff account - delete my data/);
+            expect(screen.getByRole("link", { name: "Delete your data" }).getAttribute("href")).toBe("/privacy/staff/delete-data");
+        });
+    });
+
     describe("tabs", () => {
         it("are links to each policy's own URL", () => {
             renderPolicy("ic-pizza", "/privacy");

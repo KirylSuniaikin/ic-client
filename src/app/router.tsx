@@ -67,6 +67,9 @@ export function AppRouter(): JSX.Element {
             {/* Google Play's data-safety form needs a URL that opens the deletion steps directly. */}
             <Route path="/privacy/delivery/delete-data"
                    element={<PrivacyPolicyPage tab="delivery" focusSectionId={DELETE_DATA_SECTION_ID}/>}/>
+            <Route path="/privacy/staff" element={<PrivacyPolicyPage tab="staff"/>}/>
+            <Route path="/privacy/staff/delete-data"
+                   element={<PrivacyPolicyPage tab="staff" focusSectionId={DELETE_DATA_SECTION_ID}/>}/>
         </Routes>
     );
 }
