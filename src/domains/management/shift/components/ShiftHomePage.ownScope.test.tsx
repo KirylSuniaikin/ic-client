@@ -50,13 +50,13 @@ describe("ShiftHomePage own scope", () => {
         expect(jest.mocked(getStaffByBranch)).not.toHaveBeenCalled();
     });
 
-    it("has no manager New Report button and no branch selector", async () => {
+    it("has no manager Add button and no branch selector", async () => {
         mockMyReports.mockResolvedValue([summary({ current: true })]);
 
         renderOwn();
 
         await screen.findByText("oct-26-bh-al hidd");
-        expect(screen.queryByRole("button", { name: "New Report" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
         expect(screen.queryByRole("combobox")).toBeNull();
     });
 

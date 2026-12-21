@@ -130,7 +130,7 @@ export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
                             onClick={handleCreateShiftReportClick}
                             sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C" }}
                         >
-                            New Report
+                            Add
                         </Button>
                     )}
                 />
