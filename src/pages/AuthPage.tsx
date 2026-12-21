@@ -26,6 +26,18 @@ export type AuthPageProps = {
     fixedAccountType?: AccountType;
 };
 
+// A staff app has no chooser to go back to, so there it says whose app this is.
+function mismatchText(actualType: AccountType, isStaffApp: boolean): string {
+    if (actualType === "PERSONAL") {
+        return isStaffApp
+            ? "This is a personal account. This app is for workstation accounts only."
+            : "This is a personal account. Go back and choose Personal account.";
+    }
+    return isStaffApp
+        ? "This is a workstation account. This app is for personal accounts only."
+        : "This is a workstation account. Go back and choose Workstation.";
+}
+
 export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -106,9 +118,7 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
             const actualType: AccountType = tokenRole === StaffRoles.WORKSTATION ? "WORKSTATION" : "PERSONAL";
             if (actualType !== accountType) {
                 clearAuthToken();
-                setMismatchMessage(actualType === "PERSONAL"
-                    ? "This is a personal account. Go back and choose Personal account."
-                    : "This is a workstation account. Go back and choose Workstation.");
+                setMismatchMessage(mismatchText(actualType, fixedAccountType !== undefined));
                 return;
             }
 

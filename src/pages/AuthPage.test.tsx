@@ -419,9 +419,20 @@ describe("AuthPage", () => {
             fillAndSubmitLogin(container);
 
             const alert = await screen.findByRole("alert");
-            expect((alert.textContent ?? "").trim()).toBe(PERSONAL_MISMATCH);
+            expect((alert.textContent ?? "").trim()).toBe("This is a personal account. This app is for workstation accounts only.");
             expect(login).not.toHaveBeenCalled();
             expect(localStorage.getItem("jwt_token")).toBeNull();
+        });
+
+        it("tells a workstation account that the app is for personal accounts", async () => {
+            mockLoginResponse(tokenWithRole("WORKSTATION"));
+            const { container, login } = renderPage({ fixedAccountType: "PERSONAL" });
+
+            fillAndSubmitLogin(container);
+
+            const alert = await screen.findByRole("alert");
+            expect((alert.textContent ?? "").trim()).toBe("This is a workstation account. This app is for personal accounts only.");
+            expect(login).not.toHaveBeenCalled();
         });
     });
 });
