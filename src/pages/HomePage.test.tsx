@@ -7,6 +7,9 @@ import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
+import { DEFAULT_PAYMENT_METHOD } from "../domains/order/types";
+import { installPointerEvent, removePointerEvent, tap } from "../shared/hooks/tapGesture.testutil";
+import { connectSocket } from "../shared/api/socket";
 
 // HomePage (via HeroSection/CustomerIconButton) uses useTranslation -- initialize the real
 // i18n instance (side-effect import) so keys resolve to English, mirroring HeroSection.test.tsx.
@@ -16,6 +19,27 @@ import "../shared/i18n";
 jest.mock("../shared/api/public");
 jest.mock("../shared/api/management");
 jest.mock("../shared/api/customerAuth");
+// Only an active order reaches the socket (useOrderLiveStatus); without the mock that one test
+// would open a real STOMP connection from jsdom.
+jest.mock("../shared/api/socket");
+
+// Read through a getter so a describe can switch the first-visit branch gate off. It defaults to
+// on (reset in beforeEach), because the gate tests below describe how it behaves once a second
+// branch opens.
+let mockBranchEntryGateEnabled = true;
+// The factory may not call jest.requireActual itself (`jest` is an import from @jest/globals, which
+// babel-plugin-jest-hoist treats as out of scope), and it runs before this file's own statements,
+// so the real CHOSEN_BRANCH_KEY is read through a getter too.
+// Cast: jest.requireActual returns unknown in this jest typing; the module shape is known.
+const mockActualBranchConstants = jest.requireActual("../domains/branch/constants") as typeof import("../domains/branch/constants");
+jest.mock("../domains/branch/constants", () => ({
+    get CHOSEN_BRANCH_KEY() {
+        return mockActualBranchConstants.CHOSEN_BRANCH_KEY;
+    },
+    get BRANCH_ENTRY_GATE_ENABLED() {
+        return mockBranchEntryGateEnabled;
+    },
+}));
 
 // Manual mock (src/domains/schedule/utils/__mocks__/isWithinWorkingHours.ts) -- lets the
 // ScrollHintArrow "closed branch" popup test below force cart.closedPopup open via the real
@@ -46,17 +70,36 @@ jest.mock("../shared/hooks/useImagePreloader", () => ({
     },
 }));
 
-import { fetchBaseAppInfo, fetchPublicBranches, bpgCheckout } from "../shared/api/public";
+// useStaleBundleReload.test.ts covers the reload itself; here the hook only records what HomePage
+// tells it, so these tests can pin when a reload is allowed without any version check running.
+const mockStaleBundleSafety: boolean[] = [];
+jest.mock("../shared/hooks/useStaleBundleReload", () => ({
+    __esModule: true,
+    useStaleBundleReload: (isSafe: boolean): void => {
+        mockStaleBundleSafety.push(isSafe);
+    },
+}));
+
+// The BenefitPay QR loads a vendor script jsdom cannot run; held open forever, the dialog stays up
+// for as long as a test needs to look at the page behind it.
+jest.mock("../domains/payment/openBenefitPayWidget", () => ({
+    __esModule: true,
+    openBenefitPayWidget: (): Promise<never> => new Promise(() => undefined),
+}));
+
+import { fetchBaseAppInfo, fetchPublicBranches, bpgCheckout, benefitPayCheckout } from "../shared/api/public";
 import { getAllBannedCstmrs } from "../shared/api/management";
-import { refreshCustomerToken, fetchCustomerMe, verifyOtp } from "../shared/api/customerAuth";
+import { refreshCustomerToken, fetchCustomerMe, verifyOtp, fetchActiveOrder } from "../shared/api/customerAuth";
 import { CustomerAuthProvider, useCustomerAuth, __resetCustomerAuthStoreForTests } from "../domains/customer-auth/context/CustomerAuthProvider";
 import { CustomerAuthUiProvider, useCustomerAuthUi } from "../domains/customer-auth/context/CustomerAuthUiProvider";
 import HomePage from "./HomePage";
 import { createOrder } from "../shared/api/public";
 import { CHOSEN_BRANCH_KEY } from "../domains/branch/constants";
+import { DEFAULT_BRANCH_ID } from "../shared/api/client";
+import { clearPageLeaving, isPageLeaving } from "../shared/utils/pageLeaving";
 import type { BaseAppInfoResponse, CreateOrderRequest, Order } from "../domains/order/types";
 import type { IBranch } from "../domains/management/inventory/types";
-import type { CustomerMeResponse } from "../domains/customer-auth/types";
+import type { CustomerActiveOrder, CustomerMeResponse } from "../domains/customer-auth/types";
 import type { BpgCheckoutResult } from "../domains/payment/types";
 
 import { isWithinWorkingHours } from "../domains/schedule/utils/isWithinWorkingHours";
@@ -67,9 +110,12 @@ const mockFetchPublicBranches = jest.mocked(fetchPublicBranches);
 const mockRefreshCustomerToken = jest.mocked(refreshCustomerToken);
 const mockCreateOrder = jest.mocked(createOrder);
 const mockBpgCheckout = jest.mocked(bpgCheckout);
+const mockBenefitPayCheckout = jest.mocked(benefitPayCheckout);
 const mockGetAllBannedCstmrs = jest.mocked(getAllBannedCstmrs);
 const mockFetchCustomerMe = jest.mocked(fetchCustomerMe);
 const mockVerifyOtp = jest.mocked(verifyOtp);
+const mockFetchActiveOrder = jest.mocked(fetchActiveOrder);
+const mockConnectSocket = jest.mocked(connectSocket);
 
 // A single available, non-pizza item so useMenuData's recommended-items effect seeds the
 // cart directly (upsellDeclined=true bypasses the pizza/brick-pizza upsell popup entirely --
@@ -111,13 +157,17 @@ const BASE_APP_INFO: BaseAppInfoResponse = {
 // mode, so this is also the only way to open it there).
 // The login sheet itself mounts at the app root (CustomerAuthModals, app/providers.tsx), outside
 // this tree, so test-verify-otp stands in for a customer entering the right code in it.
+// The review drawer mounts there too, so test-show-review-prompt stands in for CustomerAuthModals
+// publishing that it is on screen.
 function AuthUiTestTrigger(): React.JSX.Element {
-    const { openLogin, closeAll } = useCustomerAuthUi();
+    const { openLogin, closeAll, setReviewPromptOpen } = useCustomerAuthUi();
     const { login } = useCustomerAuth();
     return (
         <>
             <button onClick={() => openLogin()}>test-open-login</button>
             <button onClick={() => closeAll()}>test-close-all</button>
+            <button onClick={() => setReviewPromptOpen(true)}>test-show-review-prompt</button>
+            <button onClick={() => setReviewPromptOpen(false)}>test-hide-review-prompt</button>
             <button onClick={() => { void login(VERIFIED_PHONE, "4821"); }}>test-verify-otp</button>
         </>
     );
@@ -170,6 +220,7 @@ beforeEach(() => {
     mockIsWithinWorkingHours.mockReturnValue(true);
     mockImagesReady = true;
     mockPreloadedUrls.length = 0;
+    mockBranchEntryGateEnabled = true;
     localStorage.clear();
     // task-spec.md §6.2: an ordinary customer with no stored branch is blocked by the entry gate.
     // Every PRE-EXISTING scenario in this file exercises the menu as an ordinary customer, so a
@@ -404,7 +455,7 @@ describe("HomePage -- kiosk checkout flow", () => {
         await waitForCartSeeded();
 
         fireEvent.click(screen.getByTestId("ShoppingCartIcon"));
-        fireEvent.click(await screen.findByRole("button", { name: "Checkout" }));
+        fireEvent.click(await screen.findByRole("button", { name: /^Checkout · / }));
 
         // First Checkout press is swallowed by the cross-sell gate, which kiosk keeps.
         fireEvent.click(await screen.findByRole("button", { name: "Next" }));
@@ -489,8 +540,8 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         status: "Kitchen Phase", isPaid: false, branch_id: "test-branch-id",
     };
 
-    // Pay online (the cart's default method) ends in a full-page `window.location.assign` to the
-    // gateway, which jsdom does not implement -- swapped for a spy for this block only, mirroring
+    // Benefit (the method these customers pick on the payment page) ends in a full-page
+    // `window.location.assign` to the gateway, which jsdom does not implement -- swapped for a spy for this block only, mirroring
     // HomePageModals.test.tsx, and restored so the rest of the file keeps the real location.
     const mockLocationAssign = jest.fn<void, [string]>();
     const originalLocation = window.location;
@@ -524,12 +575,18 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         await waitForAuthReady();
         await waitForCartSeeded();
         fireEvent.click(screen.getByTestId("ShoppingCartIcon"));
-        fireEvent.click(await screen.findByRole("button", { name: "Checkout" }));
+        fireEvent.click(await screen.findByRole("button", { name: /^Checkout · / }));
         await screen.findByText("Customers also buy");
         // The menu behind the sheet shows the same photos, but the open sheet hides it from the
         // accessibility tree, so a role query finds only the sheet's own card.
         picks.forEach(pick => fireEvent.click(screen.getByRole("img", { name: pick })));
         fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    }
+
+    /** On the payment page (owner, 19 Oct 2026): chooses `method` and presses its Pay button. */
+    async function payOnPaymentPage(method: string, payButton: RegExp | string = /^Pay · \d/): Promise<void> {
+        fireEvent.click(await screen.findByRole("radio", { name: method }));
+        fireEvent.click(screen.getByRole("button", { name: payButton }));
     }
 
     async function waitForGatewayOrder(): Promise<CreateOrderRequest> {
@@ -562,10 +619,47 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         renderHomePage(["/menu"]);
 
         await checkoutThroughCrossSell(["Coca Cola Zero"]);
+        await payOnPaymentPage("Benefit");
 
         const order = await waitForGatewayOrder();
         expect(orderLines(order)).toEqual(["Cola x1", "Coca Cola Zero x1"]);
         expect(order.amount_paid).toBe(1.5);
+    });
+
+    // The cart is emptied in the same tick as the hand-off, so the page looks idle to the stale-bundle
+    // reload from then on; the mark is what keeps it from cancelling a slow gateway.
+    it("named logged-in customer: the hand-off to the payment gateway marks the page as leaving first", async () => {
+        clearPageLeaving();
+        let leavingAtAssign = false;
+        mockLocationAssign.mockImplementation(() => {
+            leavingAtAssign = isPageLeaving();
+        });
+        signInAs(NAMED_CUSTOMER);
+        renderHomePage(["/menu"]);
+
+        await checkoutThroughCrossSell([]);
+        await payOnPaymentPage("Benefit");
+
+        await waitFor(() => expect(mockLocationAssign).toHaveBeenCalledWith(BPG_CHECKOUT.redirectUrl));
+        expect(leavingAtAssign).toBe(true);
+    });
+
+    // The cart is emptied before the QR opens, so an empty cart alone must not read as "nothing in
+    // progress": a reload here would take the QR away from a customer who is mid-payment.
+    it("named logged-in customer: the BenefitPay QR keeps the stale-bundle reload off, though the cart is already empty", async () => {
+        mockBenefitPayCheckout.mockResolvedValue({
+            orderNo: 78, status: "Pending Payment", reference: "wallet-ref-1", merchantId: "m-1", appId: "a-1",
+            amount: "1.000", currency: "048", secureHash: "hash", qrTimeoutMs: 120000,
+        });
+        signInAs(NAMED_CUSTOMER);
+        renderHomePage(["/menu"]);
+
+        await checkoutThroughCrossSell([]);
+        await payOnPaymentPage("BenefitPay");
+
+        await screen.findByText("Pay with BenefitPay");
+        expect(screen.queryByTestId("ShoppingCartIcon")).toBeNull();
+        expect(mockStaleBundleSafety[mockStaleBundleSafety.length - 1]).toBe(false);
     });
 
     it("named logged-in customer: a pick already in the cart goes out as one line with both units", async () => {
@@ -573,6 +667,7 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         renderHomePage(["/menu"], ["3"]);
 
         await checkoutThroughCrossSell(["Coca Cola Zero"]);
+        await payOnPaymentPage("Benefit");
 
         // The cart merges the pick into the existing line, so the stale cart sent x1 while the
         // screen showed x2.
@@ -586,6 +681,7 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         renderHomePage(["/menu"]);
 
         await checkoutThroughCrossSell(["BBQ Chicken Ranch Detroit Brick"]);
+        await payOnPaymentPage("Benefit");
 
         // The combo offer would hold the brick back while checkout carried on without it.
         expect(screen.queryByText(/Sauce \+ Drink just for/)).toBeNull();
@@ -598,6 +694,7 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         renderHomePage(["/menu"]);
 
         await checkoutThroughCrossSell([]);
+        await payOnPaymentPage("Benefit");
 
         const order = await waitForGatewayOrder();
         expect(orderLines(order)).toEqual(["Cola x1"]);
@@ -605,19 +702,48 @@ describe("HomePage -- items picked in the cross-sell reach the order", () => {
         expect(mockBpgCheckout).toHaveBeenCalledTimes(1);
     });
 
-    it("guest: the order placed after ClientInfoPopup and the phone code carries the pick", async () => {
+    // useCheckout's own paymentMethod still starts on Benefit; the payment page preselects
+    // nothing, so the customer's pick there must be what reaches the order.
+    it("named logged-in customer: the method picked on the payment page, not useCheckout's default, reaches the order", async () => {
+        signInAs(NAMED_CUSTOMER);
+        renderHomePage(["/menu"]);
+
+        await checkoutThroughCrossSell([]);
+        await payOnPaymentPage("At counter", /^Place order · /);
+
+        await waitFor(() => expect(mockCreateOrder).toHaveBeenCalledTimes(1));
+        expect(mockCreateOrder.mock.calls[0][0].payment_type).toBe(DEFAULT_PAYMENT_METHOD);
+        expect(mockBpgCheckout).not.toHaveBeenCalled();
+    });
+
+    // Owner, 19 Oct 2026: a guest signs in with the phone code straight after the cart (no
+    // name-and-phone form), and only then chooses how to pay.
+    it("guest: signs in with the phone code, then pays on the payment page", async () => {
+        mockVerifyOtp.mockResolvedValue({ accessToken: "tok-verified", isNewAccount: false });
+        mockFetchCustomerMe.mockResolvedValue(NAMED_CUSTOMER);
+        renderHomePage(["/menu"]);
+
+        await checkoutThroughCrossSell([]);
+        expect(screen.queryByRole("textbox", { name: "Phone number" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Payment method" })).toBeNull();
+        fireEvent.click(screen.getByText("test-verify-otp"));
+        await payOnPaymentPage("At counter", /^Place order · /);
+
+        await waitFor(() => expect(mockCreateOrder).toHaveBeenCalledTimes(1));
+        expect(mockCreateOrder.mock.calls[0][0].payment_type).toBe(DEFAULT_PAYMENT_METHOD);
+        expect(mockBpgCheckout).not.toHaveBeenCalled();
+    });
+
+    it("guest: the order placed after the phone code and the payment page carries the pick", async () => {
         mockVerifyOtp.mockResolvedValue({ accessToken: "tok-verified", isNewAccount: false });
         mockFetchCustomerMe.mockResolvedValue(NAMED_CUSTOMER);
         renderHomePage(["/menu"]);
 
         await checkoutThroughCrossSell(["Coca Cola Zero"]);
-        fireEvent.change(await screen.findByRole("textbox", { name: "Phone number" }), { target: { value: "12345678" } });
-        fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Layla" } });
-        fireEvent.click(screen.getByRole("button", { name: "Checkout (Take Out)" }));
-        // The guest's order is held until the phone is verified, so nothing has gone out yet.
-        await waitFor(() => expect(mockGetAllBannedCstmrs).toHaveBeenCalled());
+        // Nothing goes out before the phone is verified.
         expect(mockBpgCheckout).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText("test-verify-otp"));
+        await payOnPaymentPage("Benefit");
 
         const order = await waitForGatewayOrder();
         expect(orderLines(order)).toEqual(["Cola x1", "Coca Cola Zero x1"]);
@@ -697,6 +823,35 @@ describe("HomePage -- customer branch entry gate", () => {
     });
 });
 
+// Owner, 20 Oct 2026: one branch for now, so the first-visit gate is switched off and a new
+// customer lands on the default branch's menu.
+describe("HomePage -- customer branch entry gate switched off", () => {
+    const DEFAULT_BRANCH: IBranch = {
+        id: DEFAULT_BRANCH_ID, externalId: "ext-default", branchNo: 1, branchName: "Al-Hidd",
+        locale: "en", latitude: null, longitude: null,
+    };
+
+    beforeEach(() => {
+        mockBranchEntryGateEnabled = false;
+    });
+
+    it("takes a first-time visitor straight to the menu; the header chip still opens the picker", async () => {
+        // Overrides this file's beforeEach seeding -- this test exercises the first visit.
+        localStorage.clear();
+        mockFetchPublicBranches.mockResolvedValue([DEFAULT_BRANCH]);
+        renderHomePage(["/menu"]);
+        await waitForAuthReady();
+
+        await waitFor(() => expect(screen.getByText("Cola")).toBeTruthy());
+        expect(screen.queryByText("Choose your branch")).toBeNull();
+        expect(mockFetchBaseAppInfo).toHaveBeenCalledWith(null, DEFAULT_BRANCH_ID);
+        expect(localStorage.getItem(CHOSEN_BRANCH_KEY)).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: /^Al-Hidd .*change branch/i }));
+        expect(await screen.findByText("Choose your branch")).toBeTruthy();
+    });
+});
+
 // task-spec.md §6.4 -- the re-entry chip and the cart-loss switch warning, driven end to end
 // through the real HeroSection/BranchPickerDrawer/BranchSwitchWarningDrawer.
 describe("HomePage -- branch chip and cart-loss switch warning", () => {
@@ -762,48 +917,95 @@ describe("HomePage -- branch chip and cart-loss switch warning", () => {
         expect(screen.queryByTestId("ShoppingCartIcon")).toBeNull();
     });
 
-    // The owner's complaint on mobile: changing branch from the cart dropped the customer on the
-    // menu. On web the picker opens over the cart and the cart never closes, so every exit from
-    // the picker — and from the warning that follows — lands back in it.
-    it("changing branch from the cart's 'Pick up from' card returns the customer to the cart", async () => {
+    // Owner, 19 Oct 2026: the branch picker left the cart to give the items its room. The cart
+    // keeps the items and the delivery type; the branch is changed on the payment page (below) or
+    // from the menu header's chip.
+    it("the cart has no 'Pick up from' card; the menu header's chip still changes the branch", async () => {
         mockFetchPublicBranches.mockResolvedValue([CHOSEN_BRANCH, TARGET_BRANCH]);
-        // Cola is on the target's menu too, so the switch keeps the cart non-empty.
-        mockFetchBaseAppInfo.mockResolvedValue(BASE_APP_INFO);
         renderHomePage(["/menu"]);
         await waitForAuthReady();
         await waitForCartSeeded();
 
         fireEvent.click(screen.getByTestId("ShoppingCartIcon"));
-        fireEvent.click(await screen.findByRole("button", { name: "Pick up from Chosen Branch" }));
-        await waitFor(() => expect(screen.getByText("Choose your branch")).toBeTruthy());
-        // Opened on top: the cart is still mounted underneath.
-        expect(screen.getByText("Pick up from")).toBeTruthy();
+        expect(await screen.findByRole("button", { name: /^Checkout · / })).toBeTruthy();
+        expect(screen.getByText("Delivery type")).toBeTruthy();
+        expect(screen.queryByText("Pick up from")).toBeNull();
 
-        fireEvent.click(screen.getByTestId(`branch-option-${TARGET_BRANCH.id}`));
-        fireEvent.click(await screen.findByRole("button", { name: /order here/i }));
-        await waitFor(() => expect(screen.getByText("Switch to New Branch?")).toBeTruthy());
-        fireEvent.click(await screen.findByRole("button", { name: "Switch branch" }));
-
-        await waitFor(() => expect(screen.queryByText("Switch to New Branch?")).toBeNull());
-        expect(screen.queryByText("Choose your branch")).toBeNull();
-        expect(await screen.findByRole("button", { name: "Pick up from New Branch" })).toBeTruthy();
-        expect(JSON.parse(localStorage.getItem(CHOSEN_BRANCH_KEY) ?? "null")).toEqual(TARGET_BRANCH);
+        fireEvent.click(screen.getByTestId("ArrowBackIosNewIcon"));
+        await waitFor(() => expect(screen.queryByRole("button", { name: /^Checkout · / })).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: /change branch/i }));
+        expect(await screen.findByText("Choose your branch")).toBeTruthy();
     });
 
-    it("dismissing the picker opened from the cart leaves the cart open", async () => {
-        mockFetchPublicBranches.mockResolvedValue([CHOSEN_BRANCH, TARGET_BRANCH]);
-        renderHomePage(["/menu"]);
-        await waitForAuthReady();
-        await waitForCartSeeded();
+    describe("from the payment page's 'Pick up from' card", () => {
+        // amountOfOrders > 0 keeps the first-timer pick-up reminder out of the way.
+        const SIGNED_IN: CustomerMeResponse = {
+            id: "account-1", phone: VERIFIED_PHONE, preferredBranchId: null, name: "Layla",
+            address: null, amountOfOrders: 4, lastOrderDate: null,
+        };
+        const PLACED: Order = {
+            id: "4321", order_no: 12, tel: VERIFIED_PHONE, customer_name: "Layla", delivery_method: "Pick Up",
+            payment_type: "Cash", address: "", notes: "", items: [], amount_paid: 1, order_type: "Pick Up",
+            external_id: null, phone_number: VERIFIED_PHONE, order_created: "2026-10-19T12:00:00",
+            status: "Kitchen Phase", isPaid: false, branch_id: TARGET_BRANCH.id,
+        };
 
-        fireEvent.click(screen.getByTestId("ShoppingCartIcon"));
-        fireEvent.click(await screen.findByRole("button", { name: "Pick up from Chosen Branch" }));
-        await waitFor(() => expect(screen.getByText("Choose your branch")).toBeTruthy());
+        beforeEach(() => {
+            mockFetchPublicBranches.mockResolvedValue([CHOSEN_BRANCH, TARGET_BRANCH]);
+            // Cola is on the target's menu too, so the switch keeps the cart, and the page, open.
+            mockFetchBaseAppInfo.mockResolvedValue(BASE_APP_INFO);
+            mockRefreshCustomerToken.mockResolvedValue({ accessToken: "tok-1", isNewAccount: false });
+            mockFetchCustomerMe.mockResolvedValue(SIGNED_IN);
+            mockGetAllBannedCstmrs.mockResolvedValue([]);
+            mockCreateOrder.mockResolvedValue(PLACED);
+        });
 
-        fireEvent.click(screen.getByRole("button", { name: /close/i }));
+        /** Cart, Checkout, past the cross-sell, onto the payment page. */
+        async function openPaymentPage(): Promise<void> {
+            renderHomePage(["/menu"]);
+            await waitForAuthReady();
+            await waitForCartSeeded();
+            fireEvent.click(screen.getByTestId("ShoppingCartIcon"));
+            fireEvent.click(await screen.findByRole("button", { name: /^Checkout · / }));
+            fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+            await screen.findByRole("radiogroup", { name: "Payment method" });
+        }
 
-        await waitFor(() => expect(screen.queryByText("Choose your branch")).toBeNull());
-        expect(screen.getByRole("button", { name: "Pick up from Chosen Branch" })).toBeTruthy();
+        // Owner, 19 Oct 2026: the branch picker moved here from the cart. It opens over the page,
+        // and every way out of it, and of the warning after it, lands back on the page.
+        it("switches branch and returns the customer to the payment page, which files the order there", async () => {
+            await openPaymentPage();
+
+            fireEvent.click(screen.getByRole("button", { name: "Pick up from Chosen Branch" }));
+            expect(await screen.findByText("Choose your branch")).toBeTruthy();
+            fireEvent.click(screen.getByTestId(`branch-option-${TARGET_BRANCH.id}`));
+            fireEvent.click(await screen.findByRole("button", { name: /order here/i }));
+            expect(await screen.findByText("Switch to New Branch?")).toBeTruthy();
+            fireEvent.click(await screen.findByRole("button", { name: "Switch branch" }));
+
+            await waitFor(() => expect(screen.queryByText("Switch to New Branch?")).toBeNull());
+            expect(screen.queryByText("Choose your branch")).toBeNull();
+            expect(await screen.findByRole("button", { name: "Pick up from New Branch" })).toBeTruthy();
+            expect(JSON.parse(localStorage.getItem(CHOSEN_BRANCH_KEY) ?? "null")).toEqual(TARGET_BRANCH);
+
+            fireEvent.click(screen.getByRole("radio", { name: "At counter" }));
+            fireEvent.click(screen.getByRole("button", { name: /^Place order · / }));
+
+            await waitFor(() => expect(mockCreateOrder).toHaveBeenCalledTimes(1));
+            expect(mockCreateOrder.mock.calls[0][0].branchId).toBe(TARGET_BRANCH.id);
+        });
+
+        it("dismissing the picker leaves the payment page open on the same branch", async () => {
+            await openPaymentPage();
+
+            fireEvent.click(screen.getByRole("button", { name: "Pick up from Chosen Branch" }));
+            expect(await screen.findByText("Choose your branch")).toBeTruthy();
+            fireEvent.click(screen.getByRole("button", { name: /close/i }));
+
+            await waitFor(() => expect(screen.queryByText("Choose your branch")).toBeNull());
+            expect(screen.getByRole("button", { name: "Pick up from Chosen Branch" })).toBeTruthy();
+            expect(screen.getByRole("radiogroup", { name: "Payment method" })).toBeTruthy();
+        });
     });
 
     it("does not render the chip in kiosk mode", async () => {
@@ -838,5 +1040,176 @@ describe("HomePage -- branch chip and cart-loss switch warning", () => {
         await waitFor(() => expect(screen.queryByText("Choose your branch")).toBeNull());
         expect(screen.queryByText(/Switch to/)).toBeNull();
         expect(mockFetchBaseAppInfo).toHaveBeenCalledTimes(fetchCallsBefore);
+    });
+});
+
+// The pill floats over the scrolling menu at the bottom of the screen, where a thumb starts a
+// scroll — so the touch that stops one must not open the cart. Real timers are enough here: the
+// scroll and the tap below are milliseconds apart, well inside the guard's 150 ms window.
+describe("HomePage -- cart pill under a scrolling menu", () => {
+    beforeAll(() => {
+        installPointerEvent();
+    });
+
+    afterAll(() => {
+        removePointerEvent();
+    });
+
+    it("does not open the cart for the touch that stops the menu scrolling", async () => {
+        renderHomePage(["/menu"]);
+        await waitForAuthReady();
+        await waitForCartSeeded();
+
+        fireEvent.scroll(window);
+        tap(screen.getByTestId("ShoppingCartIcon"));
+
+        // An open cart hides the pill, so the pill still being there is the cart staying shut.
+        expect(screen.getByTestId("ShoppingCartIcon")).toBeTruthy();
+    });
+
+    it("opens the cart on a plain tap", async () => {
+        renderHomePage(["/menu"]);
+        await waitForAuthReady();
+        await waitForCartSeeded();
+
+        tap(screen.getByTestId("ShoppingCartIcon"));
+
+        await waitFor(() => expect(screen.queryByTestId("ShoppingCartIcon")).toBeNull());
+    });
+});
+
+// InAppBrowserNotice.test.tsx covers the notice itself; this only pins where HomePage mounts it.
+describe("HomePage -- Instagram in-app browser notice", () => {
+    const INSTAGRAM_IOS =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 337.0.3.23.54 (iPhone14,5; iOS 17_5; en_US; en; scale=3.00; 1170x2532; 615196410)";
+
+    // jsdom's navigator.userAgent is a read-only getter; deleting the own property restores it.
+    function setUserAgent(userAgent: string): void {
+        Object.defineProperty(window.navigator, "userAgent", { value: userAgent, configurable: true });
+    }
+
+    beforeEach(() => {
+        sessionStorage.clear();
+    });
+
+    afterEach(() => {
+        Reflect.deleteProperty(window.navigator, "userAgent");
+    });
+
+    it("does not show the notice in an ordinary browser", async () => {
+        renderHomePage(["/menu"]);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        expect(screen.queryByTestId("in-app-browser-notice")).toBeNull();
+    });
+
+    it("shows the notice to a storefront customer inside Instagram", async () => {
+        setUserAgent(INSTAGRAM_IOS);
+        renderHomePage(["/menu"]);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        expect(screen.getByTestId("in-app-browser-notice")).toBeTruthy();
+    });
+
+    // The active-order card floats over the top of the page, right where the notice would sit.
+    it("leaves the top of the page to a signed-in customer's active-order card", async () => {
+        const activeOrder: CustomerActiveOrder = {
+            id: 42, orderNumber: 7, status: "Kitchen Phase", type: "Pick Up", createdAt: "2026-10-19 12:00:00",
+            estimation: 15, branchId: CHOSEN_BRANCH.id, branchName: CHOSEN_BRANCH.branchName,
+        };
+        setUserAgent(INSTAGRAM_IOS);
+        mockRefreshCustomerToken.mockResolvedValue({ accessToken: "tok-1", isNewAccount: false });
+        mockFetchCustomerMe.mockResolvedValue({
+            id: "account-1", phone: VERIFIED_PHONE, preferredBranchId: null, name: "Layla",
+            address: null, amountOfOrders: 4, lastOrderDate: null,
+        });
+        mockFetchActiveOrder.mockResolvedValue(activeOrder);
+        mockConnectSocket.mockReturnValue(() => undefined);
+        renderHomePage(["/menu"]);
+
+        await screen.findByTestId("active-order-island-pill");
+        expect(screen.queryByTestId("in-app-browser-notice")).toBeNull();
+    });
+
+    it.each([
+        ["the kiosk", "/menu?mode=kiosk"],
+        ["staff ordering", "/menu?isAdmin=true"],
+    ])("never shows the notice on %s, even with an Instagram user agent", async (_surface, entry) => {
+        setUserAgent(INSTAGRAM_IOS);
+        seedKioskBranchSelected();
+        renderHomePage([entry]);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        expect(screen.queryByTestId("in-app-browser-notice")).toBeNull();
+    });
+});
+
+// What HomePage hands useStaleBundleReload. A reload drops the in-memory cart and whatever sheet is
+// up, so it is only ever allowed on an ordinary customer's bare menu.
+describe("HomePage -- stale-bundle reload safety", () => {
+    function latestSafety(): boolean | undefined {
+        return mockStaleBundleSafety[mockStaleBundleSafety.length - 1];
+    }
+
+    beforeEach(() => {
+        mockStaleBundleSafety.length = 0;
+    });
+
+    it("allows it on a customer's bare menu with an empty cart", async () => {
+        renderHomePage(["/menu"], []);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        expect(latestSafety()).toBe(true);
+    });
+
+    it("never allows it while the cart holds anything", async () => {
+        renderHomePage(["/menu"]);
+        await waitForAuthReady();
+        await waitForCartSeeded();
+
+        expect(latestSafety()).toBe(false);
+    });
+
+    // The customer leaves for WhatsApp to read the code and comes back to this tab.
+    it("holds it while the sign-in sheet is open", async () => {
+        renderHomePage(["/menu"], []);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        fireEvent.click(screen.getByText("test-open-login"));
+        await waitFor(() => expect(latestSafety()).toBe(false));
+
+        fireEvent.click(screen.getByText("test-close-all"));
+        await waitFor(() => expect(latestSafety()).toBe(true));
+    });
+
+    // The drawer is mounted at the app root, and the backend has counted the ask the moment it showed.
+    it("holds it while the review prompt is on screen", async () => {
+        renderHomePage(["/menu"], []);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        fireEvent.click(screen.getByText("test-show-review-prompt"));
+        await waitFor(() => expect(latestSafety()).toBe(false));
+
+        fireEvent.click(screen.getByText("test-hide-review-prompt"));
+        await waitFor(() => expect(latestSafety()).toBe(true));
+    });
+
+    it.each([
+        ["the kiosk", "/menu?mode=kiosk"],
+        ["staff ordering", "/menu?isAdmin=true"],
+    ])("never allows it on %s", async (_surface, entry) => {
+        seedKioskBranchSelected();
+        renderHomePage([entry], []);
+        await waitForAuthReady();
+        await screen.findByText("Cola");
+
+        expect(mockStaleBundleSafety.length).toBeGreaterThan(0);
+        expect(mockStaleBundleSafety).not.toContain(true);
     });
 });

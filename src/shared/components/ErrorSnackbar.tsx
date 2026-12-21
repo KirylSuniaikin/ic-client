@@ -1,10 +1,10 @@
-import {Alert, IconButton, Snackbar} from "@mui/material";
+import {Alert, Snackbar} from "@mui/material";
 import * as React from "react";
 
 type Props = {
     open: boolean;
     message: string;
-    severity: 'success' | 'error';
+    severity: 'success' | 'warning' | 'error';
     handleClose: () => void;
     duration?: number;
 }

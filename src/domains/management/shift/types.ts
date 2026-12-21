@@ -1,3 +1,5 @@
+import type { ShiftEventType } from "../../order/types";
+
 // GET /api/get_shift_reports list item
 export type BaseShiftResponse = {
     id: number;
@@ -36,11 +38,15 @@ export type ShiftRow = {
     endTime: string | null;
     totalHours: number | null;       // computed; never edited directly
     staffId: number | null;          // null until contributor is selected
+    // Server row id, kept only by the COOK own-rows editor: the diff save needs it to update the
+    // row in place. Absent on a row added in the UI (the server inserts it as new).
+    serverId?: number;
 };
 
 // POST /api/create_shift_report body
 export type CreateShiftReportTO = {
-    title: string;
+    /** Ignored by the server, which names every new report. */
+    title?: string;
     totalHours: number;
     branchNo: number;
     shifts: ShiftEntryPayload[];
@@ -66,6 +72,42 @@ export type ShiftReportTO = {
     shifts: ShiftEntryTO[];
 };
 
+// GET /api/shifts/me/reports item (COOK only)
+export type MyShiftReportSummaryTO = {
+    id: number;
+    title: string;
+    branchNo: number;
+    myTotalHours: number;
+    // True for the report of the current calendar month.
+    current: boolean;
+};
+
+// GET/PUT /api/shifts/me/reports/{id}: the caller's own rows only
+export type MyShiftReportTO = MyShiftReportSummaryTO & {
+    shifts: ShiftEntryTO[];
+};
+
+// PUT /api/shifts/me/reports/{id} body. staffId, when present, must be the caller's.
+export type SaveMyShiftsRequest = {
+    shifts: {
+        // Present => update that existing row in place; absent/null => insert. A caller row whose
+        // id is not sent is deleted by the server.
+        id?: number | null;
+        shiftDate: string;
+        startTime: string | null;
+        endTime: string | null;
+        totalHours: number | null;
+        staffId?: number | null;
+    }[];
+};
+
+// STOMP frame on /topic/{branchId}/shift-state: same stage values as GET /branch/get_admin_base_info
+export type ShiftStatePush = {
+    branchId: string;
+    cashStage: ShiftEventType;
+    checklistStage: ShiftEventType;
+};
+
 // Unchanged --- keep exactly as-is
 export type StaffOption = {
     id: number;
@@ -89,6 +131,9 @@ export type StaffShiftSummary = {
     basicSalary: number | null;
     allowance: number | null;
     totalSalary: number | null;
+    // BD cost of the STAFF_FOOD write-offs this person recorded in the branch over the report window.
+    // Null for a caller below MANAGER; absent from a backend that predates write-offs. Not pay.
+    staffFoodCost?: number | null;
 };
 
 export type MonthlyShiftReport = {

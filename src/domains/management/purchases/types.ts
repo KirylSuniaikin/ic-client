@@ -81,7 +81,8 @@ export type PurchaseInvoiceRequest = {
 }
 
 export type CreatePurchasePayload = {
-    title: string;
+    /** Ignored by the server on create, which names every new report. */
+    title?: string;
     finalPrice: number;
     userId: number;
     purchaseDate: string;
@@ -153,12 +154,22 @@ export type PurchaseSort = {
     dir: SortDir;
 };
 
+export type MatchSource = "alias" | "ai" | null;
+
 export type PurchaseLineRow = {
     id: string;
     productId: number | null;
     quantity: number | null;
     finalPrice: number | null;
     price: number | null; // derived (unit price), read-only in the UI
+    /** Name the AI read off the receipt; kept while productId is null so the user can resolve it. */
+    extractedName?: string | null;
+    /** Text exactly as printed on the receipt, kept for the caption and for alias learning. */
+    printedName?: string | null;
+    /** Who proposed the product: a remembered alias, the AI, or nothing server-side. */
+    matchSource?: MatchSource;
+    /** The product the server proposed, so the chip hides once the user picks a different one. */
+    proposedProductId?: number | null;
 };
 
 export type PurchaseInvoiceRow = {
@@ -174,4 +185,86 @@ export type PurchaseInvoiceRow = {
     // held in shared state outlives the component that created it and leaks.
     removeImage: boolean;
     lines: PurchaseLineRow[];
+    /** Present only on rows prefilled from a receipt photo. */
+    ai?: {
+        /** Vendor name as read from the receipt when it matched no known vendor; else null. */
+        unmatchedVendorName: string | null;
+        /** Total printed on the receipt, for the "matches receipt" check. */
+        total: number | null;
+    };
+};
+
+// ── AI receipt extraction (POST /api/purchase_invoice_extract) ───────────────
+
+export type ExtractedLineTO = {
+    name: string;
+    quantity: number | null;
+    unit: string | null;
+    unitPrice: number | null;
+    lineTotal: number | null;
+    /** Catalog product id chosen server-side (already validated there), or null. */
+    matchedProductId?: number | null;
+    matchSource?: MatchSource;
+};
+
+export type ExtractedInvoiceTO = {
+    vendorName: string | null;
+    invoiceNumber: string | null;
+    invoiceDate: string | null; // yyyy-MM-dd
+    currency: string | null;
+    subtotal: number | null;
+    vatAmount: number | null;
+    total: number | null;
+    lines: ExtractedLineTO[];
+    /** Vendor spelled exactly as in our vendor list, or null. */
+    matchedVendorName?: string | null;
+};
+
+export type ExtractInvoicesResponse = { invoices: ExtractedInvoiceTO[] };
+
+/** 422 UNREADABLE: the model could not find a receipt in the photo. */
+export class ReceiptUnreadableError extends Error {
+    constructor(message = "Couldn't read this receipt") {
+        super(message);
+        this.name = "ReceiptUnreadableError";
+    }
+}
+
+/** 503 AI_UNAVAILABLE (or any 5xx): the AI service did not answer. */
+export class ReceiptAiUnavailableError extends Error {
+    constructor(message = "The AI service didn't respond") {
+        super(message);
+        this.name = "ReceiptAiUnavailableError";
+    }
+}
+
+// POST /api/purchase_line_aliases: remembers that, for this vendor, this printed text is this product.
+export type LineAliasRequest = {
+    vendorName: string;
+    printedName: string;
+    productId: number;
+};
+
+// GET /api/purchase_invoice_duplicates
+export type DuplicateInvoiceTO = {
+    invoiceId: number;
+    reportId: number;
+    reportTitle: string;
+    invoiceDate: string;
+    vendorName: string | null;
+    finalPrice: number;
+    paid: boolean;
+};
+
+export type DuplicateInvoiceQuery = {
+    branchId: string;
+    vendorName: string;
+    invoiceDate: string;
+    total: number;
+};
+
+/** What the capture flow hands to the review popup. */
+export type PrefilledPurchase = {
+    invoices: ExtractedInvoiceTO[];
+    photo: Blob;
 };

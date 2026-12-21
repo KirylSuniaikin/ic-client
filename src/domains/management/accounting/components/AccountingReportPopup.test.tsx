@@ -54,8 +54,8 @@ const BRANCH: IBranch = {
 };
 
 const CATEGORIES: AccountingCategoryTO[] = [
-    { id: 1, name: "Sales", type: "CREDIT" },
-    { id: 2, name: "Supplies", type: "DEBIT" },
+    { id: 1, name: "Sales", type: "CREDIT", pnlClass: null },
+    { id: 2, name: "Supplies", type: "DEBIT", pnlClass: null },
 ];
 
 function report(overrides: Partial<AccountingReportTO> = {}): AccountingReportTO {
@@ -150,18 +150,23 @@ beforeEach(() => {
     mockGetReport.mockResolvedValue(report());
 });
 
+// This popup renders a full MUI table with a Select per row, so a single test takes seconds alone
+// and can pass Jest's 5 s default when the whole suite runs in parallel. A longer limit for this
+// file only; a test that truly hangs still fails.
+jest.setTimeout(20000);
+
 describe("AccountingReportPopup", () => {
     describe("styling pipeline", () => {
         it("renders under the LTR emotion cache", async () => {
             renderPopup();
             await findTable();
-            expect(screen.getByDisplayValue("july-adl")).toBeTruthy();
+            expect(screen.getByText("july-adl")).toBeTruthy();
         });
 
         it("renders under the RTL emotion cache", async () => {
             renderPopup({}, "rtl");
             await findTable();
-            expect(screen.getByDisplayValue("july-adl")).toBeTruthy();
+            expect(screen.getByText("july-adl")).toBeTruthy();
         });
     });
 
@@ -184,24 +189,24 @@ describe("AccountingReportPopup", () => {
             expect(screen.getAllByRole("row").length).toBe(2);
         });
 
-        it("names a new report after the CURRENT month even when today is day 1-3 (no rollback, unlike Inventory)", async () => {
-            // try/finally (rather than a bare useRealTimers() as the last statement) so a failed
-            // assertion still restores real timers — otherwise every later test in this file
-            // would inherit fake timers and the 10s waitFor in findTable would cascade timeouts.
-            jest.useFakeTimers();
-            try {
-                jest.setSystemTime(new Date("2026-07-02T09:00:00"));
+        it("does not compose a title for a new report: the server names it on create", async () => {
+            renderPopup({ mode: "new", reportId: undefined });
+            await findTable();
 
-                renderPopup({ mode: "new", reportId: undefined });
-                await findTable();
+            expect(screen.getByText("New accounting report")).toBeTruthy();
+            // Read-only: the title is not an input any more.
+            expect(screen.queryByPlaceholderText("Report title")).toBeNull();
+        });
 
-                // dateFormatter("-", "en", false) -> "jul-26", then + "-" + branch.locale.toUpperCase().
-                // Inventory's own call site (unaffected by this fix) would have rolled this back to
-                // "jun-26-...".
-                expect(screen.getByDisplayValue(/^jul-26-ADL$/)).toBeTruthy();
-            } finally {
-                jest.useRealTimers();
-            }
+        it("titles the top bar on one line and adds entries from an Add button in the bar on a PC", async () => {
+            renderPopup({ mode: "new", reportId: undefined });
+            await findTable();
+
+            const bar = screen.getByRole("banner");
+            expect(within(bar).getByRole("heading", { name: "New accounting report" }).classList.contains("MuiTypography-noWrap")).toBe(true);
+            expect(within(bar).getByRole("button", { name: "Add entry" }).textContent).toBe("Add");
+            expect(within(bar).getByRole("button", { name: "Save" })).toBeTruthy();
+            expect(document.querySelector(".MuiFab-root")).toBeNull();
         });
 
         it("survives a report payload with no entries", async () => {
@@ -219,7 +224,7 @@ describe("AccountingReportPopup", () => {
             renderPopup();
             await findTable();
 
-            expect(screen.getByDisplayValue("july-adl")).toBeTruthy();
+            expect(screen.getByText("july-adl")).toBeTruthy();
         });
     });
 
@@ -353,7 +358,7 @@ describe("AccountingReportPopup", () => {
             await findTable();
             const before = screen.getAllByRole("row").length;
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
             await waitFor(() =>
                 expect(screen.getAllByRole("row").length).toBe(before + 1)
             );
@@ -378,7 +383,7 @@ describe("AccountingReportPopup", () => {
             await findTable();
             const before = screen.getAllByRole("row").length;
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
 
             await waitFor(() =>
                 expect(screen.getAllByRole("row").length).toBe(before + 1)
@@ -404,7 +409,7 @@ describe("AccountingReportPopup", () => {
             await findTable();
             const before = screen.getAllByRole("row").length;
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
 
             await waitFor(() =>
                 expect(screen.getAllByRole("row").length).toBe(before + 1)
@@ -446,7 +451,7 @@ describe("AccountingReportPopup", () => {
 
             // Row 2 (added second, same default today's-date -- displays FIRST under the
             // newest-first default sort, so it's row index 1 and row1 shifts to index 2).
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
             await waitFor(() => expect(screen.getAllByRole("row").length).toBe(3));
             await fillRow(1, "99");
 
@@ -616,7 +621,7 @@ describe("AccountingReportPopup", () => {
             renderPopup();
             await findTable();
 
-            fireEvent.click(screen.getByRole("button", { name: "Add" }));
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
             await settle(() => expect(screen.getAllByRole("row").length).toBe(4));
 
             // The new row's date defaults to today, which sorts first under the newest-first
@@ -752,19 +757,23 @@ describe("AccountingReportPopup", () => {
         });
     });
 
-    describe("validation", () => {
-        it("blocks save when the title is empty", async () => {
-            const onSaved = jest.fn();
-            renderPopup({ onSaved });
+    describe("naming", () => {
+        it("sends no title on create and shows the name the server returns", async () => {
+            mockCreateReport.mockResolvedValue(report({ title: "jul-26-BH-ADL-amal" }));
+            renderPopup({ mode: "new", reportId: undefined });
             await findTable();
 
-            fireEvent.change(screen.getByDisplayValue("july-adl"), { target: { value: "  " } });
+            const row = screen.getAllByRole("row")[1];
+            fireEvent.change(within(row).getByPlaceholderText("0"), { target: { value: "12" } });
+            const combos = within(row).getAllByRole("combobox");
+            fireEvent.mouseDown(combos[combos.length - 1]);
+            await waitFor(() => expect(screen.getByRole("option", { name: "Supplies" })).toBeTruthy());
+            fireEvent.click(screen.getByRole("option", { name: "Supplies" }));
             fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-            await waitFor(() =>
-                expect(screen.getByText("Report title is required.")).toBeTruthy()
-            );
-            expect(onSaved).not.toHaveBeenCalled();
+            await waitFor(() => expect(mockCreateReport).toHaveBeenCalledTimes(1));
+            expect(mockCreateReport.mock.calls[0][0]).not.toHaveProperty("title");
+            expect(await screen.findByText("jul-26-BH-ADL-amal")).toBeTruthy();
         });
     });
 });

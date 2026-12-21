@@ -40,6 +40,8 @@ export default function KpiBlockCard({blocks}: Props): React.JSX.Element {
         );
     }
 
+    const kpis = latest.kpis;
+
     return (
         <>
             <Typography variant="body2" sx={{color: '#8a807a', mb: 2}}>
@@ -47,7 +49,7 @@ export default function KpiBlockCard({blocks}: Props): React.JSX.Element {
             </Typography>
 
             <Grid container spacing={2}>
-                {latest.kpis.map(kpi => (
+                {kpis.map(kpi => (
                     <Grid key={kpi.key} size={{xs: 6, sm: 4, md: 3}}>
                         <Box
                             data-testid={`kpi-${kpi.key}`}

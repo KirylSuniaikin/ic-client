@@ -446,6 +446,97 @@ describe("fetchBaseAppInfo", () => {
         const headers = new Headers(init?.headers);
         expect(headers.get(CLIENT_PLATFORM_HEADER)).toBe(CLIENT_PLATFORM_WEB);
     });
+
+    // ── menu photos: only our own uploads may beat the bundled images ─────────────
+
+    type MenuItemFixture = Awaited<ReturnType<typeof fetchBaseAppInfo>>["menu"][number];
+
+    function menuItem(name: string, photo: string): MenuItemFixture {
+        return {
+            id: 1, name, category: "Pizzas", available: true, is_best_seller: false,
+            photo, price: 3.5, size: "M", description: "",
+        };
+    }
+
+    async function fetchBaseInfoWith(body: Record<string, unknown>): Promise<Awaited<ReturnType<typeof fetchBaseAppInfo>>> {
+        mockFetch.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
+
+        return fetchBaseAppInfo(null, "branch-1");
+    }
+
+    async function fetchMenuPhotos(name: string, photo: string): Promise<string[]> {
+        const result = await fetchBaseInfoWith({ menu: [menuItem(name, photo)], workingHours: null });
+
+        return result.menu.map((item) => item.photo);
+    }
+
+    it("keeps our own uploaded photo over the bundled image", async () => {
+        const ownPhoto = "https://api.ic-pizza.com/api/public/menu-photos/42.webp";
+
+        expect(await fetchMenuPhotos("Margherita", ownPhoto)).toEqual([ownPhoto]);
+    });
+
+    it("replaces a legacy postimg link with the bundled image", async () => {
+        const photos = await fetchMenuPhotos("Margherita", "https://i.postimg.cc/abc123/legacy.jpg");
+
+        expect(photos).toEqual(["/menuImages/Margherita-Pizza.webp"]);
+    });
+
+    it("keeps a postimg link on an item the bundled map does not know", async () => {
+        const legacyLink = "https://i.postimg.cc/abc123/legacy.jpg";
+
+        expect(await fetchMenuPhotos("Chef's Special Pizza", legacyLink)).toEqual([legacyLink]);
+    });
+
+    it("maps every item of the menu on its own name and photo", async () => {
+        const ownPhoto = "https://api.ic-pizza.com/api/public/menu-photos/42.webp";
+        const legacyLink = "https://i.postimg.cc/abc123/legacy.jpg";
+        const result = await fetchBaseInfoWith({
+            menu: [
+                menuItem("Margherita", ownPhoto),
+                menuItem("Pepperoni", legacyLink),
+                menuItem("Chef's Special Pizza", legacyLink),
+                menuItem("Chef's Other Pizza", ownPhoto),
+            ],
+            workingHours: null,
+        });
+
+        expect(result.menu.map((item) => item.photo)).toEqual([
+            ownPhoto,
+            "/menuImages/Pepperoni-Pizza.webp",
+            legacyLink,
+            ownPhoto,
+        ]);
+    });
+
+    it("takes the bundled image for an empty photo only when the map knows the name", async () => {
+        const result = await fetchBaseInfoWith({
+            menu: [menuItem("Margherita", ""), menuItem("Chef's Special Pizza", "")],
+            workingHours: null,
+        });
+
+        expect(result.menu.map((item) => item.photo)).toEqual(["/menuImages/Margherita-Pizza.webp", ""]);
+    });
+
+    // Extras and drizzles are not mapped at all. The rows with a legacy link carry names the bundled
+    // map knows, so their photo would change if these lists ever went through the map.
+    it("leaves the photos of extras and drizzles untouched", async () => {
+        const legacyLink = "https://i.postimg.cc/abc123/legacy.jpg";
+        const ownPhoto = "https://api.ic-pizza.com/api/public/menu-photos/44.webp";
+        const extraIngr = [
+            { id: 1, name: "Pepperoni", size: "M", price: 0.5, photo: legacyLink },
+            { id: 2, name: "Mushrooms", size: "M", price: 0.5, photo: ownPhoto },
+        ];
+        const toppings = [
+            { id: 3, name: "Ranch Sauce", price: 0.3, photo: legacyLink },
+            { id: 4, name: "Chili Oil", price: 0.3, photo: ownPhoto },
+        ];
+
+        const result = await fetchBaseInfoWith({ menu: [], extraIngr, toppings, workingHours: null });
+
+        expect(result.extraIngr).toEqual(extraIngr);
+        expect(result.toppings).toEqual(toppings);
+    });
 });
 
 // ── fetchPublicBranches ───────────────────────────────────────────────────────
@@ -504,6 +595,17 @@ describe("fetchPublicBranches", () => {
         const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
         expect(url).toContain("branch/fetch_branches");
         expect(init.method).toBe("GET");
+    });
+
+    // The backend leaves switched-off branches (the Saar test branch) out unless asked; the
+    // storefront must never ask.
+    it("does not ask for inactive branches", async () => {
+        mockFetch.mockResolvedValueOnce(new Response(JSON.stringify(branches), { status: 200 }));
+
+        await fetchPublicBranches();
+
+        const [url] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).not.toContain("includeInactive");
     });
 
     it("returns the parsed array of branches, including nullable coordinates", async () => {
@@ -624,10 +726,11 @@ describe("getHistory", () => {
             new Response(JSON.stringify({ orders: [], hasMore: false }), { status: 200 })
         );
 
-        await getHistory({ branchId: "branch-1", page: 0, filter: { type: "externalId", value: 1234567890123456 } });
+        // 2^53 + 1: the first whole number a JavaScript number cannot hold, so only a string keeps it exact.
+        await getHistory({ branchId: "branch-1", page: 0, filter: { type: "externalId", value: "9007199254740993" } });
 
         const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
-        expect(url).toContain("externalId=1234567890123456");
+        expect(new URLSearchParams(url.split("?")[1]).get("externalId")).toBe("9007199254740993");
         expect(url).not.toContain("orderId=");
         expect(url).not.toContain("customerName=");
     });
@@ -656,6 +759,49 @@ describe("getHistory", () => {
         expect(url).not.toContain("orderId=");
         expect(url).not.toContain("externalId=");
         expect(url).not.toContain("customerName=");
+    });
+
+    it("sends a date range as the stats endpoint's start_date and finish_date", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify({ orders: [], hasMore: false }), { status: 200 })
+        );
+
+        await getHistory({ branchId: "branch-1", page: 0, dateRange: { startDate: "2026-10-15", finishDate: "2026-10-19" } });
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("start_date=2026-10-15");
+        expect(url).toContain("finish_date=2026-10-19");
+    });
+
+    it("sends the date range alongside the search filter", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify({ orders: [], hasMore: false }), { status: 200 })
+        );
+
+        await getHistory({
+            branchId: "branch-1",
+            page: 2,
+            filter: { type: "customerName", value: "John" },
+            dateRange: { startDate: "2026-10-15", finishDate: "2026-10-15" },
+        });
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("page=2");
+        expect(url).toContain("customerName=John");
+        expect(url).toContain("start_date=2026-10-15");
+        expect(url).toContain("finish_date=2026-10-15");
+    });
+
+    it("omits start_date and finish_date when no date range is given", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify({ orders: [], hasMore: false }), { status: 200 })
+        );
+
+        await getHistory({ branchId: "branch-1", page: 0, dateRange: null });
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).not.toContain("start_date=");
+        expect(url).not.toContain("finish_date=");
     });
 
     it("returns the parsed orders and hasMore from the response body", async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, Dispatch, SetStateAction } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { logger } from "../../../shared/utils/logger";
 import {
@@ -24,11 +25,11 @@ import {
     APPLE_PAY_VERSION,
     buildApplePayRequest,
     computeSheetTotal,
-    isApplePayCapable,
     trackApplePayPurchase,
 } from "../utils/applePayRequest";
 import { newIdempotencyKey } from "../../../shared/utils/idempotencyKey";
 import { useCheckoutPrefetch } from "./useCheckoutPrefetch";
+import { useApplePayCapability } from "./useApplePayCapability";
 import { describeError, isDefinitivePayRejection, pollUntilResolved, reportCreateOrderFailure } from "../utils/checkoutFlow";
 import type { Prefetch } from "./useCheckoutPrefetch";
 const IN_PROGRESS_CODE = "APPLE_PAY_PAYMENT_IN_PROGRESS";
@@ -102,8 +103,9 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
     const { openOrderDetail, refreshActiveOrder } = useCustomerAuthUi();
     const { t, i18n } = useTranslation("applePay");
 
+    const capable = useApplePayCapability(cartOpen && !isAdmin && !isKiosk);
     const prefetch = useCheckoutPrefetch({
-        active: cartOpen && !isAdmin && !isKiosk && isApplePayCapable(),
+        active: cartOpen && !isAdmin && !isKiosk && capable,
         token,
         fetchEligibility: fetchApplePayEligibility,
         failureLabel: "Apple Pay prefetch failed:",
@@ -136,7 +138,7 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
     const available =
         !isAdmin && !isKiosk && token !== null && cartItems.length > 0 &&
         prefetch !== null && prefetch.eligible && !prefetch.banned && !!prefetch.profile.name &&
-        isApplePayCapable();
+        capable;
 
     function release(): void {
         busyRef.current = false;
@@ -198,6 +200,18 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
         );
     }
 
+    // Safari throws InvalidAccessError from completePayment once its sheet was cancelled or timed
+    // out while authorize() still waited on the backend. There is no sheet left to update, but the
+    // outcome still has to land: letting the throw escape would skip the notice, the poll or
+    // completeSuccess and leave authorize() rejecting unhandled.
+    function completeSheet(session: ApplePaySessionInstance, status: number): void {
+        try {
+            session.completePayment(status);
+        } catch (failure: unknown) {
+            logger.warn("Apple Pay sheet could not be completed:", describeError(failure));
+        }
+    }
+
     async function authorize(
         session: ApplePaySessionInstance,
         event: ApplePayPaymentAuthorizedEvent,
@@ -227,7 +241,7 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
             createdOrderId = created.orderId;
             if (created.amount !== sheetAmount) {
                 logger.error("Apple Pay amount mismatch for order", created.orderId);
-                session.completePayment(window.ApplePaySession?.STATUS_FAILURE ?? 1);
+                completeSheet(session, window.ApplePaySession?.STATUS_FAILURE ?? 1);
                 report(handlers.current.t("errors.generic"));
                 release();
                 return;
@@ -239,11 +253,11 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
                 fbp: resolveFbp() ?? null,
             });
             if (result.status === "APPROVED") {
-                session.completePayment(window.ApplePaySession?.STATUS_SUCCESS ?? 0);
+                completeSheet(session, window.ApplePaySession?.STATUS_SUCCESS ?? 0);
                 completeSuccess(result.orderId, amount, tel);
                 return;
             }
-            session.completePayment(window.ApplePaySession?.STATUS_FAILURE ?? 1);
+            completeSheet(session, window.ApplePaySession?.STATUS_FAILURE ?? 1);
             if (result.status === "DECLINED") {
                 report(handlers.current.t("errors.declined"));
                 release();
@@ -255,7 +269,7 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
             }
         } catch (failure: unknown) {
             logger.error("Apple Pay authorization failed:", describeError(failure));
-            session.completePayment(window.ApplePaySession?.STATUS_FAILURE ?? 1);
+            completeSheet(session, window.ApplePaySession?.STATUS_FAILURE ?? 1);
             // Any pay-stage failure AFTER the order exists that is not a documented definitive
             // rejection (5xx, transport, unknown token) may still have charged the customer:
             // never unblock on a guess, resolve it through the status endpoint instead.
@@ -290,15 +304,28 @@ export function useApplePayCheckout(params: UseApplePayCheckoutParams): UseApple
         const profile = current.prefetch?.profile;
         if (busyRef.current || !SessionClass || !profile) return;
         busyRef.current = true;
-        setBusy(true);
+        // Committed before begin(): outside Safari, from the second session of a page load, Apple's
+        // SDK shows its QR and focuses it inside begin() itself. The payment page stops holding
+        // focus only on this render, so a render left for later would let it pull focus back.
+        flushSync(() => setBusy(true));
         setError(null);
         try {
             const { amount, sheetAmount } = computeSheetTotal(current.items);
             const session = new SessionClass(APPLE_PAY_VERSION, buildApplePayRequest(sheetAmount));
             const snapshot = { items: current.items, orderType: current.orderType, branchId: current.branchId, profile, amount, sheetAmount };
+            // Once the customer authorizes, authorize() owns the lock: every path it ends on releases,
+            // hands over to the poll (which releases on APPROVED or DECLINED and otherwise keeps it)
+            // or holds it on purpose for REVIEW. A cancel after that says nothing about the charge:
+            // Safari's cancel or timeout can land while pay is still in flight, and outside Safari
+            // Apple's SDK fires oncancel on every QR close but a success close, including the one
+            // after a FAILURE completion. Unlocking there would let the customer pay a second time.
+            let authorized = false;
             session.onvalidatemerchant = (event): void => { void validateMerchant(session, event.validationURL); };
-            session.onpaymentauthorized = (event): void => { void authorize(session, event, snapshot); };
-            session.oncancel = (): void => { release(); };
+            session.onpaymentauthorized = (event): void => {
+                authorized = true;
+                void authorize(session, event, snapshot);
+            };
+            session.oncancel = (): void => { if (!authorized) release(); };
             session.begin();
         } catch (failure: unknown) {
             logger.error("Apple Pay session could not start:", describeError(failure));

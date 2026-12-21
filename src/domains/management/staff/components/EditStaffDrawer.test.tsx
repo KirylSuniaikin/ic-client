@@ -236,12 +236,12 @@ describe("EditStaffDrawer", () => {
 
         fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Casey Baker" } });
         fireEvent.mouseDown(screen.getByTestId("edit-staff-role").querySelector("[role='combobox']") as HTMLElement);
-        fireEvent.click(screen.getByRole("option", { name: StaffRoles.SUPERVISOR }));
+        fireEvent.click(screen.getByRole("option", { name: StaffRoles.REVIEWER }));
         fireEvent.click(screen.getByTestId("edit-staff-submit"));
 
         await waitFor(() => expect(updateDetails).toHaveBeenCalledWith(5, {
             fullName: "Casey Baker",
-            role: StaffRoles.SUPERVISOR,
+            role: StaffRoles.REVIEWER,
         }));
         expect(updateDetails).toHaveBeenCalledTimes(1);
     });
@@ -274,6 +274,25 @@ describe("EditStaffDrawer", () => {
         fireEvent.click(screen.getByTestId("deactivate-staff-confirm"));
 
         await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(5, false));
+    });
+
+    /**
+     * The bug this pins: the owner could never switch an account to not-active. The confirm
+     * dialog is a plain MUI Dialog (theme.zIndex.modal, 1300) opened from inside this sheet,
+     * which sits at SHEET_Z_INDEX (1350) -- so it opened BEHIND the sheet, invisible and
+     * unclickable, while the switch stayed on. jsdom ignores stacking, which is why the
+     * click-through tests above never noticed; only the computed z-index can.
+     */
+    it("stacks the deactivate confirmation above the sheet that opened it", async () => {
+        await renderDrawer({ target: makeStaff({ enabled: true }) });
+
+        fireEvent.click(screen.getByRole("switch"));
+
+        const sheetRoot = screen.getByTestId("edit-staff-drawer").closest(".MuiModal-root");
+        const confirmRoot = screen.getByTestId("deactivate-staff-dialog").closest(".MuiModal-root");
+        const sheetZ = Number(window.getComputedStyle(sheetRoot as HTMLElement).zIndex);
+        const confirmZ = Number(window.getComputedStyle(confirmRoot as HTMLElement).zIndex);
+        expect(confirmZ).toBeGreaterThan(sheetZ);
     });
 
     it("cancelling the deactivate confirmation leaves the account enabled", async () => {

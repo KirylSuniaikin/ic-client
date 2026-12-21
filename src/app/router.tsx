@@ -1,7 +1,7 @@
 import React from 'react';
 import {Routes, Route, useSearchParams, Navigate} from 'react-router-dom';
 import HomePage from '../pages/HomePage';
-import AdminHomePage from '../pages/AdminHomePage';
+import AdminEntryPage from '../pages/AdminEntryPage';
 import {OrderStatusPage} from '../pages/OrderStatusPage';
 import {AuthPage} from '../pages/AuthPage';
 import {DELETE_DATA_SECTION_ID, PrivacyPolicyPage} from '../pages/PrivacyPolicyPage';
@@ -46,7 +46,7 @@ export function AppRouter(): JSX.Element {
             <Route path="/menu" element={<MenuRoute/>}/>
             <Route path="/admin/*" element={
                 <ProtectedRoute>
-                    <AdminHomePage/>
+                    <AdminEntryPage/>
                 </ProtectedRoute>
             }
             />

@@ -1,5 +1,4 @@
-import { Dialog, DialogTitle, IconButton } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
+import { Dialog } from '@mui/material';
 import { ManagementTopBar } from '../../_shared/components/ManagementTopBar';
 import { CourierDispatcherPanel } from '../../couriers/components/CourierDispatcherPanel';
 import React from 'react';
@@ -11,7 +10,10 @@ import ManagementPage from '../../inventory/components/InventoryPage';
 import { ShiftHomePage } from '../../shift/components/ShiftHomePage';
 import { AccountingHomePage } from '../../accounting/components/AccountingHomePage';
 import AccountManagerScreen from '../../staff/components/AccountManagerScreen';
-import type { StaffRoles } from '../../../auth/types';
+import { WriteOffsScreen } from '../../writeoffs/components/WriteOffsScreen';
+import { MenuEditorScreen } from '../../menu-editor/components/MenuEditorScreen';
+import { AggregatorsScreen } from '../../aggregators/components/AggregatorsScreen';
+import { StaffRoles } from '../../../auth/types';
 
 type Props = {
     selectedBranch: IBranch | null;
@@ -33,6 +35,12 @@ type Props = {
     onCourierDispatcherClose: () => void;
     accountManagerOpen: boolean;
     onAccountManagerClose: () => void;
+    writeOffsOpen: boolean;
+    onWriteOffsClose: () => void;
+    menuEditorOpen: boolean;
+    onMenuEditorClose: () => void;
+    aggregatorsOpen: boolean;
+    onAggregatorsClose: () => void;
     role: StaffRoles | null;
 };
 
@@ -56,6 +64,12 @@ export function AdminPageModals({
     onCourierDispatcherClose,
     accountManagerOpen,
     onAccountManagerClose,
+    writeOffsOpen,
+    onWriteOffsClose,
+    menuEditorOpen,
+    onMenuEditorClose,
+    aggregatorsOpen,
+    onAggregatorsClose,
     role,
 }: Props): JSX.Element {
     const currentUser = { userName: username, id: userId };
@@ -63,7 +77,7 @@ export function AdminPageModals({
     return (
         <>
             {purchasePopupOpen && selectedBranch && (
-                <PurchasePopup open={purchasePopupOpen} onClose={onPurchaseClose} adminId={userId ?? 0} branch={selectedBranch} />
+                <PurchasePopup open={purchasePopupOpen} onClose={onPurchaseClose} adminId={userId ?? 0} branch={selectedBranch} role={role} />
             )}
             {blacklistOpen && (
                 <BlacklistHomepage open={blacklistOpen} handleClose={onBlacklistClose} />
@@ -73,16 +87,35 @@ export function AdminPageModals({
             )}
             {managementPageOpen && selectedBranch && currentUser.id && (
                 <ManagementPage isOpen={managementPageOpen} onClose={onManagementPageClose}
-                    user={currentUser as { userName: string | null; id: number }} branch={selectedBranch} />
+                    user={currentUser as { userName: string | null; id: number }} branch={selectedBranch} role={role}
+                    canCreate={role !== StaffRoles.WORKSTATION} />
             )}
             {shiftManagementPageOpen && selectedBranch && (
                 <ShiftHomePage open={shiftManagementPageOpen} onClose={onShiftManagementPageClose} branch={selectedBranch} />
             )}
             {accountingOpen && selectedBranch && (
-                <AccountingHomePage open={accountingOpen} onClose={onAccountingClose} branch={selectedBranch} />
+                <AccountingHomePage open={accountingOpen} onClose={onAccountingClose} branch={selectedBranch} role={role} />
             )}
             {accountManagerOpen && selectedBranch && (
                 <AccountManagerScreen open={accountManagerOpen} onClose={onAccountManagerClose} role={role} branch={selectedBranch} />
+            )}
+            {writeOffsOpen && selectedBranch && (
+                <WriteOffsScreen open={writeOffsOpen} onClose={onWriteOffsClose} branch={selectedBranch} role={role} />
+            )}
+
+            {/* OWNER only, like the /api/admin/menu/** gate behind it: the flag alone is not enough, so a
+                stale open flag after a role change can never mount the screen. Its writes follow the
+                branch scope the provider holds. */}
+            {menuEditorOpen && role === StaffRoles.OWNER && (
+                <MenuEditorScreen open={menuEditorOpen} onClose={onMenuEditorClose} />
+            )}
+
+            {/* OWNER only, like the /api/keeta/admin/** gate behind it: the flag alone is not enough,
+                so a stale open flag after a role change can never mount the screen. Not
+                branch-scoped -- a Keeta shop is mapped to a branch inside the screen. It holds
+                Keeta's status, menu check/send and sync history. */}
+            {aggregatorsOpen && role === StaffRoles.OWNER && (
+                <AggregatorsScreen open={aggregatorsOpen} onClose={onAggregatorsClose} />
             )}
 
             {/* §4. Not branch-scoped like the others: the panel lists every courier across

@@ -46,6 +46,12 @@ export interface TaskBoardPanelProps {
     onAutoOpenHandled?: () => void;
 }
 
+/** "Andrew's Board": the owner's first name only. */
+export function boardTitle(ownerLabel: string): string {
+    const firstName = ownerLabel.trim().split(/\s+/)[0] ?? "";
+    return firstName === "" ? "Board" : `${firstName}'s Board`;
+}
+
 export default function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLabel, autoOpenCardId, onAutoOpenHandled }: TaskBoardPanelProps = {}): JSX.Element {
     const board = useTaskBoard(ownerId);
 
@@ -231,7 +237,7 @@ export default function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLa
             >
                 {ownerLabel !== undefined && (
                     <Typography data-testid="task-board-owner-header" variant="subtitle1" sx={{ fontWeight: 700 }}>
-                        Board of {ownerLabel}
+                        {boardTitle(ownerLabel)}
                     </Typography>
                 )}
                 <Button
@@ -241,7 +247,7 @@ export default function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLa
                     startIcon={descriptionsExpanded ? <UnfoldLessIcon fontSize="small" /> : <UnfoldMoreIcon fontSize="small" />}
                     sx={{ textTransform: "none", fontWeight: 700, color: "text.secondary" }}
                 >
-                    {descriptionsExpanded ? "Collapse all" : "Expand all"}
+                    {descriptionsExpanded ? "Collapse" : "Expand"}
                 </Button>
             </Box>
             <Box

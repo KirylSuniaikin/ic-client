@@ -1,5 +1,5 @@
 import { logger } from "../../../../shared/utils/logger";
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StompSubscription } from '@stomp/stompjs';
 import { connectSocket, socket } from '../../../../shared/api/socket';
 import { getBaseAdminInfo, getAllActiveOrders } from '../../../../shared/api/public';
@@ -7,6 +7,7 @@ import type { Order, WorkloadLevel, ShiftEventType } from '../../../order/types'
 import type { DoughStatus } from '../../dough/types';
 import { isDoughAlert } from '../../dough/types';
 import { autoPrintOrder } from '../../../../services/printing/OrderPrinter';
+import { CASH_STAGE_FLOW, EVENT_STAGE_FLOW } from '../../shift/utils/shiftStage';
 
 export interface UseAdminOrdersResult {
     orders: Order[];
@@ -26,20 +27,14 @@ export interface UseAdminOrdersResult {
     clearDoughAlert: () => void;
     loading: boolean;
     refreshOrderParts: (orderId: string) => Promise<void>;
+    /** Re-reads the workload level and both shift buttons from the server. Never rejects. */
+    refreshBaseInfo: () => Promise<void>;
 }
 
 const SUPPRESS_KEY = 'suppressSoundIds';
-const EDITED_ORDER_ID_KEY = 'editedOrderId';
-
-const CASH_STAGE_FLOW: Record<string, ShiftEventType> = {
-    OPEN_SHIFT_CASH_CHECK: 'CLOSE_SHIFT_CASH_CHECK',
-    CLOSE_SHIFT_CASH_CHECK: 'OPEN_SHIFT_CASH_CHECK',
-};
-
-const EVENT_STAGE_FLOW: Record<string, ShiftEventType> = {
-    OPEN_SHIFT_EVENT: 'CLOSE_SHIFT_EVENT',
-    CLOSE_SHIFT_EVENT: 'OPEN_SHIFT_EVENT',
-};
+// Ids of orders THIS tablet just edited: their order-updates frame refreshes the card without the
+// "order was edited" alert and sound. Written by the route-based edit mode and the edit popup.
+export const EDITED_ORDER_ID_KEY = 'editedOrderId';
 
 // Forward-only ranking of the kitchen status flow. Used to ignore stale/out-of-order
 // status frames (e.g. a backend-retried "Oven" landing after "Ready") that would move
@@ -98,10 +93,19 @@ async function fetchActiveOrders(branchId: string): Promise<Order[]> {
         ?? (response as unknown as Order[]);
 }
 
+/**
+ * @param isKeetaOpenApiOrder says whether an order arriving on the board is one the Keeta Open API feed
+ *        already shows staff (in its own intake panel, with its own sound). Such an order is still added
+ *        and printed, but does not raise this board's alert; without it every order does, as before.
+ */
 export function useAdminOrders(
     branchId: string | null,
     stopSound: () => void,
     enabled: boolean = true,
+    // Off for the roles that only watch the board (MANAGER, SUPER_MANAGER, OWNER): printing the
+    // ticket and raising the new-order alarm belong to the kitchen tablet, not a manager's screen.
+    printAndAlert: boolean = true,
+    isKeetaOpenApiOrder?: (orderId: string) => boolean,
 ): UseAdminOrdersResult {
     const [orders, setOrders] = useState<Order[]>([]);
     const [alertOrder, setAlertOrder] = useState<Order | null>(null);
@@ -147,30 +151,75 @@ export function useAdminOrders(
 
     const stopSoundRef = useRef(stopSound);
     stopSoundRef.current = stopSound;
+    const isKeetaOpenApiOrderRef = useRef(isKeetaOpenApiOrder);
+    isKeetaOpenApiOrderRef.current = isKeetaOpenApiOrder;
     const alertOrderRef = useRef<Order | null>(null);
     alertOrderRef.current = alertOrder;
 
     const isFirstConnectRef = useRef(true);
+
+    // The workload level and the two shift buttons. A live frame is the fast path, but STOMP
+    // topics are not durable: a tablet that was asleep or offline when the frame went out never
+    // gets it, and used to keep offering "Open shift" for a shift that was already open. So the
+    // same state is also re-read over REST on every reconnect, whenever the page comes back into
+    // view, and after this tablet sends a shift step itself.
+    //
+    // baseInfoSeqRef orders the two sources: a REST answer is dropped if anything newer (a live
+    // frame or a later read) was applied or started while it was in flight.
+    const baseInfoSeqRef = useRef(0);
+    const applyBaseInfo = (info: { level?: unknown; cashStage?: unknown; checklistStage?: unknown }): void => {
+        const cash = String(info.cashStage ?? '');
+        const checklist = String(info.checklistStage ?? '');
+        setWorkloadLevel(info.level as WorkloadLevel);
+        setCashStage((CASH_STAGE_FLOW[cash] || cash) as ShiftEventType);
+        setEventStage((EVENT_STAGE_FLOW[checklist] || checklist) as ShiftEventType);
+    };
+    const applyBaseInfoRef = useRef(applyBaseInfo);
+    applyBaseInfoRef.current = applyBaseInfo;
+
+    const refreshBaseInfo = useCallback(async (): Promise<void> => {
+        if (!branchId) return;
+        const seq = ++baseInfoSeqRef.current;
+        try {
+            const response = await getBaseAdminInfo(branchId);
+            if (!response || seq !== baseInfoSeqRef.current) return;
+            applyBaseInfoRef.current(response as Record<string, unknown>);
+        } catch (err) {
+            logger.error('Ошибка загрузки stage:', err);
+        }
+    }, [branchId]);
+
+    // A tablet that slept through a shift step wakes up with the old button. The socket usually
+    // reconnects too, but not always (a short sleep can leave it open), so the page becoming
+    // visible is its own trigger.
+    useEffect(() => {
+        if (!enabled || !branchId) return;
+        const onVisibilityChange = (): void => {
+            if (document.visibilityState === 'visible') void refreshBaseInfo();
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [branchId, enabled, refreshBaseInfo]);
 
     useEffect(() => {
         if (!enabled || !branchId) return;
         isFirstConnectRef.current = true;
 
         // Fetch initial admin base info via REST (same state as admin-base-info subscription)
-        getBaseAdminInfo(branchId).then(response => {
-            if (!response) return;
-            const resp = response as Record<string, unknown>;
-            const nextCashStage = (CASH_STAGE_FLOW[String(resp['cashStage'] ?? '')] ||
-                String(resp['cashStage'] ?? '')) as ShiftEventType;
-            const nextEventStage = (EVENT_STAGE_FLOW[String(resp['checklistStage'] ?? '')] ||
-                String(resp['checklistStage'] ?? '')) as ShiftEventType;
-            setWorkloadLevel(resp['level'] as WorkloadLevel);
-            setCashStage(nextCashStage);
-            setEventStage(nextEventStage);
-        }).catch(err => logger.error('Ошибка загрузки stage:', err));
+        void refreshBaseInfo();
 
         const subscriptions: StompSubscription[] = [];
         let cancelled = false;
+
+        // The backend keys retries on orderId alone, so a passive viewer's ack would cancel the
+        // retry meant for the kitchen tablet. Only the printing/alerting tablet confirms delivery.
+        const ack = (orderId: unknown): void => {
+            if (!printAndAlert) return;
+            socket.publish({
+                destination: '/app/orders/ack',
+                body: JSON.stringify({ orderId }),
+            });
+        };
 
         const unregister = connectSocket(() => {
             if (cancelled) return;
@@ -193,9 +242,11 @@ export function useAdminOrders(
                         suppressedIdsRef.current = new Set();
                     }
 
-                    autoPrintOrder(newOrder)
-                        .then(() => logger.debug('🖨️ Auto print success'))
-                        .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    if (printAndAlert) {
+                        autoPrintOrder(newOrder)
+                            .then(() => logger.debug('🖨️ Auto print success'))
+                            .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    }
 
                     const alreadyExists = ordersRef.current.some(o => normalizeId(o.id) === id);
                     if (!alreadyExists) {
@@ -207,15 +258,12 @@ export function useAdminOrders(
                         if (suppressedIdsRef.current.has(id)) {
                             suppressedIdsRef.current.delete(id);
                             localStorage.setItem(SUPPRESS_KEY, JSON.stringify([...suppressedIdsRef.current]));
-                        } else {
+                        } else if (printAndAlert && !isKeetaOpenApiOrderRef.current?.(id)) {
                             setAlertOrder(newOrder);
                         }
                     }
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: newOrder.id }),
-                    });
+                    ack(newOrder.id);
                 })
             );
 
@@ -224,14 +272,13 @@ export function useAdminOrders(
                     const updatedOrder = JSON.parse(frame.body) as Order;
                     const id = normalizeId(String(updatedOrder.id));
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: updatedOrder.id }),
-                    });
+                    ack(updatedOrder.id);
 
-                    autoPrintOrder(updatedOrder)
-                        .then(() => logger.debug('🖨️ Auto print success'))
-                        .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    if (printAndAlert) {
+                        autoPrintOrder(updatedOrder)
+                            .then(() => logger.debug('🖨️ Auto print success'))
+                            .catch(e => logger.warn('⚠️ Auto print error:', e));
+                    }
 
                     setOrders(prev => prev.map(o => o.id === updatedOrder.id ? updatedOrder : o));
 
@@ -245,7 +292,7 @@ export function useAdminOrders(
                     if (suppressedIdsRef.current.has(id)) {
                         suppressedIdsRef.current.delete(id);
                         localStorage.setItem(EDITED_ORDER_ID_KEY, JSON.stringify([...suppressedIdsRef.current]));
-                    } else {
+                    } else if (printAndAlert) {
                         setEditedOrder(updatedOrder);
                     }
                 })
@@ -262,10 +309,7 @@ export function useAdminOrders(
                         )
                     );
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: paidOrderId }),
-                    });
+                    ack(paidOrderId);
                 })
             );
 
@@ -277,10 +321,7 @@ export function useAdminOrders(
                     stopSoundRef.current();
                     setAlertOrder(null);
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: acceptedOrderId }),
-                    });
+                    ack(acceptedOrderId);
                 })
             );
 
@@ -298,10 +339,7 @@ export function useAdminOrders(
                     }
                     setOrders(prev => prev.filter(o => getStringId(o) !== cancelledOrderId));
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: cancelledOrderId }),
-                    });
+                    ack(cancelledOrderId);
                 })
             );
 
@@ -312,6 +350,9 @@ export function useAdminOrders(
                     const status = payload.status;
 
                     if (status === 'Picked Up') {
+                        setOrders(prev => prev.filter(o => getStringId(o) !== orderId));
+                    } else if (status === 'Delivered' && ordersRef.current.some(o => getStringId(o) === orderId && o.order_type === 'Keeta')) {
+                        // Keeta can report an order delivered without a pick-up before it.
                         setOrders(prev => prev.filter(o => getStringId(o) !== orderId));
                     } else {
                         setOrders(prev =>
@@ -335,10 +376,7 @@ export function useAdminOrders(
                         );
                     }
 
-                    socket.publish({
-                        destination: '/app/orders/ack',
-                        body: JSON.stringify({ orderId: orderId }),
-                    });
+                    ack(orderId);
                 })
             );
 
@@ -409,11 +447,8 @@ export function useAdminOrders(
                         checklistStage: string;
                     };
                     if (String(payload.branchId) === String(branchId)) {
-                        setWorkloadLevel(payload.level);
-                        const nextCashStage = (CASH_STAGE_FLOW[payload.cashStage] || payload.cashStage) as ShiftEventType;
-                        const nextEventStage = (EVENT_STAGE_FLOW[payload.checklistStage] || payload.checklistStage) as ShiftEventType;
-                        setCashStage(nextCashStage);
-                        setEventStage(nextEventStage);
+                        baseInfoSeqRef.current++;
+                        applyBaseInfoRef.current(payload);
                     }
                 })
             );
@@ -444,13 +479,15 @@ export function useAdminOrders(
             // would keep showing a stale status. Re-hydrate the full board after every
             // RECONNECT (subscriptions are already re-established above, so nothing sent
             // after this fetch is missed). The first connect is skipped — the initial
-            // [branchId] effect already loaded the board.
+            // [branchId] effect already loaded the board. The base info (workload level and
+            // the shift buttons) is re-read for the same reason.
             if (isFirstConnectRef.current) {
                 isFirstConnectRef.current = false;
             } else {
                 fetchActiveOrders(branchId)
                     .then(resynced => { if (!cancelled) setOrders(resynced); })
                     .catch(err => logger.error('Order resync on reconnect failed:', err));
+                void refreshBaseInfo();
             }
         });
 
@@ -459,7 +496,7 @@ export function useAdminOrders(
             unregister();
             subscriptions.forEach(sub => sub.unsubscribe());
         };
-    }, [branchId, enabled]);
+    }, [branchId, enabled, printAndAlert, refreshBaseInfo]);
 
     const clearDoughAlert = (): void => {
         setDoughAlertOpen(false);
@@ -484,5 +521,6 @@ export function useAdminOrders(
         clearDoughAlert,
         loading,
         refreshOrderParts,
+        refreshBaseInfo,
     };
 }

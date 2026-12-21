@@ -1,4 +1,4 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import AdminNavDrawer from "./AdminNavDrawer";
@@ -19,6 +19,9 @@ function makeHandlers(): AdminNavHandlers {
         onCourierDispatcherOpen: jest.fn(),
         onBlacklistopen: jest.fn(),
     onAccountManagerOpen: jest.fn(),
+    onWriteOffsOpen: jest.fn(),
+    onMenuEditorOpen: jest.fn(),
+    onAggregatorsOpen: jest.fn(),
     onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
@@ -73,6 +76,70 @@ describe("AdminNavDrawer", () => {
 
         expect(screen.queryByText("Open Cash")).toBeNull();
         expect(screen.queryByText("Open Shift")).toBeNull();
+    });
+
+    it("hides the promoted Cash/Shift buttons for a WORKSTATION even when the props are supplied", () => {
+        renderDrawer(StaffRoles.WORKSTATION, makeHandlers());
+
+        expect(screen.queryByText("Open Cash")).toBeNull();
+        expect(screen.queryByText("Open Shift")).toBeNull();
+    });
+
+    it("shows the promoted Cash/Shift buttons for a MANAGER when the props are supplied", () => {
+        renderDrawer(StaffRoles.MANAGER, makeHandlers());
+
+        expect(screen.getByText("Open Cash")).toBeTruthy();
+        expect(screen.getByText("Open Shift")).toBeTruthy();
+    });
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, null])(
+        "hides the promoted Cash/Shift buttons for role %s even when the props are supplied",
+        role => {
+            renderDrawer(role, makeHandlers());
+
+            expect(screen.queryByText("Open Cash")).toBeNull();
+            expect(screen.queryByText("Open Shift")).toBeNull();
+        }
+    );
+
+    it("renders no Cash/Shift buttons for a MANAGER when the site-action props are absent", () => {
+        render(
+            <AdminNavDrawer
+                open
+                onClose={jest.fn()}
+                role={StaffRoles.MANAGER}
+                userName="Test User"
+                handlers={{logout: jest.fn()}}
+                activeTab="orders"
+            />
+        );
+
+        expect(screen.queryByText("Open Cash")).toBeNull();
+        expect(screen.queryByText("Open Shift")).toBeNull();
+        expect(screen.getByText("Logout")).toBeTruthy();
+    });
+
+    it("renders exactly New Order, Order History, Config and Logout for a WORKSTATION", () => {
+        renderDrawer(StaffRoles.WORKSTATION, makeHandlers());
+
+        expect(screen.getByText("New Order")).toBeTruthy();
+        expect(screen.getByText("Order History")).toBeTruthy();
+        expect(screen.getByText("Config")).toBeTruthy();
+        expect(screen.getByText("Logout")).toBeTruthy();
+        expect(screen.queryByText("Shifts")).toBeNull();
+        expect(screen.queryByText("Money")).toBeNull();
+        expect(screen.queryByText("Statistics")).toBeNull();
+    });
+
+    it("renders no New Order and no Accounting row for a SUPER_MANAGER", () => {
+        renderDrawer(StaffRoles.SUPER_MANAGER, makeHandlers());
+        expect(screen.queryByText("New Order")).toBeNull();
+        expect(screen.queryByText("Accounting")).toBeNull();
+    });
+
+    it("renders the Accounting row for an OWNER", () => {
+        renderDrawer(StaffRoles.OWNER, makeHandlers());
+        expect(screen.getByText("Accounting")).toBeTruthy();
     });
 
     it("renders Logout below a divider, after every section", () => {
@@ -173,5 +240,32 @@ describe("AdminNavDrawer", () => {
         expect(screen.getByText("Operations")).toBeTruthy();
         expect(screen.queryByText("Money")).toBeNull();
         expect(screen.queryByText("Management")).toBeNull();
+    });
+});
+
+describe("AdminNavDrawer — phone and desktop widths", () => {
+    const originalWidth = window.innerWidth;
+    afterEach(() => {
+        window.innerWidth = originalWidth;
+    });
+
+    const MANAGER_LABELS = ["Order History", "Shifts", "Cash Register", "Purchase", "Inventory", "Statistics", "Config", "Blacklist", "Logout"];
+    const CASES: ReadonlyArray<readonly [StaffRoles, number, readonly string[]]> = [
+        [StaffRoles.WORKSTATION, 375, ["New Order", "Order History", "Config", "Logout"]],
+        [StaffRoles.WORKSTATION, 1280, ["New Order", "Order History", "Config", "Logout"]],
+        [StaffRoles.MANAGER, 375, MANAGER_LABELS],
+        [StaffRoles.MANAGER, 1280, MANAGER_LABELS],
+        [StaffRoles.SUPER_MANAGER, 375, MANAGER_LABELS],
+        [StaffRoles.SUPER_MANAGER, 1280, MANAGER_LABELS],
+    ];
+
+    it.each(CASES)("renders every row for %s at width %i without dropping any", (role, width, labels) => {
+        window.innerWidth = width;
+        renderDrawer(role, makeHandlers());
+
+        labels.forEach(label => {
+            expect(screen.getByText(label)).toBeTruthy();
+        });
+        expect(screen.queryByText("Accounting")).toBeNull();
     });
 });

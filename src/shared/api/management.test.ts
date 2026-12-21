@@ -10,6 +10,7 @@ import {
     fetchCurrentPrepPlan,
     generatePrepPlan,
     fetchAllBranches,
+    fetchAccessibleBranches,
     getReports,
     initiateAuth,
     fetchProducts,
@@ -23,6 +24,8 @@ import {
     putWorkingHours,
     updateStaffPayroll,
     downloadSalarySlip,
+    fetchMySalarySlips,
+    downloadMySalarySlip,
     getMonthlyShiftReport,
     getSalarySlipPreview,
     getCurrentStaff,
@@ -30,6 +33,7 @@ import {
     generateTelegramConnectToken,
     fetchDeliveryEstimateAccuracy,
     fetchDeliverySkipReasonStats,
+    fetchDoughUsage,
     fetchDeliveryZoneStats,
     fetchTimeToCourierStats,
     fetchDeliveryQualityStats,
@@ -42,9 +46,19 @@ import {
     updateCategoryClassification,
     updateComponentCost,
     createVendor,
+    createWorkstation,
+    resetWorkstationLoginCode,
+    fetchMyMonthHours,
+    getMyShiftReports,
+    ensureMyCurrentShiftReport,
+    getMyShiftReport,
+    saveMyShiftReport,
+    extractPurchaseInvoices,
+    fetchPurchaseInvoiceDuplicates,
+    saveLineAliases,
 } from "./management";
 import { DuplicateProductNameError } from "../../domains/management/inventory/types";
-import { DuplicateVendorNameError } from "../../domains/management/purchases/types";
+import { DuplicateVendorNameError, ReceiptAiUnavailableError, ReceiptUnreadableError } from "../../domains/management/purchases/types";
 import { ChannelRowConflictError } from "../../domains/management/statistics/types";
 import type { ChannelOverridePatch, ChannelPerformanceMonth } from "../../domains/management/statistics/types";
 import type {
@@ -54,7 +68,9 @@ import type {
 } from "../../domains/management/inventory/types";
 import type { WorkingHoursResponse, WorkingHoursRequest } from "./management";
 import { CLIENT_PLATFORM_HEADER, CLIENT_PLATFORM_WEB } from "./clientPlatform";
-import type { StaffAdminTO, UpdateStaffPayrollRequest } from "../../domains/management/staff/types";
+import type { StaffAdminTO, UpdateStaffPayrollRequest, CreatedWorkstationTO } from "../../domains/management/staff/types";
+import type { MyMonthHoursTO } from "../../domains/management/discipline/types";
+import type { SaveMyShiftsRequest } from "../../domains/management/shift/types";
 import { StaffRoles } from "../../domains/auth/types";
 
 import * as discipline from "./management";
@@ -159,6 +175,23 @@ describe("generatePrepPlan", () => {
     });
 });
 
+describe("fetchAccessibleBranches", () => {
+    it("calls accessible_branches with the includeInactive flag", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+
+        await fetchAccessibleBranches(true);
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/branch/accessible_branches?includeInactive=true");
+    });
+
+    it("throws on non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(fetchAccessibleBranches(false)).rejects.toThrow();
+    });
+});
+
 // ── fetchAllBranches ──────────────────────────────────────────────────────────
 
 describe("fetchAllBranches", () => {
@@ -174,6 +207,20 @@ describe("fetchAllBranches", () => {
 
         const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
         expect(url).toContain("fetch_branches");
+    });
+
+    it("asks for inactive branches too, which the storefront's list leaves out", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify([]), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await fetchAllBranches();
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toMatch(/\/branch\/fetch_branches\?includeInactive=true$/);
     });
 
     it("returns an array of branches on 200", async () => {
@@ -278,6 +325,157 @@ describe("getCurrentStaff", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
 
         await expect(getCurrentStaff()).rejects.toThrow();
+    });
+});
+
+// ── workstation + own-scope endpoints ─────────────────────────────────────────
+
+function workstationResponse(): Response {
+    const created: CreatedWorkstationTO = { id: 9, username: "ws-1-1", fullName: null, role: StaffRoles.WORKSTATION, pricePerHour: null, cprNumber: null, branchId: "b1", loginCode: "042195" };
+    return new Response(JSON.stringify(created), { status: 201, headers: { "Content-Type": "application/json" } });
+}
+
+function okJson(body: unknown): Response {
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+describe("createWorkstation", () => {
+    it("POSTs the request to /staff/workstations and returns the created account", async () => {
+        mockAuthFetch.mockResolvedValueOnce(workstationResponse());
+
+        const result = await createWorkstation({ branchId: "b1" });
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/staff/workstations");
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual({ branchId: "b1" });
+        expect(result.username).toBe("ws-1-1");
+        expect(result.loginCode).toBe("042195");
+    });
+
+    it("throws on a non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(createWorkstation({})).rejects.toThrow("403");
+    });
+});
+
+describe("resetWorkstationLoginCode", () => {
+    it("PUTs to /staff/{id}/password with no body and returns the server's code", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson({ loginCode: "000731" }));
+
+        const result = await resetWorkstationLoginCode(9);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/staff/9/password");
+        expect(init.method).toBe("PUT");
+        expect(init.body).toBeUndefined();
+        expect(result.loginCode).toBe("000731");
+    });
+
+    it("throws on a non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(resetWorkstationLoginCode(9)).rejects.toThrow("403");
+    });
+});
+
+describe("fetchMyMonthHours", () => {
+    it("GETs /discipline/me/hours-this-month and returns the body", async () => {
+        const body: MyMonthHoursTO = { totalHours: 12.5, periodStart: "2026-10-01", periodEnd: "2026-10-20" };
+        mockAuthFetch.mockResolvedValueOnce(okJson(body));
+
+        const result = await fetchMyMonthHours();
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/discipline/me/hours-this-month");
+        expect(result).toEqual(body);
+    });
+
+    it("throws on a non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(fetchMyMonthHours()).rejects.toThrow();
+    });
+});
+
+describe("own shift reports", () => {
+    const payload: SaveMyShiftsRequest = { shifts: [] };
+
+    it("getMyShiftReports GETs /shifts/me/reports", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson([]));
+
+        const result = await getMyShiftReports();
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/shifts/me/reports");
+        expect(init.method).toBe("GET");
+        expect(result).toEqual([]);
+    });
+
+    it("getMyShiftReport GETs /shifts/me/reports/{id}", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson({ id: 4 }));
+
+        await getMyShiftReport(4);
+
+        const [url] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/shifts/me/reports/4");
+    });
+
+    it("saveMyShiftReport PUTs the payload to /shifts/me/reports/{id}", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson({ id: 4 }));
+
+        await saveMyShiftReport(4, payload);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/shifts/me/reports/4");
+        expect(init.method).toBe("PUT");
+        expect(JSON.parse(init.body as string)).toEqual(payload);
+    });
+
+    it("saveMyShiftReport sends the row id for kept rows and none for new rows", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson({ id: 4 }));
+        const withIds: SaveMyShiftsRequest = {
+            shifts: [
+                { id: 11, shiftDate: "2026-11-01", startTime: null, endTime: null, totalHours: null },
+                { shiftDate: "2026-11-02", startTime: null, endTime: null, totalHours: null },
+            ],
+        };
+
+        await saveMyShiftReport(4, withIds);
+
+        const [, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        const sent = JSON.parse(init.body as string) as SaveMyShiftsRequest;
+        expect(sent.shifts[0].id).toBe(11);
+        expect("id" in sent.shifts[1]).toBe(false);
+    });
+
+    it("ensureMyCurrentShiftReport POSTs /shifts/me/reports/current with no body", async () => {
+        mockAuthFetch.mockResolvedValueOnce(okJson({ id: 9, current: true, shifts: [] }));
+
+        const result = await ensureMyCurrentShiftReport();
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/shifts/me/reports/current");
+        expect(init.method).toBe("POST");
+        expect(init.body).toBeUndefined();
+        expect(result.id).toBe(9);
+    });
+
+    it("ensureMyCurrentShiftReport throws on a non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(ensureMyCurrentShiftReport()).rejects.toThrow("403");
+    });
+
+    it.each([
+        ["getMyShiftReports", () => getMyShiftReports()],
+        ["getMyShiftReport", () => getMyShiftReport(1)],
+        ["saveMyShiftReport", () => saveMyShiftReport(1, payload)],
+    ])("%s throws on a non-ok status", async (_name, call) => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(call()).rejects.toThrow("403");
     });
 });
 
@@ -1167,6 +1365,58 @@ describe("downloadSalarySlip", () => {
     });
 });
 
+// ── fetchMySalarySlips / downloadMySalarySlip ─────────────────────────────────
+
+describe("fetchMySalarySlips", () => {
+    it("GETs /staff/me/salary_slips with no staff id and returns the list", async () => {
+        const slips = [{ yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" }];
+        mockAuthFetch.mockResolvedValueOnce(new Response(JSON.stringify(slips), { status: 200 }));
+
+        const result = await fetchMySalarySlips();
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url.endsWith("/staff/me/salary_slips")).toBe(true);
+        expect(init.method).toBe("GET");
+        expect(result).toEqual(slips);
+    });
+
+    it("throws on non-ok status", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(fetchMySalarySlips()).rejects.toThrow("HTTP 403");
+    });
+});
+
+describe("downloadMySalarySlip", () => {
+    it("GETs /staff/me/salary_slip with only the yearMonth query param", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(new Blob(["%PDF-"], { type: "application/pdf" }), { status: 200 }));
+
+        await downloadMySalarySlip("2026-11");
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/staff/me/salary_slip?yearMonth=2026-11");
+        expect(url).not.toMatch(/staffId|id=/);
+        expect(init.method).toBe("GET");
+    });
+
+    it("reads the filename* from Content-Disposition, falling back to a deterministic name", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(new Blob(["%PDF-"]), {
+            status: 200,
+            headers: { "Content-Disposition": "attachment; filename*=UTF-8''Salary_Slip_Casey_Nov2026.pdf" },
+        }));
+        expect((await downloadMySalarySlip("2026-11")).filename).toBe("Salary_Slip_Casey_Nov2026.pdf");
+
+        mockAuthFetch.mockResolvedValueOnce(new Response(new Blob(["%PDF-"]), { status: 200 }));
+        expect((await downloadMySalarySlip("2026-11")).filename).toBe("Salary_Slip_2026-11.pdf");
+    });
+
+    it("throws on 404 (not issued)", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+        await expect(downloadMySalarySlip("2026-11")).rejects.toThrow("HTTP 404");
+    });
+});
+
 // ── patchChannelOverride ──────────────────────────────────────────────────────
 
 describe("patchChannelOverride", () => {
@@ -1254,6 +1504,47 @@ describe.each([
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
         await expect(save()).rejects.toThrow("you don't have permission to change this");
+    });
+});
+
+// ── fetchDoughUsage ──────────────────────────────────────────────────────────
+
+describe("fetchDoughUsage", () => {
+    it("asks the dough-usage endpoint, never get_statistics, with the dates and joined branches", async () => {
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify([]), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await fetchDoughUsage("2026-08-01", "2026-08-30", "b1,b2");
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toContain("/stats/dough-usage?");
+        expect(url).not.toContain("get_statistics");
+        expect(url).toContain("start_date=2026-08-01");
+        expect(url).toContain("finish_date=2026-08-30");
+        expect(url).toContain("branchId=b1,b2");
+        expect(init.method).toBe("GET");
+    });
+
+    it("returns the parsed rows on a 200", async () => {
+        const rows = [{ doughType: "S Dough", history: [{ date: "2026-08-29", quantity: 7 }] }];
+        mockAuthFetch.mockResolvedValueOnce(
+            new Response(JSON.stringify(rows), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            })
+        );
+
+        await expect(fetchDoughUsage("2026-08-01", "2026-08-30", "b1")).resolves.toEqual(rows);
+    });
+
+    it("throws on a non-2xx so the hook can clear the table", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("", { status: 403 }));
+
+        await expect(fetchDoughUsage("2026-08-01", "2026-08-30", "b1")).rejects.toThrow("HTTP 403");
     });
 });
 
@@ -1572,7 +1863,6 @@ const JSON_CASES: JsonCase[] = [
     { name: "fetchRosterScores", call: () => discipline.fetchRosterScores("b-1"), method: "GET", url: `${D}/roster-scores?branchId=b-1` },
     { name: "fetchStaffDiscipline", call: () => discipline.fetchStaffDiscipline(7), method: "GET", url: `${D}/staff/7` },
     { name: "fetchMyDiscipline", call: () => discipline.fetchMyDiscipline(), method: "GET", url: `${D}/me` },
-    { name: "fetchMyWorkSummary", call: () => discipline.fetchMyWorkSummary(), method: "GET", url: `${D}/me/work-summary` },
     { name: "previewViolation", call: () => discipline.previewViolation(7, ISSUE_REQ), method: "POST", url: `${D}/staff/7/violations/preview`, body: ISSUE_REQ },
     { name: "issueViolation", call: () => discipline.issueViolation(7, ISSUE_REQ), method: "POST", url: `${D}/staff/7/violations`, body: ISSUE_REQ },
     { name: "submitExplanation", call: () => discipline.submitExplanation(11, { text: "why" }), method: "POST", url: `${D}/me/violations/11/explanation`, body: { text: "why" } },
@@ -1746,5 +2036,211 @@ describe.each(PDF_CASES)("discipline PDF: $name", ({ call, url, fallback }) => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
 
         await expect(call()).rejects.toThrow("the server had a problem — try again in a minute");
+    });
+});
+
+// ── AI receipt extraction ─────────────────────────────────────────────────────
+
+describe("extractPurchaseInvoices", () => {
+    const blob = new Blob(["x"], { type: "image/jpeg" });
+
+    it("POSTs the blob as multipart part 'file' named receipt.jpg and returns the body", async () => {
+        const body = { invoices: [{ vendorName: "Acme", lines: [] }] };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
+
+        const result = await extractPurchaseInvoices(blob);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("http://test-api.com/api/purchase_invoice_extract");
+        expect(init.method).toBe("POST");
+        const file = (init.body as FormData).get("file") as File;
+        expect(file.name).toBe("receipt.jpg");
+        expect(result).toEqual(body);
+    });
+
+    it("maps 422 to ReceiptUnreadableError", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ code: "UNREADABLE", message: "blurry" }, 422));
+        const failure = extractPurchaseInvoices(blob);
+        await expect(failure).rejects.toBeInstanceOf(ReceiptUnreadableError);
+        await expect(failure).rejects.toThrow("blurry");
+    });
+
+    it("maps 503 to ReceiptAiUnavailableError", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ code: "AI_UNAVAILABLE", message: "down" }, 503));
+        await expect(extractPurchaseInvoices(blob)).rejects.toBeInstanceOf(ReceiptAiUnavailableError);
+    });
+
+    it("maps a network failure to ReceiptAiUnavailableError", async () => {
+        mockAuthFetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        await expect(extractPurchaseInvoices(blob)).rejects.toBeInstanceOf(ReceiptAiUnavailableError);
+    });
+
+    it("rethrows an abort untouched", async () => {
+        const ctrl = new AbortController();
+        ctrl.abort();
+        const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
+        mockAuthFetch.mockRejectedValueOnce(abort);
+        await expect(extractPurchaseInvoices(blob, ctrl.signal)).rejects.toBe(abort);
+    });
+});
+
+describe("fetchPurchaseInvoiceDuplicates", () => {
+    it("GETs with the encoded query and returns the matches", async () => {
+        const matches = [{ invoiceId: 1, reportId: 2, reportTitle: "t", invoiceDate: "2026-07-01", vendorName: "A&B", finalPrice: 5, paid: false }];
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(matches, 200));
+
+        const result = await fetchPurchaseInvoiceDuplicates({ branchId: "b1", vendorName: "A&B", invoiceDate: "2026-07-01", total: 5.5 });
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("http://test-api.com/api/purchase_invoice_duplicates?branchId=b1&vendorName=A%26B&invoiceDate=2026-07-01&total=5.5");
+        expect(init.method).toBe("GET");
+        expect(result).toEqual(matches);
+    });
+
+    it("throws on a non-OK response", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 500));
+        await expect(fetchPurchaseInvoiceDuplicates({ branchId: "b", vendorName: "v", invoiceDate: "d", total: 1 })).rejects.toThrow("Response: 500");
+    });
+});
+
+describe("saveLineAliases", () => {
+    it("POSTs the array as JSON", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        const body = [{ vendorName: "A", printedName: "MILK X", productId: 2 }];
+        await saveLineAliases(body);
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("http://test-api.com/api/purchase_line_aliases");
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual(body);
+    });
+    it("throws on a non-OK response", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+        await expect(saveLineAliases([])).rejects.toThrow("Response: 500");
+    });
+});
+
+describe("downloadReportExport", () => {
+    it("GETs the export URL with one repeated reports param per type and returns the header filename", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="nov-26-reports.xlsx"' },
+        }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "ACCOUNTING"]);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/reports/export?branchId=b1&month=2026-11&reports=SHIFTS&reports=ACCOUNTING");
+        expect(init.method).toBe("GET");
+        expect(result.filename).toBe("nov-26-reports.xlsx");
+        expect(result.blob).toBeInstanceOf(Blob);
+    });
+
+    it("falls back to the single-report Excel name when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"]);
+
+        expect(result.filename).toBe("nov-26-shifts.xlsx");
+    });
+
+    it("falls back to one workbook's name for two or more reports when the header is absent", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadReportExport("b1", "2026-11", ["SHIFTS", "PURCHASE"]);
+
+        expect(result.filename).toBe("nov-26-reports.xlsx");
+    });
+
+    it("throws the server message on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Business stats are owner-only" }, 403));
+
+        await expect(discipline.downloadReportExport("b1", "2026-11", ["BUSINESS_STATS"]))
+            .rejects.toThrow("Business stats are owner-only");
+    });
+
+    it("throws HTTP <status> on a bodiless 500", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(discipline.downloadReportExport("b1", "2026-11", ["SHIFTS"])).rejects.toThrow("HTTP 500");
+    });
+});
+
+describe("downloadBusinessSheet", () => {
+    it("GETs the export URL with one repeated sections param per tab and returns the header filename", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="Oct-26_Nov-26-pnl.xlsx"' },
+        }));
+
+        const result = await discipline.downloadBusinessSheet("2026-10", "2026-11", ["PNL", "KPI"]);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-10&to=2026-11&sections=PNL&sections=KPI");
+        expect(init.method).toBe("GET");
+        expect(result.filename).toBe("Oct-26_Nov-26-pnl.xlsx");
+        expect(result.blob).toBeInstanceOf(Blob);
+    });
+
+    it("sends no sections param for the full report and falls back to a default name without the header", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response("PK", { status: 200 }));
+
+        const result = await discipline.downloadBusinessSheet("2026-11", "2026-11");
+
+        const [calledUrl] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/export?from=2026-11&to=2026-11");
+        expect(result.filename).toBe("IC-Pizza-Analytics-2026-11-2026-11.xlsx");
+    });
+
+    it("throws the server message on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Business stats are owner-only" }, 403));
+
+        await expect(discipline.downloadBusinessSheet("2026-11", "2026-11", ["PNL"]))
+            .rejects.toThrow("Business stats are owner-only");
+    });
+
+    it("throws HTTP <status> on a bodiless 500", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+        await expect(discipline.downloadBusinessSheet("2026-11", "2026-11")).rejects.toThrow("HTTP 500");
+    });
+});
+
+describe("notice dismissals", () => {
+    it("GETs the hidden notices", async () => {
+        const list = [{ key: "write-off-line", count: 60, dismissedAt: "2026-12-01T10:00:00Z" }];
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(list, 200));
+
+        await expect(discipline.getNoticeDismissals()).resolves.toEqual(list);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/notice-dismissals");
+        expect(init.method).toBe("GET");
+    });
+
+    it("throws when the list cannot be loaded", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+        await expect(discipline.getNoticeDismissals()).rejects.toThrow("Response: 500");
+    });
+
+    it("PUTs a dismissal with its count, the key escaped into the path", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+        await discipline.dismissNotice("write-off line", 60);
+
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/notice-dismissals/write-off%20line");
+        expect(init.method).toBe("PUT");
+        expect(JSON.parse(init.body as string)).toEqual({ count: 60 });
+    });
+
+    it("DELETEs a dismissal, and throws the server's message when refused", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await discipline.undismissNotice("write-off-line");
+        const [calledUrl, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(calledUrl).toBe("http://test-api.com/api/business-stats/notice-dismissals/write-off-line");
+        expect(init.method).toBe("DELETE");
+
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "Owner only" }, 403));
+        await expect(discipline.undismissNotice("write-off-line")).rejects.toThrow("Owner only");
     });
 });

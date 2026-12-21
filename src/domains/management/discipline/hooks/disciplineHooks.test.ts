@@ -3,17 +3,15 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import {
     fetchDisciplineCatalog,
     fetchMyDiscipline,
-    fetchMyWorkSummary,
     fetchRosterScores,
     fetchStaffDiscipline,
 } from "../../../../shared/api/management";
 import { useDisciplineCatalog } from "./useDisciplineCatalog";
 import { useMyDiscipline } from "./useMyDiscipline";
-import { useMyWorkSummary } from "./useMyWorkSummary";
 import { useRosterScores } from "./useRosterScores";
 import { useStaffDiscipline } from "./useStaffDiscipline";
 import { makeCategory, makeItem, makeRecord } from "../testFixtures";
-import type { MyWorkSummaryTO, StaffDisciplineTO } from "../types";
+import type { StaffDisciplineTO } from "../types";
 
 jest.mock("../../../../shared/api/management");
 
@@ -21,14 +19,9 @@ const mockCatalog = jest.mocked(fetchDisciplineCatalog);
 const mockRoster = jest.mocked(fetchRosterScores);
 const mockStaff = jest.mocked(fetchStaffDiscipline);
 const mockMine = jest.mocked(fetchMyDiscipline);
-const mockSummary = jest.mocked(fetchMyWorkSummary);
-
-const SUMMARY: MyWorkSummaryTO = {
-    periodStart: "2026-09-25", periodEnd: "2026-10-24", totalHours: 10, totalCost: null, totalSalary: null,
-};
 
 beforeEach(() => {
-    [mockCatalog, mockRoster, mockStaff, mockMine, mockSummary].forEach((m) => m.mockReset());
+    [mockCatalog, mockRoster, mockStaff, mockMine].forEach((m) => m.mockReset());
 });
 
 describe("useDisciplineCatalog", () => {
@@ -123,21 +116,5 @@ describe("useMyDiscipline", () => {
 
         await waitFor(() => expect(result.current.record?.displayName).toBe("Me"));
         expect(mockMine).toHaveBeenCalledTimes(1);
-    });
-});
-
-describe("useMyWorkSummary", () => {
-    it("makes no request when disabled", () => {
-        renderHook(() => useMyWorkSummary(false));
-
-        expect(mockSummary).not.toHaveBeenCalled();
-    });
-
-    it("fetches the summary when enabled", async () => {
-        mockSummary.mockResolvedValue(SUMMARY);
-
-        const { result } = renderHook(() => useMyWorkSummary(true));
-
-        await waitFor(() => expect(result.current.summary).toEqual(SUMMARY));
     });
 });

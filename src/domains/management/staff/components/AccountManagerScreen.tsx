@@ -18,15 +18,16 @@ import {
     TextField,
     ToggleButton,
     ToggleButtonGroup,
+    IconButton,
     Tooltip,
     Typography,
     useMediaQuery,
 } from "@mui/material";
 import LockResetIcon from "@mui/icons-material/LockReset";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
 import TelegramIcon from "@mui/icons-material/Telegram";
 import ViewWeekRoundedIcon from "@mui/icons-material/ViewWeekRounded";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
@@ -39,11 +40,18 @@ import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../_shared/components/roundedSelect";
 import { useBranchScope } from "../../_shared/hooks/useBranchScope";
 import { useStaffAccounts } from "../hooks/useStaffAccounts";
+import DisconnectTelegramDialog from "./DisconnectTelegramDialog";
+import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { canAdministerStaff } from "../types";
 import type { StaffAdminTO } from "../types";
 import { fetchTelegramBotUsername, generateTelegramConnectToken } from "../../../../shared/api/management";
 import { copyToClipboard } from "../utils/copyToClipboard";
 import HireStaffDrawer from "./HireStaffDrawer";
+import CreateWorkstationDrawer from "./CreateWorkstationDrawer";
+import AddAccountSheet from "./AddAccountSheet";
+import type { AddAccountKind } from "./AddAccountSheet";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import DeactivateStaffDialog from "./DeactivateStaffDialog";
 import ResetPasswordDrawer from "./ResetPasswordDrawer";
 import EditStaffDrawer from "./EditStaffDrawer";
 import { useRosterScores } from "../../discipline/hooks/useRosterScores";
@@ -67,7 +75,7 @@ const ROLE_TINTS: Record<string, { bg: string; fg: string }> = {
     OWNER: { bg: "#fdeaea", fg: "#b3282a" },
     SUPER_MANAGER: { bg: "#fff2e0", fg: "#9c5600" },
     MANAGER: { bg: "#e9f0fd", fg: "#1a56b8" },
-    SUPERVISOR: { bg: "#f1eafc", fg: "#5b34b5" },
+    WORKSTATION: { bg: "#f1eafc", fg: "#5b34b5" },
     REVIEWER: { bg: "#e5f5f1", fg: "#0f7060" },
     COOK: { bg: "#f2f0ea", fg: "#5a5f66" },
 };
@@ -107,13 +115,19 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     // non-city role a one-element array, so this is the role gate for free. Same shape as
     // InventoryPage / CashRegisterPopup / HistoryComponent.
     const { branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch } = useBranchScope(branch);
-    const { staff, loading, error, create, resetPassword, setEnabled, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
+    const { staff, loading, error, create, createWorkstation, resetPassword, resetWorkstationCode, setEnabled, disconnectTelegram, changeBranch, updatePayroll, updateDetails } = useStaffAccounts(scopedBranch.id);
     const { scores, error: scoresError, refresh: refreshScores } = useRosterScores(scopedBranch.id);
 
     const [hireOpen, setHireOpen] = useState(false);
+    const [workstationOpen, setWorkstationOpen] = useState(false);
+    const [addOpen, setAddOpen] = useState(false);
+    const [deactivateTarget, setDeactivateTarget] = useState<StaffAdminTO | null>(null);
+    const [togglingEnabled, setTogglingEnabled] = useState(false);
     const [resetTarget, setResetTarget] = useState<StaffAdminTO | null>(null);
     const [editTarget, setEditTarget] = useState<StaffAdminTO | null>(null);
     const [disciplineTarget, setDisciplineTarget] = useState<StaffAdminTO | null>(null);
+    const [disconnectTarget, setDisconnectTarget] = useState<StaffAdminTO | null>(null);
+    const [disconnecting, setDisconnecting] = useState(false);
     const [showDeactivated, setShowDeactivated] = useState(false);
     const [roleFilter, setRoleFilter] = useState<string>("ALL");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -209,6 +223,20 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
         void linkPromise.then(link => copyToClipboard(link)).then(onSuccess, onFailure).finally(finish);
     };
 
+    const handleConfirmDisconnect = async (): Promise<void> => {
+        if (!disconnectTarget) return;
+        setDisconnecting(true);
+        try {
+            await disconnectTelegram(disconnectTarget.id);
+            setDisconnectTarget(null);
+        } catch (err) {
+            logger.error("Failed to disconnect Telegram:", err);
+            setErrorMessage(err instanceof Error ? err.message : "Failed to disconnect Telegram");
+        } finally {
+            setDisconnecting(false);
+        }
+    };
+
     // Filtered here rather than server-side: the roster is one branch's staff, the caller may
     // already see every row, and toggling the filter then costs no refetch that could race the
     // branch selector.
@@ -219,8 +247,50 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     // Only roles actually on this branch, so the filter can never select an empty roster.
     const rolesPresent = Array.from(new Set(staff.map(s => s.role).filter((r): r is StaffRoles => r !== null))).sort();
 
+    // Same failure path as the other row actions: surface the message, never swallow it.
+    const applyEnabled = async (target: StaffAdminTO, enabled: boolean): Promise<void> => {
+        setTogglingEnabled(true);
+        try {
+            await setEnabled(target.id, enabled);
+            setDeactivateTarget(null);
+        } catch (err) {
+            logger.error("Failed to change the workstation's enabled state:", err);
+            setErrorMessage(err instanceof Error ? err.message : "Failed to update the account");
+        } finally {
+            setTogglingEnabled(false);
+        }
+    };
+
+    // A workstation is a login for a device, not a person: no details, payroll, branch, discipline
+    // or Telegram -- only a password reset and switching it off or on.
+    const buildWorkstationActions = (s: StaffAdminTO): StaffRowAction[] => [
+        {
+            key: "reset-password",
+            label: "Reset password",
+            icon: <LockResetIcon fontSize="small" />,
+            onSelect: () => setResetTarget(s),
+            testId: `staff-reset-${s.id}`,
+        },
+        s.enabled
+            ? {
+                key: "deactivate",
+                label: "Deactivate",
+                icon: <BlockOutlinedIcon fontSize="small" />,
+                onSelect: () => setDeactivateTarget(s),
+                testId: `staff-deactivate-${s.id}`,
+            }
+            : {
+                key: "reactivate",
+                label: "Reactivate",
+                icon: <CheckCircleRoundedIcon fontSize="small" />,
+                onSelect: () => { void applyEnabled(s, true); },
+                testId: `staff-reactivate-${s.id}`,
+            },
+    ];
+
     // One helper for both layouts so they cannot diverge. Order is fixed: Edit, Reset, Discipline, Telegram.
     const buildRowActions = (s: StaffAdminTO, administrable: boolean): StaffRowAction[] => {
+        if (s.role === StaffRoles.WORKSTATION) return administrable ? buildWorkstationActions(s) : [];
         const actions: StaffRowAction[] = [];
         if (administrable) {
             actions.push({
@@ -253,6 +323,15 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 onSelect: () => handleCopyConnectLink(s),
                 testId: `staff-telegram-copy-${s.id}`,
                 disabled: !botUsername || connectLinkPendingIds.has(s.id),
+            });
+        }
+        if (s.telegramConnected && administrable) {
+            actions.push({
+                key: "telegram-disconnect",
+                label: "Disconnect Telegram",
+                icon: <LinkOffIcon fontSize="small" />,
+                onSelect: () => setDisconnectTarget(s),
+                testId: `staff-telegram-disconnect-${s.id}`,
             });
         }
         return actions;
@@ -353,9 +432,10 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
     const price = (s: StaffAdminTO): string => (s.pricePerHour !== null ? `BD ${s.pricePerHour}` : "—");
 
     // Status only: the copy-link action lives in the row menu.
-    const telegramCell = (s: StaffAdminTO): React.JSX.Element | null => {
+    const telegramCell = (s: StaffAdminTO, administrable: boolean): React.JSX.Element | null => {
         if (s.telegramConnected) {
             return (
+                <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
                 <Tooltip title="Telegram connected">
                     <Box
                         component="span"
@@ -374,6 +454,20 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                         <CheckCircleRoundedIcon fontSize="small" />
                     </Box>
                 </Tooltip>
+                {administrable && (
+                    <Tooltip title="Unlink Telegram">
+                        <IconButton
+                            size="small"
+                            aria-label="Unlink Telegram"
+                            data-testid={`staff-telegram-unlink-btn-${s.id}`}
+                            onClick={() => setDisconnectTarget(s)}
+                            sx={{ color: "#E44B4C" }}
+                        >
+                            <LinkOffIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+                )}
+                </Box>
             );
         }
 
@@ -391,28 +485,10 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
             <ManagementTopBar
                 title="Account Manager"
                 onBack={onClose}
-                actions={
-                    <Button
-                        variant="contained"
-                        disableElevation
-                        startIcon={<PersonAddAlt1Icon />}
-                        onClick={() => setHireOpen(true)}
-                        sx={{
-                            borderRadius: "999px",
-                            textTransform: "none",
-                            fontWeight: 700,
-                            px: 2,
-                            bgcolor: colorRed,
-                            "&:hover": { bgcolor: "#c73c3d" },
-                        }}
-                        data-testid="staff-hire-button"
-                    >
-                        Add
-                    </Button>
-                }
+                actions={<AddButton ariaLabel="Add account" onClick={() => setAddOpen(true)} testId="staff-add-button" />}
             />
 
-            <Box sx={{ maxWidth: 1000, mx: "auto", px: { xs: 1, sm: 3 }, py: { xs: 1.5, sm: 2.5 } }}>
+            <Box sx={{ maxWidth: 1000, mx: "auto", px: { xs: 1, sm: 3 }, pt: { xs: 1.5, sm: 2.5 }, pb: ADD_FAB_CLEARANCE }}>
                 {/* Every filter in one row: the branch used to sit up in the top bar, away from
                     the controls it belongs with. */}
                 <Box
@@ -575,7 +651,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                                             {!s.enabled && deactivatedPill(s)}
                                         </Stack>
                                         <Stack direction="row" spacing={0.75} alignItems="center">
-                                            {telegramCell(s)}
+                                            {telegramCell(s, administrable)}
                                             {rowMenu(s, administrable)}
                                         </Stack>
                                     </Box>
@@ -644,7 +720,7 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                                                 </TableCell>
                                             )}
                                             <TableCell align="center">
-                                                {telegramCell(s)}
+                                                {telegramCell(s, administrable)}
                                             </TableCell>
                                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                                                 {rowMenu(s, administrable)}
@@ -658,6 +734,19 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 ))}
             </Box>
 
+            {/* One Add for both kinds of account: the floating "+" on a phone, "+ Add" in the top bar
+                on a tablet or PC (the app-wide AddFab/AddButton split). */}
+            <AddFab ariaLabel="Add account" onClick={() => setAddOpen(true)} testId="staff-add-fab" />
+            <AddAccountSheet
+                open={addOpen}
+                onClose={() => setAddOpen(false)}
+                onSelect={(kind: AddAccountKind) => {
+                    setAddOpen(false);
+                    if (kind === "WORKSTATION") setWorkstationOpen(true);
+                    else setHireOpen(true);
+                }}
+            />
+
             <HireStaffDrawer
                 open={hireOpen}
                 onClose={() => setHireOpen(false)}
@@ -666,11 +755,27 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 botUsername={botUsername}
             />
 
+            <CreateWorkstationDrawer
+                open={workstationOpen}
+                onClose={() => setWorkstationOpen(false)}
+                create={createWorkstation}
+                defaultBranchId={scopedBranch.id}
+            />
+
+            <DeactivateStaffDialog
+                open={deactivateTarget !== null}
+                target={deactivateTarget}
+                submitting={togglingEnabled}
+                onConfirm={() => { if (deactivateTarget) void applyEnabled(deactivateTarget, false); }}
+                onCancel={() => setDeactivateTarget(null)}
+            />
+
             <ResetPasswordDrawer
                 open={resetTarget !== null}
                 target={resetTarget}
                 onClose={() => setResetTarget(null)}
                 resetPassword={resetPassword}
+                resetWorkstationCode={resetWorkstationCode}
             />
 
             <EditStaffDrawer
@@ -682,6 +787,14 @@ export default function AccountManagerScreen({ open, role, branch, onClose }: Ac
                 changeBranch={changeBranch}
                 updatePayroll={updatePayroll}
                 setEnabled={setEnabled}
+            />
+
+            <DisconnectTelegramDialog
+                open={disconnectTarget !== null}
+                target={disconnectTarget}
+                submitting={disconnecting}
+                onConfirm={() => { void handleConfirmDisconnect(); }}
+                onCancel={() => setDisconnectTarget(null)}
             />
 
             <DisciplineDrawer

@@ -5,6 +5,8 @@ import { buildTicketLines, resolveKitchenNote } from '../domains/menu/utils/orde
 import { splitGrossVat } from '../shared/utils/decimalUtils';
 import { getThisTabletPrints, subscribeThisTabletPrints } from './printing/thisTabletPrints';
 import { CONNECT_TIMEOUT_MS, MONITOR_HEALTHY_INTERVAL_MS, nextMonitorDelayMs } from './printing/reconnectBackoff';
+import { fetchKeetaOrder } from '../shared/api/keetaOrders';
+import type { KeetaOrderFeesTO } from '../domains/management/keeta/orders/types';
 
 function formatExternalId(id: string | number | null | undefined): string {
     if (!id) return "—";
@@ -30,6 +32,47 @@ export const REVERSE_VIDEO_OFF = GS + "B" + "\x00";
  * (a web UI, not a printer) and must stay plain, printer-format-free text. */
 function highlightLine(line: string): string {
     return `${REVERSE_VIDEO_ON}${line}${REVERSE_VIDEO_OFF}`;
+}
+
+// Jahez sends no customer, and Keeta gives no real phone (masked or absent), so neither prints one.
+function customerInfoLine(order: Order): string {
+    if (order.order_type === "Jahez") return "";
+    if (order.order_type === "Keeta") return `Customer Info: ${order.customer_name || "—"}\n`;
+    return `Customer Info: ${order.customer_name || "—"}\n                 (${order.phone_number})\n`;
+}
+
+// The big number at the top is only the last 4 digits; Keeta's reviewers asked for the whole order id on the receipt.
+function keetaOrderIdLine(order: Order): string {
+    if (order.order_type !== "Keeta" || !order.external_id) return "";
+    return `Order ID: ${order.external_id}\n`;
+}
+
+// Our totals cover the food only. A Keeta customer also pays Keeta's delivery and service fees, so the receipt
+// adds them and what the customer paid in all. Amounts are thousandths of a BHD, so the subtraction stays exact.
+function keetaCustomerLines(fees: KeetaOrderFeesTO | null): string {
+    if (!fees?.customerPaid || !fees.productPrice) return "";
+    const fils = (amount: string | null): number => Math.round(Number(amount ?? 0) * 1000);
+    const deliveryAndService = fils(fees.customerPaid) - fils(fees.productPrice) + fils(fees.discounts);
+    return [
+        fils(fees.discounts) > 0 ? `Keeta discount: -${(fils(fees.discounts) / 1000).toFixed(3)} BHD\n` : "",
+        `Delivery + service: ${(deliveryAndService / 1000).toFixed(3)} BHD\n`,
+        `Customer paid: ${(fils(fees.customerPaid) / 1000).toFixed(3)} BHD\n`,
+    ].join("");
+}
+
+/**
+ * Keeta's fee breakdown for a Keeta order's receipt, or null when there is none: a scraper Keeta order has no
+ * Keeta row (404), and a failed load must never stop the ticket from printing.
+ */
+export async function loadKeetaReceiptFees(order: Order): Promise<KeetaOrderFeesTO | null> {
+    if (order.order_type !== "Keeta") return null;
+    try {
+        const state = await fetchKeetaOrder(Number(order.id));
+        return state?.fees ?? null;
+    } catch (error: unknown) {
+        logger.warn("Keeta fees could not be loaded for the receipt of order", order.id, error);
+        return null;
+    }
 }
 
 // BHD has three decimals. Plain float math prints amounts like 12.150000000000002, so the ticket
@@ -225,7 +268,7 @@ class BluetoothPrinterService {
      * nowhere in particular) gets a plain-text "[Part k/N]" marker ("[Part k/N: q of Q]" per share for a cut line), mirroring the kitchen card's own
      * "Part k/N" label so the two surfaces never disagree about which item goes with which rider.
      */
-    formatOrderItems(items: Order['items'], partsTotal?: number): string {
+    formatOrderItems(items: Order['items'], partsTotal?: number, orderType?: Order['order_type']): string {
         let result = "";
         const isSplit = (partsTotal ?? 1) > 1;
 
@@ -240,6 +283,12 @@ class BluetoothPrinterService {
             result += `${item.quantity}x ${item.name}${item.size ? " (" + item.size + ")" : ""}${partMarker}\n`;
 
             if (item.category === "Combo Deals" && Array.isArray(item.comboItemTO)) {
+                // K30: only the Keeta mapper writes a combo line's own options into its note; a
+                // website/POS combo line can still carry one, so other tickets stay unchanged.
+                const comboLineNote = orderType === "Keeta" ? resolveKitchenNote(item) : "";
+                if (comboLineNote) {
+                    result += `   ${highlightLine(`Note: ${comboLineNote}`)}\n`;
+                }
                 for (const comboItem of item.comboItemTO) {
                     result += `    ${comboItem.name}${comboItem.size ? " (" + comboItem.size + ")" : ""}\n`;
 
@@ -364,6 +413,56 @@ class BluetoothPrinterService {
         }
     }
 
+    /** The whole ticket with its printer codes. The receipt preview renders this same text, so it cannot drift from the paper. */
+    formatOrderTicket(order: Order, keetaFees: KeetaOrderFeesTO | null = null): string {
+        const ESC = "\x1B";
+        const LF = "\x0A";
+        const alignLeft = ESC + "a" + "\x00";
+
+        const totals = splitTicketTotals(order.amount_paid);
+
+        return [
+            ESC + "@",
+            alignLeft,
+            `${ESC}!\x38`,
+            '\n', '\n', '\n', '\n',
+            "IC PIZZA\n",
+            "\n", "\n", "\n", "\n",
+            LF,
+            `${ESC}!\x38`,
+            `#${
+                order.order_type !== "Pick Up"
+                    ? formatExternalId(order.external_id)
+                    : order.order_no
+            }\n`,
+            `${ESC}!\x08`,
+            alignLeft,
+            "--------------------------\n",
+            "Order Type: " + order.order_type + "\n",
+            keetaOrderIdLine(order),
+            customerInfoLine(order),
+            order.notes != null && order.notes.length > 0
+                ? `${highlightLine(`Notes: ${order.notes || "—"}`)}\n`
+                : "",
+            `Payment type: ${order.payment_type || "N/A"}\n`,
+            "--------------------------\n",
+            this.formatOrderItems(order.items, order.partsTotal, order.order_type),
+            "--------------------------\n",
+            `Total: ${totals.net} BHD\n`,
+            `VAT: ${totals.vat} BHD\n`,
+            `Grand TOTAL: ${totals.grand} BHD\n`,
+            keetaCustomerLines(keetaFees),
+            "--------------------------\n",
+            "220026867000002\n",
+            "Flat/Shop No. 0,\n",
+            "Building 1284,\n",
+            "Road/Street 114, HIDD\n",
+            "Block 101, Bahrain\n",
+            "\n", "\n", "\n", "\n",
+            LF + LF + LF,
+        ].join("");
+    }
+
     async printOrder(order: Order): Promise<boolean> {
         if (!getThisTabletPrints()) {
             logger.warn("⚠️ Print skipped: this tablet is not the printing tablet");
@@ -394,52 +493,7 @@ class BluetoothPrinterService {
             return false;
         }
 
-        const ESC = "\x1B";
-        const LF = "\x0A";
-        const alignLeft = ESC + "a" + "\x00";
-
-        const totals = splitTicketTotals(order.amount_paid);
-
-        const text = [
-            ESC + "@",
-            alignLeft,
-            `${ESC}!\x38`,
-            '\n', '\n', '\n', '\n',
-            "IC PIZZA\n",
-            "\n", "\n", "\n", "\n",
-            LF,
-            `${ESC}!\x38`,
-            `#${
-                order.order_type !== "Pick Up"
-                    ? formatExternalId(order.external_id)
-                    : order.order_no
-            }\n`,
-            `${ESC}!\x08`,
-            alignLeft,
-            "--------------------------\n",
-            "Order Type: " + order.order_type + "\n",
-            order.order_type !== "Jahez"
-                ? `Customer Info: ${order.customer_name || "—"}\n                 (${order.phone_number})\n`
-                : "",
-            order.notes.length > 0
-                ? `${highlightLine(`Notes: ${order.notes || "—"}`)}\n`
-                : "",
-            `Payment type: ${order.payment_type || "N/A"}\n`,
-            "--------------------------\n",
-            this.formatOrderItems(order.items, order.partsTotal),
-            "--------------------------\n",
-            `Total: ${totals.net} BHD\n`,
-            `VAT: ${totals.vat} BHD\n`,
-            `Grand TOTAL: ${totals.grand} BHD\n`,
-            "--------------------------\n",
-            "220026867000002\n",
-            "Flat/Shop No. 0,\n",
-            "Building 1284,\n",
-            "Road/Street 114, HIDD\n",
-            "Block 101, Bahrain\n",
-            "\n", "\n", "\n", "\n",
-            LF + LF + LF,
-        ].join("");
+        const text = this.formatOrderTicket(order, await loadKeetaReceiptFees(order));
 
         try {
             if (!this.isNativeBridgeAvailable()) {

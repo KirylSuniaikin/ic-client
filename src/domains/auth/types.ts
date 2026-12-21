@@ -10,7 +10,8 @@ export type AuthResponse = {
 export interface MyTokenPayload {
     sub: string;
     branchId: string;
-    exp: number;
+    // Absent on a workstation token, which never expires.
+    exp?: number;
     userId: number;
     role: StaffRoles
 }
@@ -29,11 +30,11 @@ export interface AuthContextType {
 
 export enum StaffRoles {
     COOK = "COOK",
-    SUPERVISOR = "SUPERVISOR",
     MANAGER = "MANAGER",
     SUPER_MANAGER = "SUPER_MANAGER",
     OWNER = "OWNER",
-    REVIEWER = "REVIEWER"
+    REVIEWER = "REVIEWER",
+    WORKSTATION = "WORKSTATION"
 }
 
 export function hasCityAccess(role: StaffRoles | null): boolean {

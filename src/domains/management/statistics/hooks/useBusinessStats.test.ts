@@ -67,6 +67,7 @@ function report(rows: ChannelPerformanceRow[]): BusinessStatsResponse {
         revenue: [], inventoryCogs: [], channels: [month(rows)], profitAndLoss: [], kpi: [],
         costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
         notices: [],
+        writeOffs: { months: [], total: 0, uncostedLines: 0, importedLines: 0, topItems: [], byStaff: [] },
     };
 }
 

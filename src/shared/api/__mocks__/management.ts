@@ -10,6 +10,7 @@ import type {
     ReportTO,
     UpdateProductSettingsRequest
 } from "../../../domains/management/inventory/types";
+import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from "../../../domains/management/consumption/types";
 import type { BlackListCstmr } from "../../../domains/management/blacklist/types";
 import type {
     BasePurchaseResponse,
@@ -18,12 +19,16 @@ import type {
     InvoiceImageMetaTO,
     PurchaseTO,
     SavePurchaseResponse,
+    DuplicateInvoiceQuery,
+    DuplicateInvoiceTO,
+    ExtractInvoicesResponse,
+    LineAliasRequest,
     SetPurchaseInvoicePaidPayload,
     UnpaidInvoicesResponse,
     VendorTO
 } from "../../../domains/management/purchases/types";
 import type {
-    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, DeliveryEnabledResponse, PdfDownload
+    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, MySalarySlipTO, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload, ReportExportDownload
 } from '../management';
 import type {
     CancelViolationRequest,
@@ -36,7 +41,7 @@ import type {
     ExplanationRequest,
     IssuePreviewTO,
     IssueViolationRequest,
-    MyWorkSummaryTO,
+    MyMonthHoursTO,
     RefusalActRequest,
     RejectDisputeRequest,
     RosterScoreTO,
@@ -48,13 +53,16 @@ import type {
 } from '../../../domains/management/discipline/types';
 import type { AuthRequest } from '../../../domains/auth/types';
 import type { GeneratePrepPlanRequest, PrepPlanResponse } from '../../../domains/management/prep-plan/types';
-import type { VatStatePayload, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, CourierProductivity, DeliveryQualityStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats } from '../../../domains/management/statistics/types';
+import type { VatStatePayload, DashboardQuery, DashboardResponse, BranchMonthsResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, NoticeDismissal, UpdateCategoryClassification, UpdateComponentCost, DeliveryAvailabilityStats, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliverySkipReasonStats, DoughUsageTO, DeliveryZoneCellMeters, DeliveryZoneStats, CourierProductivity, DeliveryQualityStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, ReportExportType, BusinessExportSection } from '../../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../../domains/management/config/types';
 import type {
     BaseShiftResponse,
     CreateShiftReportTO,
     EditShiftReportTO,
     MonthlyShiftReport,
+    MyShiftReportSummaryTO,
+    MyShiftReportTO,
+    SaveMyShiftsRequest,
     ShiftDateRange,
     ShiftReportTO,
     StaffOption
@@ -72,9 +80,12 @@ import type {
     TaskCardImageMetaTO
 } from '../../../domains/management/tasks/types';
 import type {
+    CreateWorkstationRequest,
     CurrentStaffTO,
     HireStaffRequest,
     HiredStaffTO,
+    CreatedWorkstationTO,
+    WorkstationLoginCodeTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -89,6 +100,17 @@ import type {
     EntryImageMetaTO,
     UpdateAccountingReportPayload
 } from '../../../domains/management/accounting/types';
+import type {
+    CreateWriteOffRequest,
+    WriteOffEntriesQuery,
+    WriteOffMonthsTO,
+    WriteOffMySummaryTO,
+    WriteOffReportCardTO,
+    WriteOffReportEntriesTO,
+    WriteOffReportRef,
+    WriteOffPickerTO,
+    WriteOffTO
+} from '../../../domains/management/writeoffs/types';
 
 // Manual mock for shared/api/management.ts.
 // jest.fn() is at module level here — no jest.mock() factory restrictions apply.
@@ -97,6 +119,7 @@ import type {
 export const initiateAuth = jest.fn<Promise<Response>, [AuthRequest]>();
 
 export const fetchAllBranches = jest.fn<Promise<IBranch[]>, []>();
+export const fetchAccessibleBranches = jest.fn<Promise<IBranch[]>, [boolean]>();
 export const getBranchInfo = jest.fn<Promise<IBranch>, [string]>();
 
 export const getAllBannedCstmrs = jest.fn<Promise<BlackListCstmr[]>, []>();
@@ -104,6 +127,8 @@ export const getAllBannedCstmrs = jest.fn<Promise<BlackListCstmr[]>, []>();
 export const getWorkingHours = jest.fn<Promise<WorkingHoursResponse | null>, [string]>();
 export const putWorkingHours = jest.fn<Promise<WorkingHoursResponse>, [WorkingHoursRequest]>();
 export const putDeliveryEnabled = jest.fn<Promise<DeliveryEnabledResponse>, [string, boolean]>();
+export const putDoughWidgetEnabled = jest.fn<Promise<DoughWidgetEnabledResponse>, [string, boolean]>();
+export const putStationsEnabled = jest.fn<Promise<StationsEnabledResponse>, [string, boolean]>();
 
 // Purchase/Inventory popups (Phase 2 — decimal-placeholder component tests).
 export const fetchProducts = jest.fn<Promise<ProductTO[]>, []>();
@@ -131,6 +156,9 @@ export const uploadPurchaseInvoiceImage = jest.fn<Promise<InvoiceImageMetaTO>, [
 export const fetchPurchaseInvoiceImage = jest.fn<Promise<Blob | null>, [number]>();
 export const deletePurchaseInvoiceImage = jest.fn<Promise<void>, [number]>();
 export const fetchUnpaidPurchaseInvoices = jest.fn<Promise<UnpaidInvoicesResponse>, [string]>();
+export const extractPurchaseInvoices = jest.fn<Promise<ExtractInvoicesResponse>, [Blob, AbortSignal?]>();
+export const saveLineAliases = jest.fn<Promise<void>, [LineAliasRequest[]]>();
+export const fetchPurchaseInvoiceDuplicates = jest.fn<Promise<DuplicateInvoiceTO[]>, [DuplicateInvoiceQuery]>();
 export const setPurchaseInvoicePaid = jest.fn<Promise<void>, [SetPurchaseInvoicePaidPayload]>();
 
 // Cash register transaction history (paged).
@@ -170,6 +198,11 @@ export const uploadAccountingEntryImage = jest.fn<Promise<EntryImageMetaTO>, [nu
 export const fetchAccountingEntryImage = jest.fn<Promise<Blob | null>, [number]>();
 export const deleteAccountingEntryImage = jest.fn<Promise<void>, [number]>();
 
+// Consumption report (Statistics -> Consumption tab).
+export const fetchLatestConsumptionReport = jest.fn<Promise<ConsumptionReportTO>, [string]>();
+export const fetchSpendHistory = jest.fn<Promise<SpendHistoryTO>, [string, string, string]>();
+export const fetchVendorSpend = jest.fn<Promise<VendorSpendTO>, [string]>();
+
 // Prep plan (Statistics -> Consumption tab; MULTIBRANCH_SPEC.md Part 4).
 export const fetchCurrentPrepPlan = jest.fn<Promise<PrepPlanResponse | null>, [string]>();
 export const generatePrepPlan = jest.fn<Promise<PrepPlanResponse>, [GeneratePrepPlanRequest]>();
@@ -193,13 +226,18 @@ export const putDoughInventory = jest.fn<Promise<DoughStatus>, [string, DoughSta
 export const putDoughAvailability = jest.fn<Promise<DoughStatus>, [string, DoughAvailabilityFlags]>();
 
 // Staff hiring (Task 2c).
+export const createWorkstation = jest.fn<Promise<CreatedWorkstationTO>, [CreateWorkstationRequest]>();
 export const hireStaff = jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>();
 export const getStaffAdminList = jest.fn<Promise<StaffAdminTO[]>, [string?]>();
 export const resetStaffPassword = jest.fn<Promise<void>, [number, string]>();
+export const resetWorkstationLoginCode = jest.fn<Promise<WorkstationLoginCodeTO>, [number]>();
 export const setStaffEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>();
 export const setStaffBranch = jest.fn<Promise<StaffAdminTO>, [number, string]>();
 export const getCurrentStaff = jest.fn<Promise<CurrentStaffTO>, []>();
 export const fetchTelegramBotUsername = jest.fn<Promise<TelegramBotUsernameResponse>, []>();
+export const disconnectStaffTelegram = jest.fn<Promise<StaffAdminTO>, [number]>();
+export const resendSalarySlip = jest.fn();
+export const resendSalarySlips = jest.fn();
 export const generateTelegramConnectToken = jest.fn<Promise<TelegramConnectTokenResponse>, [number]>();
 
 // Salary slip PDF (Phase F6/F7/F8).
@@ -207,17 +245,33 @@ export const updateStaffPayroll = jest.fn<Promise<StaffAdminTO>, [number, Update
 export const updateStaffDetails = jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffDetailsRequest]>();
 export const getSalarySlipPreview = jest.fn<Promise<SalarySlipForm>, [number, string, ShiftDateRange?]>();
 export const downloadSalarySlip = jest.fn<Promise<SalarySlipDownload>, [number, string, SalarySlipForm]>();
+export const fetchMySalarySlips = jest.fn<Promise<MySalarySlipTO[]>, []>();
+export const downloadMySalarySlip = jest.fn<Promise<SalarySlipDownload>, [string]>();
+export const downloadBusinessSheet = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<BusinessExportSection>?]>();
+export const downloadReportExport = jest.fn<Promise<ReportExportDownload>, [string, string, ReadonlyArray<ReportExportType>]>();
 
 // Business Stats (Statistics -> Business tab).
 export const getBusinessCategories = jest.fn<Promise<CategoryClassification[]>, []>();
 export const updateCategoryClassification =
     jest.fn<Promise<CategoryClassification>, [number, UpdateCategoryClassification]>();
 export const getBusinessStats = jest.fn<Promise<BusinessStatsResponse>, [string, string]>();
+export const getBusinessBranchMonths = jest.fn<Promise<BranchMonthsResponse>, [string, string]>();
+export const getNoticeDismissals = jest.fn<Promise<NoticeDismissal[]>, []>();
+export const dismissNotice = jest.fn<Promise<void>, [string, number]>();
+export const undismissNotice = jest.fn<Promise<void>, [string]>();
 export const patchChannelOverride =
     jest.fn<Promise<ChannelPerformanceMonth>, [ChannelOverridePatch]>();
 export const getMenuCostCards = jest.fn<Promise<MenuCostCardsResponse>, []>();
 export const getComponentCosts = jest.fn<Promise<ComponentCost[]>, []>();
 export const updateComponentCost = jest.fn<Promise<ComponentCost>, [number, UpdateComponentCost]>();
+
+// Dough usage (Statistics -> Consumption).
+export const fetchDoughUsage =
+    jest.fn<Promise<DoughUsageTO[]>, [string, string, string]>();
+
+// Performance dashboard (Statistics -> Performance).
+export const fetchDashboardStats =
+    jest.fn<Promise<DashboardResponse>, [DashboardQuery, string]>();
 
 // Delivery availability (Statistics -> Performance).
 export const fetchDeliveryAvailabilityStats =
@@ -258,7 +312,11 @@ export const fetchDisciplineCatalog = jest.fn<Promise<CatalogCategoryTO[]>, []>(
 export const fetchRosterScores = jest.fn<Promise<RosterScoreTO[]>, [string]>();
 export const fetchStaffDiscipline = jest.fn<Promise<StaffDisciplineTO>, [number]>();
 export const fetchMyDiscipline = jest.fn<Promise<StaffDisciplineTO>, []>();
-export const fetchMyWorkSummary = jest.fn<Promise<MyWorkSummaryTO>, []>();
+export const fetchMyMonthHours = jest.fn<Promise<MyMonthHoursTO>, []>();
+export const getMyShiftReports = jest.fn<Promise<MyShiftReportSummaryTO[]>, []>();
+export const ensureMyCurrentShiftReport = jest.fn<Promise<MyShiftReportTO>, []>();
+export const getMyShiftReport = jest.fn<Promise<MyShiftReportTO>, [number]>();
+export const saveMyShiftReport = jest.fn<Promise<MyShiftReportTO>, [number, SaveMyShiftsRequest]>();
 export const previewViolation = jest.fn<Promise<IssuePreviewTO>, [number, IssueViolationRequest]>();
 export const issueViolation = jest.fn<Promise<ViolationTO>, [number, IssueViolationRequest]>();
 export const uploadViolationPhoto = jest.fn<Promise<ViolationPhotoMetaTO>, [number, Blob]>();
@@ -279,3 +337,14 @@ export const updateDisciplineSettings =
     jest.fn<Promise<DisciplineSettingsTO>, [UpdateDisciplineSettingsRequest]>();
 export const fetchPayrollSettings = jest.fn<Promise<PayrollSettingsTO>, []>();
 export const updatePayrollSettings = jest.fn<Promise<PayrollSettingsTO>, [UpdatePayrollSettingsRequest]>();
+
+// Write-offs (POS -> Write-offs screen).
+export const fetchWriteOffPicker = jest.fn<Promise<WriteOffPickerTO>, []>();
+export const fetchMyWriteOffSummary = jest.fn<Promise<WriteOffMySummaryTO>, []>();
+export const fetchWriteOffMonths = jest.fn<Promise<WriteOffMonthsTO>, [string]>();
+export const fetchWriteOffReportEntries =
+    jest.fn<Promise<WriteOffReportEntriesTO>, [string, WriteOffReportRef, WriteOffEntriesQuery]>();
+export const deleteWriteOffReport = jest.fn<Promise<void>, [number]>();
+export const createWriteOffReport = jest.fn<Promise<WriteOffReportCardTO>, [string]>();
+export const createWriteOff = jest.fn<Promise<WriteOffTO>, [CreateWriteOffRequest]>();
+export const deleteWriteOff = jest.fn<Promise<void>, [number]>();

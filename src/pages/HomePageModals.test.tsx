@@ -3,9 +3,11 @@
 // so the children are mocked to probes and only this file's own logic is exercised.
 import { jest, describe, it, expect, beforeEach, beforeAll, afterEach } from "@jest/globals";
 import React from "react";
-import { act, render, waitFor, type RenderResult } from "@testing-library/react";
+import { act, render, screen, waitFor, type RenderResult } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import i18n from "../shared/i18n";
+import type { Group, PublicMenuCategory } from "../domains/menu/types";
+import { clearMatchMedia, stubMatchMedia } from "../shared/hooks/stubMatchMedia.testutil";
 
 jest.mock("../shared/api/delivery");
 // lottie-web touches a canvas jsdom doesn't provide; the popup tree pulls it in transitively.
@@ -34,6 +36,13 @@ jest.mock("../domains/delivery/components/DeliveryCheckoutDrawer", () => ({
     DeliveryCheckoutDrawer: (props: unknown) => {
         mockDeliveryDrawer(props);
         return <div>DeliveryCheckoutDrawer</div>;
+    },
+}));
+const mockPaymentPage = jest.fn();
+jest.mock("../domains/cart/components/CheckoutPaymentPage", () => ({
+    CheckoutPaymentPage: (props: unknown) => {
+        mockPaymentPage(props);
+        return <div>CheckoutPaymentPage</div>;
     },
 }));
 const mockKeetaCard = jest.fn();
@@ -74,7 +83,20 @@ jest.mock("../domains/branch/components/BranchSwitchWarningDrawer", () => ({
     },
 }));
 
+// The wallet's QR loads a vendor script jsdom cannot run; the probe hands this file its callbacks.
+const mockBenefitPayDialog = jest.fn();
+jest.mock("../domains/payment/components/BenefitPayDialog", () => ({
+    BenefitPayDialog: (props: unknown) => {
+        mockBenefitPayDialog(props);
+        return null;
+    },
+}));
+
 import HomePageModals from "./HomePageModals";
+import * as publicApi from "../shared/api/public";
+import { clearPageLeaving, isPageLeaving } from "../shared/utils/pageLeaving";
+import type { BenefitPayDialogProps } from "../domains/payment/components/BenefitPayDialog";
+import type { BenefitPaySession } from "../domains/payment/types";
 import { getDeliveryAvailability, payForDelivery, reportKeetaFallbackChosen } from "../shared/api/delivery";
 import type { CustomerAddress, DeliveryAvailability, DeliveryPaymentMethod } from "../domains/delivery/types";
 import type { UseKioskCheckoutResult } from "../domains/kiosk/hooks/useKioskCheckout";
@@ -87,6 +109,10 @@ import { clearChosenBranch, writeChosenBranch } from "../domains/branch/utils/cu
 const mockPay = jest.mocked(payForDelivery);
 const mockGate = jest.mocked(getDeliveryAvailability);
 const mockReportKeeta = jest.mocked(reportKeetaFallbackChosen);
+// The wallet confirm is a real POST. Replaced on the module object (OrderCard.test.tsx's pattern) so
+// the rest of the public API stays real.
+const mockConfirmBenefitPay = jest.fn<Promise<string>, [string]>();
+(publicApi as unknown as { confirmBenefitPayPayment: unknown }).confirmBenefitPayPayment = mockConfirmBenefitPay;
 
 const ADDRESS: CustomerAddress = {
     id: "addr-1", label: "Home", block: "338", road: "3801", building: "12", flat: null,
@@ -221,14 +247,41 @@ function renderModals(
     return render(modalsElement(cartOverrides, checkoutOverrides, modalsOverrides));
 }
 
-function capturedOnConfirm(): (
-    address: CustomerAddress, availability: DeliveryAvailability, method: DeliveryPaymentMethod
-) => void {
+/** The address step's "Looks good": hands the confirmed address over to the payment page. */
+function confirmAddress(): void {
     const calls = mockDeliveryDrawer.mock.calls;
     const props = calls[calls.length - 1][0] as {
-        onConfirm: (a: CustomerAddress, av: DeliveryAvailability, m: DeliveryPaymentMethod) => void;
+        onConfirm: (a: CustomerAddress, av: DeliveryAvailability) => void;
     };
-    return props.onConfirm;
+    act(() => props.onConfirm(ADDRESS, AVAILABLE));
+}
+
+type PaymentPageProbe = {
+    open: boolean;
+    onBack: () => void;
+    fulfilment: { title: string; name: string; detail: string };
+    onChangeBranch?: () => void;
+    payment: { kind: "delivery"; onPayDelivery: (m: DeliveryPaymentMethod) => void }
+        | { kind: "pickup"; onPayWithTender: (tender: string) => void; applePay?: unknown; cardPayment?: unknown };
+};
+
+function lastPaymentPage(): PaymentPageProbe {
+    const calls = mockPaymentPage.mock.calls;
+    if (calls.length === 0) throw new Error("the payment page never rendered");
+    return calls[calls.length - 1][0] as PaymentPageProbe;
+}
+
+/** The delivery payment page's Pay. */
+function deliveryPayOnPage(): (method: DeliveryPaymentMethod) => void {
+    const page = lastPaymentPage();
+    if (page.payment.kind !== "delivery") throw new Error("not the delivery payment page");
+    return page.payment.onPayDelivery;
+}
+
+/** Owner, 19 Oct 2026: the address step, then the payment page, where the method is chosen. */
+async function payDelivery(method: DeliveryPaymentMethod): Promise<void> {
+    confirmAddress();
+    await act(async () => { deliveryPayOnPage()(method); });
 }
 
 describe("HomePageModals — delivery checkout hand-off", () => {
@@ -260,6 +313,43 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         expect(mockDeliveryDrawer).toHaveBeenCalledWith(expect.objectContaining({ open: false }));
     });
 
+    // Owner, 19 Oct 2026: delivery chooses how to pay on the same payment page as pickup.
+    it("hands the confirmed address to the payment page, putting the address step away", () => {
+        mockPaymentPage.mockClear();
+        renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
+        expect(mockPaymentPage).not.toHaveBeenCalled();
+
+        confirmAddress();
+
+        const page = lastPaymentPage();
+        expect(page.payment.kind).toBe("delivery");
+        expect(page.fulfilment).toEqual(expect.objectContaining({ title: "Deliver to" }));
+        expect(mockDeliveryDrawer).toHaveBeenLastCalledWith(expect.objectContaining({ open: false }));
+        expect(mockPay).not.toHaveBeenCalled();
+    });
+
+    // The kitchen follows the address, so there is no branch to change here; Back changes the address.
+    it("gives the delivery payment page no way to open the branch picker", () => {
+        mockPaymentPage.mockClear();
+        renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
+
+        confirmAddress();
+
+        expect(lastPaymentPage().onChangeBranch).toBeUndefined();
+    });
+
+    it("goes back from the payment page to the address step", () => {
+        mockPaymentPage.mockClear();
+        renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
+        confirmAddress();
+        const renders = mockPaymentPage.mock.calls.length;
+
+        act(() => lastPaymentPage().onBack());
+
+        expect(mockPaymentPage.mock.calls.length).toBe(renders);
+        expect(mockDeliveryDrawer).toHaveBeenLastCalledWith(expect.objectContaining({ open: true }));
+    });
+
     /**
      * §1.4.5: the order is filed against the branch the gate resolved for that pin. Using the
      * default branch would send it to the wrong kitchen — which fails silently, so it is asserted.
@@ -270,7 +360,7 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         renderModals({ setCartItems },
             { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER, setPendingDeliveryOrder });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "BENEFIT"); });
+        await payDelivery("BENEFIT");
 
         await waitFor(() => expect(mockPay).toHaveBeenCalledTimes(1));
         expect(mockPay).toHaveBeenCalledWith(
@@ -306,10 +396,11 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         mockPay.mockReturnValue(new Promise(() => undefined));
         renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        const confirm = capturedOnConfirm();
+        confirmAddress();
+        const pay = deliveryPayOnPage();
         await act(async () => {
-            confirm(ADDRESS, AVAILABLE, "CARD");
-            confirm(ADDRESS, AVAILABLE, "CARD");
+            pay("CARD");
+            pay("CARD");
         });
 
         expect(mockPay).toHaveBeenCalledTimes(1);
@@ -320,9 +411,9 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         mockPay.mockRejectedValueOnce(new Error("Card declined"));
         renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
         await waitFor(() => expect(mockPay).toHaveBeenCalledTimes(1));
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         await waitFor(() => expect(mockPay).toHaveBeenCalledTimes(2));
     });
@@ -332,7 +423,7 @@ describe("HomePageModals — delivery checkout hand-off", () => {
     it("seeds the homepage island once the delivery order is paid for", async () => {
         renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         await waitFor(() => expect(mockRefreshActiveOrder).toHaveBeenCalledTimes(1));
     });
@@ -341,7 +432,7 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         mockPay.mockRejectedValue(new Error("Card declined"));
         renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         await waitFor(() => expect(mockPay).toHaveBeenCalledTimes(1));
         expect(mockRefreshActiveOrder).not.toHaveBeenCalled();
@@ -355,7 +446,7 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         });
         renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         expect(await screenFindText(/test mode/i)).toBeTruthy();
     });
@@ -376,7 +467,7 @@ describe("HomePageModals — delivery checkout hand-off", () => {
             orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER, setShowOrderConfirmed,
         });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         await waitFor(() =>
             expect(mockLocationAssign).toHaveBeenCalledWith("https://pay.example/session/abc"));
@@ -391,10 +482,43 @@ describe("HomePageModals — delivery checkout hand-off", () => {
             orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER, setShowOrderConfirmed,
         });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         await waitFor(() => expect(setShowOrderConfirmed).toHaveBeenCalledWith(true));
         expect(mockLocationAssign).not.toHaveBeenCalled();
+    });
+
+    // The cart is emptied in the same tick, so without the mark the page would look idle to the
+    // stale-bundle reload while the gateway is still answering.
+    it("marks the page as leaving before it hands the order to the hosted payment page", async () => {
+        clearPageLeaving();
+        let leavingAtAssign = false;
+        mockLocationAssign.mockImplementation(() => {
+            leavingAtAssign = isPageLeaving();
+        });
+        mockPay.mockResolvedValue({
+            orderNo: 101, status: "Pending Payment",
+            redirectUrl: "https://pay.example/session/abc", stub: false,
+        });
+        renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
+
+        await payDelivery("CARD");
+
+        await waitFor(() => expect(mockLocationAssign).toHaveBeenCalledTimes(1));
+        expect(leavingAtAssign).toBe(true);
+    });
+
+    it("leaves the page unmarked when the stubbed order stays on the confirmation screen", async () => {
+        clearPageLeaving();
+        const setShowOrderConfirmed = jest.fn();
+        renderModals({}, {
+            orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER, setShowOrderConfirmed,
+        });
+
+        await payDelivery("CARD");
+
+        await waitFor(() => expect(setShowOrderConfirmed).toHaveBeenCalledWith(true));
+        expect(isPageLeaving()).toBe(false);
     });
 
     it("surfaces a payment failure instead of clearing the cart", async () => {
@@ -402,7 +526,7 @@ describe("HomePageModals — delivery checkout hand-off", () => {
         mockPay.mockRejectedValue(new Error("Card declined"));
         renderModals({ setCartItems }, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
 
         expect(await screenFindText(/Card declined/)).toBeTruthy();
         expect(setCartItems).not.toHaveBeenCalled();
@@ -516,9 +640,9 @@ describe("HomePageModals — branch-switch cart-loss warning", () => {
     });
 });
 
-// The cart's "Pick up from" card: which branch it names, and that tapping it reopens the same
-// voluntary picker the menu header uses — on top of the cart, which stays open.
-describe("HomePageModals — the cart's pick-up branch card", () => {
+// Owner, 19 Oct 2026: the branch picker left the cart to give the items its room, and moved to the
+// payment page: its "Pick up from" card names the pickup branch and opens the picker.
+describe("HomePageModals — the pickup branch, on the payment page and not in the cart", () => {
     const BRANCHES: IBranch[] = [
         { id: "b-1", externalId: "ext-1", branchNo: 1, branchName: "Downtown", locale: "en", latitude: null, longitude: null, address: "Road 1" },
         { id: "b-2", externalId: "ext-2", branchNo: 2, branchName: "Seef", branchNameAr: "السيف", locale: "en", latitude: null, longitude: null, address: "Seef Mall" },
@@ -526,6 +650,7 @@ describe("HomePageModals — the cart's pick-up branch card", () => {
 
     beforeEach(() => {
         mockCartPopup.mockClear();
+        mockPaymentPage.mockClear();
         clearChosenBranch();
     });
 
@@ -533,30 +658,46 @@ describe("HomePageModals — the cart's pick-up branch card", () => {
         clearChosenBranch();
     });
 
-    it("names the branch the order is filed against and wires the card to the branch picker", () => {
+    it("hands the cart no branch and no way to open the picker", () => {
+        writeChosenBranch(BRANCHES[1]);
+        renderModals({}, {}, { availableBranches: BRANCHES });
+
+        const calls = mockCartPopup.mock.calls;
+        const cartProps = calls[calls.length - 1][0] as Record<string, unknown>;
+        expect(cartProps).not.toHaveProperty("pickupBranch");
+        expect(cartProps).not.toHaveProperty("onChangeBranch");
+    });
+
+    it("names on the payment page the branch the order is filed against", () => {
+        writeChosenBranch(BRANCHES[1]);
+        renderModals({}, { paymentPageOpen: true }, { availableBranches: BRANCHES });
+
+        expect(lastPaymentPage().fulfilment).toEqual({ title: "Pick up from", name: "Seef", detail: "Seef Mall" });
+    });
+
+    // The menu header's chip is hidden while a customer has an order in progress, so this card is
+    // the one way to change branch that is always there before paying.
+    it("wires the payment page's card to the same voluntary picker the menu header opens", () => {
         writeChosenBranch(BRANCHES[1]);
         const branchSwitch = createBranchSwitch();
-        renderModals({}, {}, { availableBranches: BRANCHES, branchSwitch });
+        renderModals({}, { paymentPageOpen: true }, { availableBranches: BRANCHES, branchSwitch });
 
-        expect(mockCartPopup).toHaveBeenLastCalledWith(expect.objectContaining({
-            pickupBranch: BRANCHES[1],
-            onChangeBranch: branchSwitch.openPicker,
-        }));
+        expect(lastPaymentPage().onChangeBranch).toBe(branchSwitch.openPicker);
     });
 
     // The stored copy is frozen at the moment of choice; the list is what the server says now.
     it("takes the branch from the fresh list, not the copy stored when it was chosen", () => {
         writeChosenBranch({ ...BRANCHES[1], address: null, branchNameAr: null });
-        renderModals({}, {}, { availableBranches: BRANCHES });
+        renderModals({}, { paymentPageOpen: true }, { availableBranches: BRANCHES });
 
-        expect(mockCartPopup).toHaveBeenLastCalledWith(expect.objectContaining({ pickupBranch: BRANCHES[1] }));
+        expect(lastPaymentPage().fulfilment).toEqual(expect.objectContaining({ name: "Seef", detail: "Seef Mall" }));
     });
 
-    it("passes no branch when the chosen one is not in the list", () => {
+    it("names no branch when the chosen one is not in the list", () => {
         writeChosenBranch({ ...BRANCHES[0], id: "b-gone" });
-        renderModals({}, {}, { availableBranches: BRANCHES });
+        renderModals({}, { paymentPageOpen: true }, { availableBranches: BRANCHES });
 
-        expect(mockCartPopup).toHaveBeenLastCalledWith(expect.objectContaining({ pickupBranch: null }));
+        expect(lastPaymentPage().fulfilment).toEqual(expect.objectContaining({ name: "", detail: "" }));
     });
 });
 
@@ -718,8 +859,8 @@ describe("HomePageModals — a retried delivery payment", () => {
         });
         renderModals({}, { orderType: "Delivery", pendingDeliveryOrder: PENDING_ORDER });
 
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
-        await act(async () => { capturedOnConfirm()(ADDRESS, AVAILABLE, "CARD"); });
+        await payDelivery("CARD");
+        await payDelivery("CARD");
 
         await waitFor(() => expect(mockPay).toHaveBeenCalledTimes(2));
         const keys = mockPay.mock.calls.map(
@@ -930,3 +1071,220 @@ describe("HomePageModals — the Keeta choice event", () => {
     });
 });
 
+/**
+ * The PC item dialog is for customers only: admin staff and the kiosk keep the phone-shaped popups
+ * at any width, because their screen sizes are unknown. This file is where that is decided, for
+ * every popup at once, through the DesktopLayoutAllowedContext provider.
+ */
+describe("HomePageModals — PC item popups everywhere but the kiosk", () => {
+    const BEVERAGES: Group = {
+        name: "Water",
+        items: [{
+            id: 50, name: "Water", category: "Beverages", size: "", price: 0.2, available: true,
+            is_best_seller: false, photo: "", description: "",
+        }],
+    };
+
+    function renderGenericPopup(modalsOverrides: Record<string, unknown>): RenderResult {
+        return renderModals(
+            {
+                cartOpen: false,
+                genericPopupOpen: true,
+                popupGroup: BEVERAGES,
+                setGenericPopupOpen: jest.fn(),
+                setPopupGroup: jest.fn(),
+                handleAddToCart: jest.fn(),
+            },
+            { generalCrossSellItems: [] },
+            { beverages: [BEVERAGES], ...modalsOverrides },
+        );
+    }
+
+    beforeEach(() => {
+        // The generic popup's mount effect bootstraps the TikTok pixel through a <script> tag
+        // jsdom does not have; a seeded window.ttq skips that branch.
+        window.ttq = { track: jest.fn() };
+        stubMatchMedia(true);
+    });
+
+    afterEach(() => {
+        clearMatchMedia();
+    });
+
+    it("renders the PC dialog for a customer on a wide screen", () => {
+        renderGenericPopup({ isAdmin: false, isKiosk: false });
+
+        expect(screen.getByTestId("item-popup-dialog")).toBeTruthy();
+    });
+
+    it("keeps the phone popup on the kiosk at the same width", () => {
+        renderGenericPopup({ isKiosk: true });
+
+        expect(screen.getByRole("button", { name: /^Add ·/ })).toBeTruthy();
+        expect(screen.queryByTestId("item-popup-dialog")).toBeNull();
+    });
+
+    it("renders the PC dialog for admin staff on a wide screen too", () => {
+        renderGenericPopup({ isAdmin: true });
+
+        expect(screen.getByTestId("item-popup-dialog")).toBeTruthy();
+    });
+});
+
+// Owner, 19 Oct 2026: after the cart (and a guest's sign-in), a pickup order is paid on the
+// payment page, which useCheckout opens.
+describe("HomePageModals — the pickup payment page", () => {
+    beforeEach(() => {
+        mockPaymentPage.mockClear();
+    });
+
+    it("stays shut until useCheckout opens it", () => {
+        renderModals({}, { paymentPageOpen: false });
+
+        expect(mockPaymentPage).not.toHaveBeenCalled();
+    });
+
+    it("pays the order's tenders through useCheckout and hands over the card and Apple Pay checkouts", () => {
+        const payWithTender = jest.fn<void, [string]>();
+        const applePay = { available: true, busy: false, start: jest.fn() };
+        // The whole hook result: HomePageModals also mounts the card drawer from it.
+        const cardPayment = {
+            available: true, busy: false, start: jest.fn(), drawerOpen: false, closeDrawer: jest.fn(),
+            step: "idle", fieldErrors: {}, error: null, clearError: jest.fn(), notice: null,
+            submit: jest.fn(), retryWithNewSession: jest.fn(), fieldContainerRef: jest.fn(),
+        };
+        renderModals({}, { paymentPageOpen: true, payWithTender }, { applePay, cardPayment });
+
+        const page = lastPaymentPage();
+        if (page.payment.kind !== "pickup") throw new Error("not the pickup payment page");
+        expect(page.payment.applePay).toBe(applePay);
+        expect(page.payment.cardPayment).toBe(cardPayment);
+        expect(page.fulfilment).toEqual(expect.objectContaining({ title: "Pick up from" }));
+        page.payment.onPayWithTender("BenefitPay");
+        expect(payWithTender).toHaveBeenCalledWith("BenefitPay");
+    });
+
+    it("goes back to the cart", () => {
+        const setCartOpen = jest.fn();
+        const setPaymentPageOpen = jest.fn();
+        renderModals({ setCartOpen, cartOpen: false }, { paymentPageOpen: true, setPaymentPageOpen });
+
+        act(() => lastPaymentPage().onBack());
+
+        expect(setPaymentPageOpen).toHaveBeenCalledWith(false);
+        expect(setCartOpen).toHaveBeenCalledWith(true);
+    });
+});
+
+// The cart is already empty while the QR is up, so closing it is all it takes for the page to look
+// idle; the confirm that follows can take half a minute before /payment_result opens.
+describe("HomePageModals — the BenefitPay QR closing", () => {
+    const SESSION = { reference: "wallet-ref-1" } as BenefitPaySession;
+
+    function lastDialog(): BenefitPayDialogProps {
+        const calls = mockBenefitPayDialog.mock.calls;
+        return calls[calls.length - 1][0] as BenefitPayDialogProps;
+    }
+
+    beforeEach(() => {
+        clearPageLeaving();
+        mockBenefitPayDialog.mockClear();
+        mockLocationAssign.mockClear();
+        mockConfirmBenefitPay.mockResolvedValue("Paid");
+    });
+
+    it("marks the page as leaving before it clears the session, then opens the result page", async () => {
+        let leavingWhenCleared = false;
+        const setWalletSession = jest.fn(() => {
+            leavingWhenCleared = isPageLeaving();
+        });
+        renderModals({}, { walletSession: SESSION, setWalletSession });
+
+        act(() => lastDialog().onFinished(true));
+
+        expect(leavingWhenCleared).toBe(true);
+        expect(setWalletSession).toHaveBeenCalledWith(null);
+        await waitFor(() =>
+            expect(mockLocationAssign).toHaveBeenCalledWith("/payment_result?ref=wallet-ref-1"));
+        expect(mockConfirmBenefitPay).toHaveBeenCalledWith("wallet-ref-1");
+    });
+
+    it("leaves the page unmarked when the customer closes the QR without finishing", () => {
+        const setWalletSession = jest.fn();
+        renderModals({}, { walletSession: SESSION, setWalletSession });
+
+        act(() => lastDialog().onFinished(false));
+
+        expect(setWalletSession).toHaveBeenCalledWith(null);
+        expect(isPageLeaving()).toBe(false);
+        expect(mockConfirmBenefitPay).not.toHaveBeenCalled();
+    });
+});
+
+describe("HomePageModals — the generic popup's snapshot category", () => {
+    const WRAPS: PublicMenuCategory = {
+        id: 9, name: "Wraps", name_ar: "لفائف", built_in: false, sizes: "SML", removable_shown: true,
+    };
+    const SIDES: PublicMenuCategory = {
+        id: 6, name: "Sides", name_ar: null, built_in: true, sizes: "ONE", removable_shown: false,
+    };
+
+    // An S/M/L group: the popup shows its size switch only when it was handed a custom category,
+    // so the switch is how this file sees which entry (or null) the popup received.
+    function wrapGroup(category: string): Group {
+        const row = (id: number, size: string, price: number): Group["items"][number] => ({
+            id, name: "Chicken Wrap", category, available: true, is_best_seller: false,
+            photo: "", price, size, description: "",
+        });
+        return { name: "Chicken Wrap", items: [row(1, "S", 2), row(2, "M", 3)] };
+    }
+
+    function renderGenericPopup(group: Group, categories: PublicMenuCategory[] | null): RenderResult {
+        return renderModals(
+            {
+                cartOpen: false,
+                genericPopupOpen: true,
+                popupGroup: group,
+                setGenericPopupOpen: jest.fn(),
+                setPopupGroup: jest.fn(),
+                handleAddToCart: jest.fn(),
+            },
+            { generalCrossSellItems: [] },
+            { categories },
+        );
+    }
+
+    function sizeSwitchShown(): boolean {
+        return screen.queryByRole("button", { name: "M" }) !== null;
+    }
+
+    beforeEach(() => {
+        // The generic popup's mount effect bootstraps the TikTok pixel through a <script> tag
+        // jsdom does not have; a seeded window.ttq skips that branch.
+        window.ttq = { track: jest.fn() };
+    });
+
+    it("hands the popup the snapshot entry named like the group's category", () => {
+        renderGenericPopup(wrapGroup("Wraps"), [SIDES, WRAPS]);
+
+        expect(sizeSwitchShown()).toBe(true);
+    });
+
+    it("hands it a built-in entry, which changes nothing", () => {
+        renderGenericPopup(wrapGroup("Sides"), [SIDES, WRAPS]);
+
+        expect(sizeSwitchShown()).toBe(false);
+    });
+
+    it("hands it null when the snapshot does not list the category", () => {
+        renderGenericPopup(wrapGroup("Bowls"), [SIDES, WRAPS]);
+
+        expect(sizeSwitchShown()).toBe(false);
+    });
+
+    it("hands it null when the snapshot has no categories", () => {
+        renderGenericPopup(wrapGroup("Wraps"), null);
+
+        expect(sizeSwitchShown()).toBe(false);
+    });
+});

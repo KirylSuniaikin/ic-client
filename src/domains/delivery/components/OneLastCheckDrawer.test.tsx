@@ -1,9 +1,12 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import i18n from "../../../shared/i18n";
 import { OneLastCheckDrawer } from "./OneLastCheckDrawer";
+import { clearMatchMedia, stubMatchMedia } from "../../../shared/hooks/stubMatchMedia.testutil";
+import { sheetHandleCount } from "../../../shared/components/sheetHandle.testutil";
+import { emotionRulesFor } from "../../management/couriers/components/emotionRules.testutil";
 import type { CustomerAddress } from "../types";
 import type { CartItem } from "../../menu/types";
 
@@ -53,6 +56,21 @@ describe("OneLastCheckDrawer", () => {
 
         expect(onConfirm).toHaveBeenCalledTimes(1);
         expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the method it was given", () => {
+        renderSheet();
+
+        expect(screen.getByText("Paying with")).toBeTruthy();
+        expect(screen.getByText("Card")).toBeTruthy();
+    });
+
+    // Owner, 19 Oct 2026: the delivery checkout picks its method on the payment page after this sheet.
+    it("leaves the method out when none is chosen yet", () => {
+        renderSheet({ paymentLabel: undefined });
+
+        expect(screen.queryByText("Paying with")).toBeNull();
+        expect(screen.getByRole("button", { name: /looks good/i })).toBeTruthy();
     });
 
     /** Confirming with no address would send an unroutable order to a paid checkout. */
@@ -129,5 +147,41 @@ describe("OneLastCheckDrawer", () => {
         renderSheet({ paymentLabel: "Benefit" });
 
         expect(screen.getByText("Benefit")).toBeTruthy();
+    });
+});
+
+describe("OneLastCheckDrawer on PC", () => {
+    afterEach(() => {
+        clearMatchMedia();
+    });
+
+    it("is a centred 520px dialog with no handle whose Looks good still confirms", () => {
+        stubMatchMedia(true);
+        const { onConfirm } = renderSheet();
+
+        const paper = document.querySelector(".MuiDialog-paper");
+        expect(paper).toBeTruthy();
+        expect(document.querySelector(".MuiDrawer-root")).toBeNull();
+        expect(emotionRulesFor(paper as Element)).toContain("width:min(520px, 92vw)");
+        expect(sheetHandleCount(paper as Element)).toBe(0);
+
+        fireEvent.click(screen.getByRole("button", { name: /looks good/i }));
+        expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows a Close button, since a centred dialog has no swipe to dismiss it", () => {
+        stubMatchMedia(true);
+        const { onClose } = renderSheet();
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the phone sheet free of a Close button", () => {
+        stubMatchMedia(false);
+        renderSheet();
+
+        expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     });
 });

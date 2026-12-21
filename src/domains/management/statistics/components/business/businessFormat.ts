@@ -1,4 +1,5 @@
 import type { ChannelField, ExpenseBlock, KpiTag, PnlClass } from "../../types";
+import type { WriteOffReasonGroup } from "../../../writeoffs/types";
 import { normalizeDecimal } from "../../../../../shared/utils/decimalUtils";
 import { PreResponseNetworkError } from "../../../../../shared/api/client";
 
@@ -111,3 +112,13 @@ export const KPI_TAG_LABELS: Record<KpiTag, string> = {
 
 export const PNL_CLASSES = Object.keys(PNL_CLASS_LABELS) as PnlClass[];
 export const KPI_TAGS = Object.keys(KPI_TAG_LABELS) as KpiTag[];
+
+/** Display names for the P&L placement of each write-off reason group (brief decision 2). */
+export const WRITE_OFF_GROUP_LABELS: Record<WriteOffReasonGroup, string> = {
+    WASTE: "Waste",
+    STAFF_MEALS: "Staff meals",
+    COMPS_MARKETING: "Comps / marketing",
+    OWNER_WITHDRAWAL_IN_KIND: "Owner withdrawals in kind",
+};
+// Object.keys is typed string[]; the keys are exactly the Record's, so the cast only narrows it back.
+export const WRITE_OFF_GROUPS = Object.keys(WRITE_OFF_GROUP_LABELS) as WriteOffReasonGroup[];

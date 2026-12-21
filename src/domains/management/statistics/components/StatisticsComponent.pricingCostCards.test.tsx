@@ -19,6 +19,7 @@ jest.mock("./tabs/DeliveryTab", () => ({ DeliveryTab: () => null }));
 jest.mock("./PrepPlanTable", () => ({ __esModule: true, default: () => null }));
 jest.mock("./DoughUsageTable", () => ({ DoughUsageTable: () => null }));
 jest.mock("../../consumption/components/ConsumptionStatistics", () => ({ ConsumptionStatistics: () => null }));
+jest.mock("../../consumption/components/VendorSpendCard", () => ({ VendorSpendCard: () => null }));
 jest.mock("./VatReportCard", () => ({ VatReportCard: () => null }));
 // ProductsTable is stubbed, but keeps the props it was given so a test can play the part of a
 // successful inline save through its onSettingsSaved callback.
@@ -42,10 +43,11 @@ jest.mock("../../../../shared/api/public");
 
 import { fetchStatistics } from "../../../../shared/api/public";
 import {
-    getBusinessStats, getComponentCosts, getMenuCostCards, updateComponentCost
+    fetchDoughUsage, getBusinessBranchMonths, getBusinessStats, getComponentCosts, getMenuCostCards, updateComponentCost
 } from "../../../../shared/api/management";
 
 const mockFetchStatistics = jest.mocked(fetchStatistics);
+const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
 const mockCostCards = jest.mocked(getMenuCostCards);
 const mockComponents = jest.mocked(getComponentCosts);
 const mockBusinessStats = jest.mocked(getBusinessStats);
@@ -91,6 +93,7 @@ const emptyBusinessStats: BusinessStatsResponse = {
     kpi: [],
     costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
     notices: [],
+    writeOffs: { months: [], total: 0, uncostedLines: 0, importedLines: 0, topItems: [], byStaff: [] },
 };
 
 const oregano: ComponentCost = {
@@ -108,35 +111,41 @@ function renderAs(role: StaffRoles): ReturnType<typeof render> {
 }
 
 async function switchTab(name: string): Promise<void> {
-    await userEvent.click(screen.getByRole("button", { name }));
+    await userEvent.click(screen.getByRole("tab", { name }));
 }
 
 describe("StatisticsComponent — Pricing cost-card data wiring", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFetchStatistics.mockResolvedValue(emptyStats);
+        mockFetchDoughUsage.mockResolvedValue([]);
         mockCostCards.mockResolvedValue({
             cards: [], menuItemsWithoutRecipe: [],
             costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
         });
         mockComponents.mockResolvedValue([]);
         mockBusinessStats.mockResolvedValue(emptyBusinessStats);
+        jest.mocked(getBusinessBranchMonths).mockResolvedValue({
+            months: [], previousMonth: "2026-01", branches: [], allTime: {orders: 0, grossRevenue: 0, since: null},
+        });
     });
 
     // task-spec.md §4 item 10: fires only when Pricing is active AND the viewer is MANAGER+.
     describe("cost-card fetch gate", () => {
-        it("does not fetch cost cards for a MANAGER on the default Performance tab", async () => {
-            renderAs(StaffRoles.MANAGER);
+        // MANAGER and SUPER_MANAGER only get the Performance tab, so they can never reach the cost cards.
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("offers a %s no Pricing tab and fetches no cost cards", async (role) => {
+            renderAs(role);
 
             // useStatistics' own mount fetch is a timing proxy: once it has resolved, any other
             // mount-time effect (including a wrongly-gated useCostCards) would have fired too.
             await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            expect(screen.queryByRole("tab", { name: "Pricing" })).toBeNull();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
 
-        it("fetches cost cards for a MANAGER once the Pricing tab is opened", async () => {
-            renderAs(StaffRoles.MANAGER);
+        it("fetches cost cards for an OWNER once the Pricing tab is opened", async () => {
+            renderAs(StaffRoles.OWNER);
             await switchTab("Pricing");
 
             await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(1));
@@ -147,16 +156,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.COOK);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
-            expect(mockCostCards).not.toHaveBeenCalled();
-            expect(mockComponents).not.toHaveBeenCalled();
-        });
-
-        it("never fetches cost cards for a SUPERVISOR, even after switching to the Pricing tab", async () => {
-            renderAs(StaffRoles.SUPERVISOR);
-            await switchTab("Pricing");
-
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
@@ -165,7 +167,9 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             renderAs(StaffRoles.REVIEWER);
             await switchTab("Pricing");
 
-            await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
+            // get_statistics is MANAGER-and-up, so the settle point is the dough-usage fetch.
+            await waitFor(() => expect(mockFetchDoughUsage).toHaveBeenCalled());
+            expect(mockFetchStatistics).not.toHaveBeenCalled();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
         });
@@ -191,41 +195,26 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             });
         });
 
+        it("does not load the Business Stats report until the Analytics tab is opened", async () => {
+            renderAs(StaffRoles.OWNER);
+            await saveOreganoCost();
+            await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
+
+            expect(mockBusinessStats).not.toHaveBeenCalled();
+        });
+
         it("refreshes the Business Stats report when an OWNER saves a component cost", async () => {
             renderAs(StaffRoles.OWNER);
-            // businessStats fetches unconditionally on mount (see useBusinessStats) — wait for
-            // that call to settle and clear it, so the assertion below is only about the save.
+            // The report loads when a Business section that reads it is first opened -- wait for that call to
+            // settle and clear it, so the assertion below is only about the save.
+            await switchTab("Analytics");
+            await userEvent.click(screen.getByRole("button", { name: "Profit & loss" }));
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
             mockBusinessStats.mockClear();
 
             await saveOreganoCost();
 
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
-        });
-
-        it("does not refresh the Business Stats report when a MANAGER saves a component cost", async () => {
-            renderAs(StaffRoles.MANAGER);
-            await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
-            mockBusinessStats.mockClear();
-
-            await saveOreganoCost();
-            // Prove the save actually completed (useCostCards refetches components once the write
-            // resolves) before asserting the absence of a refresh call — otherwise "not called"
-            // could just mean "too early".
-            await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
-
-            expect(mockBusinessStats).not.toHaveBeenCalled();
-        });
-
-        it("does not refresh the Business Stats report when a SUPER_MANAGER saves a component cost", async () => {
-            renderAs(StaffRoles.SUPER_MANAGER);
-            await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
-            mockBusinessStats.mockClear();
-
-            await saveOreganoCost();
-            await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
-
-            expect(mockBusinessStats).not.toHaveBeenCalled();
         });
     });
 
@@ -234,7 +223,11 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
     describe("product unit change refresh", () => {
         async function openPricing(role: StaffRoles): Promise<void> {
             renderAs(role);
-            await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
+            if (role === StaffRoles.OWNER) {
+                await switchTab("Analytics");
+                await userEvent.click(screen.getByRole("button", { name: "Profit & loss" }));
+                await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
+            }
             await switchTab("Pricing");
             await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(1));
             mockBusinessStats.mockClear();
@@ -252,15 +245,6 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
             await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(2));
             expect(mockComponents).toHaveBeenCalledTimes(2);
             await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
-        });
-
-        it("refetches the cost cards but not the Business Stats report when a MANAGER saves a unit", async () => {
-            await openPricing(StaffRoles.MANAGER);
-
-            saveProductSettings({ unit: "PIECES" });
-
-            await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(2));
-            expect(mockBusinessStats).not.toHaveBeenCalled();
         });
 
         it("leaves the cost cards alone when a save changed no unit", async () => {

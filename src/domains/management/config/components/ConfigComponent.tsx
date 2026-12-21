@@ -1,27 +1,34 @@
 import { logger } from "../../../../shared/utils/logger";
-import React, {useEffect, useState} from "react";
-import {Box, Typography, Switch, Button, ToggleButton, ToggleButtonGroup, Dialog, DialogTitle, DialogContent, DialogActions, Divider} from "@mui/material";
+import React, {useCallback, useEffect, useRef, useState} from "react";
+import {Box, Typography, Switch, Button, Dialog, DialogTitle, DialogContent, DialogActions, Divider} from "@mui/material";
 import {StompSubscription} from "@stomp/stompjs";
 import { LoadingIndicator } from "../../../../shared/components/LoadingIndicator";
 import {fetchBaseAppInfo, updateAvailability} from "../../../../shared/api/public";
-import {connectSocket, socket} from "../../../../shared/api/socket";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
+import {SectionTabs} from "../../_shared/components/SectionTabs";
 import type { MenuItem } from "../../../menu/types";
 import type { AvailabilityChange } from "../../../order/types";
-import {isDoughAlert} from "../../dough/types";
 import type {DoughInventory, DoughType} from "../../dough/types";
 import {getDoughInventory} from "../../../../shared/api/management";
 import DoughSection from "../../dough/components/DoughSection";
-import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import ScheduleView from "./ScheduleView";
 import DeliverySwitch from "./DeliverySwitch";
+import DoughWidgetSwitch from "./DoughWidgetSwitch";
+import StationsSwitch from "./StationsSwitch";
 import DeliveryZonesSection from "./DeliveryZonesSection";
 import PenaltiesView from "./PenaltiesView";
 import PayrollView from "./PayrollView";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
 import type {IBranch} from "../../inventory/types";
+import {useTranslation} from "react-i18next";
+import {describeError} from "../../_shared/utils/requestText";
+import {useModifierAvailability} from "../hooks/useModifierAvailability";
+import type {ModifierNotice} from "../modifierAvailabilityTypes";
+import {ModifiersAvailabilitySection, countModifierRows} from "./ModifiersAvailabilitySection";
+import {FoldableCard} from "../../_shared/components/FoldableCard";
+import {ModifierSaveNotices} from "./ModifierSaveNotices";
 
 interface ConfigComponentProps {
     isOpen: boolean;
@@ -63,14 +70,26 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     // and must stay disabled by zone work, but the branch-switch guard must NOT ignore it -- a
     // half-drawn polygon is the most expensive thing on this screen to lose.
     const [zonesDirty, setZonesDirty] = useState(false);
-    const isSaveDisabled = changes.length === 0 && !inventoryDirty;
-    const hasUnsavedChanges = changes.length > 0 || inventoryDirty || zonesDirty;
+    const loadSequence = useRef(0);
+    const {t} = useTranslation("menuAdmin");
+    // Modifier state lives here, not in its section: the whole screen is swapped for the loading indicator
+    // on a branch switch, and staged modifier changes must survive that (the data is global).
+    const modifiers = useModifierAvailability();
+    const [isSaving, setIsSaving] = useState(false);
+    const [saveNotices, setSaveNotices] = useState<ModifierNotice[]>([]);
+    // No count until the lists have loaded, and none after a failed load: a false "(0)" would read as "nothing to switch".
+    const modifierRowCount = modifiers.loaded && modifiers.loadError === null ? countModifierRows(modifiers) : undefined;
+    const isSaveDisabled = (changes.length === 0 && !inventoryDirty && !modifiers.dirty) || isSaving;
+    const hasUnsavedChanges = changes.length > 0 || inventoryDirty || modifiers.dirty || zonesDirty;
     // "Schedule" and "Delivery" are only available to MANAGER and city-level roles. Delivery
     // shares the gate rather than having one of its own: every control on it calls
     // /api/management/delivery/**, which requires exactly those roles server-side, so a
     // separate rule here could only ever be wrong in one direction.
+    // A WORKSTATION is a kitchen tablet fixed to its own branch: availability only, no tab strip
+    // and no picker, whatever the branch scope would otherwise allow.
+    const isWorkstation = role === StaffRoles.WORKSTATION;
     const showScheduleToggle =
-        role === StaffRoles.MANAGER || hasCityAccess(role);
+        !isWorkstation && (role === StaffRoles.MANAGER || hasCityAccess(role));
     const [activeTab, setActiveTab] = useState<ConfigTab>("Menu");
     const [doughAvailability, setDoughAvailability] = useState<DoughAvailability>({
         S: true,
@@ -79,8 +98,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         "Brick dough": true
     });
 
-    useEffect(() => {
-        async function load(): Promise<void> {
+    const loadMenu = useCallback(
+        async (): Promise<void> => {
+            const sequence = ++loadSequence.current;
             setIsLoading(true);
             try {
                 // Read availability for the SAME branch we write to, so the switch states
@@ -89,6 +109,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                     fetchBaseAppInfo(null, scopedBranch.id),
                     getDoughInventory(scopedBranch.id),
                 ]);
+                // Only the latest load applies its answer: a slower answer for the branch the user has left
+                // must not overwrite the one that came after it.
+                if (sequence !== loadSequence.current) return;
 
                 function groupItemsByName(data: MenuItem[]): MenuGroup[] {
                     const map = new Map<string, MenuGroup>();
@@ -157,12 +180,15 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
             } catch (e) {
                 logger.error("Error loading menu info", e);
             } finally {
-                setIsLoading(false);
+                if (sequence === loadSequence.current) setIsLoading(false);
             }
-        }
+        },
+        [scopedBranch.id]
+    );
 
-        void load();
-    }, [scopedBranch.id]);
+    useEffect(() => {
+        void loadMenu();
+    }, [loadMenu]);
 
     // useEffect(() => {
     //     const branchId = selectedBranch.id;
@@ -188,6 +214,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     // }, [selectedBranch.id]);
 
     const handleToggleGroup = (name: string): void => {
+        setSaveNotices([]);
         setGroups(prevGroups => {
             const newGroups = prevGroups.map(group =>
                 group.name === name ? {...group, enabled: !group.enabled} : group
@@ -210,6 +237,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     };
 
     const handleToggleDough = (size: string): void => {
+        setSaveNotices([]);
         setDoughAvailability(prev => {
             const newStatus = !prev[size];
 
@@ -234,20 +262,63 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         setInventoryDirty(true);
     };
 
-    const handleSave = (): void => {
-        // ConfigChange[] is passed as AvailabilityChange[] — the backend accepts both shapes
-        // The types differ because the API was designed before this change tracking was introduced
-        updateAvailability(
-            changes as unknown as AvailabilityChange[],
-            scopedBranch.id,
-            inventoryDirty ? inventoryBuffer : undefined
-        ).then(() => {
-            setOriginalGroups(groups);
-            setOriginalDough(doughAvailability);
-            setChanges([]);
-            setInventoryDirty(false);
-            onClose();
-        });
+    const saveItems = async (): Promise<ModifierNotice | null> => {
+        if (changes.length === 0 && !inventoryDirty) return null;
+        try {
+            // ConfigChange[] is passed as AvailabilityChange[] — the backend accepts both shapes
+            // The types differ because the API was designed before this change tracking was introduced
+            await updateAvailability(
+                changes as unknown as AvailabilityChange[],
+                scopedBranch.id,
+                inventoryDirty ? inventoryBuffer : undefined
+            );
+        } catch (error) {
+            return {
+                id: "items",
+                severity: "error",
+                text: t("modifierAvailability.itemsSaveFailed", {error: describeError(error, t("common.requestFailed"))}),
+            };
+        }
+        setOriginalGroups(groups);
+        setOriginalDough(doughAvailability);
+        setChanges([]);
+        setInventoryDirty(false);
+        return null;
+    };
+
+    // Items first, then the modifiers; the screen closes only when every step was clean. A failed item
+    // save stops the modifiers so a half-applied Save is never reported as done.
+    const handleSave = async (): Promise<void> => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setSaveNotices([]);
+        try {
+            const itemFailure = await saveItems();
+            if (itemFailure !== null) {
+                setSaveNotices([itemFailure]);
+                return;
+            }
+            const result = await modifiers.save();
+            setSaveNotices(result.notices);
+            if (result.ok) onClose();
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleToggleExtra = (id: number): void => {
+        setSaveNotices([]);
+        modifiers.toggleExtra(id);
+    };
+
+    const handleToggleDrizzle = (id: number): void => {
+        setSaveNotices([]);
+        modifiers.toggleDrizzle(id);
+    };
+
+    const handleToggleKeetaOption = (id: number): void => {
+        setSaveNotices([]);
+        modifiers.toggleKeetaOption(id);
     };
 
     // Discard-and-switch guard: pending menu/dough edits must never silently carry across
@@ -265,6 +336,8 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         setScopedBranch(pendingBranch);
         setChanges([]);
         setInventoryDirty(false);
+        setSaveNotices([]);
+        modifiers.discard();
         // zonesDirty is not cleared here: DeliveryZonesSection abandons its draft and reloads on
         // the new branch id, and reports the resulting clean state itself. Clearing it here as
         // well would race that report and could leave the flag stuck.
@@ -281,7 +354,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         <ManagementTopBar
             title="Config"
             onBack={onClose}
-            branchSelector={canSwitch && activeTab !== "Penalties" && activeTab !== "Payroll" ? (
+            branchSelector={canSwitch && !isWorkstation && activeTab !== "Penalties" && activeTab !== "Payroll" ? (
                 <BranchSelectorComponent
                     branches={branches}
                     selectedBranch={scopedBranch}
@@ -308,48 +381,24 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
             {/* Toggle between Menu and Schedule tabs — only visible to MANAGER/city-level roles */}
             {showScheduleToggle && (
                 <Box sx={{
-                    px: 1, pt: 2, pb: 1,
+                    px: 2, pt: 1, pb: 1,
                     flexShrink: 0,
                     backgroundColor: "#fbfaf6",
                     overflowX: 'auto',
                     whiteSpace: 'nowrap'
                 }}>
-                    <ToggleButtonGroup
-                        exclusive
+                    <SectionTabs<ConfigTab>
                         value={activeTab}
-                        // MUI types ToggleButtonGroup's onChange value as `any`; the buttons only
-                        // emit a ConfigTab, so we narrow it back at this boundary.
-                        onChange={(_, v) => v && setActiveTab(v as ConfigTab)}
-                        size="small"
-                        sx={{
-                            columnGap: 1,
-                            '& .MuiToggleButtonGroup-grouped': {
-                                border: '1px solid #e0e0e0',
-                                borderRadius: 999,
-                                margin: 0,
-                                '&:not(:first-of-type)': {
-                                    marginLeft: 0,
-                                    borderLeft: '1px solid #e0e0e0',
-                                },
-                            },
-                            '& .MuiToggleButton-root': {
-                                textTransform: 'none',
-                                px: 2,
-                            },
-                            '& .MuiToggleButton-root.Mui-selected': {
-                                backgroundColor: '#E44B4C',
-                                color: '#fff',
-                                borderColor: '#E44B4C',
-                                '&:hover': {backgroundColor: '#d23c3d', borderColor: '#d23c3d'},
-                            },
-                        }}
-                    >
-                        <ToggleButton value="Menu">Menu</ToggleButton>
-                        <ToggleButton value="Schedule">Schedule</ToggleButton>
-                        <ToggleButton value="Delivery">Delivery</ToggleButton>
-                        {hasCityAccess(role) && <ToggleButton value="Penalties">Penalties</ToggleButton>}
-                        {role === StaffRoles.OWNER && <ToggleButton value="Payroll">Payroll</ToggleButton>}
-                    </ToggleButtonGroup>
+                        onChange={setActiveTab}
+                        ariaLabel="Config sections"
+                        options={[
+                            { value: "Menu", label: "Menu" },
+                            { value: "Schedule", label: "Schedule" },
+                            { value: "Delivery", label: "Delivery" },
+                            { value: "Penalties", label: "Penalties", visible: hasCityAccess(role) },
+                            { value: "Payroll", label: "Payroll", visible: role === StaffRoles.OWNER },
+                        ]}
+                    />
                 </Box>
             )}
 
@@ -383,6 +432,16 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                         branchId={scopedBranch.id}
                         deliveryEnabled={scopedBranch.deliveryEnabled}
                     />
+                    <DoughWidgetSwitch
+                        branchId={scopedBranch.id}
+                        doughWidgetEnabled={scopedBranch.doughWidgetEnabled}
+                    />
+                    {hasCityAccess(role) && (
+                        <StationsSwitch
+                            branchId={scopedBranch.id}
+                            stationsEnabled={scopedBranch.stationsEnabled}
+                        />
+                    )}
                     <DeliveryZonesSection
                         branchId={scopedBranch.id}
                         branchLatitude={scopedBranch.latitude}
@@ -435,15 +494,31 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             loading={isLoading}
                         />
 
-                        <Typography variant="h5" sx={{ mt: 2, mb: 2, fontWeight: "bold" }}>
-                            Menu Availability
-                        </Typography>
-                        {groups.map(group => (
-                            <Box key={group.name} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eee", py: 1 }}>
-                                <Typography variant="body1" sx={{ fontWeight: 500 }}>{group.name}</Typography>
-                                <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
-                            </Box>
-                        ))}
+                        <Box sx={{ mt: 2 }}>
+                            <FoldableCard title="Menu Availability" foldable defaultExpanded={false} count={groups.length} testId="config-items-fold">
+                                {groups.map(group => (
+                                    <Box key={group.name} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eee", py: 1 }}>
+                                        <Typography variant="body1" sx={{ fontWeight: 500 }}>{group.name}</Typography>
+                                        <Switch checked={group.enabled} onChange={() => handleToggleGroup(group.name)} color="primary" />
+                                    </Box>
+                                ))}
+                            </FoldableCard>
+                        </Box>
+
+                        <Box sx={{ mt: 2 }}>
+                            <FoldableCard title={t("modifierAvailability.heading")} foldable defaultExpanded={false} count={modifierRowCount} testId="config-modifiers-fold">
+                                <ModifiersAvailabilitySection
+                                    extras={modifiers.extras}
+                                    drizzles={modifiers.drizzles}
+                                    keetaGroups={modifiers.keetaGroups}
+                                    loadError={modifiers.loadError}
+                                    disabled={isSaving}
+                                    onToggleExtra={handleToggleExtra}
+                                    onToggleDrizzle={handleToggleDrizzle}
+                                    onToggleKeetaOption={handleToggleKeetaOption}
+                                />
+                            </FoldableCard>
+                        </Box>
                     </Box>
 
                     <Box
@@ -453,8 +528,9 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             borderTop: "1px solid #eee",
                         }}
                     >
+                        <ModifierSaveNotices notices={saveNotices} />
                         <Button
-                            onClick={handleSave}
+                            onClick={() => void handleSave()}
                             variant="contained"
                             fullWidth
                             disabled={isSaveDisabled}

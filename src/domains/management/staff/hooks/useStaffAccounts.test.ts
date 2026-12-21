@@ -1,17 +1,19 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
+import { createWorkstation, disconnectStaffTelegram, getStaffAdminList, hireStaff, resetStaffPassword, setStaffBranch, setStaffEnabled, updateStaffDetails, updateStaffPayroll } from "../../../../shared/api/management";
 import { StaffRoles } from "../../../auth/types";
-import type { HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
+import type { CreatedWorkstationTO, HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
 import { useStaffAccounts } from "./useStaffAccounts";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts
 jest.mock("../../../../shared/api/management");
 
 const mockGetStaffAdminList = jest.mocked(getStaffAdminList);
+const mockCreateWorkstation = jest.mocked(createWorkstation);
 const mockHireStaff = jest.mocked(hireStaff);
 const mockResetStaffPassword = jest.mocked(resetStaffPassword);
 const mockSetStaffEnabled = jest.mocked(setStaffEnabled);
+const mockDisconnectStaffTelegram = jest.mocked(disconnectStaffTelegram);
 const mockSetStaffBranch = jest.mocked(setStaffBranch);
 const mockUpdateStaffPayroll = jest.mocked(updateStaffPayroll);
 const mockUpdateStaffDetails = jest.mocked(updateStaffDetails);
@@ -134,6 +136,55 @@ describe("useStaffAccounts", () => {
         expect(result.current.staff).toEqual([makeStaff()]);
     });
 
+    it("createWorkstation() appends the server's username verbatim to the roster", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff()]);
+        const created: CreatedWorkstationTO = {
+            id: 5, username: "ws-branch3-1", fullName: null, role: StaffRoles.WORKSTATION,
+            pricePerHour: null, cprNumber: null, branchId: "branch-1", loginCode: "042195",
+        };
+        mockCreateWorkstation.mockResolvedValue(created);
+
+        const { result } = renderHook(() => useStaffAccounts("branch-1"));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.createWorkstation({ branchId: "branch-1" });
+        });
+
+        expect(mockCreateWorkstation).toHaveBeenCalledWith({ branchId: "branch-1" });
+        expect(result.current.staff[1]).toMatchObject({ id: 5, username: "ws-branch3-1", role: StaffRoles.WORKSTATION, enabled: true });
+    });
+
+    it("createWorkstation() keeps a workstation made for another branch out of this roster", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff()]);
+        mockCreateWorkstation.mockResolvedValue({
+            id: 6, username: "ws-seef-1", fullName: null, role: StaffRoles.WORKSTATION,
+            pricePerHour: null, cprNumber: null, branchId: "branch-2", loginCode: "000007",
+        });
+
+        const { result } = renderHook(() => useStaffAccounts("branch-1"));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.createWorkstation({ branchId: "branch-2" });
+        });
+
+        expect(result.current.staff).toEqual([makeStaff()]);
+    });
+
+    it("createWorkstation() propagates the rejection without mutating the list", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff()]);
+        mockCreateWorkstation.mockRejectedValue(new Error("HTTP 409"));
+
+        const { result } = renderHook(() => useStaffAccounts());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await expect(act(async () => {
+            await result.current.createWorkstation({});
+        })).rejects.toThrow("HTTP 409");
+        expect(result.current.staff).toEqual([makeStaff()]);
+    });
+
     it("refresh() re-fetches the list", async () => {
         mockGetStaffAdminList.mockResolvedValue([]);
 
@@ -188,6 +239,34 @@ describe("useStaffAccounts", () => {
             makeStaff({ enabled: false }),
             makeStaff({ id: 2, username: "sam" }),
         ]);
+    });
+
+    it("disconnectTelegram() replaces the row with the unlinked one the server returned", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff({ telegramConnected: true })]);
+        mockDisconnectStaffTelegram.mockResolvedValue(makeStaff({ telegramConnected: false }));
+
+        const { result } = renderHook(() => useStaffAccounts());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.disconnectTelegram(1);
+        });
+
+        expect(mockDisconnectStaffTelegram).toHaveBeenCalledWith(1);
+        expect(result.current.staff).toEqual([makeStaff({ telegramConnected: false })]);
+    });
+
+    it("disconnectTelegram() leaves the row linked when the request is rejected", async () => {
+        mockGetStaffAdminList.mockResolvedValue([makeStaff({ telegramConnected: true })]);
+        mockDisconnectStaffTelegram.mockRejectedValue(new Error("Response: 403"));
+
+        const { result } = renderHook(() => useStaffAccounts());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await expect(act(async () => {
+            await result.current.disconnectTelegram(1);
+        })).rejects.toThrow("Response: 403");
+        expect(result.current.staff).toEqual([makeStaff({ telegramConnected: true })]);
     });
 
     // A roster is one branch's staff, so somebody moved away must leave it -- a lingering row

@@ -2,24 +2,34 @@ import { logger } from "../../../../shared/utils/logger";
 import React, {useEffect, useState} from "react";
 import {IBranch} from "../../inventory/types";
 import {BaseShiftResponse} from "../types";
-import {getReports} from "../../../../shared/api/management";
+import {ensureMyCurrentShiftReport, getMyShiftReports, getReports} from "../../../../shared/api/management";
 import {Alert, Box, Button, Container, Dialog, Stack, Typography} from "@mui/material";
 import {LoadingIndicator} from "../../../../shared/components/LoadingIndicator";
 import {ShiftCard} from "./ShiftCard";
 import {ShiftTablePopup} from "./ShiftTablePopup";
+import type {OwnShiftScope} from "./ShiftTablePopup";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
+import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 type Props = {
     open: boolean;
     onClose: () => void;
     branch: IBranch;
+    // Set only for a COOK's personal account: own rows, no branch switching, no manager actions.
+    ownScope?: OwnShiftScope;
 }
 
-export function ShiftHomePage({ open, onClose, branch }: Props) {
+export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(branch);
     const [shiftReports, setShiftReports] = useState<BaseShiftResponse[]>([]);
+    const [hasCurrentReport, setHasCurrentReport] = useState(false);
+    const [starting, setStarting] = useState(false);
+    const [startError, setStartError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [shiftTableOpen, setShiftTableOpen] = useState<{
@@ -45,11 +55,19 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
             setLoading(true);
             setError(null);
             try{
-                const [baseShiftResponse] = await Promise.all([
-                    getReports({ branchId: scopedBranch.id.toString(), reportType: 'SHIFT_REPORT' }),
-                ]);
-                if (alive) {
-                    setShiftReports(baseShiftResponse);
+                if (ownScope) {
+                    const mine = await getMyShiftReports();
+                    if (alive) {
+                        setShiftReports(mine.map(r => ({id: r.id, title: r.title, branchNo: r.branchNo, totalHours: r.myTotalHours})));
+                        setHasCurrentReport(mine.some(r => r.current));
+                    }
+                } else {
+                    const [baseShiftResponse] = await Promise.all([
+                        getReports({ branchId: scopedBranch.id.toString(), reportType: 'SHIFT_REPORT' }),
+                    ]);
+                    if (alive) {
+                        setShiftReports(baseShiftResponse);
+                    }
                 }
             }
             catch (e: unknown) {
@@ -62,11 +80,39 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
             }
         })();
         return () => {alive = false;};
-    }, [scopedBranch]);
+    }, [scopedBranch, ownScope]);
 
     function handleCreateShiftReportClick() {
         setShiftTableOpen({open: true, mode: "new"});
     }
+
+    const reportMonth = currentReportMonth();
+    const newReportGuard = useNewReportGuard({
+        reports: shiftReports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "shift",
+        onCreate: handleCreateShiftReportClick,
+    });
+
+    async function handleStartThisMonth(): Promise<void> {
+        setStarting(true);
+        setStartError(null);
+        try {
+            const report = await ensureMyCurrentShiftReport();
+            setShiftReports(prev => upsertReport(prev, {id: report.id, title: report.title, branchNo: report.branchNo, totalHours: report.myTotalHours}));
+            setHasCurrentReport(true);
+            setShiftTableOpen({open: true, mode: "edit", shiftReportId: report.id});
+        } catch (e: unknown) {
+            setStartError(e instanceof Error ? e.message : "Failed to start this month's shifts");
+        } finally {
+            setStarting(false);
+        }
+    }
+
+    const showStartAction = ownScope !== undefined && !loading && !error && !hasCurrentReport;
 
     function handleEditClick(id: number)  {
         setShiftTableOpen({open: true, mode: "edit", shiftReportId: id});
@@ -86,26 +132,36 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
                 <ManagementTopBar
                     title="Shifts"
                     onBack={onClose}
-                    branchSelector={canSwitch ? (
+                    branchSelector={canSwitch && !ownScope ? (
                         <BranchSelectorComponent
                             branches={branches}
                             selectedBranch={scopedBranch}
                             onBranchChange={setScopedBranch}
                         />
                     ) : undefined}
-                    actions={
-                        <Button
-                            variant="contained"
-                            onClick={handleCreateShiftReportClick}
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C" }}
-                        >
-                            New Report
-                        </Button>
-                    }
+                    actions={ownScope ? undefined : (
+                        <AddButton ariaLabel="Add report" testId="add-shift-report" onClick={newReportGuard.requestCreate} />
+                    )}
                 />
 
-                <Container maxWidth="sm" sx={{ mt: 2, pb: 3 }}>
+                <Container maxWidth="sm" sx={{ mt: 2, pb: ownScope ? 3 : ADD_FAB_CLEARANCE }}>
                     {loading && <LoadingIndicator />}
+
+                    {startError && (
+                        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setStartError(null)}>{startError}</Alert>
+                    )}
+
+                    {showStartAction && (
+                        <Button
+                            variant="contained"
+                            fullWidth
+                            disabled={starting}
+                            onClick={() => { void handleStartThisMonth(); }}
+                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C", mb: 2 }}
+                        >
+                            {starting ? "Starting..." : "Start this month's shifts"}
+                        </Button>
+                    )}
 
                     {error && !loading && (
                         <Box sx={{ p: 2 }}>
@@ -139,13 +195,18 @@ export function ShiftHomePage({ open, onClose, branch }: Props) {
                         </Stack>
                     ))}
                 </Container>
+                {!ownScope && (
+                    <AddFab ariaLabel="Add report" testId="add-shift-report" onClick={newReportGuard.requestCreate} />
+                )}
             </Dialog>
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
             {shiftTableOpen.open===true &&
                 <ShiftTablePopup
                     open={shiftTableOpen.open}
                     mode={shiftTableOpen.mode}
                     shiftReportId={shiftTableOpen?.shiftReportId}
                     branch={scopedBranch}
+                    ownScope={ownScope}
                     onClose={() => setShiftTableOpen({mode: "new", open: false})}
                     onSaved={(report) => {
                         setShiftReports(prev => upsertReport(prev, report))}

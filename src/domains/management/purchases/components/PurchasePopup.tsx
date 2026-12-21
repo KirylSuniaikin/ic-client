@@ -1,6 +1,6 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useCallback, useEffect, useMemo, useState} from "react";
-import {BasePurchaseResponse} from "../types";
+import {BasePurchaseResponse, PrefilledPurchase} from "../types";
 import {getReports, getUser} from "../../../../shared/api/management";
 import {IBranch, IUser} from "../../inventory/types";
 import {
@@ -17,11 +17,16 @@ import {
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import {PurchaseCard} from "./PurchaseCard";
+import type {StaffRoles} from "../../../auth/types";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {PurchaseTablePopup} from "./PurchaseTablePopup";
 import {UnpaidInvoicesDrawer} from "./UnpaidInvoicesDrawer";
 import {useIncrementalList} from "../../../../shared/hooks/useIncrementalList";
 import {InfiniteScrollSentinel} from "../../../../shared/components/InfiniteScrollSentinel";
+import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 const BRAND = "#E44B4C";
 // MUI's warning.main (#ed6c02) at low alpha — the banner has to read as a warning without
@@ -34,13 +39,14 @@ type Props = {
     onClose: () => void;
     adminId: number;
     branch: IBranch;
+    role?: StaffRoles | null;
 };
 
 function plural(n: number, word: string): string {
     return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-export function PurchasePopup({open, onClose, adminId, branch}: Props) {
+export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
     const [purchaseReports, setPurchaseReports] = useState<BasePurchaseResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -50,6 +56,7 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
         open: boolean;
         mode: "new" | "edit";
         purchaseId?: number;
+        prefill?: PrefilledPurchase;
     }>({open: false, mode: "new"});
 
     // Windows the loaded list; the outstanding banner and the report count below still read the
@@ -114,9 +121,21 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
         );
     }, [purchaseReports]);
 
+    // "Add" opens a new, empty report; invoices (by photo or by hand) are added inside it.
     function handleCreatePurchaseClick() {
         setPurchasePopup({open: true, mode: "new"});
     }
+
+    const reportMonth = currentReportMonth();
+    const newReportGuard = useNewReportGuard({
+        reports: purchaseReports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "purchase",
+        onCreate: handleCreatePurchaseClick,
+    });
 
     function handleEditClick(purchaseId: number) {
         setPurchasePopup({open: true, mode: "edit", purchaseId});
@@ -140,23 +159,14 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                 <ManagementTopBar
                     title="Purchase"
                     onBack={onClose}
-                    actions={
-                        <Button
-                            variant="contained"
-                            disableElevation
-                            onClick={handleCreatePurchaseClick}
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND }}
-                        >
-                            New Report
-                        </Button>
-                    }
+                    actions={<AddButton ariaLabel="Add report" testId="add-purchase" onClick={newReportGuard.requestCreate} />}
                 />
 
                 <Container
                     maxWidth="sm"
                     sx={{
                         pt: 2,
-                        pb: 4,
+                        pb: ADD_FAB_CLEARANCE,
                     }}
                 >
                     {error && (
@@ -166,7 +176,7 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                     )}
 
                     {/* What the whole invoice level exists to answer — "what do we still owe" — gets
-                        the top of the screen and a real number, not a chip competing with New Report
+                        the top of the screen and a real number, not a chip competing with Add
                         for space in the toolbar. Nothing is rendered at zero. */}
                     {unpaidSummary.count > 0 && (
                         <Paper
@@ -265,6 +275,8 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                                     <PurchaseCard
                                         key={r.id}
                                         report={r}
+                                        branchId={branch.id.toString()}
+                                        role={role}
                                         onEditClick={() => handleEditClick(r.id)}
                                     />
                                 ))}
@@ -273,7 +285,10 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
                         </>
                     )}
                 </Container>
+                <AddFab ariaLabel="Add report" testId="add-purchase" onClick={newReportGuard.requestCreate} />
             </Dialog>
+
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
 
             <UnpaidInvoicesDrawer
                 open={unpaidDrawerOpen}
@@ -292,9 +307,12 @@ export function PurchasePopup({open, onClose, adminId, branch}: Props) {
 
             {purchasePopup.open && (
                 <PurchaseTablePopup
+                    key={`${purchasePopup.mode}-${purchasePopup.purchaseId ?? "new"}`}
                     open={purchasePopup.open}
                     mode={purchasePopup.mode}
                     purchaseId={purchasePopup?.purchaseId}
+                    prefill={purchasePopup.prefill}
+                    onOpenExisting={(reportId) => handleEditClick(reportId)}
                     userId={admin ? admin.id : adminId}
                     branch={branch}
                     onClose={handleCloseClick}

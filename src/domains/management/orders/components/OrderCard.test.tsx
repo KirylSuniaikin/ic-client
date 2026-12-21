@@ -1,7 +1,7 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { Order } from "../../../order/types";
 import { DeliveryApiError } from "../../../delivery/types";
 
@@ -21,7 +21,9 @@ jest.mock("../../../../shared/api/dispatcher");
 
 import * as publicApi from "../../../../shared/api/public";
 import { markHandedOverToCourier, markPartHandedOverToCourier } from "../../../../shared/api/dispatcher";
-import OrderCard from "./OrderCard";
+import OrderCard, { renderItemDetails } from "./OrderCard";
+// The edit popup EDIT now opens resolves its copy through useTranslation("orderEdit").
+import "../../../../shared/i18n";
 
 const mockMarkHandedOverToCourier = jest.mocked(markHandedOverToCourier);
 const mockMarkPartHandedOverToCourier = jest.mocked(markPartHandedOverToCourier);
@@ -93,7 +95,7 @@ describe("OrderCard — background colours", () => {
     it.each([
         ["Jahez", "rgb(255, 245, 245)"],
         ["Keeta", "rgb(205, 186, 46)"],
-        ["Talabat", "rgb(251, 170, 102)"],
+        ["Talabat", "rgb(251, 173, 142)"],
     ] as const)("keeps the %s colour", (orderType, expected) => {
         // Regression guard for cardBackgroundColor(), which replaced an inline four-deep ternary.
         const card = renderCard(makeOrder({ order_type: orderType }));
@@ -105,6 +107,57 @@ describe("OrderCard — background colours", () => {
         renderCard(makeOrder({ status: "Kitchen Phase" }));
 
         expect(screen.getByText("OVEN")).toBeTruthy();
+    });
+});
+
+/**
+ * The Talabat import writes the type in lower case ("talabat"), and its orders have no customer
+ * until the rider photo links one, which OrderMapper reports as "Failed to fetch number".
+ */
+describe("OrderCard — Talabat orders", () => {
+    // The import's spelling is not in the OrderType union, which only knows the hand-typed one.
+    const imported = { order_type: "talabat" as Order["order_type"], external_id: "90311" };
+
+    function renderHistoryCard(order: Order): void {
+        render(
+            <MemoryRouter>
+                <OrderCard order={order} onDeleteClick={jest.fn()} isHistory />
+            </MemoryRouter>
+        );
+    }
+
+    it("colours an imported order with the Talabat colour", () => {
+        expect(backgroundOf(renderCard(makeOrder(imported)))).toBe("rgb(251, 173, 142)");
+    });
+
+    it("shows the customer and number once the order is linked", () => {
+        renderHistoryCard(makeOrder({ ...imported, customer_name: "Ahmed", phone_number: "97333123456" }));
+
+        expect(screen.getByText("Customer Info:")).toBeTruthy();
+        expect(screen.getByText(/Ahmed \(97333123456\)/)).toBeTruthy();
+    });
+
+    it("shows no customer line while the order is not linked", () => {
+        renderHistoryCard(makeOrder({
+            ...imported,
+            customer_name: "Unknown customer",
+            phone_number: "Failed to fetch number",
+        }));
+
+        expect(screen.queryByText("Customer Info:")).toBeNull();
+        expect(screen.queryByText(/Failed to fetch number/)).toBeNull();
+    });
+
+    it("still says when another order has no customer", () => {
+        renderHistoryCard(makeOrder({ customer_name: "Unknown customer", phone_number: "Failed to fetch number" }));
+
+        expect(screen.getByText(/Failed to fetch number/)).toBeTruthy();
+    });
+
+    it("offers no EDIT on an imported order, like other aggregator orders", () => {
+        renderHistoryCard(makeOrder(imported));
+
+        expect(screen.queryByRole("button", { name: "EDIT" })).toBeNull();
     });
 });
 
@@ -735,5 +788,119 @@ describe("OrderCard — split order names the rider (T7)", () => {
 
         expect(await screen.findByText(/Hand-over failed\. Response: 500/)).toBeTruthy();
         expect(onPartHandOverConflict).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * ORDER_EDIT_POPUP_SPEC.md §4.1: EDIT edits the order in place, in a popup over the board. It no
+ * longer copies the order into localStorage and no longer navigates to the /menu edit mode.
+ */
+describe("OrderCard — EDIT", () => {
+    beforeEach(() => {
+        localStorage.clear();
+        jest.mocked(publicApi.fetchBaseAppInfo).mockReset();
+        jest.mocked(publicApi.fetchBaseAppInfo).mockResolvedValue({
+            menu: [], extraIngr: [], toppings: [], isSDoughAvailable: false, userInfo: null,
+        });
+    });
+
+    it("opens the edit popup over the board instead of navigating to the menu", async () => {
+        render(
+            <MemoryRouter initialEntries={["/admin/"]}>
+                <Routes>
+                    <Route path="/admin/" element={<OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />} />
+                    <Route path="/menu" element={<div>MENU PAGE</div>} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "EDIT" }));
+
+        expect(await screen.findByText("Edit order #4821")).toBeTruthy();
+        expect(screen.queryByText("MENU PAGE")).toBeNull();
+        expect(localStorage.getItem("orderToEdit")).toBeNull();
+        await waitFor(() => expect(publicApi.fetchBaseAppInfo).toHaveBeenCalledWith(null, "branch-1"));
+    });
+
+    it("closes the popup with its close button", async () => {
+        renderCard(makeOrder());
+        fireEvent.click(screen.getByRole("button", { name: "EDIT" }));
+        await waitFor(() => expect(publicApi.fetchBaseAppInfo).toHaveBeenCalled());
+
+        fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+
+        await waitFor(() => expect(screen.queryByText("Edit order #4821")).toBeNull());
+    });
+});
+
+// The ticket order is the kitchen's and stays fixed; a custom category is simply unknown to it.
+describe("OrderCard — a line of an owner-created category", () => {
+    function line(name: string, category: string): Order["items"][number] {
+        return { name, category, size: "", quantity: 1, amount: 1, description: "" };
+    }
+
+    it("renders a Wraps line after the built-in lines", () => {
+        renderCard(makeOrder({
+            items: [
+                line("Chicken Wrap", "Wraps"),
+                line("Water", "Beverages"),
+                line("Pepperoni", "Pizzas"),
+            ],
+        }));
+
+        const names = screen.getAllByText(/^(Chicken Wrap|Water|Pepperoni)$/).map(element => element.textContent);
+        expect(names).toEqual(["Pepperoni", "Water", "Chicken Wrap"]);
+    });
+});
+
+// K30: Keeta writes a combo line's own options (e.g. Gift Wrap) into that line's note.
+describe("OrderCard — the note of a Keeta combo line", () => {
+    function comboLine(overrides: Partial<Order["items"][number]> = {}): Order["items"][number] {
+        return {
+            name: "Pizza Combo",
+            category: "Combo Deals",
+            size: "",
+            quantity: 1,
+            amount: 6,
+            description: "",
+            comboItemTO: [{
+                name: "Margherita",
+                size: "Medium",
+                category: "Pizzas",
+                isThinDough: false,
+                isGarlicCrust: false,
+                description: "",
+                quantity: 1,
+            }],
+            ...overrides,
+        };
+    }
+
+    function markupOf(details: JSX.Element | null): string {
+        return render(<>{details}</>).container.innerHTML;
+    }
+
+    it("shows the combo line's note above its pick", () => {
+        renderCard(makeOrder({
+            order_type: "Keeta",
+            external_id: "756823555550101",
+            items: [comboLine({ noteTranslated: "Gift Wrap" })],
+        }));
+
+        const note = screen.getByText("+ Gift Wrap");
+        const pick = screen.getByText(/^Margherita/);
+        expect(note.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("renders a Keeta combo line with no note exactly as before", () => {
+        const item = comboLine();
+
+        expect(markupOf(renderItemDetails(item, "Keeta"))).toBe(markupOf(renderItemDetails(item)));
+    });
+
+    it("leaves a non-Keeta combo line's note off the card", () => {
+        const withNote = comboLine({ note: "Gift Wrap", description: "+ ring the bell" });
+
+        expect(markupOf(renderItemDetails(withNote, "Pick Up"))).toBe(markupOf(renderItemDetails(comboLine())));
     });
 });

@@ -4,6 +4,8 @@ export type MenuItem = {
     description: string;
     id: number;
     is_best_seller: boolean;
+    // Marketing "NEW" label. Optional: older cached payloads and test fixtures never carried it.
+    is_new?: boolean;
     name: string;
     // Arabic display variants (nullable — fall back to name/description). Display-only:
     // the canonical English `name` is what goes into the cart and the order payload, so the
@@ -73,6 +75,7 @@ export type ExtraIngr = {
     // Both are nullable columns backend-side, so pricing must treat a missing price as 0.
     size?: string | null;
     price?: number | null;
+    is_new?: boolean;
 }
 
 export type Topping = {
@@ -83,6 +86,7 @@ export type Topping = {
     name_ar?: string | null;
     // Unlike extras the drizzle catalog is not size-scoped — one row, one price.
     price?: number | null;
+    is_new?: boolean;
 }
 
 export type ComboItem = {
@@ -109,4 +113,14 @@ export type MiniPizza = {
 export type Group = {
     name: string;
     items: MenuItem[];
+}
+
+// A row of the public snapshot's `categories` list (GET /api/get_base_app_info), in the owner's order.
+export type PublicMenuCategory = {
+    id: number;
+    name: string;
+    name_ar: string | null;
+    built_in: boolean;
+    sizes: "SML" | "ONE";
+    removable_shown: boolean;
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import alertSound from '../../../../assets/audio/alert2.mp3';
-import type { Order } from '../../../order/types';
 import { logger } from '../../../../shared/utils/logger';
 
 export type UseAlertAudioResult = {
@@ -18,20 +17,22 @@ function playSafely(audio: HTMLAudioElement): void {
     });
 }
 
-export function useAlertAudio(alertOrder: Order | null, editedOrder: Order | null): UseAlertAudioResult {
+// The triggers are any object: the sound plays again each time a different one arrives. The board passes the
+// order of its alert; the Keeta intake passes the newest order waiting for Accept.
+export function useAlertAudio(alertTrigger: object | null, editedTrigger: object | null): UseAlertAudioResult {
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
     useEffect(() => { audioRef.current = new Audio(alertSound); audioRef.current.loop = true; }, []);
     useEffect(() => {
-        if (!alertOrder || !audioRef.current) return;
+        if (!alertTrigger || !audioRef.current) return;
         audioRef.current.currentTime = 0;
         playSafely(audioRef.current);
-    }, [alertOrder]);
+    }, [alertTrigger]);
     useEffect(() => {
-        if (!editedOrder || !audioRef.current) return;
+        if (!editedTrigger || !audioRef.current) return;
         audioRef.current.currentTime = 0;
         playSafely(audioRef.current);
-    }, [editedOrder]);
+    }, [editedTrigger]);
 
     const stopSound = (): void => {
         if (!audioRef.current) return;

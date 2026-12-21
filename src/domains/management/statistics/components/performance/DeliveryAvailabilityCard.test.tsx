@@ -51,47 +51,33 @@ describe("DeliveryAvailabilityCard", () => {
         // headline figure anywhere on the card.
         const headline = screen.getByTestId("no-courier-headline");
         expect(within(headline).getByText("30m")).toBeTruthy();
-        expect(within(headline).getByText(/5\.0% of open time/)).toBeTruthy();
+        expect(within(headline).getByText(/5\.0% of open/)).toBeTruthy();
         expect(screen.queryByText("1h 30m")).toBeNull();
     });
 
     it("lists every outage reason separately, including one that never occurred", () => {
         render(<DeliveryAvailabilityCard stats={stats} scope={null}/>);
 
-        const table = screen.getByTestId("outage-reason-table");
-        expect(within(table).getByText("No courier")).toBeTruthy();
-        expect(within(table).getByText("Switched off")).toBeTruthy();
-        expect(within(table).getByText("No branch coordinates")).toBeTruthy();
+        expect(within(screen.getByTestId("no-courier-headline")).getByText("No courier")).toBeTruthy();
+        expect(within(screen.getByTestId("outage-figure-DELIVERY_DISABLED")).getByText("Switched off")).toBeTruthy();
+        expect(within(screen.getByTestId("outage-figure-NO_BRANCH")).getByText("No branch coordinates")).toBeTruthy();
     });
 
-    /**
-     * OUTSIDE_RADIUS / OUTSIDE_ZONE are properties of a customer's PIN, not of a branch's open
-     * hours — nothing samples them, so a row for either would be a number nobody could source.
-     *
-     * The previous version of this asserted the absence of the words "radius" and "zone", which
-     * the component has no code path to emit: it passed whatever was rendered, and would only
-     * ever have failed on unrelated copy happening to contain those words. What it should pin is
-     * the reason set the table actually draws, which is what a new unsampleable reason would
-     * change.
-     */
+    // OUTSIDE_RADIUS / OUTSIDE_ZONE are properties of a customer's pin, not of open hours —
+    // nothing samples them, so a figure for either would be a number nobody could source.
     it("never offers a reason the sampler cannot observe", () => {
-        render(<DeliveryAvailabilityCard stats={stats} scope={null}/>);
+        const {container} = render(<DeliveryAvailabilityCard stats={stats} scope={null}/>);
 
-        const table = screen.getByTestId("outage-reason-table");
-        const reasons = within(table).getAllByRole("row")
-            .slice(1) // drop the header row
-            .map((row) => row.querySelectorAll("td")[0]?.textContent ?? "");
-
-        expect(reasons).toEqual(["No courier", "Switched off", "No branch coordinates"]);
+        const figures = Array.from(container.querySelectorAll("[data-testid^='outage-figure-']"))
+            .map((el) => el.getAttribute("data-testid"));
+        expect(figures).toEqual(["outage-figure-DELIVERY_DISABLED", "outage-figure-NO_BRANCH"]);
     });
 
     it("reports how many separate episodes a reason had, not only its total time", () => {
         render(<DeliveryAvailabilityCard stats={stats} scope={null}/>);
 
-        const table = screen.getByTestId("outage-reason-table");
-        const row = within(table).getByText("No courier").closest("tr");
-        expect(row).not.toBeNull();
-        expect(within(row as HTMLElement).getByText("3")).toBeTruthy();
+        expect(within(screen.getByTestId("no-courier-headline")).getByText("5.0% of open · 3×")).toBeTruthy();
+        expect(within(screen.getByTestId("outage-figure-DELIVERY_DISABLED")).getByText("10.0% of open · 1×")).toBeTruthy();
     });
 
     it("shows when the shortage happened, hour by hour", () => {
@@ -104,12 +90,44 @@ describe("DeliveryAvailabilityCard", () => {
     });
 
     it("distinguishes an unmeasured cell from a measured cell with no shortage", () => {
-        render(<DeliveryAvailabilityCard stats={stats} scope={null}/>);
+        // Friday 19:00 and Monday 20:00 are short, so both rows and columns stay. Monday 19:00 was
+        // observed and fine; Friday 20:00 was never observed and must read as a dash.
+        render(<DeliveryAvailabilityCard stats={{
+            ...stats,
+            byHour: [
+                {dayOfWeek: 5, hour: 19, noCourierSeconds: 1200, observedSeconds: 3600},
+                {dayOfWeek: 1, hour: 19, noCourierSeconds: 0, observedSeconds: 3600},
+                {dayOfWeek: 1, hour: 20, noCourierSeconds: 600, observedSeconds: 3600},
+            ],
+        }} scope={null}/>);
 
-        // Monday 19:00 was observed and fine; Monday 20:00 was never observed at all.
-        // The second must read as a dash, so "we were shut" cannot look like "we were fine".
-        expect(screen.getAllByTitle("not open / not measured").length).toBeGreaterThan(0);
+        expect(screen.getAllByTitle("not open / not measured")).toHaveLength(1);
         expect(screen.getByTitle("0m of 1h 0m open")).toBeTruthy();
+    });
+
+    it("drops hours and weekdays that had no courier shortage", () => {
+        render(<DeliveryAvailabilityCard stats={{
+            ...stats,
+            byHour: [
+                {dayOfWeek: 5, hour: 19, noCourierSeconds: 1200, observedSeconds: 3600},
+                {dayOfWeek: 5, hour: 13, noCourierSeconds: 0, observedSeconds: 3600},
+                {dayOfWeek: 2, hour: 19, noCourierSeconds: 0, observedSeconds: 3600},
+            ],
+        }} scope={null}/>);
+
+        expect(screen.getByText("19:00")).toBeTruthy();
+        expect(screen.queryByText("13:00")).toBeNull();
+        expect(screen.getByText("Fri")).toBeTruthy();
+        expect(screen.queryByText("Tue")).toBeNull();
+    });
+
+    it("hides the hourly grid entirely when there was no courier shortage", () => {
+        render(<DeliveryAvailabilityCard stats={{
+            ...stats,
+            byHour: [{dayOfWeek: 1, hour: 19, noCourierSeconds: 0, observedSeconds: 3600}],
+        }} scope={null}/>);
+
+        expect(screen.queryByText("No Courier By Hour")).toBeNull();
     });
 
     it("shows an empty state rather than a wall of zeros when nothing was recorded", () => {

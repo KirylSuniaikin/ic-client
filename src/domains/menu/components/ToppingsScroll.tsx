@@ -1,11 +1,15 @@
 import {Box, Typography} from "@mui/material";
 import React from "react";
 import {useLocalizedItem} from "../../../shared/hooks/useLocalizedItem";
+import { cardWidth, useCardRowSx } from "./cardRowSx";
+import {NewBadge} from "./NewBadge";
 
 type Props = {
     toppings: Topping[],
     selectedToppings: string[],
     onUpdateSelectedToppings : (updateFn: (prev: string[]) => string[]) => void;
+    /** Staff order-edit popup: text-only cards, no topping pictures. */
+    hidePhoto?: boolean,
 }
 
 type Topping = {
@@ -15,12 +19,14 @@ type Topping = {
     name_ar?: string | null,
     price: number,
     available: boolean,
+    is_new?: boolean,
 }
 
 const brandRed = "#E44B4C";
 
-export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedToppings}: Props) {
+export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedToppings, hidePhoto = false}: Props) {
     const {name: localizeName} = useLocalizedItem();
+    const rowSx = useCardRowSx(hidePhoto);
     const handleToggleIngr = (name: string) => {
         if (selectedToppings.includes(name)) {
             onUpdateSelectedToppings((prev) => prev.filter((x) => x !== name));
@@ -30,21 +36,7 @@ export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedTopp
     };
 
     return (
-        <Box
-            sx={{
-                display: "flex",
-                overflowX: "auto",
-                gap: 1,
-                mb: 2,
-                py: 1,
-                px: 0.2,
-                scrollSnapType: "x mandatory",
-                scrollbarWidth: "none",
-                "&::-webkit-scrollbar": {
-                    display: "none",
-                },
-            }}
-        >
+        <Box sx={rowSx}>
             {toppings.map((topping) => {
                 const active = selectedToppings.includes(topping.name);
                 return (
@@ -52,7 +44,8 @@ export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedTopp
                         key={topping.name}
                         onClick={() => handleToggleIngr(topping.name)}
                         sx={{
-                            width: 140,
+                            position: "relative",
+                            width: cardWidth(hidePhoto),
                             flexShrink: 0,
                             textAlign: "center",
                             p: 2,
@@ -71,7 +64,8 @@ export function ToppingsScroll({toppings, selectedToppings, onUpdateSelectedTopp
                             }
                         }}
                     >
-                        {topping.photo ? (
+                        {topping.is_new && <NewBadge />}
+                        {hidePhoto ? null : topping.photo ? (
                             <img
                                 src={topping.photo}
                                 alt={localizeName(topping)}

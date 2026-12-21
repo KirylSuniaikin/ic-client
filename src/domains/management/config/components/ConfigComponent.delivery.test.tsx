@@ -6,6 +6,7 @@ import ConfigComponent from "./ConfigComponent";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import { fetchBaseAppInfo } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
+import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import type { BaseAppInfoResponse } from "../../../order/types";
@@ -25,6 +26,7 @@ import type { DoughStatus } from "../../dough/types";
 
 jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
+jest.mock("../../../../shared/api/staffModifiers");
 
 // ScheduleView owns useSchedule and would fire its own request the moment the tab mounts.
 jest.mock("./ScheduleView", () => ({
@@ -76,13 +78,15 @@ function renderConfig(role: StaffRoles = StaffRoles.SUPER_MANAGER, branches: IBr
 
 async function openDeliveryTab(): Promise<void> {
     await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
-    await userEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Delivery" }));
 }
 
 beforeEach(() => {
     jest.clearAllMocks();
     mockFetchBaseAppInfo.mockResolvedValue({ menu: [] } as unknown as BaseAppInfoResponse);
     mockGetDoughInventory.mockResolvedValue({ S: 0, M: 0, L: 0, Brick: 0 } as unknown as DoughStatus);
+    jest.mocked(fetchStaffAddonAvailability).mockResolvedValue({ extras: [], drizzles: [] });
+    jest.mocked(fetchStaffKeetaOptions).mockResolvedValue([]);
 });
 
 describe("ConfigComponent — the delivery configuration surface", () => {
@@ -168,7 +172,7 @@ describe("ConfigComponent — the delivery configuration surface", () => {
         renderConfig(StaffRoles.COOK);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Schedule" })).toBeNull();
         expect(screen.queryByText("DeliverySwitchProbe")).toBeNull();
     });
 

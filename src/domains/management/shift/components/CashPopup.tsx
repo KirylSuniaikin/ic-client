@@ -1,8 +1,8 @@
 import { logger } from "../../../../shared/utils/logger";
-import {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {
     Button,
-    Typography,Drawer, Box, TextField
+    Typography,Drawer, Box, TextField, Alert, CircularProgress
 } from "@mui/material";
 import {sendShiftEvent} from "../../../../shared/api/public";
 import type { ShiftEventType } from '../../../order/types';
@@ -13,14 +13,32 @@ type Props = {
     stage: string;
     branchId: string;
     onCashWarning: (warning: string) => void;
+    /** Runs after the count is saved, before the sheet closes: re-reads the stage from the server. */
+    onSubmitted?: () => Promise<void> | void;
 }
 
-export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarning}: Props) {
-    const [cash, setCash] = useState("");
+export const CASH_EVENT_FAILED_MESSAGE = "Could not save. Check the connection and try again.";
 
+export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarning, onSubmitted}: Props) {
+    const [cash, setCash] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    // The state above only disables the button on the next render; a second tap can land before
+    // that. The ref is read synchronously, so it is what actually stops a double submit.
+    const submittingRef = useRef(false);
+
+    useEffect(() => {
+        setError(null);
+    }, [stage]);
+
+    // The sheet stays open until the server has answered. Closing it first, as it used to, hid
+    // a failed request completely: the count looked done and the button never changed.
     const handleSubmit = async () => {
+        if (submittingRef.current) return;
+        submittingRef.current = true;
+        setSubmitting(true);
+        setError(null);
         try {
-            onClose();
             const data = await sendShiftEvent({
                 type: stage as ShiftEventType,
                 datetime: new Date().toISOString(),
@@ -30,6 +48,11 @@ export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarni
                     "Open Shift Cash Check" : stage === "CLOSE_SHIFT_CASH_CHECK" ?
                         "Close Shift Cash Check" : null,
             });
+            // sendShiftEvent does not throw: it answers undefined when the request never got
+            // through and { error: true } when the server refused it.
+            if (!data || (data as { error?: boolean }).error) {
+                throw new Error('Cash check was not saved');
+            }
 
             if (data.cashWarning) {
                 onCashWarning(data.cashWarning.error);
@@ -38,11 +61,25 @@ export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarni
                 onCashWarning(null);
             }
 
+            await onSubmitted?.();
             setCash('');
-
-        } catch (error) {
-            logger.error('Error occurred while sending an shift event:', error);
+            onClose();
+        } catch (err) {
+            logger.error('Error occurred while sending an shift event:', err);
+            setError(CASH_EVENT_FAILED_MESSAGE);
+            // The request may still have reached the server with only the answer lost. Re-read
+            // the stage so the button is right either way.
+            void onSubmitted?.();
+        } finally {
+            submittingRef.current = false;
+            setSubmitting(false);
         }
+    };
+
+    const handleClose = (): void => {
+        if (submittingRef.current) return;
+        setError(null);
+        onClose();
     };
 
 
@@ -62,7 +99,7 @@ export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarni
         <Drawer
             anchor="bottom"
             open={isOpen}
-            onClose={onClose}
+            onClose={handleClose}
             sx={{ zIndex: 1350 }}
             PaperProps={{
                 sx: {
@@ -114,11 +151,15 @@ export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarni
                             zIndex: 1301,
                         }}
                     >
+                        {error && (
+                            <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>
+                        )}
                         <Button
                             onClick={handleSubmit}
                             variant="contained"
                             fullWidth
-                            disabled={!cash}
+                            disabled={!cash || submitting}
+                            aria-label={submitting ? "Saving" : undefined}
                             sx={{
                                 backgroundColor: "#E44B4C",
                                 borderRadius: "999px",
@@ -131,7 +172,7 @@ export default function CashPopup({isOpen, onClose, stage, branchId, onCashWarni
                                 },
                             }}
                         >
-                            Submit
+                            {submitting ? <CircularProgress size={24} sx={{ color: "#fff" }} /> : "Submit"}
                         </Button>
                     </Box>
                 </>

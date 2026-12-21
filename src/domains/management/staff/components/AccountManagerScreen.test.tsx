@@ -4,7 +4,7 @@ import { render, screen, fireEvent, within, waitFor } from "@testing-library/rea
 import { StaffRoles } from "../../../auth/types";
 import type { UseStaffAccountsResult } from "../hooks/useStaffAccounts";
 import type { UseRosterScoresResult } from "../../discipline/hooks/useRosterScores";
-import type { HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
+import type { CreateWorkstationRequest, CreatedWorkstationTO, HireStaffRequest, HiredStaffTO, StaffAdminTO, UpdateStaffDetailsRequest, UpdateStaffPayrollRequest } from "../types";
 
 // The staff auth context decodes a JWT out of storage on mount; the screen reads `userId`
 // (for the self-guard on the row actions), so stub the hook rather than standing up a real
@@ -41,6 +41,14 @@ function mockHireStaffDrawer({ open, botUsername }: { open: boolean; onClose: ()
 jest.mock("./HireStaffDrawer", () => ({
     __esModule: true,
     default: mockHireStaffDrawer,
+}));
+
+function mockCreateWorkstationDrawer({ open }: { open: boolean; onClose: () => void; create: unknown; defaultBranchId?: string }): JSX.Element {
+    return <div data-testid="create-workstation-drawer-stub" data-open={open ? "true" : "false"} />;
+}
+jest.mock("./CreateWorkstationDrawer", () => ({
+    __esModule: true,
+    default: mockCreateWorkstationDrawer,
 }));
 
 // Both have their own test files; here they only need to report whether the screen opened them.
@@ -110,8 +118,11 @@ function staffAccountsValue(overrides: Partial<UseStaffAccountsResult> = {}): Us
         loading: false,
         error: null,
         create: jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>(),
+        createWorkstation: jest.fn<Promise<CreatedWorkstationTO>, [CreateWorkstationRequest]>(),
         resetPassword: jest.fn<Promise<void>, [number, string]>(),
+        resetWorkstationCode: jest.fn<Promise<string>, [number]>(),
         setEnabled: jest.fn<Promise<StaffAdminTO>, [number, boolean]>(),
+        disconnectTelegram: jest.fn<Promise<StaffAdminTO>, [number]>(),
         changeBranch: jest.fn<Promise<StaffAdminTO>, [number, string]>(),
         updatePayroll: jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffPayrollRequest]>(),
         updateDetails: jest.fn<Promise<StaffAdminTO>, [number, UpdateStaffDetailsRequest]>(),
@@ -217,12 +228,13 @@ describe("AccountManagerScreen", () => {
         expect(screen.getByTestId("staff-filter-branch")).toBeTruthy();
     });
 
-    it("opens the HireStaffDrawer when the Hire button is clicked", () => {
+    it("opens the HireStaffDrawer from the + button's Personal account choice", () => {
         render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
 
         expect(screen.getByTestId("hire-staff-drawer-stub").getAttribute("data-open")).toBe("false");
 
-        fireEvent.click(screen.getByTestId("staff-hire-button"));
+        fireEvent.click(screen.getByTestId("staff-add-button"));
+        fireEvent.click(screen.getByTestId("add-account-personal"));
 
         expect(screen.getByTestId("hire-staff-drawer-stub").getAttribute("data-open")).toBe("true");
     });
@@ -454,6 +466,61 @@ describe("AccountManagerScreen", () => {
             // Administrable row: the trigger exists, but with Edit and Reset only.
             openRowMenu(1);
             expect(screen.queryByTestId("staff-telegram-copy-1")).toBeNull();
+        });
+
+        it("offers Disconnect Telegram only for a linked row, and unlinks after confirmation", async () => {
+            const disconnectTelegram = jest.fn<Promise<StaffAdminTO>, [number]>().mockResolvedValue(makeStaff({ id: 1, telegramConnected: false }));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({
+                staff: [makeStaff({ id: 1, telegramConnected: true }), makeStaff({ id: 2, telegramConnected: false })],
+                disconnectTelegram,
+            }));
+
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+
+            openRowMenu(2);
+            expect(screen.queryByTestId("staff-telegram-disconnect-2")).toBeNull();
+            fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+            openRowMenu(1);
+            fireEvent.click(screen.getByTestId("staff-telegram-disconnect-1"));
+            expect(disconnectTelegram).not.toHaveBeenCalled();
+
+            fireEvent.click(await screen.findByTestId("disconnect-telegram-confirm"));
+
+            await waitFor(() => expect(disconnectTelegram).toHaveBeenCalledWith(1));
+        });
+
+        it("unlinks straight from the visible button next to the connected badge", async () => {
+            const disconnectTelegram = jest.fn<Promise<StaffAdminTO>, [number]>().mockResolvedValue(makeStaff({ id: 1, telegramConnected: false }));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({
+                staff: [makeStaff({ id: 1, telegramConnected: true })],
+                disconnectTelegram,
+            }));
+
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+
+            fireEvent.click(screen.getAllByTestId("staff-telegram-unlink-btn-1")[0]);
+            expect(disconnectTelegram).not.toHaveBeenCalled();
+            fireEvent.click(await screen.findByTestId("disconnect-telegram-confirm"));
+
+            await waitFor(() => expect(disconnectTelegram).toHaveBeenCalledWith(1));
+        });
+
+        it("keeps the dialog open and shows the error when unlinking fails", async () => {
+            const disconnectTelegram = jest.fn<Promise<StaffAdminTO>, [number]>().mockRejectedValue(new Error("Response: 403"));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({
+                staff: [makeStaff({ id: 1, telegramConnected: true })],
+                disconnectTelegram,
+            }));
+
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+
+            openRowMenu(1);
+            fireEvent.click(screen.getByTestId("staff-telegram-disconnect-1"));
+            fireEvent.click(await screen.findByTestId("disconnect-telegram-confirm"));
+
+            expect(await screen.findByText("Response: 403")).toBeTruthy();
+            expect(screen.getByTestId("disconnect-telegram-dialog")).toBeTruthy();
         });
 
         it("generates a connect token before copying, and copies a link built from the returned token, never the staff id", async () => {
@@ -703,6 +770,66 @@ describe("AccountManagerScreen", () => {
             expect(stub.getAttribute("data-open")).toBe("true");
             expect(stub.getAttribute("data-target")).toBe("6");
             await waitFor(() => expect(screen.queryByTestId("staff-discipline-6")).toBeNull());
+        });
+    });
+
+    describe("workstation rows", () => {
+        const workstation = (overrides: Partial<StaffAdminTO> = {}): StaffAdminTO =>
+            makeStaff({ id: 7, username: "ws-saar-1", fullName: null, role: StaffRoles.WORKSTATION, ...overrides });
+
+        it("opens the CreateWorkstationDrawer from the + button's Workstation choice", () => {
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            expect(screen.getByTestId("create-workstation-drawer-stub").getAttribute("data-open")).toBe("false");
+            fireEvent.click(screen.getByTestId("staff-add-button"));
+            fireEvent.click(screen.getByTestId("add-account-workstation"));
+            expect(screen.getByTestId("create-workstation-drawer-stub").getAttribute("data-open")).toBe("true");
+        });
+
+        it("shows the WORKSTATION chip and username, tolerating a missing score", () => {
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [workstation()] }));
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            const row = screen.getByTestId("staff-row-7");
+            expect(within(row).getByText("Workstation")).toBeTruthy();
+            expect(within(row).getAllByText("ws-saar-1").length).toBeGreaterThan(0);
+        });
+
+        it("exposes only Reset password and Deactivate", () => {
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [workstation()] }));
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            openRowMenu(7);
+            expect(screen.getAllByRole("menuitem").map(i => i.textContent)).toEqual(["Reset password", "Deactivate"]);
+        });
+
+        it("exposes only Reset password and Reactivate for a deactivated workstation, firing reactivate directly", async () => {
+            const setEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>().mockResolvedValue(workstation());
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [workstation({ enabled: false })], setEnabled }));
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            fireEvent.click(screen.getByTestId("staff-filter-all"));
+            openRowMenu(7);
+            expect(screen.getAllByRole("menuitem").map(i => i.textContent)).toEqual(["Reset password", "Reactivate"]);
+            fireEvent.click(screen.getByTestId("staff-reactivate-7"));
+            await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(7, true));
+        });
+
+        it("confirms before deactivating", async () => {
+            const setEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>().mockResolvedValue(workstation({ enabled: false }));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [workstation()], setEnabled }));
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            openRowMenu(7);
+            fireEvent.click(screen.getByTestId("staff-deactivate-7"));
+            expect(setEnabled).not.toHaveBeenCalled();
+            fireEvent.click(await screen.findByTestId("deactivate-staff-confirm"));
+            await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(7, false));
+        });
+
+        it("surfaces a failed deactivate", async () => {
+            const setEnabled = jest.fn<Promise<StaffAdminTO>, [number, boolean]>().mockRejectedValue(new Error("boom"));
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [workstation()], setEnabled }));
+            render(<AccountManagerScreen open role={StaffRoles.MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            openRowMenu(7);
+            fireEvent.click(screen.getByTestId("staff-deactivate-7"));
+            fireEvent.click(await screen.findByTestId("deactivate-staff-confirm"));
+            expect(await screen.findByText("boom")).toBeTruthy();
         });
     });
 

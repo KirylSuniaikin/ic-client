@@ -14,6 +14,8 @@ import { requestOtp, verifyOtp, refreshCustomerToken, registerCustomerName } fro
 import { CustomerAuthApiError } from "../types";
 import { CustomerAuthProvider, __resetCustomerAuthStoreForTests } from "../context/CustomerAuthProvider";
 import { CustomerLoginPopup } from "./CustomerLoginPopup";
+import { clearMatchMedia, stubMatchMedia } from "../../../shared/hooks/stubMatchMedia.testutil";
+import { emotionRulesFor } from "../../management/couriers/components/emotionRules.testutil";
 
 const mockRequestOtp = jest.mocked(requestOtp);
 const mockVerifyOtp = jest.mocked(verifyOtp);
@@ -643,6 +645,103 @@ describe("CustomerLoginPopup", () => {
 
             expect(screen.getByText("Let's confirm your number")).toBeTruthy();
             expect(screen.queryByRole("button", { name: "Confirm & continue" })).toBeNull();
+        });
+    });
+
+    describe("on PC", () => {
+        afterEach(() => {
+            clearMatchMedia();
+        });
+
+        // A fixed height, so the phone → code → name steps do not make the dialog jump.
+        it("is a centred dialog of fixed height whose phone step still requests a code", async () => {
+            stubMatchMedia(true);
+            mockRequestOtp.mockResolvedValueOnce(undefined);
+            renderPopup();
+            await waitForAuthReady();
+
+            const paper = document.querySelector(".MuiDialog-paper");
+            expect(paper).toBeTruthy();
+            expect(document.querySelector(".MuiDrawer-root")).toBeNull();
+            const rules = emotionRulesFor(paper as Element);
+            expect(rules).toContain("height:min(640px, 88vh)");
+            expect(rules).toContain("width:min(440px, 92vw)");
+
+            fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "33607710" } });
+            fireEvent.click(screen.getByRole("button", { name: "Get code" }));
+
+            await waitFor(() => expect(mockRequestOtp).toHaveBeenCalledWith({ phone: "97333607710", language: "en" }));
+            expect(await screen.findByLabelText("Digit 1")).toBeTruthy();
+        });
+
+        // In a centred dialog a left-pointing arrow reads as "go back a step", not "close".
+        it("closes from an X in the top-end corner instead of the phone sheet's back chevron", async () => {
+            stubMatchMedia(true);
+            const onClose = jest.fn<void, []>();
+            renderPopup(onClose);
+            await waitForAuthReady();
+
+            const close = screen.getByRole("button", { name: "Close" });
+            expect(close.querySelector('[data-testid="CloseRoundedIcon"]')).toBeTruthy();
+            expect(close.querySelector('[data-testid="ArrowBackIosNewRoundedIcon"]')).toBeNull();
+            expect(emotionRulesFor(close)).toContain("margin-left:auto");
+
+            fireEvent.click(close);
+            expect(onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps the chevron for the code step's real back", async () => {
+            stubMatchMedia(true);
+            mockRequestOtp.mockResolvedValueOnce(undefined);
+            renderPopup();
+            await waitForAuthReady();
+
+            fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "33607710" } });
+            fireEvent.click(screen.getByRole("button", { name: "Get code" }));
+            await screen.findByLabelText("Digit 1");
+
+            const back = screen.getByRole("button", { name: "Back" });
+            expect(back.querySelector('[data-testid="ArrowBackIosNewRoundedIcon"]')).toBeTruthy();
+        });
+
+        // A customer whose WhatsApp code never arrives should not have to go Back and then close.
+        it("also offers the X on the code step", async () => {
+            stubMatchMedia(true);
+            const onClose = jest.fn<void, []>();
+            mockRequestOtp.mockResolvedValueOnce(undefined);
+            renderPopup(onClose);
+            await waitForAuthReady();
+
+            fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "33607710" } });
+            fireEvent.click(screen.getByRole("button", { name: "Get code" }));
+            await screen.findByLabelText("Digit 1");
+
+            const close = screen.getByRole("button", { name: "Close" });
+            expect(close.querySelector('[data-testid="CloseRoundedIcon"]')).toBeTruthy();
+            fireEvent.click(close);
+            expect(onClose).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps the phone sheet's code step to the one back chevron", async () => {
+            mockRequestOtp.mockResolvedValueOnce(undefined);
+            renderPopup();
+            await waitForAuthReady();
+
+            fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "33607710" } });
+            fireEvent.click(screen.getByRole("button", { name: "Get code" }));
+            await screen.findByLabelText("Digit 1");
+
+            expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+        });
+
+        it("still closes from the back chevron on the phone", async () => {
+            renderPopup();
+            await waitForAuthReady();
+
+            const close = screen.getByRole("button", { name: "Close" });
+            expect(close.querySelector('[data-testid="ArrowBackIosNewRoundedIcon"]')).toBeTruthy();
+            expect(close.querySelector('[data-testid="CloseRoundedIcon"]')).toBeNull();
         });
     });
 });

@@ -9,14 +9,19 @@ import {
     Select,
     SelectChangeEvent,
     Typography,
+    useMediaQuery,
+    useTheme,
 } from "@mui/material";
 import {useState} from "react";
+import type {ReactNode} from "react";
 import MenuIcon from "@mui/icons-material/Menu";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import {updateWorkload} from "../../../../shared/api/public";
 import MyProfileDrawer from "../../discipline/components/MyProfileDrawer";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import AdminNavDrawer from "../../_shared/components/AdminNavDrawer";
+import {ADMIN_TOPBAR_CONTROL_FONT_WEIGHT, ADMIN_TOPBAR_CONTROL_RADIUS} from "../../_shared/components/adminStyles";
+import {KeetaStorePills, canSeeKeetaStorePill} from "../../keeta/store/KeetaStorePills";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from '../../../auth/types';
 import type { WorkloadLevel } from '../../../order/types';
@@ -48,6 +53,9 @@ interface AdminTopbarProps {
     onCashRegisterOpen: () => void;
     onAccountingOpen: () => void;
     onAccountManagerOpen: () => void;
+    onWriteOffsOpen: () => void;
+    onMenuEditorOpen: () => void;
+    onAggregatorsOpen: () => void;
     /** Courier dispatcher panel (DELIVERY_SPEC.md §4). */
     onCourierDispatcherOpen: () => void;
     activeTab: AdminTabKey;
@@ -55,6 +63,8 @@ interface AdminTopbarProps {
     role: StaffRolesType | null;
     logout: () => void;
     userName: string;
+    /** Workstation only: the station dropdown. Rendered when supplied, absent for every other role. */
+    stationSelector?: ReactNode;
 }
 
 export default function AdminTopbar({
@@ -80,15 +90,23 @@ export default function AdminTopbar({
                                         onCashRegisterOpen,
                                         onAccountingOpen,
                                         onAccountManagerOpen,
+                                        onWriteOffsOpen,
+                                        onMenuEditorOpen,
+                                        onAggregatorsOpen,
                                         onCourierDispatcherOpen,
                                         activeTab,
                                         onSwitchSurface,
                                         role,
                                         logout,
-                                        userName
+                                        userName,
+                                        stationSelector
                                     }: AdminTopbarProps): JSX.Element {
     const [navOpen, setNavOpen] = useState<boolean>(false);
     const [profileOpen, setProfileOpen] = useState<boolean>(false);
+    const theme = useTheme();
+    const isMdUp = useMediaQuery(theme.breakpoints.up("md"));
+    // Null on a phone or for a role that may not read the shop list: no pill, no list call, no subscription.
+    const keetaBranchId = isMdUp && canSeeKeetaStorePill(role) ? branchId : null;
 
     const colorRed = '#E44B4C';
 
@@ -114,7 +132,8 @@ export default function AdminTopbar({
         }
     }
 
-    const isReviewer = role === StaffRoles.REVIEWER;
+    // A workstation is a shared kitchen tablet, not a person: no profile, no work summary.
+    const isWorkstation = role === StaffRoles.WORKSTATION;
     // The board is a different surface with different controls: a branch switcher and a
     // workload dial belong to the order desk and do nothing for a task board.
     const onBoard = activeTab === 'board';
@@ -170,6 +189,8 @@ export default function AdminTopbar({
         >
             {/* Who is signed in. This lived in the old overflow dropdown's trigger and was lost
                 when that became a nav drawer; the drawer still shows it, but only once opened. */}
+            {!isWorkstation && (
+            <>
             <ButtonBase
                 aria-label="My profile"
                 data-testid="admin-topbar-profile-button"
@@ -201,10 +222,25 @@ export default function AdminTopbar({
                 userName={userName}
                 role={role}
             />
+            </>
+            )}
+            {/* The tablet has no person to name, so the corner says which kind of account it is. */}
+            {isWorkstation && (
+                <Typography
+                    noWrap
+                    data-testid="admin-topbar-workstation"
+                    sx={{fontSize: "0.9rem", fontWeight: 600, color: "#1f2430", lineHeight: 1.2, pl: 0.5, minWidth: 0}}
+                >
+                    Workstation
+                </Typography>
+            )}
 
             <Box sx={{flexGrow: 1}}/>
 
             <Box sx={{display: "flex", gap: 1, alignItems: "center"}}>
+
+                {stationSelector}
+                <KeetaStorePills branchId={keetaBranchId}/>
 
                 {hasCityAccess(role) && !onBoard && (
                     <BranchSelectorComponent
@@ -214,9 +250,8 @@ export default function AdminTopbar({
                     ></BranchSelectorComponent>
                 )}
 
-                {/* Workload, Cash and Shift all mutate branch state, and the backend 403s a
-                    REVIEWER on every one of them. Hide rather than let them fail on click. */}
-                {!isReviewer && !onBoard && (
+                {/* Belongs to the order board: the city-level roles there, and the kitchen tablet. */}
+                {(hasCityAccess(role) || isWorkstation) && !onBoard && (
                     <FormControl size="small" sx={{minWidth: 80, borderColor: colorRed}}>
                         <InputLabel>Workload</InputLabel>
                         <Select
@@ -224,9 +259,9 @@ export default function AdminTopbar({
                             onChange={handleChangeWorkloadLevel}
                             label="Workload"
                             sx={{
-                                borderRadius: "9999px",
+                                borderRadius: ADMIN_TOPBAR_CONTROL_RADIUS,
                                 border: colorRed,
-                                fontWeight: 500,
+                                fontWeight: ADMIN_TOPBAR_CONTROL_FONT_WEIGHT,
                                 textTransform: "capitalize",
                             }}
                         >
@@ -283,6 +318,9 @@ export default function AdminTopbar({
                         onCashRegisterOpen,
                         onAccountingOpen,
                         onAccountManagerOpen,
+                        onWriteOffsOpen,
+                        onMenuEditorOpen,
+                        onAggregatorsOpen,
                         onCourierDispatcherOpen,
                         onSwitchSurface,
                         onBlacklistopen,

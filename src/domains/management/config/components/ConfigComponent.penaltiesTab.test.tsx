@@ -6,6 +6,7 @@ import ConfigComponent from "./ConfigComponent";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import { fetchBaseAppInfo } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
+import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import type { BaseAppInfoResponse } from "../../../order/types";
@@ -13,6 +14,7 @@ import type { DoughStatus } from "../../dough/types";
 
 jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
+jest.mock("../../../../shared/api/staffModifiers");
 jest.mock("./ScheduleView", () => ({ __esModule: true, default: () => null }));
 jest.mock("./PenaltiesView", () => ({
     __esModule: true,
@@ -47,34 +49,36 @@ describe("ConfigComponent Penalties tab", () => {
         jest.clearAllMocks();
         mockFetchBaseAppInfo.mockResolvedValue({ menu: [] } as unknown as BaseAppInfoResponse);
         mockGetDoughInventory.mockResolvedValue({ S: 0, M: 0, L: 0, Brick: 0 } as unknown as DoughStatus);
+        jest.mocked(fetchStaffAddonAvailability).mockResolvedValue({ extras: [], drizzles: [] });
+        jest.mocked(fetchStaffKeetaOptions).mockResolvedValue([]);
     });
 
     it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])("shows the Penalties button for %s", async (role) => {
         renderConfig(role);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.getByRole("button", { name: "Penalties" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Penalties" })).toBeTruthy();
     });
 
     it("hides the Penalties button for MANAGER but keeps Menu and Schedule", async () => {
         renderConfig(StaffRoles.MANAGER);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Penalties" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Schedule" })).toBeTruthy();
+        expect(screen.queryByRole("tab", { name: "Penalties" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Menu" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Schedule" })).toBeTruthy();
     });
 
     it("renders PenaltiesView without props and removes the Menu body, then restores it", async () => {
         renderConfig(StaffRoles.SUPER_MANAGER);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        await userEvent.click(screen.getByRole("button", { name: "Penalties" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Penalties" }));
 
         expect(screen.getByTestId("penalties-view").getAttribute("data-props")).toBe("");
         expect(screen.queryByText("Menu Availability")).toBeNull();
 
-        await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Menu" }));
 
         expect(screen.getByText("Menu Availability")).toBeTruthy();
         expect(screen.queryByTestId("penalties-view")).toBeNull();
@@ -84,37 +88,38 @@ describe("ConfigComponent Penalties tab", () => {
         renderConfig(StaffRoles.OWNER);
         await waitFor(() => expect(branchSelector()).toBeTruthy());
 
-        await userEvent.click(screen.getByRole("button", { name: "Penalties" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Penalties" }));
         expect(branchSelector()).toBeNull();
 
-        await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Schedule" }));
         expect(branchSelector()).toBeTruthy();
 
-        await userEvent.click(screen.getByRole("button", { name: "Penalties" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Penalties" }));
         expect(branchSelector()).toBeNull();
 
-        await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Menu" }));
         await waitFor(() => expect(branchSelector()).toBeTruthy());
     });
 
     it("shows the Payroll button to OWNER only", async () => {
         renderConfig(StaffRoles.OWNER);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
-        expect(screen.getByRole("button", { name: "Payroll" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Payroll" })).toBeTruthy();
     });
 
     it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("hides the Payroll button for %s", async (role) => {
         renderConfig(role);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        expect(screen.queryByRole("button", { name: "Payroll" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Payroll" })).toBeNull();
     });
 
     it("renders PayrollView and hides the branch selector on the Payroll tab", async () => {
         renderConfig(StaffRoles.OWNER);
-        await waitFor(() => expect(branchSelector()).toBeTruthy());
+        await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
+        expect(branchSelector()).toBeTruthy();
 
-        await userEvent.click(screen.getByRole("button", { name: "Payroll" }));
+        await userEvent.click(screen.getByRole("tab", { name: "Payroll" }));
 
         expect(screen.getByTestId("payroll-view")).toBeTruthy();
         expect(screen.queryByText("Menu Availability")).toBeNull();

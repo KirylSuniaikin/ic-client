@@ -2,6 +2,7 @@ import React from "react";
 import {
     Autocomplete,
     Box,
+    Chip,
     createFilterOptions,
     IconButton,
     Stack,
@@ -112,6 +113,8 @@ function PurchaseTableRowInner({
     const overTarget = isOverTarget(row, product);
     const rowInvalid = invalidFields != null;
     const selectedProduct = product;
+    // A line the AI read but could not match to a product: it stays amber until the user resolves it.
+    const unresolvedAi = row.productId == null && !!row.extractedName;
 
     // Invalid-cell highlight (validateInvoices result) as plain sx, merged onto the TableCell.
     const cellErrSx = (field: string) =>
@@ -134,7 +137,27 @@ function PurchaseTableRowInner({
             }}
         >
             {/* Product */}
-            <TableCell sx={{ minWidth: 180, ...cellErrSx("productId") }}>
+            <TableCell sx={{ minWidth: 180, ...cellErrSx("productId"), ...(unresolvedAi && !invalidFields?.has("productId") ? { backgroundColor: "rgba(237,108,2,0.12)" } : {}) }}>
+                {unresolvedAi && (
+                    <Box data-testid="ai-no-match" sx={{ fontSize: 12, fontWeight: 700, color: "#b25e00", mb: 0.25 }}>
+                        “{row.extractedName}” — No match — pick a product or create one
+                    </Box>
+                )}
+                {row.printedName && row.productId != null && (
+                    <Stack direction="row" alignItems="center" gap={0.5} sx={{ mb: 0.25 }} data-testid="receipt-caption">
+                        <Box component="span" sx={{ fontSize: 12, color: "text.secondary" }}>Receipt: {row.printedName}</Box>
+                        {row.matchSource && row.productId === row.proposedProductId && (
+                            <Chip
+                                size="small"
+                                variant="outlined"
+                                data-testid="match-chip"
+                                color={row.matchSource === "alias" ? "default" : "info"}
+                                label={row.matchSource === "alias" ? "Remembered" : "AI matched, check"}
+                                sx={{ height: 20, fontSize: 11 }}
+                            />
+                        )}
+                    </Stack>
+                )}
                 <Box sx={editableFieldSx}>
                     <Autocomplete<ProductOption, false, false, false>
                         openOnFocus
