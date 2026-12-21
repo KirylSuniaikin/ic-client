@@ -349,6 +349,13 @@ describe("WriteOffEntrySheet — for whom (MANAGER and above)", () => {
         expect(screen.queryByTestId("write-off-for-whom")).toBeNull();
     });
 
+    it("puts the hint in the placeholder, with no helper text under the field", () => {
+        renderManagerSheet();
+
+        expect(forWhomInput().getAttribute("placeholder")).toBe("Empty = you. Pick staff or type a name");
+        expect(screen.queryByText(/Leave empty for yourself/)).toBeNull();
+    });
+
     it("books to the manager themselves when left empty", async () => {
         const { onSubmit } = renderManagerSheet();
         fillValidGramsForm();

@@ -267,8 +267,7 @@ function WriteOffEntryForm({ picker, onSubmit, fixedReason }: {
                         <TextField
                             {...params}
                             label="For whom (optional)"
-                            placeholder="Me"
-                            helperText="Leave empty for yourself. Pick a staff member or type any name, e.g. an investor"
+                            placeholder="Empty = you. Pick staff or type a name"
                             inputProps={{
                                 ...params.inputProps,
                                 maxLength: FOR_NAME_MAX_LENGTH,
