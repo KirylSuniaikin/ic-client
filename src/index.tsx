@@ -5,8 +5,10 @@ import {AppProviders} from './app/providers';
 import {AppRouter} from './app/router';
 import {installGlobalErrorHandlers} from './shared/utils/globalErrorHandlers';
 import {initAuthTokenStorage} from './shared/auth/authToken';
+import {installCrewBackButton} from './shared/platform/crewBackButton';
 
 installGlobalErrorHandlers();
+installCrewBackButton();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element not found');

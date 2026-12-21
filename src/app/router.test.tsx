@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, jest, describe, it, expect } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import { AppRouter } from "./router";
 
@@ -57,7 +57,8 @@ function renderAt(path: string) {
 
 function LocationProbe(): JSX.Element {
     const location = useLocation();
-    return <div data-testid="location-probe" data-pathname={location.pathname} />;
+    const navigationType = useNavigationType();
+    return <div data-testid="location-probe" data-pathname={location.pathname} data-navigation={navigationType} />;
 }
 
 // The privacy page is rendered for real rather than stubbed: what these routes promise is which
@@ -83,6 +84,24 @@ describe("AppRouter", () => {
             renderAt("/");
 
             expect(screen.getByText("stub-home-page")).toBeTruthy();
+        });
+
+        it.each([
+            [true, "REPLACE"],
+            [false, "PUSH"],
+        ])("Crew shell %s: the redirect is a %s, so Back can leave the app", (crew, expected) => {
+            mockIsCrewShell = crew;
+            try {
+                render(
+                    <MemoryRouter initialEntries={["/"]}>
+                        <AppRouter />
+                        <LocationProbe />
+                    </MemoryRouter>
+                );
+                expect(screen.getByTestId("location-probe").getAttribute("data-navigation")).toBe(expected);
+            } finally {
+                mockIsCrewShell = false;
+            }
         });
 
         it("redirects to /admin in the Kitchen shell", () => {

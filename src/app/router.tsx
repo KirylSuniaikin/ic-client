@@ -56,7 +56,8 @@ function shellAccountType(): AccountType | undefined {
 export function AppRouter(): JSX.Element {
     return (
         <Routes>
-            <Route path="/" element={<Navigate to={startPath()}/>}/>
+            {/* Replaced in Crew: otherwise the phone's Back button returns here and is sent forward again. */}
+            <Route path="/" element={<Navigate to={startPath()} replace={isCrewShell()}/>}/>
             <Route path="/menu" element={<MenuRoute/>}/>
             <Route path="/admin/*" element={
                 <ProtectedRoute>
