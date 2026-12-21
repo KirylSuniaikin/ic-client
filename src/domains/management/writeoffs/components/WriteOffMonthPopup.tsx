@@ -68,7 +68,7 @@ export function WriteOffMonthPopup({
             fullScreen
             open={month !== null}
             onClose={onClose}
-            PaperProps={{ sx: { bgcolor: "background.default" } }}
+            PaperProps={{ sx: { bgcolor: "#fbfaf6" } }}
         >
             <ManagementTopBar
                 // The server names the report (dec-26-BH-HID); the bare month until it loads.
