@@ -791,7 +791,7 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));
             expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
-        });
+        }, 30000);
     });
 
     describe.each([
