@@ -1,12 +1,10 @@
 import React, {useMemo} from "react";
-import {Box, ButtonBase, Card, Typography, useMediaQuery, useTheme} from "@mui/material";
-import CardDownloadButton from "../../../_shared/components/CardDownloadButton";
-import type {CardDownload} from "../../../_shared/components/CardDownloadButton";
+import {Box, Card, Typography, useMediaQuery, useTheme} from "@mui/material";
 import InfoHint from "./InfoHint";
 import {StatSkeleton} from "../performance/statPlaceholders";
 import {formatBd, shortMonthLabel} from "./businessFormat";
 import {
-    OVERVIEW_METRICS, branchRows, businessRow, formatChange, formatMetric, metricDef, overviewCsv,
+    branchRows, businessRow, formatChange, formatMetric, metricDef,
 } from "../../utils/branchMonthsMath";
 import type {Change, OverviewMetric, OverviewRow} from "../../utils/branchMonthsMath";
 import type {BranchMonthsResponse, ProfitAndLoss} from "../../types";
@@ -15,8 +13,10 @@ type Props = {
     data: BranchMonthsResponse | null;
     loading: boolean;
     failed: boolean;
+    /** The figure to show; picked by the Analytics switcher on the date row. */
     metric: OverviewMetric;
-    onMetricChange: (metric: OverviewMetric) => void;
+    /** Right-aligned beside the "vs previous month" hint, just above the table (the download button). */
+    actions?: React.ReactNode;
     /** The profit statement's months, for the two business-wide figures. Null until it has loaded. */
     profitAndLoss: ProfitAndLoss[] | null;
     profitAndLossLoading: boolean;
@@ -51,14 +51,14 @@ function Tile({label, value}: {label: string; value: string}): React.JSX.Element
 }
 
 /**
- * The Business overview: one figure for every branch across the months of the range, each month
+ * The Analytics overview: one figure for every branch across the months of the range, each month
  * with its change from the month before, and the business's all-time totals above it.
  *
  * <p>Orders, revenue and spoilage are split by branch. Food cost and net profit exist only in the
  * business-wide accounts, so they show one row and say so rather than pretend to a split.
  */
 export default function BranchMonthsOverview({
-    data, loading, failed, metric, onMetricChange, profitAndLoss, profitAndLossLoading,
+    data, loading, failed, metric, actions, profitAndLoss, profitAndLossLoading,
 }: Props): React.JSX.Element {
     const theme = useTheme();
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
@@ -75,14 +75,6 @@ export default function BranchMonthsOverview({
     const showShare = rows !== null && rows.some(r => r.share !== null);
     const waiting = (loading && data === null) || (!def.perBranch && profitAndLoss === null && profitAndLossLoading);
 
-    const download = async (): Promise<CardDownload> => {
-        if (rows === null || data === null) throw new Error("Nothing to download yet");
-        const csv = overviewCsv(rows, data.months, def);
-        const name = `business-${metric}-${data.months[0]}-${data.months[data.months.length - 1]}.csv`;
-        // The BOM makes Excel read the arrows and the dash as UTF-8.
-        return {blob: new Blob(["\ufeff" + csv], {type: "text/csv;charset=utf-8"}), filename: name};
-    };
-
     const allTime = data?.allTime;
     const allTimeAvg = allTime && allTime.orders > 0 ? allTime.grossRevenue / allTime.orders : null;
 
@@ -95,38 +87,7 @@ export default function BranchMonthsOverview({
                 <Tile label="Open since" value={sinceLabel(allTime?.since ?? null)}/>
             </Box>
 
-            <Box sx={{display: "flex", alignItems: "center", gap: 1, mb: 1.5}}>
-                <Box
-                    role="radiogroup"
-                    aria-label="Figure to show"
-                    sx={{
-                        display: "flex", flex: "0 1 auto", minWidth: 0, overflowX: "auto", scrollbarWidth: "none",
-                        "&::-webkit-scrollbar": {display: "none"},
-                        border: "1px solid #d6d3d1", borderRadius: "17px", backgroundColor: "#fff",
-                    }}
-                >
-                    {OVERVIEW_METRICS.map(m => {
-                        const on = m.key === metric;
-                        return (
-                            <ButtonBase
-                                key={m.key}
-                                role="radio"
-                                aria-checked={on}
-                                onClick={() => onMetricChange(m.key)}
-                                sx={{
-                                    flex: "none", px: 1.75, height: 34, fontSize: 13, whiteSpace: "nowrap",
-                                    fontWeight: on ? 700 : 500,
-                                    color: on ? "#fff" : "text.primary",
-                                    backgroundColor: on ? "#1c1917" : "transparent",
-                                    borderRadius: "17px",
-                                }}
-                            >
-                                {m.label}
-                            </ButtonBase>
-                        );
-                    })}
-                </Box>
-                <Box sx={{flex: 1}}/>
+            <Box sx={{display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 1}}>
                 {!isPhone && (
                     <Typography sx={{fontSize: 12.5, color: "text.secondary", whiteSpace: "nowrap"}}>
                         ▲▼ vs previous month
@@ -142,13 +103,13 @@ export default function BranchMonthsOverview({
                         it to compare with shows no change.
                         <br/><br/>
                         Orders and revenue are counted from our own order records with the same rules
-                        as the rest of Business, and months run 05:00 to 05:00. Figures edited by hand
+                        as the rest of Analytics, and months run 05:00 to 05:00. Figures edited by hand
                         in Channels &amp; fees are not split by branch, so they do not show here.
                         Food cost and net profit come from the business-wide accounts and cannot be
                         split by branch.
                     </>}
                 />
-                {rows !== null && <CardDownloadButton cardName="Overview" onDownload={download}/>}
+                {actions}
             </Box>
 
             {waiting ? (

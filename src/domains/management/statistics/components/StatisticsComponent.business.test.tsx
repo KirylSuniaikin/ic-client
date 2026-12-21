@@ -1,14 +1,15 @@
-import {jest, describe, it, expect, beforeEach} from "@jest/globals";
+import {jest, describe, it, expect, beforeEach, afterEach} from "@jest/globals";
 import React from "react";
-import {render, screen, waitFor} from "@testing-library/react";
+import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {format, subMonths} from "date-fns";
 import StatisticsComponent from "./StatisticsComponent";
 import {StaffRoles} from "../../../auth/types";
 import type {BranchMonthsResponse, BusinessStatsResponse} from "../types";
 
-// The Business tab's data wiring: nothing loads until the tab is opened; then the overview comes
-// from its own endpoint and the report's cards sit under it. The cards have their own suites.
+// The Analytics tab's wiring (still "Business" inside): nothing loads until the tab is opened; one
+// switcher on the date row picks a figure for the branch table or a report card; the full report
+// loads only for a pick that reads it. The cards have their own suites.
 jest.mock("./business/BusinessTab", () => ({
     __esModule: true,
     default: ({view, loading}: {view?: string; loading: boolean}) =>
@@ -22,14 +23,19 @@ jest.mock("../../consumption/components/ConsumptionStatistics", () => ({Consumpt
 jest.mock("../../consumption/components/VendorSpendCard", () => ({VendorSpendCard: () => null}));
 jest.mock("./ProductsTable", () => ({ProductsTable: () => null}));
 jest.mock("../../shift/components/StaffSummaryContent", () => ({StaffSummaryContent: () => null}));
+jest.mock("../../discipline/utils/downloadBlob");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/public");
 
 import {fetchStatistics} from "../../../../shared/api/public";
-import {getBusinessBranchMonths, getBusinessStats} from "../../../../shared/api/management";
+import {
+    dismissNotice, downloadBusinessSheet, getBusinessBranchMonths, getBusinessStats, getNoticeDismissals,
+} from "../../../../shared/api/management";
+import {downloadBlob} from "../../discipline/utils/downloadBlob";
 
 const mockBranchMonths = jest.mocked(getBusinessBranchMonths);
 const mockBusinessStats = jest.mocked(getBusinessStats);
+const mockDismissals = jest.mocked(getNoticeDismissals);
 const mockFetchStatistics = jest.mocked(fetchStatistics);
 
 const thisMonth = format(new Date(), "yyyy-MM");
@@ -46,94 +52,256 @@ const overview: BranchMonthsResponse = {
     allTime: {orders: 1, grossRevenue: 1, since: null},
 };
 
-const report = {profitAndLoss: [{period: thisMonth, grossRevenue: 100, cogs: 30, netProfit: 9}]} as unknown as BusinessStatsResponse;
+const report = {
+    profitAndLoss: [{period: thisMonth, grossRevenue: 100, cogs: 30, netProfit: 9}],
+    notices: ["60 write-off lines in this period could not be costed, so the write-off totals are understated."],
+} as unknown as BusinessStatsResponse;
 
-async function renderBusiness(role: StaffRoles = StaffRoles.OWNER): Promise<void> {
+const TABLE_PILLS = ["Revenue", "Orders", "Avg order", "Spoilage", "Food cost %", "Net profit"];
+const CARD_PILLS: [string, string][] = [
+    ["Key metrics", "keyMetrics"], ["Profit & loss", "pnl"], ["Expenses", "expenses"], ["Channels & fees", "channels"],
+];
+
+async function renderAnalytics(role: StaffRoles = StaffRoles.OWNER): Promise<void> {
     render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={role}/>);
-    await userEvent.click(screen.getByRole("tab", {name: "Business"}));
+    await userEvent.click(screen.getByRole("tab", {name: "Analytics"}));
 }
 
-describe("StatisticsComponent — Business tab", () => {
+function pill(name: string): HTMLElement {
+    return within(screen.getByRole("group", {name: "What to show"})).getByRole("button", {name});
+}
+
+function stubViewportAsPhone(matches: boolean): void {
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+            matches, media: query, onchange: null,
+            addListener: jest.fn(), removeListener: jest.fn(),
+            addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn(),
+        }),
+    });
+}
+
+describe("StatisticsComponent — Analytics tab", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockBranchMonths.mockResolvedValue(overview);
         mockBusinessStats.mockResolvedValue(report);
+        mockDismissals.mockResolvedValue([]);
     });
 
-    it("keeps one Statistics screen with the same tab strip", () => {
+    it("names the tab Analytics in the one Statistics tab strip", () => {
         render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.OWNER}/>);
 
         expect(screen.getByRole("heading", {name: "Statistics"})).toBeTruthy();
         expect(screen.getAllByRole("tab").map(t => t.textContent))
-            .toEqual(["Dashboard", "Business", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"]);
+            .toEqual(["Dashboard", "Analytics", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"]);
     });
 
-    it("loads nothing for Business until the tab is opened", async () => {
+    it("loads nothing for Analytics until the tab is opened", async () => {
         render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.OWNER}/>);
 
         await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
         expect(mockBranchMonths).not.toHaveBeenCalled();
         expect(mockBusinessStats).not.toHaveBeenCalled();
+        expect(mockDismissals).not.toHaveBeenCalled();
     });
 
-    it("opens on the overview for the last six months, with no old cards under it and no full report yet", async () => {
-        await renderBusiness();
+    it("opens on Revenue for the last six months, with one switcher on the date row and no second tab row", async () => {
+        await renderAnalytics();
 
         await screen.findByTestId("overview-row-hidd");
         expect(mockBranchMonths).toHaveBeenCalledTimes(1);
         expect(mockBranchMonths).toHaveBeenCalledWith(fiveBack, thisMonth);
+        expect(screen.getAllByRole("tablist")).toHaveLength(1);
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+
+        const group = screen.getByRole("group", {name: "What to show"});
+        expect(within(group).getAllByRole("button").map(b => b.getAttribute("aria-label")))
+            .toEqual([...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name)]);
+        expect(pill("Revenue").getAttribute("aria-pressed")).toBe("true");
+        // On the same row as the month range, to its right.
+        const dateButton = screen.getByRole("button", {name: /—/});
+        expect(dateButton.parentElement).toBe(group.parentElement);
+        expect(dateButton.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        expect(screen.getByRole("table", {name: "Revenue, BHD"})).toBeTruthy();
         expect(screen.queryByTestId("business-tab")).toBeNull();
         expect(mockBusinessStats).not.toHaveBeenCalled();
-        expect(screen.getAllByRole("tablist")[1].textContent)
-            .toBe("OverviewKey metricsProfit & lossExpensesFood costSpoilageChannels & fees");
+        expect(mockDismissals).not.toHaveBeenCalled();
     });
 
-    it("shows each part of the report in its own section, fetching the report once", async () => {
-        await renderBusiness();
+    it("answers orders and avg order from the branch table alone, without the full report", async () => {
+        await renderAnalytics();
         await screen.findByTestId("overview-row-hidd");
 
-        await userEvent.click(screen.getByRole("tab", {name: "Profit & loss"}));
-        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("pnl");
+        await userEvent.click(pill("Orders"));
+        expect(screen.getByRole("table", {name: "Orders"})).toBeTruthy();
+        expect(pill("Orders").getAttribute("aria-pressed")).toBe("true");
+        await userEvent.click(pill("Avg order"));
+        expect(screen.getByRole("table", {name: "Avg order, BHD"})).toBeTruthy();
+
+        expect(screen.queryByTestId("business-tab")).toBeNull();
+        expect(mockBusinessStats).not.toHaveBeenCalled();
+    });
+
+    it("shows the Spoilage card under the spoilage table, loading the report for it", async () => {
+        await renderAnalytics();
+        await screen.findByTestId("overview-row-hidd");
+
+        await userEvent.click(pill("Spoilage"));
+
+        expect(screen.getByRole("table", {name: "Spoilage at cost, BHD"})).toBeTruthy();
+        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("spoilage");
         await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledWith(fiveBack, thisMonth));
-        await waitFor(() => expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("false"));
-        expect(screen.queryByTestId("overview-row-hidd")).toBeNull();
-
-        for (const [name, view] of [["Key metrics", "keyMetrics"], ["Expenses", "expenses"], ["Food cost", "foodCost"],
-            ["Spoilage", "spoilage"], ["Channels & fees", "channels"]]) {
-            await userEvent.click(screen.getByRole("tab", {name}));
-            expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe(view);
-        }
-        await userEvent.click(screen.getByRole("tab", {name: "Pricing"}));
-        await userEvent.click(screen.getByRole("tab", {name: "Business"}));
-        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
-        expect(mockBranchMonths).toHaveBeenCalledTimes(1);
     });
 
-    it("shows a section as loading, never as failed, before the report's first answer", async () => {
-        mockBusinessStats.mockReturnValue(new Promise(() => undefined));
-        await renderBusiness();
-        await userEvent.click(screen.getByRole("tab", {name: "Key metrics"}));
-
-        expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("true");
-    });
-
-    it("answers food cost and net profit from the report as one Whole business row", async () => {
-        await renderBusiness();
+    it("shows the Food cost card under the food cost table", async () => {
+        await renderAnalytics();
         await screen.findByTestId("overview-row-hidd");
 
-        await userEvent.click(screen.getByRole("radio", {name: "Net profit"}));
+        await userEvent.click(pill("Food cost %"));
+
+        expect(await screen.findByTestId("overview-row-business")).toBeTruthy();
+        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("foodCost");
+        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers net profit from the report as one Whole business row, with no card under it", async () => {
+        await renderAnalytics();
+        await screen.findByTestId("overview-row-hidd");
+
+        await userEvent.click(pill("Net profit"));
 
         await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
         expect(await screen.findByTestId("overview-row-business")).toBeTruthy();
         expect(screen.getByTestId("overview-business-wide-note")).toBeTruthy();
+        expect(screen.queryByTestId("business-tab")).toBeNull();
     });
 
-    it("makes no Business request for a manager, who has no Business tab", async () => {
+    it("shows each report card full width in place of the table, fetching the report once", async () => {
+        await renderAnalytics();
+        await screen.findByTestId("overview-row-hidd");
+
+        for (const [name, view] of CARD_PILLS) {
+            await userEvent.click(pill(name));
+            expect(pill(name).getAttribute("aria-pressed")).toBe("true");
+            expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe(view);
+            expect(screen.queryByTestId("business-overview")).toBeNull();
+            // The download stays, right-aligned above the card.
+            expect(screen.getByRole("button", {name: "Download Analytics as Excel"})).toBeTruthy();
+        }
+        await waitFor(() => expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("false"));
+
+        await userEvent.click(screen.getByRole("tab", {name: "Pricing"}));
+        await userEvent.click(screen.getByRole("tab", {name: "Analytics"}));
+        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
+        expect(mockBranchMonths).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows a card as loading, never as failed, before the report's first answer", async () => {
+        mockBusinessStats.mockReturnValue(new Promise(() => undefined));
+        await renderAnalytics();
+        await userEvent.click(pill("Key metrics"));
+
+        expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("true");
+    });
+
+    it("shows the report's notices above the view once the report and the hidden list have loaded", async () => {
+        await renderAnalytics();
+        await screen.findByTestId("overview-row-hidd");
+        expect(screen.queryByText(/could not be costed/)).toBeNull();
+
+        await userEvent.click(pill("Key metrics"));
+
+        expect(await screen.findByText(/60 write-off lines/)).toBeTruthy();
+        expect(mockDismissals).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("button", {name: "Hide this note for all owners"})).toBeTruthy();
+    });
+
+    it("hides a notice by the server's key when the report sends noticeDetails", async () => {
+        mockBusinessStats.mockResolvedValue({
+            ...report,
+            noticeDetails: [{key: "write-offs-uncosted", count: 60, text: report.notices[0]}],
+        });
+        jest.mocked(dismissNotice).mockResolvedValue(undefined);
+        await renderAnalytics();
+        await userEvent.click(pill("Key metrics"));
+
+        await userEvent.click(await screen.findByRole("button", {name: "Hide this note for all owners"}));
+
+        expect(dismissNotice).toHaveBeenCalledWith("write-offs-uncosted", 60);
+        expect(screen.queryByText(/60 write-off lines/)).toBeNull();
+    });
+
+    it("downloads the selected range as one Excel workbook", async () => {
+        const blob = new Blob(["PK"]);
+        jest.mocked(downloadBusinessSheet).mockResolvedValue({blob, filename: "server-name.xlsx"});
+        await renderAnalytics();
+        await screen.findByTestId("overview-row-hidd");
+
+        await userEvent.click(screen.getByRole("button", {name: "Download Analytics as Excel"}));
+
+        await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, `IC-Pizza-Analytics-${fiveBack}-${thisMonth}.xlsx`));
+        // No sections: the server sends every sheet.
+        expect(downloadBusinessSheet).toHaveBeenCalledWith(fiveBack, thisMonth);
+        expect(jest.mocked(downloadBusinessSheet).mock.calls[0]).toHaveLength(2);
+    });
+
+    it("makes no Analytics request for a manager, who has no Analytics tab", async () => {
         render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.MANAGER}/>);
 
         await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
-        expect(screen.queryByRole("tab", {name: "Business"})).toBeNull();
+        expect(screen.queryByRole("tab", {name: "Analytics"})).toBeNull();
         expect(mockBranchMonths).not.toHaveBeenCalled();
         expect(mockBusinessStats).not.toHaveBeenCalled();
+        expect(mockDismissals).not.toHaveBeenCalled();
+    });
+
+    describe("on a phone", () => {
+        beforeEach(() => stubViewportAsPhone(true));
+        afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+
+        it("folds the switcher into one dark dropdown beside the dates, with two labelled groups", async () => {
+            await renderAnalytics();
+            await screen.findByTestId("overview-row-hidd");
+
+            expect(screen.queryByRole("group", {name: "What to show"})).toBeNull();
+            const trigger = screen.getByRole("button", {name: /^Showing Revenue/});
+            expect(trigger.textContent).toBe("Revenue");
+            expect(getComputedStyle(trigger).height).toBe("44px");
+            expect(trigger.parentElement).toBe(screen.getByRole("button", {name: /—/}).parentElement);
+
+            await userEvent.click(trigger);
+            const menu = screen.getByRole("menu", {name: "What to show"});
+            expect(within(menu).getByText("By branch")).toBeTruthy();
+            expect(within(menu).getByText("Reports")).toBeTruthy();
+            const items = within(menu).getAllByRole("menuitemradio");
+            expect(items.map(i => i.textContent))
+                .toEqual([...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name)]);
+            expect(items.filter(i => i.getAttribute("aria-checked") === "true").map(i => i.textContent)).toEqual(["Revenue"]);
+            items.forEach(i => expect(getComputedStyle(i).minHeight).toBe("44px"));
+
+            await userEvent.click(within(menu).getByRole("menuitemradio", {name: "Profit & loss"}));
+
+            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+            expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("pnl");
+            expect(screen.getByRole("button", {name: /^Showing Profit & loss/}).textContent).toBe("Profit & loss");
+            await waitFor(() => expect(mockBusinessStats).toHaveBeenCalledTimes(1));
+        });
+
+        it("ticks the current pick when the menu reopens", async () => {
+            await renderAnalytics();
+            await screen.findByTestId("overview-row-hidd");
+
+            await userEvent.click(screen.getByRole("button", {name: /^Showing Revenue/}));
+            await userEvent.click(screen.getByRole("menuitemradio", {name: "Orders"}));
+            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+            await userEvent.click(screen.getByRole("button", {name: /^Showing Orders/}));
+
+            expect(screen.getByRole("menuitemradio", {name: "Orders"}).getAttribute("aria-checked")).toBe("true");
+            expect(screen.getByRole("menuitemradio", {name: "Revenue"}).getAttribute("aria-checked")).toBe("false");
+        });
     });
 });

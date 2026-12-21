@@ -30,7 +30,7 @@ import type {
 } from '../../domains/management/purchases/types';
 import { DuplicateVendorNameError, ReceiptAiUnavailableError, ReceiptUnreadableError } from '../../domains/management/purchases/types';
 import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
-import type { BranchMonthsResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
+import type { BranchMonthsResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, NoticeDismissal, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
 import type { BusinessExportSection, ReportExportType } from '../../domains/management/statistics/types';
 import { reportExportFallbackFilename } from '../../domains/management/statistics/reportExport';
@@ -819,7 +819,7 @@ export async function downloadMySalarySlip(yearMonth: string): Promise<SalarySli
 
 export type ReportExportDownload = SalarySlipDownload;
 
-// One CSV for a single report, a ZIP for two or more; the server names the file.
+// One Excel workbook, one sheet per report asked for; the server names the file.
 export async function downloadReportExport(
     branchId: string, month: string, reports: ReadonlyArray<ReportExportType>,
 ): Promise<ReportExportDownload> {
@@ -833,7 +833,7 @@ export async function downloadReportExport(
     return {blob, filename};
 }
 
-// OWNER-only .xlsx in the Backoffice sheet's layout; from/to are yyyy-MM. No sections = every tab.
+// OWNER-only .xlsx, one sheet per table of the Analytics tab; from/to are yyyy-MM. No sections = every sheet.
 export async function downloadBusinessSheet(
     from: string, to: string, sections?: ReadonlyArray<BusinessExportSection>,
 ): Promise<ReportExportDownload> {
@@ -843,7 +843,7 @@ export async function downloadBusinessSheet(
     if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
     const blob = await res.blob();
     const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
-        ?? "business-report.xlsx";
+        ?? `IC-Pizza-Analytics-${from}-${to}.xlsx`;
     return {blob, filename};
 }
 
@@ -1584,6 +1584,34 @@ export async function getBusinessBranchMonths(from: string, to: string): Promise
 
     if (!res.ok) throw new Error(`Response: ${res.status}`);
     return await res.json();
+}
+
+/** Every info notice an owner has hidden for all owners. OWNER only. */
+export async function getNoticeDismissals(): Promise<NoticeDismissal[]> {
+    const res = await authFetch(BASE_URL + `/business-stats/notice-dismissals`, {
+        method: "GET",
+        headers: { Accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return await res.json();
+}
+
+/** Hides one notice for all owners until its number rises above `count`. */
+export async function dismissNotice(key: string, count: number): Promise<void> {
+    const res = await authFetch(BASE_URL + `/business-stats/notice-dismissals/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count }),
+    });
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+}
+
+/** Shows a hidden notice again, for all owners. */
+export async function undismissNotice(key: string): Promise<void> {
+    const res = await authFetch(BASE_URL + `/business-stats/notice-dismissals/${encodeURIComponent(key)}`, {
+        method: "DELETE",
+    });
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
 }
 
 // A 409 gets its own type so the caller can tell "your copy was stale, the latest is loaded" from

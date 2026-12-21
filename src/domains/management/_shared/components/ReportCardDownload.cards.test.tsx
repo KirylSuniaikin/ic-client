@@ -33,7 +33,7 @@ const CARDS: ReadonlyArray<{ name: string; type: ReportExportType; render: (p: C
     },
 ];
 
-const file = { blob: new Blob(["x"]), filename: "nov-26-x.csv" };
+const file = { blob: new Blob(["x"]), filename: "nov-26-x.xlsx" };
 
 beforeEach(() => {
     jest.clearAllMocks();

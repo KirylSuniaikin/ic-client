@@ -63,7 +63,7 @@ function ctaLabel(selected: ReadonlySet<ReportExportType>, options: ReadonlyArra
         const option = options.find((candidate) => selected.has(candidate.type));
         return option ? `Download ${option.label}` : "Download 1 report";
     }
-    return `Download ${selected.size} reports (.zip)`;
+    return `Download ${selected.size} reports (Excel)`;
 }
 
 // The gate lives in an outer component so the body's hooks are never called conditionally.
@@ -121,7 +121,7 @@ function ReportsExportCardBody({branchId, role}: ReportsExportCardProps): JSX.El
         <ReportCardShell
             icon={<DownloadRoundedIcon fontSize="small"/>}
             title="Download reports"
-            subtitle="Monthly CSV files for analysis"
+            subtitle="Monthly Excel workbooks for analysis, one sheet per report"
         >
             <Button
                 variant="outlined"

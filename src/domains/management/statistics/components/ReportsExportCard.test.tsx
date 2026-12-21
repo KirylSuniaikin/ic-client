@@ -62,7 +62,7 @@ describe("ReportsExportCard", () => {
             renderCard(role);
 
             expect(screen.getByText("Download reports")).toBeTruthy();
-            expect(screen.getByText("Monthly CSV files for analysis")).toBeTruthy();
+            expect(screen.getByText("Monthly Excel workbooks for analysis, one sheet per report")).toBeTruthy();
         });
 
         it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("renders nothing for %s", (role) => {
@@ -120,7 +120,7 @@ describe("ReportsExportCard", () => {
             chipLabels().forEach((label) => {
                 expect(chip(label).getAttribute("aria-pressed")).toBe("true");
             });
-            expect(cta("Download 4 reports (.zip)").disabled).toBe(false);
+            expect(cta("Download 4 reports (Excel)").disabled).toBe(false);
 
             fireEvent.click(screen.getByRole("button", { name: "None" }));
             chipLabels().forEach((label) => {
@@ -145,13 +145,13 @@ describe("ReportsExportCard", () => {
             expect(cta("Download Shifts").disabled).toBe(false);
         });
 
-        it("counts two or more reports as a zip", () => {
+        it("counts two or more reports as one workbook", () => {
             renderCard();
 
             fireEvent.click(chip("Shifts"));
             fireEvent.click(chip("Accounting"));
 
-            expect(cta("Download 2 reports (.zip)").disabled).toBe(false);
+            expect(cta("Download 2 reports (Excel)").disabled).toBe(false);
         });
 
         it("returns to disabled when the last report is unselected", () => {
@@ -222,7 +222,7 @@ describe("ReportsExportCard", () => {
         });
 
         it("requests the picked month", async () => {
-            mDownload.mockResolvedValue({ blob: new Blob(["x"]), filename: "jun-25-shifts.csv" });
+            mDownload.mockResolvedValue({ blob: new Blob(["x"]), filename: "jun-25-shifts.xlsx" });
             renderCard();
             fireEvent.click(chip("Shifts"));
             fireEvent.click(screen.getByRole("button", { name: "Dec 2025" }));
@@ -248,19 +248,19 @@ describe("ReportsExportCard", () => {
 
     it("requests the selection in canonical order and hands the blob to downloadBlob", async () => {
         const blob = new Blob(["PK"]);
-        mDownload.mockResolvedValue({ blob, filename: "nov-26-reports.zip" });
+        mDownload.mockResolvedValue({ blob, filename: "nov-26-reports.xlsx" });
         renderCard(StaffRoles.OWNER);
         fireEvent.click(chip("Business stats"));
         fireEvent.click(chip("Accounting"));
         fireEvent.click(chip("Shifts"));
 
-        fireEvent.click(cta("Download 3 reports (.zip)"));
+        fireEvent.click(cta("Download 3 reports (Excel)"));
 
-        await waitFor(() => expect(mBlob).toHaveBeenCalledWith(blob, "nov-26-reports.zip"));
+        await waitFor(() => expect(mBlob).toHaveBeenCalledWith(blob, "nov-26-reports.xlsx"));
         expect(mDownload).toHaveBeenCalledWith(
             "branch-1", previousCalendarMonth(new Date()), ["SHIFTS", "ACCOUNTING", "BUSINESS_STATS"],
         );
-        await waitFor(() => expect(cta("Download 3 reports (.zip)").disabled).toBe(false));
+        await waitFor(() => expect(cta("Download 3 reports (Excel)").disabled).toBe(false));
     });
 
     it("shows a spinner and disables the button while the download is pending", async () => {
@@ -274,7 +274,7 @@ describe("ReportsExportCard", () => {
         await waitFor(() => expect(screen.getByRole("progressbar")).toBeTruthy());
         expect(cta("Download Shifts").disabled).toBe(true);
 
-        resolve({ blob: new Blob(["x"]), filename: "nov-26-shifts.csv" });
+        resolve({ blob: new Blob(["x"]), filename: "nov-26-shifts.xlsx" });
         await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
         expect(cta("Download Shifts").disabled).toBe(false);
     });

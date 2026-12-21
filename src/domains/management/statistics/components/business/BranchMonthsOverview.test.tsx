@@ -1,6 +1,6 @@
-import {jest, describe, it, expect} from "@jest/globals";
+import {describe, it, expect} from "@jest/globals";
 import React from "react";
-import {fireEvent, render, screen, within} from "@testing-library/react";
+import {render, screen, within} from "@testing-library/react";
 import BranchMonthsOverview from "./BranchMonthsOverview";
 import type {BranchMonthsResponse, ProfitAndLoss} from "../../types";
 
@@ -22,15 +22,13 @@ const pnl = [
     {period: "2026-12", grossRevenue: 1000, cogs: 310, netProfit: 150},
 ] as unknown as ProfitAndLoss[];
 
-function renderOverview(overrides: Partial<React.ComponentProps<typeof BranchMonthsOverview>> = {}) {
-    const onMetricChange = jest.fn();
+function renderOverview(overrides: Partial<React.ComponentProps<typeof BranchMonthsOverview>> = {}): void {
     render(
         <BranchMonthsOverview
-            data={data} loading={false} failed={false} metric="revenue" onMetricChange={onMetricChange}
+            data={data} loading={false} failed={false} metric="revenue"
             profitAndLoss={null} profitAndLossLoading={false} {...overrides}
         />
     );
-    return onMetricChange;
 }
 
 const change = (row: string, period: string): HTMLElement => screen.getByTestId(`overview-change-${row}-${period}`);
@@ -75,14 +73,12 @@ describe("BranchMonthsOverview", () => {
         expect(getComputedStyle(change("hidd", "2026-12")).color).toBe("rgb(180, 35, 24)");
     });
 
-    it("switches the figure from the picker", () => {
-        const onMetricChange = renderOverview();
+    it("has no switcher of its own: the figure is picked on the date row", () => {
+        renderOverview({metric: "orders"});
 
-        expect(screen.getByRole("radio", {name: "Revenue"}).getAttribute("aria-checked")).toBe("true");
-        fireEvent.click(screen.getByRole("radio", {name: "Orders"}));
-        expect(onMetricChange).toHaveBeenCalledWith("orders");
-        expect(screen.getAllByRole("radio").map(r => r.textContent))
-            .toEqual(["Revenue", "Orders", "Avg order", "Spoilage", "Food cost %", "Net profit"]);
+        expect(screen.queryByRole("radio")).toBeNull();
+        expect(screen.queryByRole("group", {name: "What to show"})).toBeNull();
+        expect(screen.getByRole("table", {name: "Orders"})).toBeTruthy();
     });
 
     it("shows one Whole business row for food cost, in points, and says it is not split by branch", () => {
@@ -100,7 +96,7 @@ describe("BranchMonthsOverview", () => {
     it("waits with a skeleton while the profit statement loads, and says so when it cannot", () => {
         const {unmount} = render(
             <BranchMonthsOverview data={data} loading={false} failed={false} metric="netProfit"
-                                  onMetricChange={jest.fn()} profitAndLoss={null} profitAndLossLoading/>
+                                  profitAndLoss={null} profitAndLossLoading/>
         );
         expect(screen.queryByRole("table")).toBeNull();
         expect(screen.queryByTestId("business-overview-error")).toBeNull();
@@ -114,12 +110,14 @@ describe("BranchMonthsOverview", () => {
         renderOverview({data: null, failed: true});
 
         expect(screen.getByTestId("business-overview-error").textContent).toBe("The overview could not be loaded.");
-        expect(screen.queryByRole("button", {name: "Download Overview"})).toBeNull();
     });
 
-    it("offers the table as a download", () => {
-        renderOverview();
+    it("puts the actions it is given beside the vs-previous-month hint, above the table", () => {
+        renderOverview({actions: <button type="button">Download Analytics as Excel</button>});
 
-        expect(screen.getByRole("button", {name: "Download Overview"})).toBeTruthy();
+        const button = screen.getByRole("button", {name: "Download Analytics as Excel"});
+        expect(button.parentElement?.textContent).toContain("▲▼ vs previous month");
+        // Above the table in document order.
+        expect(button.compareDocumentPosition(screen.getByRole("table")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

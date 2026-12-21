@@ -1,6 +1,6 @@
 import {describe, it, expect} from "@jest/globals";
 import {
-    branchRows, businessRow, changeBetween, formatChange, formatMetric, metricDef, overviewCsv,
+    branchRows, businessRow, changeBetween, formatChange, formatMetric, metricDef,
 } from "./branchMonthsMath";
 import type {BranchMonthsResponse, ProfitAndLoss} from "../types";
 
@@ -140,16 +140,5 @@ describe("businessRow", () => {
         const partial = businessRow(data.months, pnl.slice(1), "netProfit");
         expect(partial.cells[0].value).toBeNull();
         expect(partial.total).toBeNull();
-    });
-});
-
-describe("overviewCsv", () => {
-    it("writes each month's value and its change, then the total and share", () => {
-        const csv = overviewCsv(branchRows(data, "revenue"), data.months, metricDef("revenue"));
-        const lines = csv.split("\n");
-
-        expect(lines[0]).toBe('"Revenue, BHD",2026-11,2026-11 change,2026-12,2026-12 change,Total,Share %');
-        expect(lines[1]).toBe("Hidd,1100.000,▲ 10.0%,1210.000,▲ 10.0%,2310.000,74.3");
-        expect(lines[3].startsWith("All branches,1500.000,▲ 50.0%")).toBe(true);
     });
 });
