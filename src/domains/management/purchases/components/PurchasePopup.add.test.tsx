@@ -5,6 +5,8 @@ import { PurchasePopup } from "./PurchasePopup";
 import { getReports, getUser } from "../../../../shared/api/management";
 import type { IBranch } from "../../inventory/types";
 import { setPhone } from "./testMedia";
+import { currentReportMonth } from "../../_shared/utils/reportMonth";
+import type { BasePurchaseResponse } from "../types";
 
 jest.mock("../../../../shared/api/management");
 
@@ -53,4 +55,42 @@ describe("PurchasePopup Add", () => {
         expect(editorProps[editorProps.length - 1].prefill).toBeUndefined();
         expect(screen.queryByTestId("add-purchase-chooser")).toBeNull();
     });
+
+    function report(overrides: Partial<BasePurchaseResponse>): BasePurchaseResponse {
+        return { id: 5, title: "nov-20-bh-main", finalPrice: 1, createdAt: "2020-11-03T10:00:00", unpaidCount: 0, unpaidAmount: 0, ...overrides };
+    }
+
+    it.each([["phone", true], ["PC", false]])(
+        "on a %s, there is exactly one Add: the floating + on a phone, the top-bar button on a PC",
+        async (_label, phone) => {
+            setPhone(phone);
+            jest.mocked(getReports).mockResolvedValue([report({})] as any);
+            render(<PurchasePopup open onClose={jest.fn()} adminId={1} branch={branch} />);
+
+            await screen.findByText("nov-20-bh-main");
+            const adds = screen.getAllByTestId("add-purchase");
+            expect(adds).toHaveLength(1);
+            expect(adds[0].classList.contains("MuiFab-root")).toBe(phone);
+            expect(adds[0].getAttribute("aria-label")).toBe("Add report");
+        });
+
+    it.each([["phone", true], ["PC", false]])(
+        "on a %s, Add asks first when this month already has a report, and Create new report opens a new one",
+        async (_label, phone) => {
+            setPhone(phone);
+            jest.mocked(getReports).mockResolvedValue([
+                report({ id: 6, title: `${currentReportMonth().titlePrefix}bh-main` }),
+            ] as any);
+            render(<PurchasePopup open onClose={jest.fn()} adminId={1} branch={branch} />);
+
+            await screen.findByText(`${currentReportMonth().titlePrefix}bh-main`);
+            fireEvent.click(screen.getByTestId("add-purchase"));
+
+            expect(await screen.findByText("Create another report?")).toBeTruthy();
+            expect(screen.queryByTestId("editor")).toBeNull();
+
+            fireEvent.click(screen.getByRole("button", { name: "Create new report" }));
+            expect(await screen.findByTestId("editor")).toBeTruthy();
+            expect(editorProps[editorProps.length - 1].mode).toBe("new");
+        });
 });

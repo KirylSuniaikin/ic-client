@@ -11,6 +11,10 @@ import type {OwnShiftScope} from "./ShiftTablePopup";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
+import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 type Props = {
     open: boolean;
@@ -82,6 +86,17 @@ export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
         setShiftTableOpen({open: true, mode: "new"});
     }
 
+    const reportMonth = currentReportMonth();
+    const newReportGuard = useNewReportGuard({
+        reports: shiftReports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "shift",
+        onCreate: handleCreateShiftReportClick,
+    });
+
     async function handleStartThisMonth(): Promise<void> {
         setStarting(true);
         setStartError(null);
@@ -125,17 +140,11 @@ export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
                         />
                     ) : undefined}
                     actions={ownScope ? undefined : (
-                        <Button
-                            variant="contained"
-                            onClick={handleCreateShiftReportClick}
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C" }}
-                        >
-                            Add
-                        </Button>
+                        <AddButton ariaLabel="Add report" testId="add-shift-report" onClick={newReportGuard.requestCreate} />
                     )}
                 />
 
-                <Container maxWidth="sm" sx={{ mt: 2, pb: 3 }}>
+                <Container maxWidth="sm" sx={{ mt: 2, pb: ownScope ? 3 : ADD_FAB_CLEARANCE }}>
                     {loading && <LoadingIndicator />}
 
                     {startError && (
@@ -186,7 +195,11 @@ export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
                         </Stack>
                     ))}
                 </Container>
+                {!ownScope && (
+                    <AddFab ariaLabel="Add report" testId="add-shift-report" onClick={newReportGuard.requestCreate} />
+                )}
             </Dialog>
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
             {shiftTableOpen.open===true &&
                 <ShiftTablePopup
                     open={shiftTableOpen.open}

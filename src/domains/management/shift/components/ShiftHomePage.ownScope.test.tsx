@@ -56,7 +56,7 @@ describe("ShiftHomePage own scope", () => {
         renderOwn();
 
         await screen.findByText("oct-26-bh-al hidd");
-        expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
         expect(screen.queryByRole("combobox")).toBeNull();
     });
 

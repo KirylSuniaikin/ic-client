@@ -5,7 +5,6 @@ import {getReports, getBranchInfo, getUser} from "../../../../shared/api/managem
 import {
     Alert,
     Box,
-    Button,
     CircularProgress, Container, Dialog, Stack, Typography
 } from "@mui/material";
 import ReportCard from "./ReportCard";
@@ -17,6 +16,10 @@ import {useIncrementalList} from "../../../../shared/hooks/useIncrementalList";
 import {InfiniteScrollSentinel} from "../../../../shared/components/InfiniteScrollSentinel";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
+import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {currentInventoryMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 type Props = {
     isOpen: boolean;
@@ -50,6 +53,16 @@ export default function ManagementPage({isOpen, onClose, branch, user, role, can
         setInventoryPopup({open: true, mode: "new"});
     }
 
+    const reportMonth = currentInventoryMonth();
+    const newReportGuard = useNewReportGuard({
+        reports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "inventory",
+        onCreate: handleCreateReportClick,
+    });
 
     function handleEditClick(reportId: number) {
         setInventoryPopup({open: true, mode: "edit", reportId});
@@ -113,16 +126,10 @@ export default function ManagementPage({isOpen, onClose, branch, user, role, can
                         />
                     ) : undefined}
                     actions={canCreate ? (
-                        <Button
-                            variant="contained"
-                            onClick={handleCreateReportClick}
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C", "&:hover": { bgcolor: "#c93d3e" } }}
-                        >
-                            New Report
-                        </Button>
+                        <AddButton ariaLabel="Add report" testId="add-inventory-report" onClick={newReportGuard.requestCreate} />
                     ) : undefined}
                 />
-                <Container maxWidth="lg" sx={{py: 3, backgroundColor: "#fbfaf6"}}>
+                <Container maxWidth="lg" sx={{pt: 3, pb: canCreate ? ADD_FAB_CLEARANCE : 3, backgroundColor: "#fbfaf6"}}>
                     {loading ? (
                         <Box sx={{display: "grid", placeItems: "center", minHeight: 240}}>
                             <CircularProgress/>
@@ -157,7 +164,11 @@ export default function ManagementPage({isOpen, onClose, branch, user, role, can
                         </>
                     )}
                 </Container>
+                {canCreate && (
+                    <AddFab ariaLabel="Add report" testId="add-inventory-report" onClick={newReportGuard.requestCreate} />
+                )}
             </Dialog>
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
             {inventoryPopup.open && (
                 <InventoryPopup
                     open={inventoryPopup.open}

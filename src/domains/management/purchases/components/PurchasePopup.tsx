@@ -23,6 +23,10 @@ import {PurchaseTablePopup} from "./PurchaseTablePopup";
 import {UnpaidInvoicesDrawer} from "./UnpaidInvoicesDrawer";
 import {useIncrementalList} from "../../../../shared/hooks/useIncrementalList";
 import {InfiniteScrollSentinel} from "../../../../shared/components/InfiniteScrollSentinel";
+import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 const BRAND = "#E44B4C";
 // MUI's warning.main (#ed6c02) at low alpha — the banner has to read as a warning without
@@ -122,6 +126,17 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
         setPurchasePopup({open: true, mode: "new"});
     }
 
+    const reportMonth = currentReportMonth();
+    const newReportGuard = useNewReportGuard({
+        reports: purchaseReports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "purchase",
+        onCreate: handleCreatePurchaseClick,
+    });
+
     function handleEditClick(purchaseId: number) {
         setPurchasePopup({open: true, mode: "edit", purchaseId});
     }
@@ -144,24 +159,14 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                 <ManagementTopBar
                     title="Purchase"
                     onBack={onClose}
-                    actions={
-                        <Button
-                            variant="contained"
-                            disableElevation
-                            onClick={handleCreatePurchaseClick}
-                            data-testid="add-purchase"
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND }}
-                        >
-                            Add
-                        </Button>
-                    }
+                    actions={<AddButton ariaLabel="Add report" testId="add-purchase" onClick={newReportGuard.requestCreate} />}
                 />
 
                 <Container
                     maxWidth="sm"
                     sx={{
                         pt: 2,
-                        pb: 4,
+                        pb: ADD_FAB_CLEARANCE,
                     }}
                 >
                     {error && (
@@ -280,7 +285,10 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                         </>
                     )}
                 </Container>
+                <AddFab ariaLabel="Add report" testId="add-purchase" onClick={newReportGuard.requestCreate} />
             </Dialog>
+
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
 
             <UnpaidInvoicesDrawer
                 open={unpaidDrawerOpen}
