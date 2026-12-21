@@ -6,6 +6,10 @@ const config: CapacitorConfig = {
     appId: 'com.ic.kitchen',
     appName: 'IC Kitchen',
     webDir: 'build',
+    android: {
+        // Android 15+ draws apps under the system bars; without this the top bar hides behind them.
+        adjustMarginsForEdgeToEdge: 'auto',
+    },
     server: {
         hostname: 'kitchen.ic-pizza.com',
         androidScheme: 'https',

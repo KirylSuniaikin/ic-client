@@ -26,8 +26,8 @@ jest.mock("../pages/OrderStatusPage", () => ({
 }));
 
 jest.mock("../pages/AuthPage", () => ({
-    AuthPage: function StubAuthPage() {
-        return require("react").createElement("div", null, "stub-auth-page");
+    AuthPage: function StubAuthPage({ fixedAccountType }) {
+        return require("react").createElement("div", { "data-fixed-type": fixedAccountType ?? "" }, "stub-auth-page");
     },
 }));
 
@@ -128,7 +128,18 @@ describe("AppRouter", () => {
         it("renders AuthPage", () => {
             renderAt("/auth");
 
-            expect(screen.getByText("stub-auth-page")).toBeTruthy();
+            expect(screen.getByText("stub-auth-page").getAttribute("data-fixed-type")).toBe("");
+        });
+
+        it("only offers the workstation login in the Kitchen shell", () => {
+            mockIsKitchenShell = true;
+            try {
+                renderAt("/auth");
+
+                expect(screen.getByText("stub-auth-page").getAttribute("data-fixed-type")).toBe("WORKSTATION");
+            } finally {
+                mockIsKitchenShell = false;
+            }
         });
     });
 

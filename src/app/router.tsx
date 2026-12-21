@@ -58,7 +58,7 @@ export function AppRouter(): JSX.Element {
                 own header for why BenefitPay's checkout cannot be opened top-level. */}
             <Route path="/benefitpay" element={<BenefitPayBridgePage/>}/>
             <Route path="/menu/kiosk" element={<Navigate to="/menu?mode=kiosk"/>}/>
-            <Route path="/auth" element={<AuthPage/>}/>
+            <Route path="/auth" element={<AuthPage fixedAccountType={isKitchenShell() ? "WORKSTATION" : undefined}/>}/>
             {/* Public and unauthenticated by design: Google Play requires the privacy policy
                 URL to be reachable without a login. The courier app's policy has its own path
                 because its store listing must link straight to it. */}
