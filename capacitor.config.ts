@@ -13,7 +13,11 @@ const kitchen: CapacitorConfig = {
     appId: 'com.ic.kitchen',
     appName: 'IC Kitchen',
     webDir: 'build',
-    android: { adjustMarginsForEdgeToEdge },
+    android: {
+        adjustMarginsForEdgeToEdge,
+        // Pinned so plugins added for IC Crew (push notifications) never land in the kitchen tablets' app.
+        includePlugins: ['capacitor-secure-storage-plugin', 'cordova-plugin-bluetooth-serial'],
+    },
     server: {
         hostname: 'kitchen.ic-pizza.com',
         androidScheme: 'https',
@@ -28,11 +32,19 @@ const crew: CapacitorConfig = {
         path: 'android-crew',
         adjustMarginsForEdgeToEdge,
         // No printer plugin: it would bring Bluetooth and location permissions to staff phones.
-        includePlugins: ['capacitor-secure-storage-plugin'],
+        includePlugins: ['capacitor-secure-storage-plugin', '@capacitor/push-notifications'],
+    },
+    ios: {
+        path: 'ios-crew',
+        includePlugins: ['capacitor-secure-storage-plugin', '@capacitor/push-notifications'],
     },
     server: {
         hostname: 'crew.ic-pizza.com',
         androidScheme: 'https',
+    },
+    plugins: {
+        // iOS only: also show an alert that arrives while the app is open.
+        PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] },
     },
 };
 
