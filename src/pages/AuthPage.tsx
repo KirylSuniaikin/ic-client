@@ -122,7 +122,11 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                 return;
             }
 
-            login(data.token)
+            if (typeof data.refreshToken === "string") {
+                login(data.token, data.refreshToken);
+            } else {
+                login(data.token)
+            }
 
             setAuthToken(data.token);
 

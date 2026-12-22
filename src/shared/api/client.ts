@@ -1,7 +1,14 @@
 import { logger } from "../utils/logger";
 import { applyClientPlatform } from "./clientPlatform";
 import { reportClientError } from "./telemetry";
-import { clearAuthToken, getAuthToken } from "../auth/authToken";
+import {
+    clearAuthToken,
+    clearRefreshToken,
+    getAuthToken,
+    getRefreshToken,
+    setAuthToken,
+    setRefreshToken,
+} from "../auth/authToken";
 // Served from a host under the storefront's own domain (a CNAME to Render) rather than
 // *.onrender.com: that is what makes the customer refresh cookie first-party, so it is
 // shared by the apex and www and no longer dropped by Safari's third-party cookie block.
@@ -187,6 +194,131 @@ export async function fetchWithRetryPolicy(url: string, init: RequestInit, delay
     }
 }
 
+/** POST /api/auth/refresh and /api/auth/login (IC Crew): the access token keeps the login's field name. */
+export type StaffRefreshResponse = {
+    token: string;
+    refreshToken: string;
+    accessTokenExpiresAt: string;
+};
+
+/** The server refused the refresh token (401): the session is over and the user must sign in again. */
+export class StaffSessionEndedError extends Error {
+    constructor() {
+        super("The staff session has ended");
+        this.name = "StaffSessionEndedError";
+    }
+}
+
+function isStaffRefreshResponse(value: unknown): value is StaffRefreshResponse {
+    if (typeof value !== "object" || value === null) return false;
+    const record = value as Record<string, unknown>; // narrowed from object for field checks
+    return typeof record.token === "string" && record.token.length > 0
+        && typeof record.refreshToken === "string" && record.refreshToken.length > 0;
+}
+
+let refreshInFlight: Promise<string> | null = null;
+
+async function requestStaffRefresh(refreshToken: string): Promise<string> {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    applyClientPlatform(headers);
+    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ refreshToken }),
+    });
+    if (response.status === 401 || response.status === 403) {
+        throw new StaffSessionEndedError();
+    }
+    if (!response.ok) {
+        throw new Error(`Refresh failed with status ${response.status}`);
+    }
+    const body: unknown = await response.json();
+    if (!isStaffRefreshResponse(body)) {
+        throw new Error("Refresh response is missing its tokens");
+    }
+    setAuthToken(body.token);
+    setRefreshToken(body.refreshToken);
+    return body.token;
+}
+
+/**
+ * IC Crew only. Trades the stored refresh token for a new access token. Parallel callers share one
+ * request: the server rotates the refresh token, so a second concurrent call would present a token
+ * that may already be replaced. Rejects with StaffSessionEndedError when the server refuses it, or
+ * when there is no refresh token at all; any other rejection (offline, 5xx) leaves the session as is.
+ */
+export function refreshStaffAccessToken(): Promise<string> {
+    if (refreshInFlight) return refreshInFlight;
+    const refreshToken = getRefreshToken();
+    if (refreshToken === null) {
+        return Promise.reject(new StaffSessionEndedError());
+    }
+    refreshInFlight = requestStaffRefresh(refreshToken).finally(() => {
+        refreshInFlight = null;
+    });
+    return refreshInFlight;
+}
+
+/** Drops both staff tokens. The refresh token exists only in IC Crew; elsewhere this is clearAuthToken. */
+export function clearStaffSession(): void {
+    clearAuthToken();
+    clearRefreshToken();
+}
+
+function sendWithToken(
+    url: string,
+    init: RequestInit,
+    token: string | null,
+    retryDelaysMs: number[],
+): Promise<Response> {
+    const headers = new Headers(init?.headers);
+    if (token) {
+        headers.set("Authorization", "Bearer " + token);
+    }
+    applyClientPlatform(headers);
+    return fetchWithRetryPolicy(url, { ...init, headers }, retryDelaysMs);
+}
+
+async function sendReportingNetworkErrors(
+    url: string,
+    init: RequestInit,
+    token: string | null,
+    retryDelaysMs: number[],
+): Promise<Response> {
+    try {
+        return await sendWithToken(url, init, token, retryDelaysMs);
+    } catch (error) {
+        // Fire-and-forget: telemetry must never add latency to the caller's error path
+        // (this wraps the order path). reportClientError swallows its own failures. Only
+        // reported once, after every retry (if any) has already failed.
+        void reportNetworkError(error, url, init?.method ?? "GET");
+        throw new PreResponseNetworkError(error);
+    }
+}
+
+// IC Crew: a 401 gets one refresh and one retry. Returns null when there is nothing to retry with
+// (no refresh token, or the server refused it), and the caller signs out as before. If the token
+// changed while this request was out, another request already refreshed: retry with that one.
+async function retryAfterRefresh(
+    url: string,
+    init: RequestInit,
+    sentToken: string | null,
+    retryDelaysMs: number[],
+): Promise<Response | null> {
+    if (getRefreshToken() === null) return null;
+    let token: string;
+    try {
+        const current = getAuthToken();
+        token = current !== null && current !== sentToken ? current : await refreshStaffAccessToken();
+    } catch (error) {
+        if (error instanceof StaffSessionEndedError) return null;
+        // Offline or a server fault: not a reason to sign anyone out.
+        logger.warn("Could not refresh the staff session", error);
+        throw new Error("Unauthorized");
+    }
+    return sendReportingNetworkErrors(url, init, token, retryDelaysMs);
+}
+
 export async function authFetch(
     url: string,
     headersWithoutAuth: RequestInit,
@@ -194,27 +326,13 @@ export async function authFetch(
 ): Promise<Response> {
     const token = getAuthToken();
 
-    const headers = new Headers(headersWithoutAuth?.headers);
-
-    if (token) {
-        headers.set("Authorization", "Bearer " + token);
-    }
-
-    applyClientPlatform(headers);
-
     const method = headersWithoutAuth?.method ?? "GET";
     const retryDelaysMs = options?.retryDelaysMs
         ?? (method.toUpperCase() === "GET" ? DEFAULT_RETRY_DELAYS_MS : []);
 
-    let response: Response;
-    try {
-        response = await fetchWithRetryPolicy(url, { ...headersWithoutAuth, headers }, retryDelaysMs);
-    } catch (error) {
-        // Fire-and-forget: telemetry must never add latency to the caller's error path
-        // (this wraps the order path). reportClientError swallows its own failures. Only
-        // reported once, after every retry (if any) has already failed.
-        void reportNetworkError(error, url, method);
-        throw new PreResponseNetworkError(error);
+    let response = await sendReportingNetworkErrors(url, headersWithoutAuth, token, retryDelaysMs);
+    if (response.status === 401) {
+        response = (await retryAfterRefresh(url, headersWithoutAuth, token, retryDelaysMs)) ?? response;
     }
 
     void reportIfServerError(response, url, method);
@@ -222,7 +340,7 @@ export async function authFetch(
     if (response.status === 401) {
         logger.warn("Unauthorized");
         if (!options?.skipAuthRedirectOn401) {
-            clearAuthToken();
+            clearStaffSession();
             window.location.href = "/auth";
         }
         return Promise.reject(new Error("Unauthorized"));

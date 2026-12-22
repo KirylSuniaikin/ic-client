@@ -3,12 +3,15 @@ import { getStaffShell } from "../platform/staffShell";
 import { logger } from "../utils/logger";
 
 export const AUTH_TOKEN_STORAGE_KEY: string = "jwt_token";
+/** IC Crew only: the long-lived token that buys a new access token. Never kept in localStorage. */
+export const REFRESH_TOKEN_STORAGE_KEY: string = "staff_refresh_token";
 export const AUTH_TOKEN_INIT_TIMEOUT_MS: number = 5000;
 
 // Secure mode = a bundled staff app (Kitchen, Crew) AND init has run. Anywhere else (web, the legacy live-URL APK, tests
 // that mock the shell without init) every call goes straight to localStorage, exactly as before.
 let initialised = false;
 let cache: string | null = null;
+let refreshCache: string | null = null;
 let plugin: SecureStoragePluginPlugin | null = null;
 let initPromise: Promise<void> | null = null;
 
@@ -83,6 +86,34 @@ export function clearAuthToken(): void {
     );
 }
 
+// Web and IC Kitchen get no refresh token: Kitchen's workstation token never expires.
+function holdsRefreshToken(): boolean {
+    return inSecureMode() && getStaffShell() === "crew";
+}
+
+export function getRefreshToken(): string | null {
+    return holdsRefreshToken() ? refreshCache : null;
+}
+
+/** A no-op outside IC Crew, so callers can pass whatever the login response carried. */
+export function setRefreshToken(token: string): void {
+    if (!holdsRefreshToken()) return;
+    refreshCache = token;
+    enqueue(
+        () => requirePlugin().set({ key: REFRESH_TOKEN_STORAGE_KEY, value: token }),
+        (error) => logger.error("Failed to persist the refresh token to secure storage", error)
+    );
+}
+
+export function clearRefreshToken(): void {
+    if (!holdsRefreshToken()) return;
+    refreshCache = null;
+    enqueue(
+        () => requirePlugin().remove({ key: REFRESH_TOKEN_STORAGE_KEY }),
+        (error) => logger.warn("Failed to remove the refresh token from secure storage", error)
+    );
+}
+
 async function loadFromSecureStorage(isAbandoned: () => boolean): Promise<void> {
     try {
         const module = await import("capacitor-secure-storage-plugin");
@@ -93,6 +124,11 @@ async function loadFromSecureStorage(isAbandoned: () => boolean): Promise<void> 
         // keys() rather than matching a rejection message: the text differs per platform/version.
         const { value: storedKeys } = await loaded.keys();
         if (isAbandoned()) return;
+        if (getStaffShell() === "crew" && storedKeys.includes(REFRESH_TOKEN_STORAGE_KEY)) {
+            const { value } = await loaded.get({ key: REFRESH_TOKEN_STORAGE_KEY });
+            if (isAbandoned()) return;
+            refreshCache = value ? value : null;
+        }
         const legacy = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
 
         if (storedKeys.includes(AUTH_TOKEN_STORAGE_KEY)) {
@@ -120,6 +156,7 @@ async function loadFromSecureStorage(isAbandoned: () => boolean): Promise<void> 
         if (isAbandoned()) return;
         logger.error("Failed to load the auth token from secure storage", error);
         cache = null;
+        refreshCache = null;
     }
 }
 
@@ -146,6 +183,7 @@ export function initAuthTokenStorage(): Promise<void> {
             abandoned = true;
             logger.error("Timed out loading the auth token from secure storage");
             cache = null;
+            refreshCache = null;
             timer = undefined;
             finish();
         }, AUTH_TOKEN_INIT_TIMEOUT_MS);
@@ -162,6 +200,7 @@ export function initAuthTokenStorage(): Promise<void> {
 export function resetAuthTokenStorageForTests(): void {
     initialised = false;
     cache = null;
+    refreshCache = null;
     plugin = null;
     initPromise = null;
     inFlight = 0;

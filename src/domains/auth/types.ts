@@ -5,6 +5,10 @@ export type AuthRequest = {
 
 export type AuthResponse = {
     token: string
+    /** Personal accounts only; the website ignores it and only IC Crew stores it. */
+    refreshToken?: string
+    /** ISO instant, sent with refreshToken. */
+    accessTokenExpiresAt?: string
 }
 
 export interface MyTokenPayload {
@@ -24,7 +28,8 @@ export interface AuthContextType {
     userId: number | null;
     role: StaffRoles | null;
     logout: () => void;
-    login: (token: string) => void;
+    /** refreshToken: from the login response; kept only by IC Crew. */
+    login: (token: string, refreshToken?: string) => void;
     isAuthLoading: boolean;
 }
 
