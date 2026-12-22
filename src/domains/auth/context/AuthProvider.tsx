@@ -5,7 +5,7 @@ import {AuthContextType, MyTokenPayload, StaffRoles} from "../types";
 import {getCurrentStaff, logoutStaffSession} from "../../../shared/api/management";
 import {clearAuthToken, getAuthToken, getRefreshToken, setAuthToken, setRefreshToken} from "../../../shared/auth/authToken";
 import {clearStaffSession, refreshStaffAccessToken, StaffSessionEndedError} from "../../../shared/api/client";
-import {unregisterCrewPushDevice} from "../../../shared/platform/crewPush";
+import {getRegisteredDeviceToken, unregisterCrewPushDevice} from "../../../shared/platform/crewPush";
 import {getStaffShell} from "../../../shared/platform/staffShell";
 
 // Sign-out waits this long at most for the server to forget the device and the refresh token.
@@ -40,15 +40,20 @@ async function renewAtStart(token: string): Promise<string | null> {
     }
 }
 
-// Removes the device token first: it needs the access token, which the logout call does not.
+// The staff logout call revokes the refresh token and removes the device token in one go, and
+// needs no access token. A session from IC Crew 1.0.0 has no refresh token: there the device token
+// is deleted with the access token instead.
 async function endServerSession(refreshToken: string | null): Promise<void> {
-    await unregisterCrewPushDevice();
-    if (refreshToken === null) return;
-    try {
-        await logoutStaffSession(refreshToken);
-    } catch (error) {
-        logger.warn("Failed to revoke the refresh token on the server", error);
+    if (refreshToken === null) {
+        await unregisterCrewPushDevice({ removeOnServer: true });
+        return;
     }
+    try {
+        await logoutStaffSession(refreshToken, getRegisteredDeviceToken());
+    } catch (error) {
+        logger.warn("Failed to end the staff session on the server", error);
+    }
+    await unregisterCrewPushDevice({ removeOnServer: false });
 }
 
 function withTimeout(work: Promise<void>, ms: number): Promise<void> {

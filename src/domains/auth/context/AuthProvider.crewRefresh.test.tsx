@@ -23,15 +23,16 @@ jest.mock("jwt-decode", () => ({
 }));
 
 const mockGetCurrentStaff = jest.fn<Promise<CurrentStaffTO>, []>();
-const mockLogoutStaffSession = jest.fn<Promise<void>, [string]>();
+const mockLogoutStaffSession = jest.fn<Promise<void>, [string, string | null]>();
 jest.mock("../../../shared/api/management", () => ({
     getCurrentStaff: () => mockGetCurrentStaff(),
-    logoutStaffSession: (t: string) => mockLogoutStaffSession(t),
+    logoutStaffSession: (t: string, d: string | null) => mockLogoutStaffSession(t, d),
 }));
 
-const mockUnregisterDevice = jest.fn<Promise<void>, []>();
+const mockUnregisterDevice = jest.fn<Promise<void>, [{ removeOnServer: boolean }]>();
 jest.mock("../../../shared/platform/crewPush", () => ({
-    unregisterCrewPushDevice: () => mockUnregisterDevice(),
+    unregisterCrewPushDevice: (o: { removeOnServer: boolean }) => mockUnregisterDevice(o),
+    getRegisteredDeviceToken: () => "fcm-token",
 }));
 
 const mockKeys = jest.fn<Promise<{ value: string[] }>, []>();
@@ -165,7 +166,7 @@ describe("AuthProvider in IC Crew", () => {
         expect(mockSet).toHaveBeenCalledWith({ key: REFRESH_TOKEN_STORAGE_KEY, value: "fresh-refresh" });
     });
 
-    it("on logout removes the device token, revokes the refresh token, then clears both", async () => {
+    it("on logout sends the refresh and device tokens to the staff logout, then clears both", async () => {
         await startWith("valid-access", "refresh-0");
         renderProvider();
         await waitFor(() => expect(screen.getByTestId("username").textContent).toBe("sara"));
@@ -175,12 +176,24 @@ describe("AuthProvider in IC Crew", () => {
         });
 
         await waitFor(() => expect(window.location.href).toBe("/auth"));
-        expect(mockUnregisterDevice).toHaveBeenCalledTimes(1);
-        expect(mockLogoutStaffSession).toHaveBeenCalledWith("refresh-0");
-        expect(mockUnregisterDevice.mock.invocationCallOrder[0])
-            .toBeLessThan(mockLogoutStaffSession.mock.invocationCallOrder[0]);
+        expect(mockLogoutStaffSession).toHaveBeenCalledWith("refresh-0", "fcm-token");
+        expect(mockUnregisterDevice).toHaveBeenCalledWith({ removeOnServer: false });
         expect(getAuthToken()).toBeNull();
         expect(getRefreshToken()).toBeNull();
+    });
+
+    it("on logout of a 1.0.0 session (no refresh token) deletes the device token with the access token", async () => {
+        await startWith("valid-access", null);
+        renderProvider();
+        await waitFor(() => expect(screen.getByTestId("username").textContent).toBe("sara"));
+
+        await act(async () => {
+            screen.getByText("logout").click();
+        });
+
+        await waitFor(() => expect(window.location.href).toBe("/auth"));
+        expect(mockLogoutStaffSession).not.toHaveBeenCalled();
+        expect(mockUnregisterDevice).toHaveBeenCalledWith({ removeOnServer: true });
     });
 
     it("does not let a hanging server keep anyone signed in", async () => {
@@ -188,7 +201,7 @@ describe("AuthProvider in IC Crew", () => {
         renderProvider();
         await waitFor(() => expect(screen.getByTestId("username").textContent).toBe("sara"));
         jest.useFakeTimers();
-        mockUnregisterDevice.mockReturnValue(new Promise<void>(() => undefined));
+        mockLogoutStaffSession.mockReturnValue(new Promise<void>(() => undefined));
 
         await act(async () => {
             screen.getByText("logout").click();

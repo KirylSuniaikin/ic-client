@@ -958,13 +958,16 @@ export async function initiateAuth(authRequest: AuthRequest): Promise<Response> 
     });
 }
 
-// POST /api/auth/logout -- revokes one IC Crew refresh token. Idempotent, so it needs no access
-// token: it still works when the session it ends has already expired.
-export async function logoutStaffSession(refreshToken: string): Promise<void> {
-    const res = await fetch(`${BASE_URL}/auth/logout`, {
+// POST /api/auth/staff/logout -- revokes one IC Crew refresh token and, when given, removes this
+// phone's device token. Idempotent and needs no access token, so it still works when the session it
+// ends has already expired.
+export async function logoutStaffSession(refreshToken: string, deviceToken: string | null): Promise<void> {
+    const body: { refreshToken: string; deviceToken?: string } = { refreshToken };
+    if (deviceToken !== null) body.deviceToken = deviceToken;
+    const res = await fetch(`${BASE_URL}/auth/staff/logout`, {
         method: "POST",
         headers: { "Content-Type": "application/json", [CLIENT_PLATFORM_HEADER]: CLIENT_PLATFORM_WEB },
-        body: JSON.stringify({ refreshToken }),
+        body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
 }

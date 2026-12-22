@@ -55,6 +55,7 @@ jest.mock("../utils/logger", () => ({
 
 import {
     CREW_NOTIFICATION_CHANNEL_ID,
+    getRegisteredDeviceToken,
     installCrewPushListeners,
     isInAppPath,
     registerCrewPushDevice,
@@ -166,12 +167,24 @@ describe("registerCrewPushDevice", () => {
 });
 
 describe("unregisterCrewPushDevice", () => {
-    it("deletes the registered token on the server, then on the phone", async () => {
+    it("remembers the token it sent, for the logout call", async () => {
         await registerCrewPushDevice();
         emit("registration", { value: "fcm-token" });
         await flush();
 
-        await unregisterCrewPushDevice();
+        expect(getRegisteredDeviceToken()).toBe("fcm-token");
+        await unregisterCrewPushDevice({ removeOnServer: false });
+        expect(getRegisteredDeviceToken()).toBeNull();
+        expect(mockDeleteToken).not.toHaveBeenCalled();
+        expect(mockUnregister).toHaveBeenCalledTimes(1);
+    });
+
+    it("deletes the registered token on the server when asked, then on the phone", async () => {
+        await registerCrewPushDevice();
+        emit("registration", { value: "fcm-token" });
+        await flush();
+
+        await unregisterCrewPushDevice({ removeOnServer: true });
 
         expect(mockDeleteToken).toHaveBeenCalledWith("fcm-token");
         expect(mockUnregister).toHaveBeenCalledTimes(1);
@@ -184,13 +197,13 @@ describe("unregisterCrewPushDevice", () => {
         await flush();
         mockDeleteToken.mockRejectedValue(new Error("offline"));
 
-        await expect(unregisterCrewPushDevice()).resolves.toBeUndefined();
+        await expect(unregisterCrewPushDevice({ removeOnServer: true })).resolves.toBeUndefined();
         expect(mockUnregister).toHaveBeenCalledTimes(1);
     });
 
     it("skips the native unregister on Android without Firebase", async () => {
         mockFirebaseConfigured = false;
-        await unregisterCrewPushDevice();
+        await unregisterCrewPushDevice({ removeOnServer: true });
 
         expect(mockDeleteToken).not.toHaveBeenCalled();
         expect(mockUnregister).not.toHaveBeenCalled();

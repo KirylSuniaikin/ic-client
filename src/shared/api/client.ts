@@ -194,7 +194,7 @@ export async function fetchWithRetryPolicy(url: string, init: RequestInit, delay
     }
 }
 
-/** POST /api/auth/refresh and /api/auth/login (IC Crew): the access token keeps the login's field name. */
+/** POST /api/auth/staff/refresh and /api/auth/login (IC Crew): the access token keeps the login's field name. */
 export type StaffRefreshResponse = {
     token: string;
     refreshToken: string;
@@ -221,7 +221,7 @@ let refreshInFlight: Promise<string> | null = null;
 async function requestStaffRefresh(refreshToken: string): Promise<string> {
     const headers = new Headers({ "Content-Type": "application/json" });
     applyClientPlatform(headers);
-    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+    const response = await fetch(`${BASE_URL}/auth/staff/refresh`, {
         method: "POST",
         headers,
         body: JSON.stringify({ refreshToken }),

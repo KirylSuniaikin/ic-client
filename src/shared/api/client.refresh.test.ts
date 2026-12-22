@@ -28,7 +28,7 @@ import {
     resetAuthTokenStorageForTests,
 } from "../auth/authToken";
 
-const REFRESH_URL = `${BASE_URL}/auth/refresh`;
+const REFRESH_URL = `${BASE_URL}/auth/staff/refresh`;
 const API_URL = "https://example.com/api/x";
 
 function json(body: unknown, status: number = 200): Response {

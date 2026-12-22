@@ -164,15 +164,26 @@ export async function registerCrewPushDevice(): Promise<void> {
     }
 }
 
-/**
- * Sign-out: tells the backend to stop sending this person's alerts here, then drops the token on the
- * phone. Never rejects: a failure must not keep anyone signed in.
- */
-export async function unregisterCrewPushDevice(): Promise<void> {
+/** The token this phone last sent to the backend, so sign-out can name exactly that one. */
+export function getRegisteredDeviceToken(): string | null {
+    return registeredToken;
+}
+
+export type UnregisterOptions = {
+    /**
+     * DELETE the token with the access token. Only needed when sign-out has no refresh token to
+     * hand it to: the staff logout call removes the device token it is given, even after the access
+     * token has expired.
+     */
+    removeOnServer: boolean;
+};
+
+/** Sign-out: stops this person's alerts reaching the phone. Never rejects: a failure must not keep anyone signed in. */
+export async function unregisterCrewPushDevice(options: UnregisterOptions): Promise<void> {
     if (!isCrewShell()) return;
     const token = registeredToken;
     registeredToken = null;
-    if (token !== null) {
+    if (options.removeOnServer && token !== null) {
         try {
             await unregisterStaffDeviceToken(token);
         } catch (error) {
