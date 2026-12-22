@@ -30,3 +30,6 @@ yarn-error.log*
 # Design notes — deliberately not committed (owner decision, 30 Aug 2026).
 # If this file is missing from your checkout, ask for it; do not reinvent the values.
 DESIGN.md
+
+# IC Crew Firebase config (owner supplies it; the build runs without it, push off).
+android-crew/app/google-services.json
