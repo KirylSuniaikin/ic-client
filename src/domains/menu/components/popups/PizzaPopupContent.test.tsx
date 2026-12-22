@@ -24,7 +24,7 @@ type ExtraIngrFixture = ExtraIngr & { size: string; price: number };
 function makeMenuItem(overrides: Partial<MenuItem> = {}): MenuItem {
     return {
         id: 1,
-        name: "Margherita",
+        name: "Pepperoni",
         category: "Pizzas",
         size: "M",
         price: 3,
@@ -76,6 +76,15 @@ function clickAdd(): void {
 // after the real bootstrap runs once) skips that branch entirely, same as a real second mount.
 beforeEach(() => {
     window.ttq = { track: jest.fn() };
+});
+
+describe("PizzaPopupContent — Margherita has no note field", () => {
+    it("does not render the note field for Margherita", async () => {
+        renderPopup([], { group: { name: "Pizzas", items: [makeMenuItem({ name: "Margherita" })] } });
+
+        await screen.findByRole("button", { name: /^Add ·/ });
+        expect(screen.queryByLabelText("Add a note")).toBeNull();
+    });
 });
 
 describe("PizzaPopupContent — note is its own field, never folded into description", () => {
@@ -137,7 +146,7 @@ describe("PizzaPopupContent — note is its own field, never folded into descrip
 // customization string, never the menu copy.
 const EDIT_ITEM: CartItem = {
     id: 1,
-    name: "Margherita",
+    name: "Pepperoni",
     size: "M",
     category: "Pizzas",
     isThinDough: false,
@@ -181,7 +190,7 @@ describe("PC layout", () => {
         renderPopup();
         await screen.findByLabelText("Add a note");
 
-        const title = screen.getByRole("heading", { name: "Margherita" });
+        const title = screen.getByRole("heading", { name: "Pepperoni" });
         expect(title.nextElementSibling).toBe(screen.getByText("Classic tomato and mozzarella"));
         expect(screen.queryByText("About")).toBeNull();
     });
