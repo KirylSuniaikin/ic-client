@@ -14,6 +14,7 @@ import PrepPlanTable from "./PrepPlanTable";
 import BusinessTab from "./business/BusinessTab";
 import BusinessNotices from "./business/BusinessNotices";
 import AnalyticsSwitcher, {isCardPick} from "./business/AnalyticsSwitcher";
+import {GlobalStatsCard} from "./performance/GlobalStatsCard";
 import type {AnalyticsPick} from "./business/AnalyticsSwitcher";
 import CardDownloadButton from "../../_shared/components/CardDownloadButton";
 import {downloadBusinessSheet} from "../../../../shared/api/management";
@@ -138,8 +139,12 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     const [reportWanted, setReportWanted] = useState<boolean>(false);
     const onBusiness = mode === "Business" && canSeeBusiness;
     const pickIsCard = isCardPick(analyticsPick);
+    // The all-time card is read from get_statistics, not the monthly report, so picking it must not
+    // wake the heavy report request.
+    const pickIsAllTime = analyticsPick === "allTime";
+    const pickIsReportCard = pickIsCard && !pickIsAllTime;
     const tableMetric = pickIsCard ? null : analyticsPick;
-    const needsReport = onBusiness && (pickIsCard
+    const needsReport = onBusiness && (pickIsReportCard
         || cardUnderTable(analyticsPick) !== null
         || (tableMetric !== null && !metricDef(tableMetric).perBranch));
     useEffect(() => {
@@ -204,15 +209,18 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         ? null
         : formatStatRange(deliveryChainScope.startDate, deliveryChainScope.finishDate);
 
+    // On Analytics only the all-time card follows the picker. The branch table already has a row per
+    // branch, and the report cards (KPI, P&L, expenses, channels) are the whole business, so the
+    // picker is hidden there rather than imply it scopes what it does not.
+    const analyticsFollowsBranches = onBusiness && pickIsAllTime;
     const showMultiBranchControl =
-        (mode === "Performance" || mode === "Delivery" || mode === "Consumption") && multiScope.canSwitch
-        && role !== StaffRoles.MANAGER;
+        (mode === "Performance" || mode === "Delivery" || mode === "Consumption" || analyticsFollowsBranches)
+        && multiScope.canSwitch && role !== StaffRoles.MANAGER;
     const showSingleBranchControl = (mode === "Reports" || mode === "Shifts") && singleScope.canSwitch;
     // Delivery reads the same range as Performance -- both grids are fetched by the same
     // refresh, so hiding the picker on one of them would leave a range nobody could change.
     const showDateRangeButton = mode === "Performance" || mode === "Delivery";
-    // Analytics deliberately opts into NO branch control: it is a business-level report, and a
-    // branch selector on it would be a lie. It takes a MONTH range instead of the day-grained
+    // Analytics takes a MONTH range instead of the day-grained
     // picker, because the report has no day grain at all. Its switcher sits beside the dates.
     const showMonthRangeButton = onBusiness;
     const showFilterRow = showMultiBranchControl || showSingleBranchControl
@@ -367,7 +375,6 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             dashboard={dashboard}
                             selectedBranchCount={multiScope.selected.length}
                             rangeStats={rangeStats}
-                            globalStats={globalStats}
                             sellStats={sellStats}
                         />
                     )}
@@ -385,18 +392,23 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             profitAndLossLoading={businessStats.loading || !businessStats.loaded}
                         />
                     )}
-                    {onBusiness && pickIsCard && (
+                    {onBusiness && pickIsAllTime && (
+                        <Box sx={{mt: 1}}>
+                            <GlobalStatsCard stats={globalStats}/>
+                        </Box>
+                    )}
+                    {onBusiness && pickIsReportCard && (
                         <Box sx={{display: "flex", justifyContent: "flex-end", mt: 1}}>
                             <CardDownloadButton cardName="Analytics as Excel" onDownload={downloadAnalytics}/>
                         </Box>
                     )}
-                    {onBusiness && (pickIsCard || cardUnderTable(analyticsPick) !== null) && (
-                        <Box sx={{mt: pickIsCard ? 0 : 1.5}}>
+                    {onBusiness && (pickIsReportCard || cardUnderTable(analyticsPick) !== null) && (
+                        <Box sx={{mt: pickIsReportCard ? 0 : 1.5}}>
                             <BusinessTab
                                 // Keyed by pick so each opens fresh rather than inheriting the last
                                 // one's collapsed state.
                                 key={analyticsPick}
-                                view={pickIsCard ? analyticsPick : cardUnderTable(analyticsPick) ?? undefined}
+                                view={pickIsReportCard ? analyticsPick : cardUnderTable(analyticsPick) ?? undefined}
                                 data={businessStats.data}
                                 // Until the first answer the report is still on its way, not missing.
                                 loading={businessStats.loading || !businessStats.loaded}

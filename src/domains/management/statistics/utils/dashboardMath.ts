@@ -4,6 +4,7 @@ import {resolveComparisonRange, type CalendarRange} from "./comparePeriod";
 import {DAYS_OF_WEEK} from "./deliveryHourGrid";
 import type {
     CompareSelection,
+    DashboardChannel,
     DashboardChannels,
     DashboardQuery,
     DeliveryAvailabilityHourBucket,
@@ -127,6 +128,21 @@ export function sortByValue<T>(
         .map(entry => entry.row);
 }
 
+const NO_ORDERS: DashboardChannel = {revenue: 0, orders: 0};
+
+export function channelReading(channels: DashboardChannels, key: ChannelKey): DashboardChannel {
+    return channels[key] ?? NO_ORDERS;
+}
+
+/**
+ * The channels to list: the regular four always, Jahez only when any of the given readings has a
+ * Jahez order. Jahez is switched on and off, so an empty card would sit there most of the year.
+ */
+export function visibleChannelKeys(readings: ReadonlyArray<DashboardChannels>): ChannelKey[] {
+    return CHANNEL_KEYS.filter(key =>
+        key !== "jahez" || readings.some(channels => channelReading(channels, key).orders > 0));
+}
+
 export type ChannelSegment = {
     key: ChannelKey;
     orders: number;
@@ -141,16 +157,12 @@ export type ChannelSegment = {
  * Channels with no orders are left out rather than drawn as zero-width slivers.
  */
 export function channelSegments(channels: DashboardChannels): ChannelSegment[] {
-    const totalOrders = CHANNEL_KEYS.reduce((sum, key) => sum + channels[key].orders, 0);
+    const totalOrders = CHANNEL_KEYS.reduce((sum, key) => sum + channelReading(channels, key).orders, 0);
     if (totalOrders <= 0) return [];
     return CHANNEL_KEYS
-        .filter(key => channels[key].orders > 0)
-        .map(key => ({
-            key,
-            orders: channels[key].orders,
-            revenue: channels[key].revenue,
-            share: channels[key].orders / totalOrders,
-        }));
+        .map(key => ({key, ...channelReading(channels, key)}))
+        .filter(({orders}) => orders > 0)
+        .map(({key, orders, revenue}) => ({key, orders, revenue, share: orders / totalOrders}));
 }
 
 // Rough width of one digit of the 12 px bold label, plus the segment's inner padding. Erring wide

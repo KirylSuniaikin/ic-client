@@ -4,6 +4,8 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {format, subMonths} from "date-fns";
 import StatisticsComponent from "./StatisticsComponent";
+import {ManagementBranchScopeProvider} from "../../_shared/context/ManagementBranchScope";
+import type {IBranch} from "../../inventory/types";
 import {StaffRoles} from "../../../auth/types";
 import type {BranchMonthsResponse, BusinessStatsResponse} from "../types";
 
@@ -38,6 +40,9 @@ const mockBusinessStats = jest.mocked(getBusinessStats);
 const mockDismissals = jest.mocked(getNoticeDismissals);
 const mockFetchStatistics = jest.mocked(fetchStatistics);
 
+const branchA: IBranch = {id: "a", externalId: "ext-a", branchNo: 1, branchName: "Branch A", locale: "en", latitude: null, longitude: null};
+const branchB: IBranch = {id: "b", externalId: "ext-b", branchNo: 2, branchName: "Branch B", locale: "en", latitude: null, longitude: null};
+
 const thisMonth = format(new Date(), "yyyy-MM");
 const fiveBack = format(subMonths(new Date(), 5), "yyyy-MM");
 
@@ -59,8 +64,12 @@ const report = {
 
 const TABLE_PILLS = ["Revenue", "Orders", "Avg order", "Spoilage", "Food cost %", "Net profit"];
 const CARD_PILLS: [string, string][] = [
-    ["Key metrics", "keyMetrics"], ["Profit & loss", "pnl"], ["Expenses", "expenses"], ["Channels & fees", "channels"],
+    ["KPI", "keyMetrics"], ["Profit & loss", "pnl"], ["Expenses", "expenses"], ["Channels & fees", "channels"],
 ];
+
+// A card that is not a BusinessTab view: it reads get_statistics, so it never wakes the report.
+const ALL_TIME_PILL = "All-time stats";
+const ALL_PILLS = [...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name), ALL_TIME_PILL];
 
 async function renderAnalytics(role: StaffRoles = StaffRoles.OWNER): Promise<void> {
     render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={role}/>);
@@ -119,7 +128,7 @@ describe("StatisticsComponent — Analytics tab", () => {
 
         const group = screen.getByRole("group", {name: "What to show"});
         expect(within(group).getAllByRole("button").map(b => b.getAttribute("aria-label")))
-            .toEqual([...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name)]);
+            .toEqual(ALL_PILLS);
         expect(pill("Revenue").getAttribute("aria-pressed")).toBe("true");
         // On the same row as the month range, to its right.
         const dateButton = screen.getByRole("button", {name: /—/});
@@ -180,6 +189,38 @@ describe("StatisticsComponent — Analytics tab", () => {
         expect(screen.queryByTestId("business-tab")).toBeNull();
     });
 
+    it("shows the all-time stats card without fetching the monthly report", async () => {
+        await renderAnalytics();
+        await screen.findByTestId("overview-row-hidd");
+
+        await userEvent.click(pill(ALL_TIME_PILL));
+
+        expect(await screen.findByText("Global Stats")).toBeTruthy();
+        expect(screen.queryByTestId("business-tab")).toBeNull();
+        expect(screen.queryByTestId("business-overview")).toBeNull();
+        expect(mockBusinessStats).not.toHaveBeenCalled();
+    });
+
+    it("offers the multi-select branch picker for the all-time card only", async () => {
+        render(
+            <ManagementBranchScopeProvider branches={[branchA, branchB]} homeBranch={branchA}>
+                <StatisticsComponent onClose={jest.fn()} branchId="a" role={StaffRoles.OWNER}/>
+            </ManagementBranchScopeProvider>
+        );
+        await userEvent.click(screen.getByRole("tab", {name: "Analytics"}));
+        await screen.findByTestId("overview-row-hidd");
+
+        // The branch table has a row per branch already: a picker would only hide rows by default.
+        expect(screen.queryByRole("combobox")).toBeNull();
+        await userEvent.click(pill(ALL_TIME_PILL));
+        await userEvent.click(screen.getByRole("combobox"));
+        expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+        await userEvent.keyboard("{Escape}");
+        // P&L is the whole business: a picker here would claim to scope what it cannot.
+        await userEvent.click(pill("Profit & loss"));
+        expect(screen.queryByRole("combobox")).toBeNull();
+    });
+
     it("shows each report card full width in place of the table, fetching the report once", async () => {
         await renderAnalytics();
         await screen.findByTestId("overview-row-hidd");
@@ -203,7 +244,7 @@ describe("StatisticsComponent — Analytics tab", () => {
     it("shows a card as loading, never as failed, before the report's first answer", async () => {
         mockBusinessStats.mockReturnValue(new Promise(() => undefined));
         await renderAnalytics();
-        await userEvent.click(pill("Key metrics"));
+        await userEvent.click(pill("KPI"));
 
         expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("true");
     });
@@ -213,7 +254,7 @@ describe("StatisticsComponent — Analytics tab", () => {
         await screen.findByTestId("overview-row-hidd");
         expect(screen.queryByText(/could not be costed/)).toBeNull();
 
-        await userEvent.click(pill("Key metrics"));
+        await userEvent.click(pill("KPI"));
 
         expect(await screen.findByText(/60 write-off lines/)).toBeTruthy();
         expect(mockDismissals).toHaveBeenCalledTimes(1);
@@ -227,7 +268,7 @@ describe("StatisticsComponent — Analytics tab", () => {
         });
         jest.mocked(dismissNotice).mockResolvedValue(undefined);
         await renderAnalytics();
-        await userEvent.click(pill("Key metrics"));
+        await userEvent.click(pill("KPI"));
 
         await userEvent.click(await screen.findByRole("button", {name: "Hide this note for all owners"}));
 
@@ -279,7 +320,7 @@ describe("StatisticsComponent — Analytics tab", () => {
             expect(within(menu).getByText("Reports")).toBeTruthy();
             const items = within(menu).getAllByRole("menuitemradio");
             expect(items.map(i => i.textContent))
-                .toEqual([...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name)]);
+                .toEqual(ALL_PILLS);
             expect(items.filter(i => i.getAttribute("aria-checked") === "true").map(i => i.textContent)).toEqual(["Revenue"]);
             items.forEach(i => expect(getComputedStyle(i).minHeight).toBe("44px"));
 

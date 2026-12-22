@@ -121,9 +121,10 @@ describe("StatisticsComponent", () => {
             expect(screen.queryByRole("tab", { name: "Analytics" })).toBeNull();
         });
 
-        it("shows no branch control and no date-range button on Analytics", async () => {
-            // Business level by design: a branch selector here would be a lie, and the day-grained
-            // range picker is the wrong instrument for a monthly report.
+        it("shows no branch control and no date-range button on Analytics' default Revenue table", async () => {
+            // The branch table has a row per branch; only the All-time pick brings the picker (see
+            // StatisticsComponent.business.test). The day-grained range picker is the wrong
+            // instrument for a monthly report.
             renderWithTwoBranches(StaffRoles.OWNER);
             await switchTab("Analytics");
 
