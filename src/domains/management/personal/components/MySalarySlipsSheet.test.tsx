@@ -134,4 +134,49 @@ describe("MySalarySlipsSheet", () => {
         expect(document.querySelector(".MuiDrawer-paperAnchorBottom")).toBeTruthy();
         expect(await screen.findByText("November 2026")).toBeTruthy();
     });
+    describe("opened from a notification (openMonth)", () => {
+        const blob = new Blob(["%PDF-"], { type: "application/pdf" });
+
+        it("opens that month's slip once the list has it, and marks its row", async () => {
+            mockFetch.mockResolvedValue(SLIPS);
+            mockDownload.mockResolvedValue({ blob, filename: "Salary_Slip_Casey_Oct2026.pdf" });
+            render(<MySalarySlipsSheet open onClose={jest.fn()} openMonth="2026-10" />);
+
+            await waitFor(() => expect(mockSaveBlob).toHaveBeenCalledWith(blob, "Salary_Slip_Casey_Oct2026.pdf"));
+            expect(mockDownload).toHaveBeenCalledTimes(1);
+            expect(mockDownload).toHaveBeenCalledWith("2026-10");
+            expect(screen.getByTestId("my-salary-slip-2026-10").dataset.linked).toBe("true");
+            expect(screen.getByTestId("my-salary-slip-2026-11").dataset.linked).toBeUndefined();
+        });
+
+        it("does not open it again on a re-render", async () => {
+            mockFetch.mockResolvedValue(SLIPS);
+            mockDownload.mockResolvedValue({ blob, filename: "a.pdf" });
+            const { rerender } = render(<MySalarySlipsSheet open onClose={jest.fn()} openMonth="2026-10" />);
+            await waitFor(() => expect(mockSaveBlob).toHaveBeenCalled());
+
+            rerender(<MySalarySlipsSheet open onClose={jest.fn()} openMonth="2026-10" />);
+
+            expect(mockDownload).toHaveBeenCalledTimes(1);
+        });
+
+        it("falls back to the plain list when that month was not issued", async () => {
+            mockFetch.mockResolvedValue(SLIPS);
+            render(<MySalarySlipsSheet open onClose={jest.fn()} openMonth="2025-01" />);
+
+            expect(await screen.findByText("November 2026")).toBeTruthy();
+            expect(mockDownload).not.toHaveBeenCalled();
+            expect(document.querySelector("[data-linked]")).toBeNull();
+        });
+
+        it("only marks the row where a file cannot be opened", async () => {
+            mockIsNativePlatform = true;
+            mockFetch.mockResolvedValue(SLIPS);
+            render(<MySalarySlipsSheet open onClose={jest.fn()} openMonth="2026-10" />);
+
+            expect(await screen.findByText("October 2026")).toBeTruthy();
+            expect(screen.getByTestId("my-salary-slip-2026-10").dataset.linked).toBe("true");
+            expect(mockDownload).not.toHaveBeenCalled();
+        });
+    });
 });
