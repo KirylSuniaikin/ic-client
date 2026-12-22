@@ -48,4 +48,26 @@ describe("crewApp identity is pinned across the non-TS consumers", () => {
         expect(kitchenConfig).toContain("includePlugins:");
         expect(kitchenConfig).not.toContain("push-notifications");
     });
+
+    describe("the iPhone project", () => {
+        const pbxproj = readRepoFile("ios-crew/App/App.xcodeproj/project.pbxproj");
+        const infoPlist = readRepoFile("ios-crew/App/App/Info.plist");
+        const entitlements = readRepoFile("ios-crew/App/App/App.entitlements");
+
+        it("carries the bundle id and version in both build configurations", () => {
+            expect(pbxproj.match(new RegExp(`PRODUCT_BUNDLE_IDENTIFIER = ${CREW_APP_ID};`, "g"))).toHaveLength(2);
+            expect(pbxproj.match(new RegExp(`MARKETING_VERSION = ${CREW_APP_VERSION};`, "g"))).toHaveLength(2);
+            expect(pbxproj).not.toMatch(/kitchen/i);
+        });
+
+        it("is named IC Crew", () => {
+            expect(infoPlist).toMatch(new RegExp(`<key>CFBundleDisplayName</key>\\s*<string>${CREW_APP_NAME}</string>`));
+        });
+
+        it("can receive push notifications, also in the background", () => {
+            expect(entitlements).toContain("<key>aps-environment</key>");
+            expect(pbxproj.match(/CODE_SIGN_ENTITLEMENTS = App\/App.entitlements;/g)).toHaveLength(2);
+            expect(infoPlist).toMatch(/<key>UIBackgroundModes<\/key>\s*<array>\s*<string>remote-notification<\/string>/);
+        });
+    });
 });
