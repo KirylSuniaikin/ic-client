@@ -48,9 +48,14 @@ import { getBranchInfo } from "../shared/api/management";
 import { logger } from "../shared/utils/logger";
 import { parseOptionalId } from "../domains/management/_shared/utils/adminDeepLink";
 import { useAdminDeepLink } from "../domains/management/_shared/hooks/useAdminDeepLink";
+import type { AdminDeepLink } from "../domains/management/_shared/utils/adminDeepLink";
 import MySalarySlipsSheet from "../domains/management/personal/components/MySalarySlipsSheet";
 import MyProfileDrawer from "../domains/management/discipline/components/MyProfileDrawer";
+import TaskCardLink from "../domains/management/tasks/components/TaskCardLink";
 import DisciplineReviewLink from "../domains/management/discipline/components/DisciplineReviewLink";
+
+// The personal sheets a push link opens over the home, with the item it names.
+type LinkedSheet = Extract<AdminDeepLink, { kind: 'salary-slips' | 'discipline' }>;
 
 // task-spec.md Sub-task D3: `?taskCardId=&assigneeId=` from a Telegram-clicked deep link, parsed
 // by parseOptionalId (shared with the `open=` links): a malformed or stale link falls back to the
@@ -139,7 +144,7 @@ function AdminHomePage(): JSX.Element {
         cashStage, eventStage, doughStatus, setDoughStatus, doughAlertOpen, doughAlertMessage, clearDoughAlert, loading, refreshOrderParts, refreshBaseInfo,
     } = useOrders(selectedBranchIdStr, stopSoundProxy, ordersLive, keetaFeed.isOpenApiOrder);
     const { link: deepLink, pending: deepLinkPending, clear: clearDeepLink } = useAdminDeepLink();
-    const [linkedSheet, setLinkedSheet] = useState<'salary-slips' | 'discipline' | null>(null);
+    const [linkedSheet, setLinkedSheet] = useState<LinkedSheet | null>(null);
     const [reviewStaffId, setReviewStaffId] = useState<number | null>(null);
     const [shiftsOpenMonthOf, setShiftsOpenMonthOf] = useState<string | undefined>(undefined);
     // The shift sheet's checklist follows the branch's stage, so it opens only after the stage of
@@ -157,9 +162,9 @@ function AdminHomePage(): JSX.Element {
             ? availableBranches.find(b => String(b.id) === link.branchId) ?? null
             : null;
         if (link?.kind === 'salary-slips' && hasOwnSlips) {
-            setLinkedSheet('salary-slips');
+            setLinkedSheet(link);
         } else if (link?.kind === 'discipline' && isPersonal) {
-            setLinkedSheet('discipline');
+            setLinkedSheet(link);
         } else if (link?.kind === 'discipline-review' && isQuietRole && link.staffId !== undefined) {
             setReviewStaffId(link.staffId);
         } else if (link?.kind === 'shift' && isQuietRole && linkedBranch !== null) {
@@ -177,10 +182,15 @@ function AdminHomePage(): JSX.Element {
         setShiftPopupBranchId(null);
         void Promise.resolve(refreshBaseInfo()).then(() => setShiftPopupOpen(true));
     }, [shiftPopupBranchId, selectedBranchIdStr, refreshBaseInfo, setShiftPopupOpen]);
-    // The task board is for the city roles; for anyone else a task link just lands on the home.
+    // The task board is for the city roles. A MANAGER, who can only be assigned cards, gets the one
+    // card the link names; any other role just lands on the home.
+    const [linkedTaskCardId, setLinkedTaskCardId] = useState<number | null>(null);
     useEffect(() => {
-        if (autoOpenCardId !== undefined && role && !isBoardEligible) clearDeepLinkParams();
+        if (autoOpenCardId === undefined || !role || isBoardEligible) return;
+        if (role === StaffRoles.MANAGER) setLinkedTaskCardId(autoOpenCardId);
+        clearDeepLinkParams();
     }, [autoOpenCardId, role, isBoardEligible, clearDeepLinkParams]);
+    const closeLinkedTaskCard = useCallback((): void => setLinkedTaskCardId(null), []);
     const { stopSound } = useAlertAudio(alertOrder, editedOrder);
     audioStopRef.current = stopSound;
     const { deleteDialogOpen, orderToDelete, handleDeleteClick, confirmDelete, cancelDelete } = useDeleteOrder(id => setOrders(prev => prev.filter(o => o.id !== id)));
@@ -327,10 +337,14 @@ function AdminHomePage(): JSX.Element {
                 aggregatorsOpen={ui.aggregatorsOpen} onAggregatorsClose={() => ui.setAggregatorsOpen(false)}
                 courierDispatcherOpen={ui.courierDispatcherOpen}
                 onCourierDispatcherClose={() => ui.setCourierDispatcherOpen(false)} />
-            {linkedSheet === 'salary-slips' && <MySalarySlipsSheet open onClose={() => setLinkedSheet(null)} />}
-            {linkedSheet === 'discipline' && (
-                <MyProfileDrawer open onClose={() => setLinkedSheet(null)} userName={fullName ?? username ?? ""} role={role} />
+            {linkedSheet?.kind === 'salary-slips' && (
+                <MySalarySlipsSheet open onClose={() => setLinkedSheet(null)} openMonth={linkedSheet.month} />
             )}
+            {linkedSheet?.kind === 'discipline' && (
+                <MyProfileDrawer open onClose={() => setLinkedSheet(null)} userName={fullName ?? username ?? ""} role={role}
+                    focusViolationId={linkedSheet.violationId} />
+            )}
+            {linkedTaskCardId !== null && <TaskCardLink cardId={linkedTaskCardId} onClose={closeLinkedTaskCard} />}
             {reviewStaffId !== null && selectedBranchIdStr && (
                 <DisciplineReviewLink staffId={reviewStaffId} role={role} branchId={selectedBranchIdStr}
                     onClose={() => setReviewStaffId(null)} />

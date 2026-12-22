@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { StaffRoles } from "../domains/auth/types";
 import type { AuthContextType } from "../domains/auth/types";
@@ -27,12 +27,16 @@ function mockAdminPageModals({ selectedBranch, shiftManagementPageOpen, shiftsOp
     );
 }
 
-function mockSalarySlipsSheet({ open }: { open: boolean }): JSX.Element {
-    return <div data-testid="salary-slips-sheet" data-open={String(open)} />;
+function mockSalarySlipsSheet({ open, openMonth }: { open: boolean; openMonth?: string }): JSX.Element {
+    return <div data-testid="salary-slips-sheet" data-open={String(open)} data-month={openMonth ?? ""} />;
 }
 
-function mockProfileDrawer({ open }: { open: boolean }): JSX.Element {
-    return <div data-testid="profile-drawer" data-open={String(open)} />;
+function mockProfileDrawer({ open, focusViolationId }: { open: boolean; focusViolationId?: number }): JSX.Element {
+    return <div data-testid="profile-drawer" data-open={String(open)} data-violation-id={String(focusViolationId ?? "")} />;
+}
+
+function mockTaskCardLink({ cardId, onClose }: { cardId: number; onClose: () => void }): JSX.Element {
+    return <button data-testid="task-card-link" data-card-id={String(cardId)} onClick={onClose}>close card</button>;
 }
 
 function mockDisciplineReviewLink({ staffId, branchId }: { staffId: number; branchId: string }): JSX.Element {
@@ -82,6 +86,7 @@ jest.mock("../domains/management/keeta/orders/intake/KeetaOrderIntake", () => ({
 jest.mock("../domains/management/keeta/notices/KeetaOrderNotices", () => ({ KeetaOrderNotices: mockNull }));
 jest.mock("../domains/management/personal/components/MySalarySlipsSheet", () => ({ __esModule: true, default: mockSalarySlipsSheet }));
 jest.mock("../domains/management/discipline/components/MyProfileDrawer", () => ({ __esModule: true, default: mockProfileDrawer }));
+jest.mock("../domains/management/tasks/components/TaskCardLink", () => ({ __esModule: true, default: mockTaskCardLink }));
 jest.mock("../domains/management/discipline/components/DisciplineReviewLink", () => ({ __esModule: true, default: mockDisciplineReviewLink }));
 
 import { useAuth } from "../domains/auth/context/AuthProvider";
@@ -171,7 +176,28 @@ describe("AdminHomePage open= links", () => {
         renderAt(StaffRoles.MANAGER, "/admin?open=discipline");
 
         expect(screen.getByTestId("profile-drawer").dataset.open).toBe("true");
+        expect(screen.getByTestId("profile-drawer").dataset.violationId).toBe("");
         await expectLinkCleared();
+    });
+
+    it("opens the profile at the violation the link names", async () => {
+        renderAt(StaffRoles.MANAGER, "/admin?open=discipline&violationId=31");
+
+        expect(screen.getByTestId("profile-drawer").dataset.violationId).toBe("31");
+        await expectLinkCleared();
+    });
+
+    it("opens the salary slip of the month the link names", async () => {
+        renderAt(StaffRoles.MANAGER, "/admin?open=salary-slips&month=2026-11");
+
+        expect(screen.getByTestId("salary-slips-sheet").dataset.month).toBe("2026-11");
+        await expectLinkCleared();
+    });
+
+    it("opens the plain slip list when the link names no month", async () => {
+        renderAt(StaffRoles.OWNER, "/admin?open=salary-slips");
+
+        expect(screen.getByTestId("salary-slips-sheet").dataset.month).toBe("");
     });
 
     it("opens the employee's discipline record for an answered alert that names the staff member", async () => {
@@ -237,11 +263,28 @@ describe("AdminHomePage task links", () => {
         expect(screen.getByTestId("task-board").dataset.cardId).toBe("5");
     });
 
-    it("leaves a MANAGER on the home and drops the link, since the board is not theirs", async () => {
+    it("opens a MANAGER's own card read-only over the home, without the board", async () => {
         renderAt(StaffRoles.MANAGER, "/admin?taskCardId=5&assigneeId=3");
 
         expect(screen.queryByTestId("task-board")).toBeNull();
         expect(screen.getByTestId("team-screen")).toBeTruthy();
+        expect(screen.getByTestId("task-card-link").dataset.cardId).toBe("5");
+        await expectLinkCleared();
+
+        fireEvent.click(screen.getByTestId("task-card-link"));
+        expect(screen.queryByTestId("task-card-link")).toBeNull();
+    });
+
+    it("does not open the card popup for an OWNER, whose board opens it", () => {
+        renderAt(StaffRoles.OWNER, "/admin?taskCardId=5&assigneeId=3");
+
+        expect(screen.queryByTestId("task-card-link")).toBeNull();
+    });
+
+    it("drops a task link for a REVIEWER, who can hold no cards", async () => {
+        renderAt(StaffRoles.REVIEWER, "/admin?taskCardId=5&assigneeId=3");
+
+        expect(screen.queryByTestId("task-card-link")).toBeNull();
         await expectLinkCleared();
     });
 });

@@ -4,17 +4,20 @@
  * reads the link, opens the matching view and clears the parameters.
  */
 export type AdminDeepLink =
-    | { kind: "salary-slips" }
-    | { kind: "discipline" }
+    // month (YYYY-MM) names the slip to open; without it the list opens.
+    | { kind: "salary-slips"; month: string | undefined }
+    // violationId names the violation to open; without it the profile opens.
+    | { kind: "discipline"; violationId: number | undefined }
     // staffId is optional: without it there is no way to tell whose record holds the violation.
     | { kind: "discipline-review"; violationId: number | undefined; staffId: number | undefined }
     | { kind: "shift"; branchId: string }
     | { kind: "shifts"; branchId: string; date: string | undefined };
 
 /** Every parameter an `open=` link may carry; all are removed once the link is handled. */
-export const ADMIN_DEEP_LINK_PARAMS: readonly string[] = ["open", "branchId", "date", "violationId", "staffId"];
+export const ADMIN_DEEP_LINK_PARAMS: readonly string[] = ["open", "branchId", "date", "violationId", "staffId", "month"];
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 // Same rule as the Telegram task link: a malformed or stale link falls back to the normal landing,
 // so an absent or invalid id is undefined, never thrown. Blank input is rejected explicitly because
@@ -34,10 +37,12 @@ function nonBlank(raw: string | null): string | undefined {
 export function parseAdminDeepLink(params: URLSearchParams): AdminDeepLink | null {
     const branchId = nonBlank(params.get("branchId"));
     switch (params.get("open")) {
-        case "salary-slips":
-            return { kind: "salary-slips" };
+        case "salary-slips": {
+            const month = nonBlank(params.get("month"));
+            return { kind: "salary-slips", month: month !== undefined && MONTH_PATTERN.test(month) ? month : undefined };
+        }
         case "discipline":
-            return { kind: "discipline" };
+            return { kind: "discipline", violationId: parseOptionalId(params.get("violationId")) };
         case "discipline-review":
             return {
                 kind: "discipline-review",

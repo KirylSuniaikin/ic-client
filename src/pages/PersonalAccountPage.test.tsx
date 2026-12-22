@@ -48,8 +48,11 @@ jest.mock("../domains/management/_shared/hooks/useBranchSelection", () => ({
 // one, so `data-open` shows exactly what the page asked for.
 jest.mock("../domains/management/discipline/components/MyProfileDrawer", () => ({
     __esModule: true,
-    default: ({ open, onClose, userName }: { open: boolean; onClose: () => void; userName: string }): JSX.Element => (
-        <div data-testid="profile-popup" data-open={String(open)} data-user-name={userName}>
+    default: ({ open, onClose, userName, focusViolationId }: {
+        open: boolean; onClose: () => void; userName: string; focusViolationId?: number;
+    }): JSX.Element => (
+        <div data-testid="profile-popup" data-open={String(open)} data-user-name={userName}
+            data-violation-id={String(focusViolationId ?? "")}>
             <button onClick={onClose}>close-profile-popup</button>
         </div>
     ),
@@ -74,7 +77,7 @@ import { connectSocket, socket } from "../shared/api/socket";
 import { getAllActiveOrders, getBaseAdminInfo } from "../shared/api/public";
 import BluetoothPrinterService from "../services/BluetoothPrinterService";
 import {
-    fetchMyDiscipline, fetchMyMonthHours, fetchMySalarySlips, fetchMyWriteOffSummary,
+    downloadMySalarySlip, fetchMyDiscipline, fetchMyMonthHours, fetchMySalarySlips, fetchMyWriteOffSummary,
 } from "../shared/api/management";
 import { makeRecord, makeViolation } from "../domains/management/discipline/testFixtures";
 import PersonalAccountPage from "./PersonalAccountPage";
@@ -277,6 +280,29 @@ describe("PersonalAccountPage notification links", () => {
 
         await waitFor(() => expect(screen.getByTestId("profile-popup").dataset.open).toBe("true"));
         await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/admin"));
+    });
+
+    it("opens the slip of the month the link names", async () => {
+        jest.mocked(fetchMySalarySlips).mockResolvedValue([
+            { yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" },
+            { yearMonth: "2026-10", issuedAt: "2026-11-02T10:00:00Z" },
+        ]);
+        jest.mocked(downloadMySalarySlip).mockReturnValue(new Promise(() => undefined));
+        renderAt("/admin?open=salary-slips&month=2026-11");
+
+        await waitFor(() => expect(jest.mocked(downloadMySalarySlip)).toHaveBeenCalledWith("2026-11"));
+        expect(screen.getByTestId("my-salary-slip-2026-11").dataset.linked).toBe("true");
+        await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/admin"));
+    });
+
+    it("opens the profile at the violation the link names, and forgets it once closed", async () => {
+        renderAt("/admin?open=discipline&violationId=31");
+
+        await waitFor(() => expect(screen.getByTestId("profile-popup").dataset.violationId).toBe("31"));
+        expect(screen.getByTestId("profile-popup").dataset.open).toBe("true");
+
+        fireEvent.click(screen.getByText("close-profile-popup"));
+        expect(screen.getByTestId("profile-popup").dataset.violationId).toBe("");
     });
 
     it.each([

@@ -20,14 +20,23 @@ function PersonalAccountPage(): JSX.Element {
     // The home is the landing surface; only a notification link opens something on top of it.
     const [profileOpen, setProfileOpen] = useState<boolean>(false);
     const [slipsOpen, setSlipsOpen] = useState<boolean>(false);
+    // The slip month / violation a notification names; dropped when its sheet closes.
+    const [slipsMonth, setSlipsMonth] = useState<string | undefined>(undefined);
+    const [focusViolationId, setFocusViolationId] = useState<number | undefined>(undefined);
     const { link, pending, clear } = useAdminDeepLink();
     const [searchParams, setSearchParams] = useSearchParams();
     const hasTaskLink = searchParams.has("taskCardId") || searchParams.has("assigneeId");
     // A cook has no team, review or shift pages: those links, and the task board's, land on the home.
     useEffect(() => {
         if (!pending) return;
-        if (link?.kind === "salary-slips") setSlipsOpen(true);
-        if (link?.kind === "discipline") setProfileOpen(true);
+        if (link?.kind === "salary-slips") {
+            setSlipsMonth(link.month);
+            setSlipsOpen(true);
+        }
+        if (link?.kind === "discipline") {
+            setFocusViolationId(link.violationId);
+            setProfileOpen(true);
+        }
         clear();
     }, [pending, link, clear]);
     useEffect(() => {
@@ -56,13 +65,18 @@ function PersonalAccountPage(): JSX.Element {
                         branch={selectedBranch} role={role} userId={userId} username={username}
                         fullName={fullName} showTeam={false} profileOpen={profileOpen}
                     />
-                    <MySalarySlipsSheet open={slipsOpen} onClose={() => setSlipsOpen(false)} />
+                    <MySalarySlipsSheet
+                        open={slipsOpen}
+                        onClose={() => { setSlipsOpen(false); setSlipsMonth(undefined); }}
+                        openMonth={slipsMonth}
+                    />
                     {/* Last, so it is the newest modal: focus trap and Escape go to the popup. */}
                     <MyProfileDrawer
                         open={profileOpen}
-                        onClose={() => setProfileOpen(false)}
+                        onClose={() => { setProfileOpen(false); setFocusViolationId(undefined); }}
                         userName={fullName ?? username ?? ""}
                         role={role}
+                        focusViolationId={focusViolationId}
                     />
                 </div>
             </ManagementBranchScopeProvider>
