@@ -11,6 +11,7 @@ import {
     noCourierShare,
     relativeChange,
     sortByValue,
+    visibleChannelKeys,
     worstIndices,
     type SortDirection,
 } from "../../utils/dashboardMath";
@@ -139,6 +140,7 @@ export function BranchesComparison({branches, availabilityByBranch, noCourierRea
         [branches, availabilityByBranch],
     );
     const worst = useMemo(() => worstByColumn(rows), [rows]);
+    const legendChannels = useMemo(() => visibleChannelKeys(rows.map(row => row.channels)), [rows]);
 
     const sortedRows = useMemo(() => {
         if (sort === null) return rows;
@@ -160,7 +162,7 @@ export function BranchesComparison({branches, availabilityByBranch, noCourierRea
     if (isPhone) {
         return (
             <Box data-testid="branches-cards">
-                <Box sx={{mb: 1}}><ChannelLegend/></Box>
+                <Box sx={{mb: 1}}><ChannelLegend channels={legendChannels}/></Box>
                 {sortedRows.map(row => (
                     <Box key={row.id} data-testid={`branch-card-${row.id}`} sx={{...DASHBOARD_CARD_SX, p: 1.5, mb: 1}}>
                         <Typography variant="subtitle2" fontWeight="bold" sx={{color: TEXT_PRIMARY, mb: 1}}>
@@ -191,7 +193,7 @@ export function BranchesComparison({branches, availabilityByBranch, noCourierRea
 
     return (
         <Box data-testid="branches-table" sx={{...DASHBOARD_CARD_SX, p: 1.5}}>
-            <Box sx={{display: "flex", justifyContent: "flex-end", mb: 1}}><ChannelLegend/></Box>
+            <Box sx={{display: "flex", justifyContent: "flex-end", mb: 1}}><ChannelLegend channels={legendChannels}/></Box>
             <Box sx={{overflowX: "auto"}}>
                 <Table size="small">
                     <TableHead>

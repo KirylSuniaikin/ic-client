@@ -251,6 +251,16 @@ describe("PerformanceTab branches side by side", () => {
             .toBe("Pick up · 1 order · 10.000 BD · 1%");
     });
 
+    it("adds Jahez to the bar and the legend when a branch had Jahez orders", () => {
+        stubViewportAsPhone(false);
+        const withJahez = branch("b3", "Riffa", {channels: {...metrics().channels, jahez: {revenue: 250, orders: 25}}});
+        renderTab(hookState({data: dashboardResponse({branches: [TWO_BRANCHES[0], withJahez]})}), 2);
+
+        expect(within(screen.getByTestId("channel-legend")).getByText("Jahez")).toBeTruthy();
+        expect(within(screen.getByTestId("branch-row-b3")).getByTestId("mix-label-jahez").textContent).toBe("25");
+        expect(within(screen.getByTestId("branch-row-b1")).queryByTestId("mix-segment-jahez")).toBeNull();
+    });
+
     it("becomes one card per branch on a phone, with the same figures and the bar", () => {
         stubViewportAsPhone(true);
         renderTab(hookState({
@@ -281,6 +291,29 @@ describe.each([
         expect(within(talabat).getByText("400.000 BD")).toBeTruthy();
         expect(within(talabat).getByText(/40 orders · 10\.000 BD avg/)).toBeTruthy();
         expect(screen.getByText("Delivery (own couriers)")).toBeTruthy();
+    });
+
+    it("leaves the Jahez card out when there were no Jahez orders", () => {
+        stubViewportAsPhone(phone);
+        renderTab(hookState());
+
+        expect(screen.queryByTestId("channel-card-jahez")).toBeNull();
+    });
+
+    it("shows the Jahez card when there were Jahez orders", () => {
+        stubViewportAsPhone(phone);
+        const channels = metrics().channels;
+        renderTab(hookState({
+            data: dashboardResponse({
+                total: metrics({channels: {...channels, jahez: {revenue: 60, orders: 5}}}),
+                previousTotal: metrics({channels: {...channels, jahez: {revenue: 40, orders: 4}}}),
+            }),
+        }));
+        const jahez = screen.getByTestId("channel-card-jahez");
+        expect(within(jahez).getByText("Jahez")).toBeTruthy();
+        expect(within(jahez).getByText("60.000 BD")).toBeTruthy();
+        expect(within(jahez).getByText(/5 orders · 12\.000 BD avg/)).toBeTruthy();
+        expect(within(jahez).getByLabelText("up 50%")).toBeTruthy();
     });
 
     it("renders the four customer tiles with trends", () => {
