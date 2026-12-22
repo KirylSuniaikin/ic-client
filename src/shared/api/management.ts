@@ -958,6 +958,38 @@ export async function initiateAuth(authRequest: AuthRequest): Promise<Response> 
     });
 }
 
+export type StaffDevicePlatform = "android" | "ios";
+export type StaffPushProvider = "fcm" | "apns";
+
+export type StaffDeviceTokenRequest = {
+    token: string;
+    platform: StaffDevicePlatform;
+    provider: StaffPushProvider;
+    appVersion: string;
+};
+
+// PUT /api/staff/me/device-token -- an upsert keyed by the token, so a replay cannot double-apply
+// and the retry opt-in is safe.
+export async function registerStaffDeviceToken(request: StaffDeviceTokenRequest): Promise<void> {
+    const res = await authFetch(BASE_URL + `/staff/me/device-token`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+    }, { retryDelaysMs: DEFAULT_RETRY_DELAYS_MS });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+// DELETE /api/staff/me/device-token -- run on sign-out, so this phone stops getting the person's alerts.
+// No sign-out redirect on a 401: sign-out is already under way.
+export async function unregisterStaffDeviceToken(token: string): Promise<void> {
+    const res = await authFetch(BASE_URL + `/staff/me/device-token`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+    }, { skipAuthRedirectOn401: true });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
 export async function getAccountingReports(branchId: string): Promise<AccountingReportSummary[]> {
     const params = new URLSearchParams({ branchId });
     const res = await authFetch(BASE_URL + `/accounting/reports?${params}`, { headers: { Accept: "application/json" } });

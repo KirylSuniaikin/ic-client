@@ -6,9 +6,12 @@ import {AppRouter} from './app/router';
 import {installGlobalErrorHandlers} from './shared/utils/globalErrorHandlers';
 import {initAuthTokenStorage} from './shared/auth/authToken';
 import {installCrewBackButton} from './shared/platform/crewBackButton';
+import {installCrewPushListeners} from './shared/platform/crewPush';
 
 installGlobalErrorHandlers();
 installCrewBackButton();
+// Before the first render: a notification tap that launched the app must find a listener.
+void installCrewPushListeners();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element not found');
