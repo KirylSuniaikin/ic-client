@@ -46,20 +46,15 @@ import StationSelect from "../domains/management/stations/components/StationSele
 import { useSelectedStation } from "../domains/management/stations/hooks/useSelectedStation";
 import { getBranchInfo } from "../shared/api/management";
 import { logger } from "../shared/utils/logger";
+import { parseOptionalId } from "../domains/management/_shared/utils/adminDeepLink";
+import { useAdminDeepLink } from "../domains/management/_shared/hooks/useAdminDeepLink";
+import MySalarySlipsSheet from "../domains/management/personal/components/MySalarySlipsSheet";
+import MyProfileDrawer from "../domains/management/discipline/components/MyProfileDrawer";
+import DisciplineReviewLink from "../domains/management/discipline/components/DisciplineReviewLink";
 
-// task-spec.md Sub-task D3: `?taskCardId=&assigneeId=` from a Telegram-clicked deep link.
-// Both optional; undefined (not thrown) on absent/invalid input, since a malformed or stale link
-// should just fall back to the normal admin landing rather than error the page or force the board
-// tab open for a link that named no card. `Number("")`/`Number("  ")` are `0`, which
-// `Number.isFinite` happily accepts, so blank input is rejected explicitly rather than relying on
-// that check alone -- and only a positive integer is a valid database id (review-feedback-D.md
-// Issue 2).
-function parseOptionalId(raw: string | null): number | undefined {
-    if (raw === null) return undefined;
-    if (raw.trim().length === 0) return undefined;
-    const parsed = Number(raw);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
+// task-spec.md Sub-task D3: `?taskCardId=&assigneeId=` from a Telegram-clicked deep link, parsed
+// by parseOptionalId (shared with the `open=` links): a malformed or stale link falls back to the
+// normal admin landing.
 
 // MANAGER, SUPER_MANAGER and OWNER only watch the order board; the kitchen tablet owns printing and
 // the new-order alarm. A module-level wrapper (not a conditional argument) keeps the call to
@@ -143,6 +138,49 @@ function AdminHomePage(): JSX.Element {
     const { orders, setOrders, alertOrder, setAlertOrder, editedOrder, setEditedOrder, workloadLevel, setWorkloadLevel,
         cashStage, eventStage, doughStatus, setDoughStatus, doughAlertOpen, doughAlertMessage, clearDoughAlert, loading, refreshOrderParts, refreshBaseInfo,
     } = useOrders(selectedBranchIdStr, stopSoundProxy, ordersLive, keetaFeed.isOpenApiOrder);
+    const { link: deepLink, pending: deepLinkPending, clear: clearDeepLink } = useAdminDeepLink();
+    const [linkedSheet, setLinkedSheet] = useState<'salary-slips' | 'discipline' | null>(null);
+    const [reviewStaffId, setReviewStaffId] = useState<number | null>(null);
+    const [shiftsOpenMonthOf, setShiftsOpenMonthOf] = useState<string | undefined>(undefined);
+    // The shift sheet's checklist follows the branch's stage, so it opens only after the stage of
+    // the branch the alert names has been read.
+    const [shiftPopupBranchId, setShiftPopupBranchId] = useState<string | null>(null);
+    const { setShiftPopupOpen, setShiftManagementPageOpen } = ui;
+    const isPersonal = role !== null && role !== undefined && !isWorkstation;
+    const hasOwnSlips = isPersonal && !isReviewer;
+    // `open=` links from IC Crew push notifications. A target the role has no page for lands on the
+    // home screen; either way the parameters are cleared so Back and reload do not reopen it.
+    useEffect(() => {
+        if (!deepLinkPending || availableBranches === null) return;
+        const link = deepLink;
+        const linkedBranch = link !== null && (link.kind === 'shift' || link.kind === 'shifts')
+            ? availableBranches.find(b => String(b.id) === link.branchId) ?? null
+            : null;
+        if (link?.kind === 'salary-slips' && hasOwnSlips) {
+            setLinkedSheet('salary-slips');
+        } else if (link?.kind === 'discipline' && isPersonal) {
+            setLinkedSheet('discipline');
+        } else if (link?.kind === 'discipline-review' && isQuietRole && link.staffId !== undefined) {
+            setReviewStaffId(link.staffId);
+        } else if (link?.kind === 'shift' && isQuietRole && linkedBranch !== null) {
+            setSelectedBranch(linkedBranch);
+            setShiftPopupBranchId(String(linkedBranch.id));
+        } else if (link?.kind === 'shifts' && isQuietRole && linkedBranch !== null) {
+            setSelectedBranch(linkedBranch);
+            setShiftsOpenMonthOf(link.date);
+            setShiftManagementPageOpen(true);
+        }
+        clearDeepLink();
+    }, [deepLink, deepLinkPending, clearDeepLink, availableBranches, hasOwnSlips, isPersonal, isQuietRole, setSelectedBranch, setShiftManagementPageOpen]);
+    useEffect(() => {
+        if (shiftPopupBranchId === null || selectedBranchIdStr !== shiftPopupBranchId) return;
+        setShiftPopupBranchId(null);
+        void Promise.resolve(refreshBaseInfo()).then(() => setShiftPopupOpen(true));
+    }, [shiftPopupBranchId, selectedBranchIdStr, refreshBaseInfo, setShiftPopupOpen]);
+    // The task board is for the city roles; for anyone else a task link just lands on the home.
+    useEffect(() => {
+        if (autoOpenCardId !== undefined && role && !isBoardEligible) clearDeepLinkParams();
+    }, [autoOpenCardId, role, isBoardEligible, clearDeepLinkParams]);
     const { stopSound } = useAlertAudio(alertOrder, editedOrder);
     audioStopRef.current = stopSound;
     const { deleteDialogOpen, orderToDelete, handleDeleteClick, confirmDelete, cancelDelete } = useDeleteOrder(id => setOrders(prev => prev.filter(o => o.id !== id)));
@@ -279,7 +317,9 @@ function AdminHomePage(): JSX.Element {
                 blacklistOpen={ui.blacklistOpen} onBlacklistClose={() => ui.setBlacklistOpen(false)}
                 cashRegisterOpen={ui.cashRegisterOpen} onCashRegisterClose={() => ui.setCashRegisterOpen(false)}
                 managementPageOpen={ui.managementPageOpen} onManagementPageClose={() => ui.setManagementPageOpen(false)}
-                shiftManagementPageOpen={ui.shiftManagementPageOpen} onShiftManagementPageClose={() => ui.setShiftManagementPageOpen(false)}
+                shiftManagementPageOpen={ui.shiftManagementPageOpen}
+                onShiftManagementPageClose={() => { ui.setShiftManagementPageOpen(false); setShiftsOpenMonthOf(undefined); }}
+                shiftsOpenMonthOf={shiftsOpenMonthOf}
                 accountingOpen={ui.accountingOpen} onAccountingClose={() => ui.setAccountingOpen(false)}
                 accountManagerOpen={ui.accountManagerOpen} onAccountManagerClose={() => ui.setAccountManagerOpen(false)} role={role}
                 writeOffsOpen={ui.writeOffsOpen} onWriteOffsClose={() => ui.setWriteOffsOpen(false)}
@@ -287,6 +327,14 @@ function AdminHomePage(): JSX.Element {
                 aggregatorsOpen={ui.aggregatorsOpen} onAggregatorsClose={() => ui.setAggregatorsOpen(false)}
                 courierDispatcherOpen={ui.courierDispatcherOpen}
                 onCourierDispatcherClose={() => ui.setCourierDispatcherOpen(false)} />
+            {linkedSheet === 'salary-slips' && <MySalarySlipsSheet open onClose={() => setLinkedSheet(null)} />}
+            {linkedSheet === 'discipline' && (
+                <MyProfileDrawer open onClose={() => setLinkedSheet(null)} userName={fullName ?? username ?? ""} role={role} />
+            )}
+            {reviewStaffId !== null && selectedBranchIdStr && (
+                <DisciplineReviewLink staffId={reviewStaffId} role={role} branchId={selectedBranchIdStr}
+                    onClose={() => setReviewStaffId(null)} />
+            )}
             <ExternalOrderAlert alertOrder={alertOrder} onDismiss={() => { stopSound(); setAlertOrder(null); }} onStopSound={stopSound} {...orderActions} />
             <KeetaOrderIntake />
             <KeetaOrderNotices branchId={isReviewer ? null : selectedBranchIdStr} />
