@@ -2,6 +2,7 @@ import { describe, it, expect } from "@jest/globals";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { CREW_APP_ID, CREW_APP_NAME, CREW_APP_VERSION, CREW_HOSTNAME } from "./crewApp";
+import { CREW_NOTIFICATION_CHANNEL_ID } from "./crewPush";
 
 function readRepoFile(relativePath: string): string {
     return readFileSync(join(process.cwd(), relativePath), "utf8");
@@ -33,5 +34,18 @@ describe("crewApp identity is pinned across the non-TS consumers", () => {
 
     it("asks for no Bluetooth or location permission", () => {
         expect(manifest).not.toMatch(/BLUETOOTH|LOCATION/);
+    });
+
+    it("can show notifications on the channel the backend sends to", () => {
+        expect(manifest).toContain("android.permission.POST_NOTIFICATIONS");
+        expect(manifest).toContain(`android:value="${CREW_NOTIFICATION_CHANNEL_ID}"`);
+    });
+
+    it("ships the push plugin to Crew only, and keeps the iPhone project apart from Kitchen", () => {
+        const [kitchenConfig, crewConfig] = capacitorConfig.split("const crew: CapacitorConfig");
+        expect(crewConfig).toContain("'@capacitor/push-notifications'");
+        expect(crewConfig).toContain("path: 'ios-crew'");
+        expect(kitchenConfig).toContain("includePlugins:");
+        expect(kitchenConfig).not.toContain("push-notifications");
     });
 });
