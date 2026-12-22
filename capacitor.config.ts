@@ -36,6 +36,11 @@ const crew: CapacitorConfig = {
     },
     ios: {
         path: 'ios-crew',
+        // Keeps the page out from under the iPhone's status bar and home indicator; without it
+        // the top bar sits behind the clock and the notch.
+        contentInset: 'always',
+        // Shown behind those two strips: the colour of the app's own top bar.
+        backgroundColor: '#FBFAF6',
         includePlugins: ['capacitor-secure-storage-plugin', '@capacitor/push-notifications'],
     },
     server: {

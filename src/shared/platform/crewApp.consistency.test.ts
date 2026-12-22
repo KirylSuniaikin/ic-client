@@ -45,6 +45,8 @@ describe("crewApp identity is pinned across the non-TS consumers", () => {
         const [kitchenConfig, crewConfig] = capacitorConfig.split("const crew: CapacitorConfig");
         expect(crewConfig).toContain("'@capacitor/push-notifications'");
         expect(crewConfig).toContain("path: 'ios-crew'");
+        // Without it the top bar is drawn under the iPhone status bar.
+        expect(crewConfig).toContain("contentInset: 'always'");
         expect(kitchenConfig).toContain("includePlugins:");
         expect(kitchenConfig).not.toContain("push-notifications");
     });
