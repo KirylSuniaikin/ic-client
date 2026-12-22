@@ -22,6 +22,10 @@ const mockRegister = jest.fn<Promise<void>, []>();
 const mockUnregister = jest.fn<Promise<void>, []>();
 jest.mock("@capacitor/push-notifications", () => ({
     PushNotifications: {
+        // Like the real Capacitor proxy, which treats every property as a native method.
+        then: () => {
+            throw new Error('"PushNotifications.then()" is not implemented on android');
+        },
         addListener: (event: string, listener: Listener) => {
             mockAddListenerCalls += 1;
             mockListeners.set(event, listener);

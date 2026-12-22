@@ -29,10 +29,12 @@ let pendingPath: string | null = null;
 // The token this phone last sent to the backend, so sign-out can remove exactly that one.
 let registeredToken: string | null = null;
 
-// Loaded on first use: only IC Crew ever needs it, so the website never downloads it.
-async function loadPushPlugin(): Promise<PushNotificationsPlugin> {
+// Loaded on first use: only IC Crew ever needs it, so the website never downloads it. Wrapped in an
+// object because a Capacitor plugin is a proxy that answers every property, `then` included: resolving
+// a promise with it directly makes the runtime call "PushNotifications.then()" and reject.
+async function loadPushPlugin(): Promise<{ push: PushNotificationsPlugin }> {
     const module = await import("@capacitor/push-notifications");
-    return module.PushNotifications;
+    return { push: module.PushNotifications };
 }
 
 /**
@@ -114,7 +116,7 @@ export async function installCrewPushListeners(): Promise<void> {
     if (!isCrewShell() || listenersInstalled) return;
     listenersInstalled = true;
     try {
-        const push = await loadPushPlugin();
+        const { push } = await loadPushPlugin();
         await push.addListener("pushNotificationActionPerformed", handleTap);
         await push.addListener("registration", (token: Token) => {
             void sendToken(token);
@@ -139,7 +141,7 @@ export async function registerCrewPushDevice(): Promise<void> {
         return;
     }
     try {
-        const push = await loadPushPlugin();
+        const { push } = await loadPushPlugin();
         await installCrewPushListeners();
         if (devicePlatform() === "android") {
             await push.createChannel({
@@ -179,7 +181,7 @@ export async function unregisterCrewPushDevice(): Promise<void> {
     }
     if (!(await isPushAvailable())) return;
     try {
-        const push = await loadPushPlugin();
+        const { push } = await loadPushPlugin();
         await push.unregister();
     } catch (error) {
         logger.warn("Failed to unregister push notifications on the phone", error);
