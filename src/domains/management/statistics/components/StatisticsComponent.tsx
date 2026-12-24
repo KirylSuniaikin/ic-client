@@ -81,9 +81,9 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     // Performance, Delivery and Shifts share the same audience: a branch manager sees their own
     // branch's figures, a city-level role sees whichever branches they select.
     const canSeePerformance = role === StaffRoles.MANAGER || hasCityAccess(role);
-    // Branch managers and city managers get the Performance tab only; every other tab is OWNER's.
-    // The backend still lets them call the other statistics endpoints (D6), so this is a UI
-    // narrowing, not a security gate. With a single tab there is nothing to switch, so no strip.
+    // Branch managers and city managers get the Dashboard and Pricing tabs only; every other tab
+    // is OWNER's. The backend still lets them call the other statistics endpoints (D6), so this
+    // is a UI narrowing, not a security gate.
     const isReducedStats = role === StaffRoles.MANAGER || role === StaffRoles.SUPER_MANAGER;
 
     const {
@@ -246,7 +246,6 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                 p: 1,
                 backgroundColor: "#fbfaf6"
             }}>
-                {!isReducedStats && (
                 <Box sx={{
                     px: 1, pb: 1,
                     flexShrink: 0,
@@ -263,15 +262,14 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             { value: "Business", label: "Analytics", visible: canSeeBusiness },
                             // Same gate as Performance, and not a cosmetic one: every endpoint behind
                             // this tab is /api/management/delivery/**, which is MANAGER-and-up.
-                            { value: "Delivery", label: "Delivery", visible: canSeePerformance },
-                            { value: "Consumption", label: "Consumption" },
+                            { value: "Delivery", label: "Delivery", visible: canSeePerformance && !isReducedStats },
+                            { value: "Consumption", label: "Consumption", visible: !isReducedStats },
                             { value: "Pricing", label: "Pricing" },
-                            { value: "Reports", label: "Reports" },
-                            { value: "Shifts", label: "Shifts", visible: canSeePerformance },
+                            { value: "Reports", label: "Reports", visible: !isReducedStats },
+                            { value: "Shifts", label: "Shifts", visible: canSeePerformance && !isReducedStats },
                         ]}
                     />
                 </Box>
-                )}
 
                 {showFilterRow && (
                     <Box sx={{
@@ -378,6 +376,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             sellStats={sellStats}
                         />
                     )}
+
                     {onBusiness && businessStats.data !== null && (
                         <BusinessNotices notices={reportNotices(businessStats.data)} dismissals={noticeDismissals}/>
                     )}

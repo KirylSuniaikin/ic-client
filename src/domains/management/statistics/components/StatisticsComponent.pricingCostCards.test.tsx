@@ -132,16 +132,41 @@ describe("StatisticsComponent — Pricing cost-card data wiring", () => {
 
     // task-spec.md §4 item 10: fires only when Pricing is active AND the viewer is MANAGER+.
     describe("cost-card fetch gate", () => {
-        // MANAGER and SUPER_MANAGER only get the Performance tab, so they can never reach the cost cards.
-        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("offers a %s no Pricing tab and fetches no cost cards", async (role) => {
+        // Every manager role opens on the Dashboard; the cost cards wait for the Pricing tab.
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])("fetches no cost cards for a %s before Pricing is opened", async (role) => {
             renderAs(role);
 
             // useStatistics' own mount fetch is a timing proxy: once it has resolved, any other
             // mount-time effect (including a wrongly-gated useCostCards) would have fired too.
             await waitFor(() => expect(mockFetchStatistics).toHaveBeenCalled());
-            expect(screen.queryByRole("tab", { name: "Pricing" })).toBeNull();
             expect(mockCostCards).not.toHaveBeenCalled();
             expect(mockComponents).not.toHaveBeenCalled();
+        });
+
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("fetches cost cards for a %s once the Pricing tab is opened", async (role) => {
+            renderAs(role);
+            await switchTab("Pricing");
+
+            await waitFor(() => expect(mockCostCards).toHaveBeenCalledTimes(1));
+            expect(mockComponents).toHaveBeenCalledTimes(1);
+            expect(await screen.findByText("🍕 Menu cost cards")).toBeTruthy();
+        });
+
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("lets a %s save a component cost without loading the OWNER-only report", async (role) => {
+            mockComponents.mockResolvedValue([oregano]);
+            mockUpdateComponentCost.mockResolvedValue({
+                ...oregano, cost: 5, costSource: "MANUAL", resolvedUnitCost: 0.005,
+            });
+            renderAs(role);
+            await switchTab("Pricing");
+
+            await userEvent.click(await screen.findByText(/1 ingredients with no cost/));
+            await userEvent.type(await screen.findByLabelText("Cost for Oregano"), "5{Enter}");
+
+            await waitFor(() => expect(mockUpdateComponentCost)
+                .toHaveBeenCalledWith(5, { cost: 5, clearCost: false }));
+            await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
+            expect(mockBusinessStats).not.toHaveBeenCalled();
         });
 
         it("fetches cost cards for an OWNER once the Pricing tab is opened", async () => {
