@@ -1,4 +1,6 @@
 import { authFetch, BASE_URL, DEFAULT_RETRY_DELAYS_MS } from './client';
+import { isCrewShell } from '../platform/crewShell';
+import { openFileInCrewShell } from '../platform/saveFile';
 import { CLIENT_PLATFORM_HEADER, CLIENT_PLATFORM_WEB } from './clientPlatform';
 import type {
     CreateProductRequest,
@@ -956,6 +958,52 @@ export async function initiateAuth(authRequest: AuthRequest): Promise<Response> 
     });
 }
 
+// POST /api/auth/staff/logout -- revokes one IC Crew refresh token and, when given, removes this
+// phone's device token. Idempotent and needs no access token, so it still works when the session it
+// ends has already expired.
+export async function logoutStaffSession(refreshToken: string, deviceToken: string | null): Promise<void> {
+    const body: { refreshToken: string; deviceToken?: string } = { refreshToken };
+    if (deviceToken !== null) body.deviceToken = deviceToken;
+    const res = await fetch(`${BASE_URL}/auth/staff/logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [CLIENT_PLATFORM_HEADER]: CLIENT_PLATFORM_WEB },
+        body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+export type StaffDevicePlatform = "android" | "ios";
+export type StaffPushProvider = "fcm" | "apns";
+
+export type StaffDeviceTokenRequest = {
+    token: string;
+    platform: StaffDevicePlatform;
+    provider: StaffPushProvider;
+    appVersion: string;
+};
+
+// PUT /api/staff/me/device-token -- an upsert keyed by the token, so a replay cannot double-apply
+// and the retry opt-in is safe.
+export async function registerStaffDeviceToken(request: StaffDeviceTokenRequest): Promise<void> {
+    const res = await authFetch(BASE_URL + `/staff/me/device-token`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+    }, { retryDelaysMs: DEFAULT_RETRY_DELAYS_MS });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+// DELETE /api/staff/me/device-token -- run on sign-out, so this phone stops getting the person's alerts.
+// No sign-out redirect on a 401: sign-out is already under way.
+export async function unregisterStaffDeviceToken(token: string): Promise<void> {
+    const res = await authFetch(BASE_URL + `/staff/me/device-token`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+    }, { skipAuthRedirectOn401: true });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
 export async function getAccountingReports(branchId: string): Promise<AccountingReportSummary[]> {
     const params = new URLSearchParams({ branchId });
     const res = await authFetch(BASE_URL + `/accounting/reports?${params}`, { headers: { Accept: "application/json" } });
@@ -1475,6 +1523,10 @@ export async function downloadTaskCardAttachment(cardId: number, attachmentId: n
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
     const blob = await res.blob();
+    if (isCrewShell()) {
+        await openFileInCrewShell(blob, filename);
+        return;
+    }
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;

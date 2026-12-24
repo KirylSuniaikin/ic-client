@@ -321,3 +321,69 @@ describe("MyProfileDrawer — layout", () => {
         await waitFor(() => expect(screen.getByTestId("my-profile-score").textContent).toBe("82"));
     });
 });
+
+describe("MyProfileDrawer — violation from a notification", () => {
+    beforeEach(() => {
+        mockHours.mockResolvedValue(HOURS);
+    });
+
+    function renderFocused(focusViolationId: number): ReturnType<typeof render> {
+        return render(
+            <MyProfileDrawer open onClose={jest.fn()} userName="Casey" role={StaffRoles.COOK} focusViolationId={focusViolationId} />
+        );
+    }
+
+    it("opens the linked violation in its own sheet above the profile, with its actions", async () => {
+        mockMine.mockResolvedValue(makeRecord({
+            violations: [
+                makeViolation({ id: 1, title: "Late" }),
+                makeViolation({ id: 8, status: "PENDING_EXPLANATION", explainedAt: null, explanationDueAt: "2026-10-09T12:00:00" }),
+            ],
+        }));
+        renderFocused(8);
+
+        const sheet = await screen.findByTestId("violation-focus-sheet");
+        expect(within(sheet).getByText("Violation")).toBeTruthy();
+        expect(within(sheet).getByTestId("my-linked-violation-8")).toBeTruthy();
+        expect(within(sheet).queryByTestId("my-linked-violation-1")).toBeNull();
+        expect(within(sheet).getByLabelText("Your explanation")).toBeTruthy();
+        expect(screen.getByTestId("my-profile-drawer")).toBeTruthy();
+    });
+
+    it("offers Dispute on a linked active violation", async () => {
+        mockMine.mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 1 })] }));
+        renderFocused(1);
+
+        const sheet = await screen.findByTestId("violation-focus-sheet");
+        expect(within(sheet).getByRole("button", { name: "Dispute" })).toBeTruthy();
+    });
+
+    it("closes back to the profile and stays closed", async () => {
+        stubMatchMedia(false);
+        mockMine.mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 1 })] }));
+        renderFocused(1);
+
+        const sheet = await screen.findByTestId("violation-focus-sheet");
+        fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+
+        await waitFor(() => expect(screen.queryByTestId("violation-focus-sheet")).toBeNull());
+        expect(screen.getByTestId("my-profile-drawer")).toBeTruthy();
+    });
+
+    it("shows just the profile when the record does not hold that violation", async () => {
+        mockMine.mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 1 })] }));
+        renderFocused(99);
+
+        await screen.findByTestId("my-active-violation-1");
+        expect(screen.queryByTestId("violation-focus-sheet")).toBeNull();
+    });
+
+    it("is a bottom sheet on a phone", async () => {
+        stubMatchMedia(true);
+        mockMine.mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 1 })] }));
+        renderFocused(1);
+
+        await screen.findByTestId("violation-focus-sheet");
+        expect(document.querySelectorAll(".MuiDrawer-paperAnchorBottom").length).toBe(2);
+    });
+});

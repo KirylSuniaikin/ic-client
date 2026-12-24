@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {CircularProgress, IconButton} from "@mui/material";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
-import {Capacitor} from "@capacitor/core";
+import { canSaveFiles } from "../../../../shared/platform/saveFile";
 import {downloadBlob} from "../../discipline/utils/downloadBlob";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 
@@ -21,7 +21,7 @@ export default function CardDownloadButton({cardName, onDownload}: Props): React
     const [busy, setBusy] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
-    if (Capacitor.isNativePlatform()) return null;
+    if (!canSaveFiles()) return null;
 
     const handleClick = async (event: React.MouseEvent): Promise<void> => {
         event.stopPropagation();
@@ -30,7 +30,7 @@ export default function CardDownloadButton({cardName, onDownload}: Props): React
         setError(null);
         try {
             const {blob, filename} = await onDownload();
-            downloadBlob(blob, filename);
+            await downloadBlob(blob, filename);
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : "Something went wrong");
         } finally {

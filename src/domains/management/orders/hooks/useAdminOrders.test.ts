@@ -17,6 +17,7 @@ import { getBaseAdminInfo, getAllActiveOrders } from "../../../../shared/api/pub
 import { useAdminOrders } from "./useAdminOrders";
 import BluetoothPrinterService from "../../../../services/BluetoothPrinterService";
 import { logger } from "../../../../shared/utils/logger";
+import { THIS_TABLET_PRINTS_STORAGE_KEY } from "../../../../services/printing/thisTabletPrints";
 
 const mockConnectSocket = jest.mocked(connectSocket);
 const mockSubscribe = jest.mocked(socket.subscribe);
@@ -583,6 +584,76 @@ describe("useAdminOrders — the board's alert for an order the Keeta feed knows
 
         expect(isKeetaOrder).not.toHaveBeenCalled();
         expect(view.result.current.alertOrder).toBeNull();
+    });
+});
+
+// K2: only a tablet with "this tablet prints" ON auto-prints. On web the default is ON, so the
+// OFF case stores an explicit "false".
+describe("useAdminOrders — auto-print follows 'this tablet prints'", () => {
+    const stopSound = jest.fn<void, []>();
+    const NEW_ORDER_TOPIC = "/topic/branch-1/orders";
+    const ORDER_UPDATES_TOPIC = "/topic/branch-1/order-updates";
+    let handlers: Record<string, (msg: IMessage) => void>;
+
+    const order = { id: 1, order_type: "Pick Up" } as unknown as Order;
+
+    beforeEach(() => {
+        handlers = {};
+        mockConnectSocket.mockImplementation((onConnect: () => void) => {
+            onConnect();
+            return jest.fn<void, []>();
+        });
+        mockSubscribe.mockImplementation((destination: string, cb: (msg: IMessage) => void) => {
+            handlers[destination] = cb;
+            return makeSub(destination);
+        });
+        mockGetBaseAdminInfo.mockResolvedValue(undefined);
+        mockGetAllActiveOrders.mockResolvedValue([]);
+        mockPrintOrder.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        window.localStorage.removeItem(THIS_TABLET_PRINTS_STORAGE_KEY);
+        jest.clearAllMocks();
+    });
+
+    it.each([NEW_ORDER_TOPIC, ORDER_UPDATES_TOPIC])("does not print an order arriving on %s when the setting is OFF", async (topic) => {
+        window.localStorage.setItem(THIS_TABLET_PRINTS_STORAGE_KEY, "false");
+        await act(async () => {
+            renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        // Block body: the handler is async, and returning its promise makes act() go async un-awaited.
+        act(() => {
+            handlers[topic]({ body: JSON.stringify(order) } as unknown as IMessage);
+        });
+
+        expect(mockPrintOrder).not.toHaveBeenCalled();
+    });
+
+    it.each([NEW_ORDER_TOPIC, ORDER_UPDATES_TOPIC])("prints an order arriving on %s when the setting is ON", async (topic) => {
+        window.localStorage.setItem(THIS_TABLET_PRINTS_STORAGE_KEY, "true");
+        await act(async () => {
+            renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        act(() => {
+            handlers[topic]({ body: JSON.stringify(order) } as unknown as IMessage);
+        });
+
+        expect(mockPrintOrder).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([NEW_ORDER_TOPIC, ORDER_UPDATES_TOPIC])("prints an order arriving on %s when nothing is stored (default ON)", async (topic) => {
+        await act(async () => {
+            renderHook(() => useAdminOrders("branch-1", stopSound));
+        });
+
+        act(() => {
+            handlers[topic]({ body: JSON.stringify(order) } as unknown as IMessage);
+        });
+
+        expect(mockPrintOrder).toHaveBeenCalledTimes(1);
     });
 });
 

@@ -275,6 +275,14 @@ describe("AuthPage", () => {
         });
     });
 
+    it("stops the keyboard from capitalising or correcting the case-sensitive username", () => {
+        renderPage({ fixedAccountType: "PERSONAL" });
+        const username = screen.getByRole("textbox");
+        expect(username.getAttribute("autocapitalize")).toBe("none");
+        expect(username.getAttribute("autocorrect")).toBe("off");
+        expect(username.getAttribute("spellcheck")).toBe("false");
+    });
+
     it("opts the staff login surface out of browser auto-translate", () => {
         const { container } = renderPage();
         expect(container.querySelector('[translate="no"]')).not.toBeNull();
@@ -356,6 +364,20 @@ describe("AuthPage", () => {
             expect(loginButton().disabled).toBe(false);
         });
 
+        it.each([
+            ["WORKSTATION", "Wrong username or code"],
+            ["PERSONAL", "Wrong username or password"],
+        ] as const)("says the credentials are wrong when the server answers an empty 401 (%s)", async (type, message) => {
+            localStorage.setItem("login_account_type", type);
+            mockInitiateAuth.mockImplementation(async () => new Response(null, { status: 401 }));
+            const { container, login } = renderPage();
+
+            fillAndSubmitLogin(container);
+
+            expect(await screen.findByText(message)).not.toBeNull();
+            expect(login).not.toHaveBeenCalled();
+        });
+
         it("shows the server's message when sign-in is throttled", async () => {
             localStorage.setItem("login_account_type", "WORKSTATION");
             mockInitiateAuth.mockImplementation(async () => new Response(
@@ -372,7 +394,7 @@ describe("AuthPage", () => {
     });
 
     describe("fixedAccountType", () => {
-        it("skips step 1, shows no Change control and ignores storage", () => {
+        it("skips step 1, shows no account-type label or Change control and ignores storage", () => {
             localStorage.setItem("login_account_type", "PERSONAL");
             const setSpy = jest.spyOn(Storage.prototype, "setItem");
             const getSpy = jest.spyOn(Storage.prototype, "getItem");
@@ -380,7 +402,7 @@ describe("AuthPage", () => {
                 renderPage({ fixedAccountType: "WORKSTATION" });
                 expect(screen.queryByText("How are you signing in?")).toBeNull();
                 expect(screen.getByRole("textbox")).not.toBeNull();
-                expect(screen.getByText("Workstation")).not.toBeNull();
+                expect(screen.queryByText("Workstation")).toBeNull();
                 expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
                 expect(setSpy).not.toHaveBeenCalled();
                 expect(getSpy).not.toHaveBeenCalledWith("login_account_type");
@@ -397,9 +419,20 @@ describe("AuthPage", () => {
             fillAndSubmitLogin(container);
 
             const alert = await screen.findByRole("alert");
-            expect((alert.textContent ?? "").trim()).toBe(PERSONAL_MISMATCH);
+            expect((alert.textContent ?? "").trim()).toBe("This is a personal account. This app is for workstation accounts only.");
             expect(login).not.toHaveBeenCalled();
             expect(localStorage.getItem("jwt_token")).toBeNull();
+        });
+
+        it("tells a workstation account that the app is for personal accounts", async () => {
+            mockLoginResponse(tokenWithRole("WORKSTATION"));
+            const { container, login } = renderPage({ fixedAccountType: "PERSONAL" });
+
+            fillAndSubmitLogin(container);
+
+            const alert = await screen.findByRole("alert");
+            expect((alert.textContent ?? "").trim()).toBe("This is a workstation account. This app is for personal accounts only.");
+            expect(login).not.toHaveBeenCalled();
         });
     });
 });

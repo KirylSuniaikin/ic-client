@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, CircularProgress, Drawer, Typography, useMediaQuery } from "@mui/material";
 import { StaffRoles } from "../../../auth/types";
 import theme, { BRAND_RED } from "../../../../shared/utils/theme";
@@ -12,12 +12,15 @@ import { partitionViolations } from "../violations";
 import ProfileHeader from "./ProfileHeader";
 import ProfileStats from "./ProfileStats";
 import MyViolationSections from "./MyViolationSections";
+import ViolationFocusSheet from "./ViolationFocusSheet";
 
 export type MyProfileDrawerProps = {
     open: boolean;
     onClose: () => void;
     userName: string;
     role: StaffRoles | null;
+    /** The violation a notification is about: shown in its own sheet above the profile once the record has it. */
+    focusViolationId?: number;
 };
 
 const ErrorText: React.FC<{ message: string }> = ({ message }) => (
@@ -75,7 +78,7 @@ const ProfileBody: React.FC<ProfileBodyProps> = ({ userName, role, discipline, h
 // ResponsiveSheet (no title: ProfileHeader is the heading), because a bottom sheet strands its
 // content against the bottom edge of a wide screen. Both sit at SHEET_Z_INDEX so the popup paints
 // above the full-screen Shifts view the cook has open behind it.
-const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userName, role }) => {
+const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userName, role, focusViolationId }) => {
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
     // Hooks live here, not in the body: the sheets unmount their children while closing, and the
     // data must not blank out mid-animation.
@@ -91,10 +94,28 @@ const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userNa
             onOpenSalarySlips={() => setSlipsOpen(true)}
         />
     );
+    // Once closed, the profile underneath is what the employee came back to; it does not pop up again.
+    const [dismissedFocusId, setDismissedFocusId] = useState<number | null>(null);
+    // A later notification about the same violation, after the popup was closed, opens it again.
+    useEffect(() => {
+        if (!open) setDismissedFocusId(null);
+    }, [open]);
+    // A violation not on the record (cancelled away, someone else's) leaves just the profile.
+    const focusViolation = focusViolationId === undefined
+        ? null
+        : discipline.record?.violations.find((v) => v.id === focusViolationId) ?? null;
     // After the profile shell so it is the newest modal and paints above it.
     const slipsSheet = hasSalarySlips(role)
         ? <MySalarySlipsSheet open={open && slipsOpen} onClose={() => setSlipsOpen(false)} />
         : null;
+    const focusSheet = focusViolation !== null ? (
+        <ViolationFocusSheet
+            open={open && dismissedFocusId !== focusViolation.id}
+            violation={focusViolation}
+            onClose={() => setDismissedFocusId(focusViolation.id)}
+            onChanged={discipline.refresh}
+        />
+    ) : null;
 
     if (!isMobile) {
         return (
@@ -103,6 +124,7 @@ const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userNa
                     {body}
                 </ResponsiveSheet>
                 {slipsSheet}
+                {focusSheet}
             </>
         );
     }
@@ -131,6 +153,7 @@ const MyProfileDrawer: React.FC<MyProfileDrawerProps> = ({ open, onClose, userNa
             </Box>
         </Drawer>
         {slipsSheet}
+        {focusSheet}
         </>
     );
 };

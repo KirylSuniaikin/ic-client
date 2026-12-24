@@ -29,6 +29,8 @@ type Props = {
     onManagementPageClose: () => void;
     shiftManagementPageOpen: boolean;
     onShiftManagementPageClose: () => void;
+    /** YYYY-MM-DD: the Shifts page opens that month's report (a "shifts missing" alert). */
+    shiftsOpenMonthOf?: string;
     accountingOpen: boolean;
     onAccountingClose: () => void;
     courierDispatcherOpen: boolean;
@@ -58,6 +60,7 @@ export function AdminPageModals({
     onManagementPageClose,
     shiftManagementPageOpen,
     onShiftManagementPageClose,
+    shiftsOpenMonthOf,
     accountingOpen,
     onAccountingClose,
     courierDispatcherOpen,
@@ -91,7 +94,8 @@ export function AdminPageModals({
                     canCreate={role !== StaffRoles.WORKSTATION} />
             )}
             {shiftManagementPageOpen && selectedBranch && (
-                <ShiftHomePage open={shiftManagementPageOpen} onClose={onShiftManagementPageClose} branch={selectedBranch} />
+                <ShiftHomePage open={shiftManagementPageOpen} onClose={onShiftManagementPageClose} branch={selectedBranch}
+                    openMonthOf={shiftsOpenMonthOf} />
             )}
             {accountingOpen && selectedBranch && (
                 <AccountingHomePage open={accountingOpen} onClose={onAccountingClose} branch={selectedBranch} role={role} />

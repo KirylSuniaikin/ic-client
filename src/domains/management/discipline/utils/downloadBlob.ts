@@ -1,7 +1,14 @@
+import { isCrewShell } from "../../../../shared/platform/crewShell";
+import { openFileInCrewShell } from "../../../../shared/platform/saveFile";
+
 /** How long the object URL outlives the click: Safari reads it after click() returns. */
 export const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 
-export function downloadBlob(blob: Blob, filename: string): void {
+export async function downloadBlob(blob: Blob, filename: string): Promise<void> {
+    if (isCrewShell()) {
+        await openFileInCrewShell(blob, filename);
+        return;
+    }
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;

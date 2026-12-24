@@ -9,6 +9,7 @@ import * as React from "react";
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import {useAuth} from "../domains/auth/context/AuthProvider";
 import { LtrBoundary } from "../shared/components/LtrBoundary";
+import { clearAuthToken, setAuthToken } from "../shared/auth/authToken";
 import {jwtDecode} from "jwt-decode";
 import {MyTokenPayload, StaffRoles} from "../domains/auth/types";
 import {AccountType, readStoredAccountType, storeAccountType} from "../domains/auth/accountType";
@@ -24,6 +25,18 @@ export type AuthPageProps = {
     // Skips the chooser step and never touches storage (Kitchen app); the mismatch check still runs.
     fixedAccountType?: AccountType;
 };
+
+// A staff app has no chooser to go back to, so there it says whose app this is.
+function mismatchText(actualType: AccountType, isStaffApp: boolean): string {
+    if (actualType === "PERSONAL") {
+        return isStaffApp
+            ? "This is a personal account. This app is for workstation accounts only."
+            : "This is a personal account. Go back and choose Personal account.";
+    }
+    return isStaffApp
+        ? "This is a workstation account. This app is for personal accounts only."
+        : "This is a workstation account. Go back and choose Workstation.";
+}
 
 export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
     const [username, setUsername] = useState('');
@@ -80,6 +93,11 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
 
         try {
             const res = await initiateAuth({username: username, password: password});
+            // The backend answers wrong credentials with an empty 401, which res.json() cannot parse.
+            if (res.status === 401) {
+                showError(isWorkstation ? "Wrong username or code" : "Wrong username or password");
+                return;
+            }
             const data = await res.json();
             if (!res.ok) {
                 const errorMessage = "Failed to login";
@@ -93,22 +111,24 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
             try {
                 tokenRole = jwtDecode<MyTokenPayload>(data.token).role;
             } catch {
-                localStorage.removeItem("jwt_token");
+                clearAuthToken();
                 showError("Failed to login");
                 return;
             }
             const actualType: AccountType = tokenRole === StaffRoles.WORKSTATION ? "WORKSTATION" : "PERSONAL";
             if (actualType !== accountType) {
-                localStorage.removeItem("jwt_token");
-                setMismatchMessage(actualType === "PERSONAL"
-                    ? "This is a personal account. Go back and choose Personal account."
-                    : "This is a workstation account. Go back and choose Workstation.");
+                clearAuthToken();
+                setMismatchMessage(mismatchText(actualType, fixedAccountType !== undefined));
                 return;
             }
 
-            login(data.token)
+            if (typeof data.refreshToken === "string") {
+                login(data.token, data.refreshToken);
+            } else {
+                login(data.token)
+            }
 
-            localStorage.setItem("jwt_token", data.token);
+            setAuthToken(data.token);
 
             navigate({ pathname: fromPathname, search: fromSearch }, {replace: true});
         } catch (e) {
@@ -195,11 +215,13 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                         {accountType === null ? (
                             <AccountTypeChooser onSelect={handleSelectType} disabled={loading} />
                         ) : (<>
-                        <AccountTypeHeader
-                            type={accountType}
-                            onChange={fixedAccountType ? undefined : handleChangeType}
-                            disabled={loading}
-                        />
+                        {!fixedAccountType && (
+                            <AccountTypeHeader
+                                type={accountType}
+                                onChange={handleChangeType}
+                                disabled={loading}
+                            />
+                        )}
 
                         {mismatchMessage && (
                             <Alert severity="error" sx={{ mb: 2 }}>{mismatchMessage}</Alert>
@@ -215,6 +237,8 @@ export function AuthPage({fixedAccountType}: AuthPageProps = {}) {
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
                                 disabled={loading}
+                                // Usernames are case-sensitive, and phone keyboards capitalise the first letter.
+                                inputProps={{autoCapitalize: "none", autoCorrect: "off", spellCheck: false}}
                                 sx={{
                                     '& .MuiOutlinedInput-root': { borderRadius: '10px' }
                                 }}

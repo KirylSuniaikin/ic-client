@@ -22,9 +22,16 @@ type Props = {
     branch: IBranch;
     // Set only for a COOK's personal account: own rows, no branch switching, no manager actions.
     ownScope?: OwnShiftScope;
+    /** YYYY-MM-DD from a "shifts missing" alert: opens that month's report once the list loads. */
+    openMonthOf?: string;
 }
 
-export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
+// Noon in Bahrain, so the date's month is the same whatever the phone's time zone.
+function reportMonthOfDate(date: string): ReturnType<typeof currentReportMonth> {
+    return currentReportMonth(new Date(`${date}T12:00:00+03:00`));
+}
+
+export function ShiftHomePage({ open, onClose, branch, ownScope, openMonthOf }: Props) {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(branch);
     const [shiftReports, setShiftReports] = useState<BaseShiftResponse[]>([]);
     const [hasCurrentReport, setHasCurrentReport] = useState(false);
@@ -113,6 +120,16 @@ export function ShiftHomePage({ open, onClose, branch, ownScope }: Props) {
     }
 
     const showStartAction = ownScope !== undefined && !loading && !error && !hasCurrentReport;
+
+    // One-shot: once handled, a later reload of the list must not reopen the report.
+    const [monthLinkHandled, setMonthLinkHandled] = useState(openMonthOf === undefined);
+    useEffect(() => {
+        if (monthLinkHandled || loading || openMonthOf === undefined) return;
+        setMonthLinkHandled(true);
+        const month = reportMonthOfDate(openMonthOf);
+        const report = shiftReports.find(r => isReportOfMonth(r.title, month));
+        if (report) setShiftTableOpen({open: true, mode: "edit", shiftReportId: report.id});
+    }, [monthLinkHandled, loading, openMonthOf, shiftReports]);
 
     function handleEditClick(id: number)  {
         setShiftTableOpen({open: true, mode: "edit", shiftReportId: id});

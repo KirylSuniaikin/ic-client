@@ -6,7 +6,7 @@ import { getBaseAdminInfo, getAllActiveOrders } from '../../../../shared/api/pub
 import type { Order, WorkloadLevel, ShiftEventType } from '../../../order/types';
 import type { DoughStatus } from '../../dough/types';
 import { isDoughAlert } from '../../dough/types';
-import BluetoothPrinterService from '../../../../services/BluetoothPrinterService';
+import { autoPrintOrder } from '../../../../services/printing/OrderPrinter';
 import { CASH_STAGE_FLOW, EVENT_STAGE_FLOW } from '../../shift/utils/shiftStage';
 
 export interface UseAdminOrdersResult {
@@ -243,7 +243,7 @@ export function useAdminOrders(
                     }
 
                     if (printAndAlert) {
-                        BluetoothPrinterService.printOrder(newOrder)
+                        autoPrintOrder(newOrder)
                             .then(() => logger.debug('🖨️ Auto print success'))
                             .catch(e => logger.warn('⚠️ Auto print error:', e));
                     }
@@ -275,7 +275,7 @@ export function useAdminOrders(
                     ack(updatedOrder.id);
 
                     if (printAndAlert) {
-                        BluetoothPrinterService.printOrder(updatedOrder)
+                        autoPrintOrder(updatedOrder)
                             .then(() => logger.debug('🖨️ Auto print success'))
                             .catch(e => logger.warn('⚠️ Auto print error:', e));
                     }

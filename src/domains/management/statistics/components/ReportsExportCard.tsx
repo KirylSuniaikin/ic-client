@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from "react";
-import {Capacitor} from "@capacitor/core";
+import { canSaveFiles } from "../../../../shared/platform/saveFile";
 import {Box, Button, Chip, CircularProgress, Typography} from "@mui/material";
 import type {SxProps, Theme} from "@mui/material";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
@@ -70,7 +70,7 @@ function ctaLabel(selected: ReadonlySet<ReportExportType>, options: ReadonlyArra
 export function ReportsExportCard(props: ReportsExportCardProps): JSX.Element | null {
     const canExport = props.role === StaffRoles.MANAGER || hasCityAccess(props.role);
     // The native shell cannot save a blob download (see DisciplinaryDocumentActions).
-    if (!canExport || Capacitor.isNativePlatform()) return null;
+    if (!canExport || !canSaveFiles()) return null;
     return <ReportsExportCardBody {...props}/>;
 }
 
@@ -109,7 +109,7 @@ function ReportsExportCardBody({branchId, role}: ReportsExportCardProps): JSX.El
         setError(null);
         try {
             const {blob, filename} = await downloadReportExport(branchId, month, inCanonicalOrder(selected));
-            downloadBlob(blob, filename);
+            await downloadBlob(blob, filename);
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : "Something went wrong");
         } finally {

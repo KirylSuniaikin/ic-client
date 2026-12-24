@@ -1,6 +1,7 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { StaffRoles } from "../domains/auth/types";
 import type { IBranch } from "../domains/management/inventory/types";
 
@@ -47,8 +48,11 @@ jest.mock("../domains/management/_shared/hooks/useBranchSelection", () => ({
 // one, so `data-open` shows exactly what the page asked for.
 jest.mock("../domains/management/discipline/components/MyProfileDrawer", () => ({
     __esModule: true,
-    default: ({ open, onClose, userName }: { open: boolean; onClose: () => void; userName: string }): JSX.Element => (
-        <div data-testid="profile-popup" data-open={String(open)} data-user-name={userName}>
+    default: ({ open, onClose, userName, focusViolationId }: {
+        open: boolean; onClose: () => void; userName: string; focusViolationId?: number;
+    }): JSX.Element => (
+        <div data-testid="profile-popup" data-open={String(open)} data-user-name={userName}
+            data-violation-id={String(focusViolationId ?? "")}>
             <button onClick={onClose}>close-profile-popup</button>
         </div>
     ),
@@ -73,7 +77,7 @@ import { connectSocket, socket } from "../shared/api/socket";
 import { getAllActiveOrders, getBaseAdminInfo } from "../shared/api/public";
 import BluetoothPrinterService from "../services/BluetoothPrinterService";
 import {
-    fetchMyDiscipline, fetchMyMonthHours, fetchMySalarySlips, fetchMyWriteOffSummary,
+    downloadMySalarySlip, fetchMyDiscipline, fetchMyMonthHours, fetchMySalarySlips, fetchMyWriteOffSummary,
 } from "../shared/api/management";
 import { makeRecord, makeViolation } from "../domains/management/discipline/testFixtures";
 import PersonalAccountPage from "./PersonalAccountPage";
@@ -98,7 +102,7 @@ afterEach(() => {
 
 describe("PersonalAccountPage socket guarantee", () => {
     it("opens no socket connection or subscription, and nothing of the order desk", async () => {
-        const { unmount } = render(<PersonalAccountPage />);
+        const { unmount } = render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         jest.useFakeTimers();
         await act(async () => { jest.advanceTimersByTime(65_000); });
@@ -115,7 +119,7 @@ describe("PersonalAccountPage socket guarantee", () => {
     });
 
     it("does not read the shift stage from the server", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         expect(jest.mocked(getBaseAdminInfo)).not.toHaveBeenCalled();
     });
@@ -123,7 +127,7 @@ describe("PersonalAccountPage socket guarantee", () => {
 
 describe("PersonalAccountPage no checklist or cash controls", () => {
     it("renders no open/close shift or cash button on the bar", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         expect(screen.queryByRole("button", { name: /Shift$/, hidden: true })).toBeNull();
         expect(screen.queryByRole("button", { name: /Cash$/, hidden: true })).toBeNull();
@@ -133,7 +137,7 @@ describe("PersonalAccountPage no checklist or cash controls", () => {
 
 describe("PersonalAccountPage landing", () => {
     it("opens nothing on entry: no profile popup, no Shifts view, no spoilage screen", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         expect(screen.getByTestId("profile-popup").getAttribute("data-open")).toBe("false");
         expect(screen.queryByTestId("shift-home")).toBeNull();
@@ -141,7 +145,7 @@ describe("PersonalAccountPage landing", () => {
     });
 
     it("renders the home cards for a cook, without the Team card", async () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         expect(screen.getByTestId("personal-home")).toBeTruthy();
         expect(await screen.findByTestId("score-card")).toBeTruthy();
@@ -151,7 +155,7 @@ describe("PersonalAccountPage landing", () => {
     });
 
     it("no longer renders the old launcher cards", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         expect(screen.queryByTestId("personal-shifts-card")).toBeNull();
         expect(screen.queryByTestId("personal-salary-slips-card")).toBeNull();
@@ -161,14 +165,14 @@ describe("PersonalAccountPage landing", () => {
 
 describe("PersonalAccountPage navigation", () => {
     it("has no sidebar: no menu button and no nav drawer", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
         expect(document.querySelector(".MuiDrawer-root")).toBeNull();
     });
 
     it("signs the cook out from the Sign out button", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
@@ -176,7 +180,7 @@ describe("PersonalAccountPage navigation", () => {
     });
 
     it("opens this month's spoilage report from the Spoilage card with the cook's role", async () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
         expect(screen.queryByTestId("write-offs-screen")).toBeNull();
 
         fireEvent.click(await screen.findByRole("button", { name: /This month.s report/ }));
@@ -185,7 +189,7 @@ describe("PersonalAccountPage navigation", () => {
     });
 
     it("reopens the profile popup from the topbar name button", () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         fireEvent.click(screen.getByTestId("personal-topbar-profile-button"));
 
@@ -193,7 +197,7 @@ describe("PersonalAccountPage navigation", () => {
     });
 
     it("re-reads discipline once the profile popup is closed", async () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
         await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalledTimes(1));
 
         fireEvent.click(screen.getByTestId("personal-topbar-profile-button"));
@@ -206,7 +210,7 @@ describe("PersonalAccountPage navigation", () => {
 
 describe("PersonalAccountPage violations card", () => {
     it("is hidden when the cook has no active or pending violations", async () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
         await waitFor(() => expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalled());
         await screen.findByTestId("score-card");
 
@@ -215,7 +219,7 @@ describe("PersonalAccountPage violations card", () => {
 
     it("is shown after the score card, and tapping it opens the score details sheet", async () => {
         jest.mocked(fetchMyDiscipline).mockResolvedValue(makeRecord({ violations: [makeViolation({ id: 9 })] }));
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         const card = await screen.findByTestId("violations-summary-card");
         const order = screen.getByTestId("score-card").compareDocumentPosition(card);
@@ -233,7 +237,7 @@ describe("PersonalAccountPage salary slips", () => {
             { yearMonth: "2026-10", issuedAt: "2026-11-01T10:00:00Z" },
             { yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" },
         ]);
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
 
         const card = await screen.findByTestId("latest-salary-slip-card");
 
@@ -241,9 +245,75 @@ describe("PersonalAccountPage salary slips", () => {
     });
 
     it("renders no slip card when there are no slips", async () => {
-        render(<PersonalAccountPage />);
+        render(<MemoryRouter><PersonalAccountPage /></MemoryRouter>);
         await waitFor(() => expect(jest.mocked(fetchMySalarySlips)).toHaveBeenCalled());
 
         expect(screen.queryByTestId("latest-salary-slip-card")).toBeNull();
+    });
+});
+
+// IC Crew push notifications open the page with an `open=` link (data.path).
+function LocationProbe(): JSX.Element {
+    const location = useLocation();
+    return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+function renderAt(path: string): void {
+    render(
+        <MemoryRouter initialEntries={[path]}>
+            <PersonalAccountPage />
+            <LocationProbe />
+        </MemoryRouter>
+    );
+}
+
+describe("PersonalAccountPage notification links", () => {
+    it("opens the salary slips and clears the link", async () => {
+        renderAt("/admin?open=salary-slips");
+
+        expect(await screen.findByTestId("my-salary-slips-sheet")).toBeTruthy();
+        await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/admin"));
+    });
+
+    it("opens the profile with the discipline record and clears the link", async () => {
+        renderAt("/admin?open=discipline");
+
+        await waitFor(() => expect(screen.getByTestId("profile-popup").dataset.open).toBe("true"));
+        await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/admin"));
+    });
+
+    it("opens the slip of the month the link names", async () => {
+        jest.mocked(fetchMySalarySlips).mockResolvedValue([
+            { yearMonth: "2026-11", issuedAt: "2026-12-01T10:00:00Z" },
+            { yearMonth: "2026-10", issuedAt: "2026-11-02T10:00:00Z" },
+        ]);
+        jest.mocked(downloadMySalarySlip).mockReturnValue(new Promise(() => undefined));
+        renderAt("/admin?open=salary-slips&month=2026-11");
+
+        await waitFor(() => expect(jest.mocked(downloadMySalarySlip)).toHaveBeenCalledWith("2026-11"));
+        expect(screen.getByTestId("my-salary-slip-2026-11").dataset.linked).toBe("true");
+        await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/admin"));
+    });
+
+    it("opens the profile at the violation the link names, and forgets it once closed", async () => {
+        renderAt("/admin?open=discipline&violationId=31");
+
+        await waitFor(() => expect(screen.getByTestId("profile-popup").dataset.violationId).toBe("31"));
+        expect(screen.getByTestId("profile-popup").dataset.open).toBe("true");
+
+        fireEvent.click(screen.getByText("close-profile-popup"));
+        expect(screen.getByTestId("profile-popup").dataset.violationId).toBe("");
+    });
+
+    it.each([
+        "/admin?open=shifts&branchId=b&date=2026-12-21",
+        "/admin?open=discipline-review&violationId=3&staffId=4",
+        "/admin?taskCardId=5&assigneeId=31",
+    ])("lands a cook on the home for %s, which has no page for them", async (path) => {
+        renderAt(path);
+
+        await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/admin"));
+        expect(screen.getByTestId("profile-popup").dataset.open).toBe("false");
+        expect(screen.queryByTestId("my-salary-slips-sheet")).toBeNull();
     });
 });

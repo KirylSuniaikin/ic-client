@@ -148,6 +148,30 @@ describe("TaskCardDrawer", () => {
         expect(screen.getByText("Delete")).toBeTruthy();
     });
 
+    it("'view' mode with readOnly shows the card but no Edit/Delete actions", () => {
+        const card = makeCard();
+        render(
+            <TaskCardDrawer
+                open
+                mode="view"
+                card={card}
+                submitting={false}
+                readOnly
+                onClose={jest.fn()}
+                onRequestEdit={jest.fn()}
+                onRequestDelete={jest.fn()}
+                onCreate={jest.fn()}
+                onEdit={jest.fn()}
+            />
+        );
+
+        expect(screen.getByText(card.title)).toBeTruthy();
+        expect(screen.getByText(card.description as string)).toBeTruthy();
+        expect(screen.queryByText("Edit")).toBeNull();
+        expect(screen.queryByText("Delete")).toBeNull();
+        expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+    });
+
     it("'view' mode renders four separate labeled sections for a structured description", () => {
         const card = makeCard({
             description: composeTaskDescription({

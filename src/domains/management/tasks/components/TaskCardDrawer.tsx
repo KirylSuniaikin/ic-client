@@ -49,6 +49,8 @@ export interface TaskCardDrawerProps {
     onRequestDelete: () => void; // opens DeleteTaskCardDialog
     onCreate: (values: TaskCardFormValues) => void;
     onEdit: (cardId: number, values: TaskCardFormValues) => void;
+    /** View mode without Edit/Delete: a notification link shows a card to a role that has no board. */
+    readOnly?: boolean;
 }
 
 const EMPTY_FORM_VALUES: TaskCardFormValues = {
@@ -153,6 +155,7 @@ export default function TaskCardDrawer({
     onRequestDelete,
     onCreate,
     onEdit,
+    readOnly = false,
 }: TaskCardDrawerProps): JSX.Element {
     const theme = useTheme();
     // A bottom sheet is right on a phone and wrong on a laptop, where it strands the content at the
@@ -290,6 +293,7 @@ export default function TaskCardDrawer({
                         )}
                     </Box>
 
+                    {!readOnly && (
                     <Box sx={{ display: "flex", gap: 1.5 }}>
                         <Button
                             fullWidth
@@ -320,6 +324,7 @@ export default function TaskCardDrawer({
                             Delete
                         </Button>
                     </Box>
+                    )}
                 </Box>
             )}
 

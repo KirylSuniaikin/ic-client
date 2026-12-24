@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
-import { Capacitor } from "@capacitor/core";
+import { canSaveFiles } from "../../../../shared/platform/saveFile";
 import {
     downloadDisciplinaryDocument,
     downloadRefusalAct,
@@ -33,7 +33,7 @@ const DisciplinaryDocumentActions: React.FC<DisciplinaryDocumentActionsProps> = 
     const signed = action.signedAt !== null;
     const refused = action.refusalRecordedAt !== null;
     // A blob download is a silent no-op in the APK WebView, so the buttons are hidden there.
-    const canDownload = !Capacitor.isNativePlatform();
+    const canDownload = canSaveFiles();
 
     const run = async (work: () => Promise<void>): Promise<void> => {
         setBusy(true);
@@ -50,7 +50,7 @@ const DisciplinaryDocumentActions: React.FC<DisciplinaryDocumentActionsProps> = 
     const download = (fetchPdf: (id: number) => Promise<PdfDownload>): Promise<void> =>
         run(async () => {
             const { blob, filename } = await fetchPdf(action.id);
-            downloadBlob(blob, filename);
+            await downloadBlob(blob, filename);
         });
 
     const sign = (): Promise<void> =>
