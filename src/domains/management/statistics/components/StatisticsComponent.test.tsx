@@ -103,8 +103,8 @@ describe("StatisticsComponent", () => {
             renderWithTwoBranches(StaffRoles.SUPER_MANAGER);
 
             expect(screen.queryByRole("tab", { name: "Analytics" })).toBeNull();
-            // Reduced stats: a single section, so no strip, and the Performance content is shown.
-            expect(screen.queryByRole("tablist")).toBeNull();
+            // Reduced stats: Dashboard and Pricing only, opening on the Dashboard.
+            expect(screen.getByRole("tab", { name: "Dashboard", selected: true })).toBeTruthy();
             const today = formatStatDate(new Date());
             expect(screen.getByRole("button", { name: `${today} — ${today}` })).toBeTruthy();
         });
@@ -135,11 +135,20 @@ describe("StatisticsComponent", () => {
     });
 
     // The cost-card section is a second block on the Pricing tab. Among the manager roles only
-    // OWNER can open Pricing (MANAGER/SUPER_MANAGER get Performance only). The section must be
-    // entirely absent from the DOM for a role below MANAGER, not merely hidden.
+    // MANAGER and up can open Pricing. The section must be entirely absent from the DOM for a role
+    // below MANAGER, not merely hidden.
     describe("Pricing tab cost-card visibility", () => {
         it("shows the cost-card section to an OWNER after switching to Pricing", async () => {
             renderWithTwoBranches(StaffRoles.OWNER);
+            await switchTab("Pricing");
+
+            expect(await screen.findByTestId("pricing-cost-cards")).toBeTruthy();
+            expect(screen.getByTestId("products-table")).toBeTruthy();
+        });
+
+        it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("shows a %s the cost-card section after switching to Pricing", async (role) => {
+            renderWithTwoBranches(role);
+            expect(screen.queryByTestId("pricing-cost-cards")).toBeNull();
             await switchTab("Pricing");
 
             expect(await screen.findByTestId("pricing-cost-cards")).toBeTruthy();
@@ -257,25 +266,28 @@ describe("StatisticsComponent", () => {
         });
     });
 
-    describe("reduced statistics (Performance tab only)", () => {
+    describe("reduced statistics (Dashboard and Pricing only)", () => {
         const allTabs = ["Dashboard", "Analytics", "Delivery", "Consumption", "Pricing", "Reports", "Shifts"];
+        const reducedTabs = ["Dashboard", "Pricing"];
 
-        it("gives a MANAGER no tab strip and no branch picker, only the date-range button", () => {
+        function expectOnlyReducedTabs(): void {
+            expect(screen.getAllByRole("tab").map(t => t.textContent)).toEqual(reducedTabs);
+        }
+
+        it("gives a MANAGER only Dashboard and Pricing, no branch picker, and the date-range button", () => {
             // Two branches in scope so the picker would otherwise show — proves the MANAGER guard.
             renderWithTwoBranches(StaffRoles.MANAGER);
 
-            expect(screen.queryByRole("tablist")).toBeNull();
-            allTabs.forEach(t => expect(screen.queryByRole("tab", { name: t })).toBeNull());
+            expectOnlyReducedTabs();
             expect(screen.queryByRole("combobox")).toBeNull();
             const today = formatStatDate(new Date());
             expect(screen.getByRole("button", { name: `${today} — ${today}` })).toBeTruthy();
         });
 
-        it("gives a SUPER_MANAGER no tab strip but keeps the branch filter", () => {
+        it("gives a SUPER_MANAGER only Dashboard and Pricing but keeps the branch filter", () => {
             renderWithTwoBranches(StaffRoles.SUPER_MANAGER);
 
-            expect(screen.queryByRole("tablist")).toBeNull();
-            allTabs.forEach(t => expect(screen.queryByRole("tab", { name: t })).toBeNull());
+            expectOnlyReducedTabs();
             expect(screen.getAllByRole("combobox")).toHaveLength(1);
         });
 
