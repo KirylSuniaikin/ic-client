@@ -5,6 +5,7 @@ import "../../../../shared/i18n";
 
 import { MenuEditorSections } from "./MenuEditorSections";
 import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
+import { StaffRoles } from "../../../auth/types";
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import {
     createIngredient,
@@ -26,6 +27,7 @@ import {
 import { fetchProducts } from "../../../../shared/api/management";
 import { fetchModifierGroups } from "../../../../shared/api/modifierGroups";
 import { CONVERTED_GROUPS } from "../modifierGroupFixtures.testutil";
+import { fetchRecipeItems } from "../../../../shared/api/recipes";
 import { MenuAdminApiError } from "../types";
 import type { IngredientRequest } from "../types";
 import {
@@ -49,6 +51,7 @@ jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/modifierGroups");
 jest.mock("../../../../shared/api/keeta");
 jest.mock("../../_shared/hooks/useModifierGroupsFeature");
+jest.mock("../../../../shared/api/recipes");
 
 const mockFeature = jest.mocked(useModifierGroupsFeature);
 const mockCreateTopping = jest.mocked(createTopping);
@@ -86,7 +89,7 @@ const ITEMS = [
 ];
 
 function renderSections(): void {
-    render(<MenuEditorSections />);
+    render(<MenuEditorSections role={StaffRoles.OWNER} />);
 }
 
 /** Every call made to any function of the (automocked) menuAdmin module. */
@@ -114,6 +117,7 @@ beforeEach(() => {
     mockFetchModifierGroups.mockResolvedValue([...CONVERTED_GROUPS]);
     mockFetchMenuItems.mockResolvedValue(ITEMS);
     mockFetchProducts.mockResolvedValue([]);
+    jest.mocked(fetchRecipeItems).mockResolvedValue([]);
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
     mockCreateIngredient.mockImplementation(async (request: IngredientRequest) => makeIngredient({ id: 20, ...request, productName: null, usedByLines: 0 }));
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());
@@ -123,7 +127,7 @@ beforeEach(() => {
 });
 
 describe("MenuEditorSections: the cards", () => {
-    it("lists the sections in a grid: Categories, then Items, then Modifiers, then Ingredients", () => {
+    it("lists the owner's sections in a grid: Categories, Items, Modifiers, Ingredients, Prep products", () => {
         renderSections();
 
         const grid = screen.getByTestId("menu-editor-sections");
@@ -133,12 +137,14 @@ describe("MenuEditorSections: the cards", () => {
             "menu-section-items",
             "menu-section-modifiers",
             "menu-section-ingredients",
+            "menu-section-preps",
         ]);
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Categories",
             "Items",
             "Modifiers",
             "Ingredients",
+            "Prep products",
         ]);
     });
 
@@ -219,7 +225,7 @@ describe("MenuEditorSections: nothing is requested until a card is opened", () =
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -329,7 +335,7 @@ describe("MenuEditorSections: Categories", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -458,7 +464,7 @@ describe("MenuEditorSections: Items", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -691,7 +697,7 @@ describe("MenuEditorSections: Modifiers", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -787,7 +793,7 @@ describe("MenuEditorSections: Modifiers with modifier groups off", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -906,6 +912,33 @@ describe("MenuEditorSections: what the Ingredients card shows of its own list", 
     });
 });
 
+describe("MenuEditorSections: a manager", () => {
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("gives %s only Recipes and Prep products", role => {
+        render(<MenuEditorSections role={role} />);
+
+        const cards = within(screen.getByTestId("menu-editor-sections")).getAllByTestId(/^menu-section-[a-z]+$/);
+        expect(cards.map(card => card.getAttribute("data-testid"))).toEqual(["menu-section-recipes", "menu-section-preps"]);
+        expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Recipes", "Prep products"]);
+    });
+
+    it("mounts no section until it is opened, and requests nothing of the owner's even when the owner's cards were left open", async () => {
+        for (const section of ["categories", "items", "modifiers", "ingredients"]) {
+            window.localStorage.setItem(`menuAdmin.section.${section}`, "expanded");
+        }
+        render(<MenuEditorSections role={StaffRoles.MANAGER} />);
+
+        expect(screen.queryByTestId("menu-recipes")).toBeNull();
+        expect(screen.queryByTestId("menu-preps")).toBeNull();
+        fireEvent.click(toggleOf("menu-section-recipes"));
+        fireEvent.click(toggleOf("menu-section-preps"));
+
+        expect(await screen.findByTestId("menu-recipes")).toBeTruthy();
+        expect(screen.getByTestId("menu-preps")).toBeTruthy();
+        expect(menuAdminCalls()).toBe(0);
+        expect(jest.mocked(fetchKeetaGroups)).not.toHaveBeenCalled();
+    });
+});
+
 describe("MenuEditorSections: the item editor's recipe and cost", () => {
     const UNPRICED_MOZZARELLA = makeIngredient({ id: 7, name: "Mozzarella", productId: null, productName: null, productPrice: null, costSource: "MISSING", unitCost: 0 });
 
@@ -966,21 +999,37 @@ describe("MenuEditorSections: the item editor's recipe and cost", () => {
     });
 });
 
-describe("MenuEditorSections: modifiersOnly", () => {
-    it("renders one plain, expanded Modifiers card and no other section", async () => {
-        render(<MenuEditorSections modifiersOnly />);
+describe("MenuEditorSections: a manager, with modifier groups on", () => {
+    beforeEach(() => {
+        window.localStorage.setItem("menuAdmin.section.modifiers", "expanded");
+        mockFeature.mockReturnValue({ loading: false, enabled: true });
+    });
+
+    it("shows no Modifiers card, and never asks for the groups, while modifier groups are off or loading", async () => {
+        for (const loading of [false, true]) {
+            mockFeature.mockReturnValue({ loading, enabled: false });
+            const view = render(<MenuEditorSections role={StaffRoles.MANAGER} />);
+
+            expect(await screen.findByTestId("menu-section-recipes")).toBeTruthy();
+            expect(screen.queryByTestId("menu-section-modifiers")).toBeNull();
+            view.unmount();
+        }
+        expect(mockFetchModifierGroups).not.toHaveBeenCalled();
+    });
+
+    it("renders Recipes, Prep products and Modifiers, and no owner section", async () => {
+        render(<MenuEditorSections role={StaffRoles.MANAGER} />);
 
         await screen.findByTestId("menu-modifier-groups");
-        expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Modifiers"]);
+        expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Recipes", "Prep products", "Modifiers"]);
         expect(screen.getByTestId("menu-section-modifiers")).toBeTruthy();
-        expect(screen.queryByTestId("menu-section-modifiers-toggle")).toBeNull();
         expect(screen.queryByTestId("menu-section-categories")).toBeNull();
         expect(screen.queryByTestId("menu-section-items")).toBeNull();
         expect(screen.queryByTestId("menu-section-ingredients")).toBeNull();
     });
 
     it("mounts none of the owner hooks: no menuAdmin call at all", async () => {
-        render(<MenuEditorSections modifiersOnly />);
+        render(<MenuEditorSections role={StaffRoles.MANAGER} />);
 
         await screen.findByTestId("menu-modifier-groups");
 

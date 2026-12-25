@@ -4,7 +4,9 @@
     "items": "Items",
     "modifiers": "Modifiers",
     "extras": "Extras & drizzles",
-    "ingredients": "Ingredients"
+    "ingredients": "Ingredients",
+    "recipes": "Recipes",
+    "preps": "Prep products"
   },
   "screens": {
     "aggregators": "Channels",
@@ -329,6 +331,7 @@
     "add": "Add ingredient",
     "create": "Create “{{name}}”…",
     "noOptions": "No ingredients left to add.",
+    "noMatch": "No ingredient matches.",
     "flagsHidden": "Customers add these in one tap and never see removal options, so there are no switches here.",
     "flagsHiddenCustom": "Customers cannot remove ingredients from items in this category, so there are no switches here.",
     "comboNote": "Combo deals have no recipe: their cost comes from the items the customer picks.",
@@ -658,6 +661,62 @@
     },
     "results": "Latest sync",
     "nothingToSync": "No delivery channel has a store linked yet."
+  },
+  "recipes": {
+    "search": "Search items",
+    "empty": "No items here.",
+    "noMatch": "No item matches your search.",
+    "loadFailed": "Could not load the items: {{error}}",
+    "noRecipe": "No recipe yet",
+    "lines": "Lines: {{total}}"
+  },
+  "itemRecipe": {
+    "title": "Recipe: {{name}}",
+    "loadFailed": "Could not load the recipe: {{error}}",
+    "save": "Save",
+    "discardTitle": "Discard changes?",
+    "discardMessage": "Your edits to this recipe are not saved."
+  },
+  "preps": {
+    "add": "Add prep product",
+    "addToExisting": "Add recipe to existing ingredient",
+    "empty": "No prep products yet.",
+    "loadFailed": "Could not load the prep products: {{error}}",
+    "yield": "Yield {{amount}} {{unit}}",
+    "noYield": "No yield",
+    "lines": "Lines: {{total}}",
+    "unitCost": "{{cost}} BD {{basis}}"
+  },
+  "prep": {
+    "addTitle": "New prep product",
+    "editTitle": "Edit prep product",
+    "existingTitle": "Add recipe to existing ingredient",
+    "loadFailed": "Could not load the prep product: {{error}}",
+    "name": "Name",
+    "renameWarning": "Customers may see this name if the ingredient has no customer label.",
+    "unit": "Unit",
+    "unitFixed": "The unit cannot be changed after creation.",
+    "batchYield": "Batch yield ({{unit}})",
+    "batchYieldHint": "How much one batch makes.",
+    "existing": "Existing ingredient",
+    "noExisting": "No ingredient is waiting for a recipe.",
+    "lines": "Batch recipe",
+    "addLine": "Add ingredient or product",
+    "products": "Inventory products",
+    "components": "Ingredients and prep products",
+    "noOptions": "Nothing left to add.",
+    "noUnit": "No unit, so it cannot be used",
+    "amountLabel": "Amount of {{name}} ({{unit}})",
+    "removeLabel": "Remove {{name}}",
+    "linesRequired": "Add at least one ingredient.",
+    "lineCost": "Line cost",
+    "batchCost": "Batch cost",
+    "costNote": "Costs are from the last save.",
+    "warnings": "Warnings",
+    "create": "Create",
+    "save": "Save",
+    "discardTitle": "Discard changes?",
+    "discardMessage": "Your edits to this prep product are not saved."
   },
   "modifierAvailability": {
     "heading": "Modifiers",

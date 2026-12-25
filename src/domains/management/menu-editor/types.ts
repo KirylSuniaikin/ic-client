@@ -401,5 +401,73 @@ export function hasErrorCode(error: unknown, code: MenuAdminErrorCode): boolean 
     return error instanceof MenuAdminApiError && error.code === code;
 }
 
+// ---- Recipe editor (/api/recipes/**): MANAGER and up ----
+export interface RecipeItemSummaryTO {
+    groupId: number;
+    category: string;
+    name: string;
+    nameAr: string | null;
+    hasRecipe: boolean;
+    sizes: ItemSize[];
+    lineCount: number;
+}
+export interface RecipeItemSizeTO {
+    menuItemId: number;
+    size: ItemSize;
+    price: number;
+    keetaPrice: number | null;
+    recipe: RecipeLineTO[];
+}
+export interface RecipeItemTO {
+    groupId: number;
+    category: string;
+    name: string;
+    nameAr: string | null;
+    hasRecipe: boolean;
+    removableShown: boolean;
+    sizes: RecipeItemSizeTO[];
+}
+/** Names every live size once; `recipe: []` removes all of a size's lines. */
+export interface RecipeItemSaveRequest {
+    sizes: { menuItemId: number; recipe: RecipeLineRequest[] }[];
+}
+
+export interface PrepSummaryTO {
+    id: number;
+    name: string;
+    unit: IngredientUnit;
+    batchYield: number | null;
+    lineCount: number;
+    unitCost: number;
+    /** A plain string, like IngredientTO.costSource. */
+    costSource: string;
+}
+/** Exactly one of `productId` and `componentId` is set. `amount` is in the ingredient's own unit. */
+export interface PrepLineTO {
+    productId: number | null;
+    componentId: number | null;
+    name: string;
+    unit: IngredientUnit | null;
+    amount: number;
+    lineCost: number;
+}
+export interface PrepTO extends PrepSummaryTO {
+    lines: PrepLineTO[];
+    batchCost: number;
+    warnings: WarningTO[];
+}
+export interface PrepLineRequest {
+    productId: number | null;
+    componentId: number | null;
+    amount: number;
+}
+/** `batchYield` is in the prep's unit, which cannot change after creation. */
+export interface PrepSaveRequest {
+    name: string;
+    unit: IngredientUnit;
+    batchYield: number;
+    lines: PrepLineRequest[];
+}
+
 // ---- Editor UI state, not part of the contract ----
 export type LoadStatus = "idle" | "loading" | "ready" | "error";

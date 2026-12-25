@@ -505,18 +505,25 @@ describe("AdminTopbar — Channels nav row", () => {
             openMenu();
 
             expect(screen.queryByText("Channels")).toBeNull();
-            expect(screen.queryByText("Menu")).toBeNull();
             expect(screen.queryByText("Keeta")).toBeNull();
         }
     );
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows the Menu row but not Channels to role %s with modifier groups on", role => {
-        mockUseModifierGroupsFeature.mockReturnValue({ loading: false, enabled: true });
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("calls onMenuEditorOpen when a %s taps Menu", role => {
+        const onMenuEditorOpen = jest.fn();
+        renderTopbar(role, "orders", undefined, jest.fn(), onMenuEditorOpen);
+        openMenu();
+
+        fireEvent.click(screen.getByText("Menu"));
+
+        expect(onMenuEditorOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])("shows no Menu row for role %s", role => {
         renderTopbar(role);
         openMenu();
 
-        expect(screen.getByText("Menu")).toBeTruthy();
-        expect(screen.queryByText("Channels")).toBeNull();
+        expect(screen.queryByText("Menu")).toBeNull();
     });
 });
 

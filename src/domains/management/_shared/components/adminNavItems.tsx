@@ -48,7 +48,7 @@ export type AdminNavHandlers = {
     onAccountManagerOpen: () => void;
     /** POS write-offs: items that left stock without being sold. */
     onWriteOffsOpen: () => void;
-    /** The Menu screen: the owner gets every section, a manager only Modifiers. */
+    /** The Menu screen: the owner's whole editor; recipes, prep products and, while switched on, modifiers for managers. */
     onMenuEditorOpen: () => void;
     /** The owner's Channels screen: Keeta's stores, hours, menu sync state, history and technical settings. */
     onAggregatorsOpen: () => void;
@@ -72,8 +72,7 @@ export type AdminNavHandlersInput = Partial<AdminNavHandlers> & Pick<AdminNavHan
 export function buildAdminNavSections(
     role: StaffRolesType | null,
     handlers: AdminNavHandlersInput,
-    activeTab: AdminTabKey = "orders",
-    modifierGroupsEnabled: boolean = false
+    activeTab: AdminTabKey = "orders"
 ): AdminNavSection[] {
     const isReviewer = role === StaffRoles.REVIEWER;
     const isCook = role === StaffRoles.COOK;
@@ -140,20 +139,18 @@ export function buildAdminNavSections(
         {label: "Account Manager", icon: <ManageAccountsOutlinedIcon fontSize="small"/>, onClick: handlers.onAccountManagerOpen},
     ];
 
-    // Menu is the OWNER's, and with modifier groups on also every manager's (they see only its Modifiers
-    // section, which the screen decides). Channels stays OWNER only, mirroring the backend gate on
-    // /api/keeta/admin/** -- SUPER_MANAGER shares the manager item set above and would only be 403'd.
-    // Both bypass filterByRole: the allowlist there is wider than these rows.
+    // Menu follows the gate on /api/recipes/** (managers and up). Channels is OWNER only, mirroring the
+    // backend gate on /api/keeta/admin/**. Both bypass filterByRole, whose fallback set also covers a null role.
     // Like every other row, a row whose handler was not supplied is not built.
-    const menuAndChannelsCandidates: AdminNavCandidate[] = [
-        ...(isOwner || (modifierGroupsEnabled && isManagerRole(role))
+    const menuCandidates: AdminNavCandidate[] = [
+        ...(isManagerRole(role)
             ? [{label: "Menu", icon: <RestaurantMenuOutlinedIcon fontSize="small"/>, onClick: handlers.onMenuEditorOpen}]
             : []),
-        ...(role === StaffRoles.OWNER
+        ...(isOwner
             ? [{label: "Channels", icon: <StorefrontOutlinedIcon fontSize="small"/>, onClick: handlers.onAggregatorsOpen}]
             : []),
     ];
-    const menuAndChannels: AdminNavItem[] = menuAndChannelsCandidates.flatMap(({onClick, ...item}) => onClick ? [{...item, onClick}] : []);
+    const menuRows: AdminNavItem[] = menuCandidates.flatMap(({onClick, ...item}) => onClick ? [{...item, onClick}] : []);
 
     // A row is built only if its label is allowed for the role AND its handler was supplied.
     const filterByRole = (items: AdminNavCandidate[]): AdminNavItem[] =>
@@ -166,6 +163,6 @@ export function buildAdminNavSections(
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},
-        {title: "Management", items: [...filterByRole(management), ...menuAndChannels]},
+        {title: "Management", items: [...filterByRole(management), ...menuRows]},
     ];
 }

@@ -4,15 +4,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import AdminNavDrawer from "./AdminNavDrawer";
 import type { AdminNavHandlers } from "./adminNavItems";
 import { StaffRoles } from "../../../auth/types";
-import { useModifierGroupsFeature } from "../hooks/useModifierGroupsFeature";
-
-jest.mock("../hooks/useModifierGroupsFeature");
-
-const mockFeature = jest.mocked(useModifierGroupsFeature);
-
-beforeEach(() => {
-    mockFeature.mockReturnValue({ loading: false, enabled: false });
-});
 
 function makeHandlers(): AdminNavHandlers {
     return {
@@ -249,50 +240,6 @@ describe("AdminNavDrawer", () => {
         expect(screen.getByText("Operations")).toBeTruthy();
         expect(screen.queryByText("Money")).toBeNull();
         expect(screen.queryByText("Management")).toBeNull();
-    });
-});
-
-describe("AdminNavDrawer — the Menu row and the modifier groups flag", () => {
-    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("shows %s Menu only with modifier groups on, asking for the flag", role => {
-        mockFeature.mockReturnValue({ loading: false, enabled: true });
-        renderDrawer(role, makeHandlers());
-
-        expect(screen.getByText("Menu")).toBeTruthy();
-        expect(mockFeature).toHaveBeenLastCalledWith(true);
-    });
-
-    it("shows a manager no Menu while the flag is loading", () => {
-        mockFeature.mockReturnValue({ loading: true, enabled: false });
-        renderDrawer(StaffRoles.MANAGER, makeHandlers());
-
-        expect(screen.queryByText("Menu")).toBeNull();
-    });
-
-    it("does not ask for the flag while the drawer is closed", () => {
-        render(
-            <AdminNavDrawer
-                open={false}
-                onClose={jest.fn()}
-                role={StaffRoles.MANAGER}
-                userName="Test User"
-                cashStage="OPEN_SHIFT_CASH_CHECK"
-                shiftStage="OPEN_SHIFT_EVENT"
-                onCashClick={jest.fn()}
-                onShiftStageClick={jest.fn()}
-                getCashStage={getCashStage}
-                getShiftStage={getShiftStage}
-                handlers={makeHandlers()}
-                activeTab="orders"
-            />
-        );
-
-        expect(mockFeature).toHaveBeenLastCalledWith(false);
-    });
-
-    it.each([StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.WORKSTATION])("does not ask for the flag for %s", role => {
-        renderDrawer(role, makeHandlers());
-
-        expect(mockFeature).toHaveBeenLastCalledWith(false);
     });
 });
 

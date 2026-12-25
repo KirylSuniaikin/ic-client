@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "../../../../shared/i18n";
 
 import { MenuEditorSections } from "./MenuEditorSections";
+import { StaffRoles } from "../../../auth/types";
 import { resetModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import {
     fetchExtras,
@@ -44,7 +45,7 @@ function calledIn(module: object): string[] {
 }
 
 async function openModifiersThenAnItem(firstRowTestId: string): Promise<void> {
-    render(<MenuEditorSections />);
+    render(<MenuEditorSections role={StaffRoles.OWNER} />);
     fireEvent.click(screen.getByTestId("menu-section-modifiers-toggle"));
     await screen.findByTestId(firstRowTestId);
     fireEvent.click(screen.getByTestId("menu-section-items-toggle"));

@@ -13,8 +13,7 @@ import AccountManagerScreen from '../../staff/components/AccountManagerScreen';
 import { WriteOffsScreen } from '../../writeoffs/components/WriteOffsScreen';
 import { MenuEditorScreen } from '../../menu-editor/components/MenuEditorScreen';
 import { AggregatorsScreen } from '../../aggregators/components/AggregatorsScreen';
-import { StaffRoles, isManagerRole } from '../../../auth/types';
-import { useModifierGroupsFeature } from '../../_shared/hooks/useModifierGroupsFeature';
+import { isManagerRole, StaffRoles } from '../../../auth/types';
 
 type Props = {
     selectedBranch: IBranch | null;
@@ -77,9 +76,6 @@ export function AdminPageModals({
     role,
 }: Props): JSX.Element {
     const currentUser = { userName: username, id: userId };
-    const isNonOwnerManager = isManagerRole(role) && role !== StaffRoles.OWNER;
-    const modifierGroups = useModifierGroupsFeature(menuEditorOpen && isNonOwnerManager);
-    const mayOpenMenu = role === StaffRoles.OWNER || (isNonOwnerManager && modifierGroups.enabled);
 
     return (
         <>
@@ -111,12 +107,11 @@ export function AdminPageModals({
                 <WriteOffsScreen open={writeOffsOpen} onClose={onWriteOffsClose} branch={selectedBranch} role={role} />
             )}
 
-            {/* The OWNER, plus managers while modifier groups are on: the open flag alone is not enough, so a
-                stale one after a role change can never mount the screen. Only the OWNER gets the sections
-                behind /api/admin/menu/**; a manager gets the Modifiers section alone. Its writes follow the
-                branch scope the provider holds. */}
-            {menuEditorOpen && mayOpenMenu && (
-                <MenuEditorScreen open={menuEditorOpen} onClose={onMenuEditorClose} modifiersOnly={role !== StaffRoles.OWNER} />
+            {/* Managers and up, like the /api/recipes/** gate behind it (the screen itself keeps the owner-only
+                sections from managers): the flag alone is not enough, so a stale open flag after a role
+                change can never mount the screen. Its writes follow the branch scope the provider holds. */}
+            {menuEditorOpen && isManagerRole(role) && (
+                <MenuEditorScreen open={menuEditorOpen} onClose={onMenuEditorClose} role={role} />
             )}
 
             {/* OWNER only, like the /api/keeta/admin/** gate behind it: the flag alone is not enough,

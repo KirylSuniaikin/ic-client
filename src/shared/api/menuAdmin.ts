@@ -1,4 +1,5 @@
-// The owner's menu editor (/api/admin/menu/**), OWNER only. Staff-authenticated, so every call goes
+// The owner's menu editor (/api/admin/menu/**), OWNER only, plus the two reads it shares with the recipe
+// editor (/api/recipes/**, MANAGER and up). Staff-authenticated, so every call goes
 // through authFetch like the rest of shared/api. Shapes live in the contract (MENU_EDITOR_CONTRACT.md)
 // and in domains/management/menu-editor/types.
 //
@@ -33,6 +34,8 @@ import type {
 } from "../../domains/management/menu-editor/types";
 
 const BASE = `${BASE_URL}/admin/menu`;
+// Managers edit recipes too, and /admin/menu would refuse them.
+const RECIPES_BASE = `${BASE_URL}/recipes`;
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -180,13 +183,13 @@ export function reorderMenuItems(request: ItemOrderRequest): Promise<MenuItemGro
 
 /** Read-only: works out the cost of a recipe that is not saved yet. */
 export function previewMenuCost(request: CostPreviewRequest): Promise<CostPreviewResponse> {
-    return requestJson<CostPreviewResponse>(`${BASE}/cost-preview`, jsonBody("POST", request));
+    return requestJson<CostPreviewResponse>(`${RECIPES_BASE}/cost-preview`, jsonBody("POST", request));
 }
 
 // ---- Ingredients ----
 
 export function fetchIngredients(): Promise<IngredientTO[]> {
-    return requestJson<IngredientTO[]>(`${BASE}/ingredients`, { method: "GET" });
+    return requestJson<IngredientTO[]>(`${RECIPES_BASE}/ingredients`, { method: "GET" });
 }
 
 /** The name must be unique (409 NAME_TAKEN). */

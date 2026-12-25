@@ -3,7 +3,6 @@ import CloseIcon from "@mui/icons-material/Close";
 import LogoutIcon from "@mui/icons-material/Logout";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import { StaffRoles, isManagerRole } from "../../../auth/types";
-import { useModifierGroupsFeature } from "../hooks/useModifierGroupsFeature";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import { ShiftButton } from "../../shift/components/ShiftButton";
 import { buildAdminNavSections } from "./adminNavItems";
@@ -48,8 +47,7 @@ export default function AdminNavDrawer({
     // send_shift_event.
     const mayUseShiftButtons = role === StaffRoles.MANAGER;
     // Only a manager's Menu row depends on the flag (the owner always has it). Asked when the drawer opens.
-    const modifierGroups = useModifierGroupsFeature(open && isManagerRole(role) && role !== StaffRoles.OWNER);
-    const sections = buildAdminNavSections(role, handlers, activeTab, modifierGroups.enabled);
+    const sections = buildAdminNavSections(role, handlers, activeTab);
 
     // Assumed: every row in the drawer — including the promoted Cash/Shift buttons — closes the
     // drawer before firing its action (per the "every row closes the drawer, then invokes its
