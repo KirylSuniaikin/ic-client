@@ -27,14 +27,14 @@ interface RecipeGridProps {
     recipe: RecipeDraft;
     /** The size columns, in the order of the item's size rows. */
     sizeKeys: readonly SizeKey[];
-    rule: CategoryRule;
+    rule: Pick<CategoryRule, "hasRecipe" | "removableShown" | "builtIn">;
     errors: ReadonlyMap<number, RecipeRowError>;
     /** Save was pressed: from then on a row's problem shows. */
     showErrors: boolean;
     disabled: boolean;
     onAdd: (ingredient: IngredientTO) => void;
-    /** The owner typed a name no ingredient has and asked to create it. */
-    onCreate: (typedName: string) => void;
+    /** A name no ingredient has was typed and its creation asked for. Absent: the picker offers no creation. */
+    onCreate?: (typedName: string) => void;
     onRemove: (componentId: number) => void;
     onCommitAmount: (componentId: number, key: SizeKey, raw: string) => void;
     onShown: (componentId: number, shown: boolean) => void;
@@ -272,7 +272,7 @@ interface IngredientPickerProps {
     loading: boolean;
     disabled: boolean;
     onAdd: (ingredient: IngredientTO) => void;
-    onCreate: (typedName: string) => void;
+    onCreate?: (typedName: string) => void;
 }
 
 function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }: IngredientPickerProps): React.JSX.Element {
@@ -292,12 +292,12 @@ function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }
             autoHighlight
             disabled={disabled}
             loading={loading}
-            noOptionsText={t("recipe.noOptions")}
+            noOptionsText={cleanName(input) === "" ? t("recipe.noOptions") : t("recipe.noMatch")}
             getOptionLabel={option => (option.kind === "create" ? t("recipe.create", { name: option.name }) : ingredientText(option.ingredient))}
             filterOptions={(candidates, state) => {
                 const matching = filterPickerOptions(candidates, state);
                 const typed = cleanName(state.inputValue);
-                if (typed === "") return matching;
+                if (onCreate === undefined || typed === "") return matching;
                 // Offered only when no ingredient has this name at all (as the server counts a duplicate), not merely when the
                 // fuzzy filter comes up empty: typing "mozzarella" must not offer a second Mozzarella.
                 const typedKey = normalizeProductName(typed);
@@ -313,7 +313,7 @@ function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }
                 // The sheet that opens returns focus to whatever held it, and with openOnFocus that would pop this list
                 // open again over the sheet as it closes.
                 if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-                onCreate(option.name);
+                onCreate?.(option.name);
             }}
             // A picker inside the full-screen editor renders its list in a popper that defaults to the editor's own level.
             slotProps={{ popper: { sx: { zIndex: SHEET_Z_INDEX + 10 } } }}

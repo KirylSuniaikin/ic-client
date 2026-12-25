@@ -18,6 +18,7 @@ import {
     pushKeeta,
 } from "../../../../shared/api/menuAdmin";
 import { fetchProducts } from "../../../../shared/api/management";
+import { fetchRecipeItems } from "../../../../shared/api/recipes";
 import type { IBranch } from "../../inventory/types";
 import {
     BUILT_IN_CATEGORIES,
@@ -44,6 +45,7 @@ function shopOf(target: KeetaSyncTarget): number | null {
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/keeta");
+jest.mock("../../../../shared/api/recipes");
 
 const mockFetchMenuItems = jest.mocked(fetchMenuItems);
 const mockFetchExtras = jest.mocked(fetchExtras);
@@ -93,6 +95,7 @@ beforeEach(() => {
     mockFetchToppings.mockResolvedValue([]);
     mockFetchIngredients.mockResolvedValue([]);
     mockFetchProducts.mockResolvedValue([]);
+    jest.mocked(fetchRecipeItems).mockResolvedValue([]);
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
     mockFetchAggregators.mockResolvedValue(TWO_STORES);
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());

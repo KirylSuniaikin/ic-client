@@ -72,7 +72,7 @@ function rowFromLine(line: RecipeLineTO, key: SizeKey): RecipeRow {
  * come from the first line met going through the sizes in that order, which is the same line for every
  * ingredient the sizes agree on.
  */
-export function recipeFromSizes(sizes: readonly SizeDetailTO[]): RecipeDraft {
+export function recipeFromSizes(sizes: readonly Pick<SizeDetailTO, "size" | "recipe">[]): RecipeDraft {
     const collected = new Map<number, CollectedRow>();
     sortBySize(sizes).forEach((size, rank) => {
         const key = sizeKey(size.size);

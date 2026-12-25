@@ -24,6 +24,7 @@ import {
     updateMenuItem,
 } from "../../../../shared/api/menuAdmin";
 import { fetchProducts } from "../../../../shared/api/management";
+import { fetchRecipeItems } from "../../../../shared/api/recipes";
 import { MenuAdminApiError } from "../types";
 import type { IngredientRequest } from "../types";
 import {
@@ -45,6 +46,7 @@ import { makeItemAvailableTime, makeProduct } from "../../keeta/keetaCatalogFixt
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/keeta");
+jest.mock("../../../../shared/api/recipes");
 
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 const mockCreateIngredient = jest.mocked(createIngredient);
@@ -106,6 +108,7 @@ beforeEach(() => {
     mockFetchToppings.mockResolvedValue(TOPPINGS);
     mockFetchMenuItems.mockResolvedValue(ITEMS);
     mockFetchProducts.mockResolvedValue([]);
+    jest.mocked(fetchRecipeItems).mockResolvedValue([]);
     mockFetchCategories.mockResolvedValue([...BUILT_IN_CATEGORIES, makeCategory()]);
     mockCreateIngredient.mockImplementation(async (request: IngredientRequest) => makeIngredient({ id: 20, ...request, productName: null, usedByLines: 0 }));
     jest.mocked(fetchKeetaItemAvailableTime).mockResolvedValue(makeItemAvailableTime());

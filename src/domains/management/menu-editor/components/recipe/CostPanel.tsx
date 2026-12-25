@@ -25,7 +25,8 @@ interface CostPanelProps {
     /** The category has a recipe: a combo's cost comes from the items the customer picks, not from here. */
     hasRecipe: boolean;
     preview: UseCostPreviewResult;
-    onOpenIngredient: (componentId: number) => void;
+    /** Absent: warnings offer no way into an ingredient (a manager cannot edit them). */
+    onOpenIngredient?: (componentId: number) => void;
 }
 
 interface CostStripProps {
@@ -202,7 +203,7 @@ function SizeCost({ size, entry }: SizeCostProps): React.JSX.Element {
 
 interface CostWarningsProps {
     warnings: readonly CostWarningTO[];
-    onOpenIngredient: (componentId: number) => void;
+    onOpenIngredient?: (componentId: number) => void;
 }
 
 /** What the server could not cost properly. A fault of the ingredient itself offers to open its sheet. */
@@ -224,7 +225,7 @@ function CostWarnings({ warnings, onOpenIngredient }: CostWarningsProps): React.
                     // The server may repeat a message for another ingredient, so the position settles the key.
                     <Box key={`${index}-${warningId(warning)}`} data-testid={`menu-cost-warning-${index}`} sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1 }}>
                         <Typography variant="body2">{text}</Typography>
-                        {ingredient !== undefined && linksToIngredient(warning.code) && (
+                        {onOpenIngredient !== undefined && ingredient !== undefined && linksToIngredient(warning.code) && (
                             <Button
                                 size="small"
                                 color="inherit"
