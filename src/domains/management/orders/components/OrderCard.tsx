@@ -13,6 +13,8 @@ import {markHandedOverToCourier, markPartHandedOverToCourier} from "../../../../
 import {DeliveryApiError} from "../../../delivery/types";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {HandedToCourierDialog} from "./HandedToCourierDialog";
+import PrintOrderSheet from "./PrintOrderSheet";
+import {isKitchenShell} from "../../../../shared/platform/kitchenShell";
 import {OrderEditDialog} from "./orderEdit/OrderEditDialog";
 import {useEffect, useMemo, useState} from "react";
 import PrintIcon from "@mui/icons-material/Print";
@@ -197,7 +199,7 @@ interface OrderCardProps {
  * board being drawn and the button being pressed — so it gets words a cook can act on. Everything
  * else falls back to the API layer's own message, as the dispatcher panel does.
  */
-function handOverErrorMessage(err: unknown): string {
+export function handOverErrorMessage(err: unknown): string {
     if (err instanceof DeliveryApiError && err.status === 409) {
         return "No courier is assigned to this order yet — hand it over once a rider has been assigned.";
     }
@@ -217,7 +219,7 @@ const SPLIT_PART_CONFLICT_MESSAGE =
  * timestamp on hand-over — so on a card this dense, and one shared with pick-up orders, it was
  * paying for a line of text with nothing to do.
  */
-function handOverLabel(order: Order): string {
+export function handOverLabel(order: Order): string {
     return order.courier_assigned === true ? "HANDED TO COURIER" : "NO COURIER YET";
 }
 
@@ -227,7 +229,7 @@ function handOverLabel(order: Order): string {
  * instead of the single order-level one above. `order.partsTotal` is undefined/1 for every order
  * this phase does not touch, so this is false there and the block below never renders.
  */
-function isGenuinelySplit(order: Order): boolean {
+export function isGenuinelySplit(order: Order): boolean {
     return (order.partsTotal ?? 1) > 1 && Array.isArray(order.parts) && order.parts.length > 1;
 }
 
@@ -241,15 +243,15 @@ function isGenuinelySplit(order: Order): boolean {
  * ever carries while a part can still legitimately need a hand-over (task-spec.md §7.2 steps 2-5) —
  * mirrors the single-button path's own `order.status === "Ready"` liveness check.
  */
-function isOrderStillLiveForSplitHandOver(order: Order): boolean {
+export function isOrderStillLiveForSplitHandOver(order: Order): boolean {
     return order.status === "Ready" || order.status === "Out for delivery";
 }
 
 /** D3's fixed notice, shown once, above every part's own button, while any part still lacks a courier. */
-const ALL_PARTS_NEED_A_COURIER_NOTICE =
+export const ALL_PARTS_NEED_A_COURIER_NOTICE =
     "Every part needs its own courier before any of them can be handed over.";
 
-function splitPartButtonLabel(part: KitchenPartStatus, partsTotal: number): string {
+export function splitPartButtonLabel(part: KitchenPartStatus, partsTotal: number): string {
     const label = part.handedOver
         ? `PART ${part.partIndex}/${partsTotal} HANDED OVER`
         : `HAND OVER PART ${part.partIndex}/${partsTotal}`;
@@ -283,6 +285,7 @@ function OrderCard({
     const [editOpen, setEditOpen] = useState(false);
     const [receiptOpen, setReceiptOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
+    const [printSheetOpen, setPrintSheetOpen] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
     const [handOverError, setHandOverError] = useState<string | null>(null);
 
@@ -433,7 +436,13 @@ function OrderCard({
                                 // (Keeta, Talabat) card.
                                 backgroundColor: "white"
                             }}
-                            onClick={() => BluetoothPrinterService.printOrder(order)}
+                            onClick={() => {
+                                if (isKitchenShell()) {
+                                    setPrintSheetOpen(true);
+                                } else {
+                                    BluetoothPrinterService.printOrder(order);
+                                }
+                            }}
                         >
                             <PrintIcon sx={{fontSize: 26, color: "#E44B4C"}}/>
                         </Box>
@@ -829,6 +838,9 @@ function OrderCard({
                         courierName: splitHandOverTarget.courierName}
                     : undefined}
             />
+            {printSheetOpen && (
+                <PrintOrderSheet open order={order} onClose={() => setPrintSheetOpen(false)} />
+            )}
             {/* Same failure surface the rest of the admin board uses (AdminHomePage's dough
                 alert, TaskBoardPanel's failed mutations) — never a silent no-op. */}
             <ErrorSnackbar

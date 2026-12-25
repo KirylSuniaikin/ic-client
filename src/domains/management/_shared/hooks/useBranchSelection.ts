@@ -1,6 +1,6 @@
 import { logger } from "../../../../shared/utils/logger";
 import { useState, useEffect } from "react";
-import { fetchAllBranches, getBranchInfo } from "../../../../shared/api/management";
+import { fetchAllBranches, fetchAccessibleBranches, getBranchInfo } from "../../../../shared/api/management";
 import type { IBranch } from "../../inventory/types";
 import { StaffRoles, hasCityAccess } from "../../../auth/types";
 
@@ -49,10 +49,13 @@ export function useAdminBranchInit(
                     setAvailableBranches([info]);
                     setSelectedBranch(info);
                 } else {
-                    const all = await fetchAllBranches();
+                    const all = await fetchAccessibleBranches(true);
                     setAvailableBranches(all);
                     if (all.length > 0) {
                         setSelectedBranch(all.find(b => b.branchNo === 1) ?? all[0]);
+                    } else {
+                        // A SUPER_MANAGER with no own branch is given an empty list (fail closed).
+                        setBranchError('Failed to fetch branches');
                     }
                 }
             } catch (err) {

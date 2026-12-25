@@ -1,5 +1,5 @@
-import React, {useCallback, useState} from 'react';
-import {Box, Button, CircularProgress} from '@mui/material';
+import React, {useCallback, useEffect, useState} from 'react';
+import {Box, Button, CircularProgress, useMediaQuery, useTheme} from '@mui/material';
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {SectionTabs} from "../../_shared/components/SectionTabs";
 import {ConsumptionStatistics} from "../../consumption/components/ConsumptionStatistics";
@@ -12,9 +12,21 @@ import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import {StaffSummaryContent} from "../../shift/components/StaffSummaryContent";
 import PrepPlanTable from "./PrepPlanTable";
 import BusinessTab from "./business/BusinessTab";
+import BusinessNotices from "./business/BusinessNotices";
+import AnalyticsSwitcher, {isCardPick} from "./business/AnalyticsSwitcher";
+import {GlobalStatsCard} from "./performance/GlobalStatsCard";
+import type {AnalyticsPick} from "./business/AnalyticsSwitcher";
+import CardDownloadButton from "../../_shared/components/CardDownloadButton";
+import {downloadBusinessSheet} from "../../../../shared/api/management";
 import PricingCostCardsSection from "./PricingCostCardsSection";
 import MonthRangePickerPopover from "./business/MonthRangePickerPopover";
 import {useBusinessStats} from "../hooks/useBusinessStats";
+import {useBranchMonths} from "../hooks/useBranchMonths";
+import {useNoticeDismissals} from "../hooks/useNoticeDismissals";
+import {reportNotices} from "../utils/noticeIdentity";
+import BranchMonthsOverview from "./business/BranchMonthsOverview";
+import {metricDef} from "../utils/branchMonthsMath";
+import {format} from "date-fns";
 import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
 import {PerformanceTab} from "./tabs/PerformanceTab";
 import {DeliveryTab} from "./tabs/DeliveryTab";
@@ -39,6 +51,17 @@ interface StatisticsComponentProps {
 
 type StatsMode = "Performance" | "Business" | "Delivery" | "Consumption" | "Pricing" | "Reports" | "Shifts";
 
+/** Analytics opens on six months: comparing one figure across months is the point of its overview. */
+const BUSINESS_MONTHS_BACK = 5;
+
+/**
+ * The report card shown under the branch table for a figure that has one, so picking Spoilage or
+ * Food cost % shows both the per-month figure and the card that explains it.
+ */
+function cardUnderTable(pick: AnalyticsPick): "spoilage" | "foodCost" | null {
+    return pick === "spoilage" || pick === "foodCost" ? pick : null;
+}
+
 export default function StatisticsComponent({onClose, branchId, role}: StatisticsComponentProps): JSX.Element {
     // StatisticsComponent only receives a raw branchId string (not the full IBranch the
     // other adapted screens get from AdminHomePage), so the scope fallback is built here --
@@ -58,6 +81,10 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     // Performance, Delivery and Shifts share the same audience: a branch manager sees their own
     // branch's figures, a city-level role sees whichever branches they select.
     const canSeePerformance = role === StaffRoles.MANAGER || hasCityAccess(role);
+    // Branch managers and city managers get the Dashboard and Pricing tabs only; every other tab
+    // is OWNER's. The backend still lets them call the other statistics endpoints (D6), so this
+    // is a UI narrowing, not a security gate.
+    const isReducedStats = role === StaffRoles.MANAGER || role === StaffRoles.SUPER_MANAGER;
 
     const {
         loading,
@@ -97,13 +124,48 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
     // in domains/auth/types.ts, to match this file's existing convention of inlining role checks.
     const canSeeCostCards = role === StaffRoles.MANAGER || hasCityAccess(role);
     const [mode, setMode] = useState<StatsMode>(canSeePerformance ? "Performance" : "Consumption");
+    const theme = useTheme();
+    const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
     const [dateRangeAnchorEl, setDateRangeAnchorEl] = useState<HTMLElement | null>(null);
     const [monthRangeAnchorEl, setMonthRangeAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Fetches on mount rather than on tab selection: the tab strip is cheap to switch and a
-    // report that reloads every time the owner glances away is worse than one extra request.
-    const businessStats = useBusinessStats();
+    // The Analytics tab (internally still "Business") loads nothing until it is first opened, and its
+    // branch table comes from its own small endpoint. The full report (pivot, profit statement, stock
+    // reconciliation for every month of the range) waits until a pick reads it: a report card, a
+    // figure only the profit statement has, or a figure with a card under the table. Once loaded,
+    // each stays loaded.
+    const [analyticsPick, setAnalyticsPick] = useState<AnalyticsPick>("revenue");
+    const [businessOpened, setBusinessOpened] = useState<boolean>(false);
+    const [reportWanted, setReportWanted] = useState<boolean>(false);
+    const onBusiness = mode === "Business" && canSeeBusiness;
+    const pickIsCard = isCardPick(analyticsPick);
+    // The all-time card is read from get_statistics, not the monthly report, so picking it must not
+    // wake the heavy report request.
+    const pickIsAllTime = analyticsPick === "allTime";
+    const pickIsReportCard = pickIsCard && !pickIsAllTime;
+    const tableMetric = pickIsCard ? null : analyticsPick;
+    const needsReport = onBusiness && (pickIsReportCard
+        || cardUnderTable(analyticsPick) !== null
+        || (tableMetric !== null && !metricDef(tableMetric).perBranch));
+    useEffect(() => {
+        if (onBusiness) setBusinessOpened(true);
+        if (needsReport) setReportWanted(true);
+    }, [onBusiness, needsReport]);
+    const loadsBusiness = canSeeBusiness && (businessOpened || onBusiness);
+    const loadsReport = canSeeBusiness && (reportWanted || needsReport);
+    const businessStats = useBusinessStats({enabled: loadsReport, monthsBack: BUSINESS_MONTHS_BACK});
+    const branchMonths = useBranchMonths(
+        format(businessStats.range.from, "yyyy-MM"), format(businessStats.range.to, "yyyy-MM"), loadsBusiness);
     const refreshBusinessStats = businessStats.refresh;
+    // The hidden-notices list rides with the report: notices only exist once the report has loaded.
+    const noticeDismissals = useNoticeDismissals(loadsReport);
+    const exportFrom = format(businessStats.range.from, "yyyy-MM");
+    const exportTo = format(businessStats.range.to, "yyyy-MM");
+    // The whole range as one Excel workbook, one sheet per table, whatever is picked on screen.
+    const downloadAnalytics = useCallback(async () => {
+        const {blob} = await downloadBusinessSheet(exportFrom, exportTo);
+        return {blob, filename: `IC-Pizza-Analytics-${exportFrom}-${exportTo}.xlsx`};
+    }, [exportFrom, exportTo]);
 
     // products.unit is a costing input (the per-gram / per-ml division of a batch ingredient's
     // price), and the server drops its cached cost cards when it changes -- so the cost cards right
@@ -113,8 +175,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         if (changed.unit === undefined) return;
         setCostCardsRefreshKey(k => k + 1);
         // OWNER only, as with onCostSaved: the Business Stats endpoint 403s everyone else.
-        if (role === StaffRoles.OWNER) void refreshBusinessStats();
-    }, [role, refreshBusinessStats]);
+        if (loadsReport) void refreshBusinessStats();
+    }, [loadsReport, refreshBusinessStats]);
 
     const joinedConsumptionBranchIds = multiScope.selected.map(b => b.id).join(",");
     // Vendor spend is business-wide by request: every branch, whatever the branch selector says.
@@ -147,22 +209,26 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         ? null
         : formatStatRange(deliveryChainScope.startDate, deliveryChainScope.finishDate);
 
+    // On Analytics only the all-time card follows the picker. The branch table already has a row per
+    // branch, and the report cards (KPI, P&L, expenses, channels) are the whole business, so the
+    // picker is hidden there rather than imply it scopes what it does not.
+    const analyticsFollowsBranches = onBusiness && pickIsAllTime;
     const showMultiBranchControl =
-        (mode === "Performance" || mode === "Delivery" || mode === "Consumption") && multiScope.canSwitch;
+        (mode === "Performance" || mode === "Delivery" || mode === "Consumption" || analyticsFollowsBranches)
+        && multiScope.canSwitch && role !== StaffRoles.MANAGER;
     const showSingleBranchControl = (mode === "Reports" || mode === "Shifts") && singleScope.canSwitch;
     // Delivery reads the same range as Performance -- both grids are fetched by the same
     // refresh, so hiding the picker on one of them would leave a range nobody could change.
     const showDateRangeButton = mode === "Performance" || mode === "Delivery";
-    // Business Stats deliberately opts into NO branch control: it is a business-level report, and a
-    // branch selector on it would be a lie. It takes a MONTH range instead of the day-grained
-    // picker, because the report has no day grain at all.
-    const showMonthRangeButton = mode === "Business";
+    // Analytics takes a MONTH range instead of the day-grained
+    // picker, because the report has no day grain at all. Its switcher sits beside the dates.
+    const showMonthRangeButton = onBusiness;
     const showFilterRow = showMultiBranchControl || showSingleBranchControl
         || showDateRangeButton || showMonthRangeButton;
 
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden'}}>
-            {loading && (
+            {(loading || (mode === "Business" && (businessStats.loading || branchMonths.loading))) && (
                 <Box sx={{position: 'fixed', top: 64, right: 16, zIndex: 1500}}>
                     <CircularProgress size={24}/>
                 </Box>
@@ -193,14 +259,14 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         ariaLabel="Statistics sections"
                         options={[
                             { value: "Performance", label: "Dashboard", visible: canSeePerformance },
-                            { value: "Business", label: "Business", visible: canSeeBusiness },
+                            { value: "Business", label: "Analytics", visible: canSeeBusiness },
                             // Same gate as Performance, and not a cosmetic one: every endpoint behind
                             // this tab is /api/management/delivery/**, which is MANAGER-and-up.
-                            { value: "Delivery", label: "Delivery", visible: canSeePerformance },
-                            { value: "Consumption", label: "Consumption" },
+                            { value: "Delivery", label: "Delivery", visible: canSeePerformance && !isReducedStats },
+                            { value: "Consumption", label: "Consumption", visible: !isReducedStats },
                             { value: "Pricing", label: "Pricing" },
-                            { value: "Reports", label: "Reports" },
-                            { value: "Shifts", label: "Shifts", visible: role === StaffRoles.MANAGER || hasCityAccess(role) },
+                            { value: "Reports", label: "Reports", visible: !isReducedStats },
+                            { value: "Shifts", label: "Shifts", visible: canSeePerformance && !isReducedStats },
                         ]}
                     />
                 </Box>
@@ -213,7 +279,8 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                         backgroundColor: "#fbfaf6",
                         display: "flex",
                         alignItems: "center",
-                        flexWrap: "wrap",
+                        // On a phone the Analytics row is the dates and one dropdown, side by side.
+                        flexWrap: onBusiness && isPhone ? "nowrap" : "wrap",
                         gap: 1,
                     }}>
                         {showMultiBranchControl && (
@@ -268,7 +335,9 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     size="small"
                                     startIcon={<CalendarTodayRoundedIcon sx={{fontSize: 16}}/>}
                                     onClick={(e) => setMonthRangeAnchorEl(e.currentTarget)}
-                                    sx={PICKER_PILL_SX}
+                                    sx={isPhone
+                                        ? {...PICKER_PILL_SX, height: 44, flex: "none", whiteSpace: "nowrap"}
+                                        : PICKER_PILL_SX}
                                 >
                                     {businessStats.rangeLabel}
                                 </Button>
@@ -285,6 +354,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                         setMonthRangeAnchorEl(null);
                                     }}
                                 />
+                                <AnalyticsSwitcher value={analyticsPick} onChange={setAnalyticsPick}/>
                             </>
                         )}
                     </Box>
@@ -303,22 +373,53 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             dashboard={dashboard}
                             selectedBranchCount={multiScope.selected.length}
                             rangeStats={rangeStats}
-                            globalStats={globalStats}
                             sellStats={sellStats}
                         />
                     )}
-                    {mode === "Business" && canSeeBusiness && (
-                        <BusinessTab
-                            data={businessStats.data}
-                            loading={businessStats.loading}
-                            onRefresh={businessStats.refresh}
-                            channelSaving={businessStats.channelSaving}
-                            channelErrors={businessStats.channelErrors}
-                            channelSaveError={businessStats.channelSaveError}
-                            onSaveChannelCell={businessStats.saveChannelCell}
-                            onRevertChannelRow={businessStats.revertChannelRow}
-                            onDismissChannelSaveError={businessStats.clearChannelSaveError}
+
+                    {onBusiness && businessStats.data !== null && (
+                        <BusinessNotices notices={reportNotices(businessStats.data)} dismissals={noticeDismissals}/>
+                    )}
+                    {onBusiness && tableMetric !== null && (
+                        <BranchMonthsOverview
+                            data={branchMonths.data}
+                            loading={branchMonths.loading}
+                            failed={branchMonths.failed}
+                            metric={tableMetric}
+                            actions={<CardDownloadButton cardName="Analytics as Excel" onDownload={downloadAnalytics}/>}
+                            profitAndLoss={businessStats.data?.profitAndLoss ?? null}
+                            profitAndLossLoading={businessStats.loading || !businessStats.loaded}
                         />
+                    )}
+                    {onBusiness && pickIsAllTime && (
+                        <Box sx={{mt: 1}}>
+                            <GlobalStatsCard stats={globalStats}/>
+                        </Box>
+                    )}
+                    {onBusiness && pickIsReportCard && (
+                        <Box sx={{display: "flex", justifyContent: "flex-end", mt: 1}}>
+                            <CardDownloadButton cardName="Analytics as Excel" onDownload={downloadAnalytics}/>
+                        </Box>
+                    )}
+                    {onBusiness && (pickIsReportCard || cardUnderTable(analyticsPick) !== null) && (
+                        <Box sx={{mt: pickIsReportCard ? 0 : 1.5}}>
+                            <BusinessTab
+                                // Keyed by pick so each opens fresh rather than inheriting the last
+                                // one's collapsed state.
+                                key={analyticsPick}
+                                view={pickIsReportCard ? analyticsPick : cardUnderTable(analyticsPick) ?? undefined}
+                                data={businessStats.data}
+                                // Until the first answer the report is still on its way, not missing.
+                                loading={businessStats.loading || !businessStats.loaded}
+                                onRefresh={businessStats.refresh}
+                                channelSaving={businessStats.channelSaving}
+                                channelErrors={businessStats.channelErrors}
+                                channelSaveError={businessStats.channelSaveError}
+                                onSaveChannelCell={businessStats.saveChannelCell}
+                                onRevertChannelRow={businessStats.revertChannelRow}
+                                onDismissChannelSaveError={businessStats.clearChannelSaveError}
+                            />
+                        </Box>
                     )}
                     {mode === "Delivery" && (
                         <DeliveryTab
@@ -353,7 +454,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             {canSeeCostCards && (
                                 <Box sx={{mt: 1}}>
                                     <PricingCostCardsSection
-                                        onCostSaved={role === StaffRoles.OWNER ? businessStats.refresh : undefined}
+                                        onCostSaved={loadsReport ? businessStats.refresh : undefined}
                                         refreshKey={costCardsRefreshKey}
                                     />
                                 </Box>

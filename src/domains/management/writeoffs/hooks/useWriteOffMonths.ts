@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "../../../../shared/utils/logger";
-import { fetchWriteOffMonths } from "../../../../shared/api/management";
+import { createWriteOffReport, fetchWriteOffMonths } from "../../../../shared/api/management";
+import type { WriteOffReportCardTO } from "../types";
 
 export interface UseWriteOffMonthsResult {
     months: string[];
@@ -8,22 +9,30 @@ export interface UseWriteOffMonthsResult {
     totals: Record<string, number> | null;
     /** Per-month report name from the server; null when it sent none (an older server). */
     titles: Record<string, string> | null;
+    /** Every report on its own, newest first; null from a server that lists months only. */
+    reports: WriteOffReportCardTO[] | null;
+    /** The business month new reports and entries go into; null until loaded. */
+    currentMonth: string | null;
     loading: boolean;
     error: string | null;
     clearError: () => void;
     /** Fetches again in the background, e.g. after an entry was added or deleted and a month total moved. */
     reload: () => void;
+    /** Creates a new, empty report for the current month and puts it first in `reports`. Rejects on failure. */
+    createReport: () => Promise<WriteOffReportCardTO>;
 }
 
 function monthsError(reason: unknown): string {
     return `Could not load spoilage reports: ${reason instanceof Error ? reason.message : String(reason)}`;
 }
 
-/** The months that have spoilage for a branch (server-decided, newest first, current month always in). */
+/** The spoilage reports of a branch, server-decided, newest first. */
 export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffMonthsResult {
     const [months, setMonths] = useState<string[]>([]);
     const [totals, setTotals] = useState<Record<string, number> | null>(null);
     const [titles, setTitles] = useState<Record<string, string> | null>(null);
+    const [reports, setReports] = useState<WriteOffReportCardTO[] | null>(null);
+    const [currentMonth, setCurrentMonth] = useState<string | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +50,8 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
                 setMonths(response.months);
                 setTotals(response.totals ?? null);
                 setTitles(response.titles ?? null);
+                setReports(response.reports ?? null);
+                setCurrentMonth(response.currentMonth ?? response.months[0] ?? null);
             } catch (err) {
                 if (token !== requestTokenRef.current) return;
                 logger.error("Failed to load write-off months", err);
@@ -55,6 +66,8 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
         setMonths([]);
         setTotals(null);
         setTitles(null);
+        setReports(null);
+        setCurrentMonth(null);
         if (!open) {
             ++requestTokenRef.current;
             setError(null);
@@ -69,5 +82,11 @@ export function useWriteOffMonths(open: boolean, branchId: string): UseWriteOffM
         if (open) load(true);
     }, [open, load]);
 
-    return { months, totals, titles, loading, error, clearError, reload };
+    const createReport = useCallback(async (): Promise<WriteOffReportCardTO> => {
+        const created = await createWriteOffReport(branchId);
+        setReports(prev => [created, ...(prev ?? [])]);
+        return created;
+    }, [branchId]);
+
+    return { months, totals, titles, reports, currentMonth, loading, error, clearError, reload, createReport };
 }

@@ -159,10 +159,9 @@ export type RejectDisputeRequest = { note: string };
 export type RefusalActRequest = { shiftChiefStaffId: number; gmStaffId: number };
 
 // E5
-export type MyWorkSummaryTO = {
-    periodStart: string;
-    periodEnd: string;
+// GET /api/discipline/me/hours-this-month. Hours only, never money, for every role.
+export type MyMonthHoursTO = {
+    periodStart: string; // YYYY-MM-DD, the 1st
+    periodEnd: string;   // YYYY-MM-DD, today (Bahrain)
     totalHours: number;
-    totalCost: number | null; // OWNER viewer only
-    totalSalary: number | null; // OWNER viewer only
 };

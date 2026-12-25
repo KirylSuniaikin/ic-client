@@ -28,6 +28,8 @@ type WriteOffMonthPopupProps = {
     canAddEntry: boolean;
     onAddEntry: () => void;
     onDeleteClick: (entry: WriteOffTO) => void;
+    /** False for a COOK: no filter bar (search, Person, Reason, sort chooser); the headers still sort. */
+    showFilters: boolean;
 };
 
 function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
@@ -35,20 +37,20 @@ function toOptions(options: WriteOffFilterOption[]): TableFilterOption[] {
 }
 
 /**
- * One month's spoilage report as one flat table, like the sheet it replaced, under the same filter
+ * One spoilage report as one flat table, like the sheet it replaced, under the same filter
  * bar as the Statistics tables (see {@link TableFilterBar}): an item search, Person and Reason, the
  * "N of M" count and Clear; on a phone a "Filter & sort" sheet with chips. The column headers sort.
  * The month's total, from MANAGER up, sits in the top bar as "Total X BD" (the bare figure on a
  * phone); adding is the floating "+" bottom-right, while the month takes entries. The server filters,
  * sorts and totals; rows arrive a page at a time as the table is scrolled. The
- * server decides what the caller may see: their own entries and the kitchen's for everyone, other
+ * server decides what the caller may see: their own entries for everyone, other
  * people's entries and every BD amount from MANAGER up. Filtering by a person shows what that
  * person's entries cost. Full-screen and full-width like the purchases table; on a phone the table
  * scrolls inside its own box.
  */
 export function WriteOffMonthPopup({
     month, onClose, entries, filters, onFiltersChange, sort, onSortChange,
-    error, onDismissError, canAddEntry, onAddEntry, onDeleteClick,
+    error, onDismissError, canAddEntry, onAddEntry, onDeleteClick, showFilters,
 }: WriteOffMonthPopupProps): React.JSX.Element {
     const { report, loading } = entries;
     const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
@@ -66,7 +68,7 @@ export function WriteOffMonthPopup({
             fullScreen
             open={month !== null}
             onClose={onClose}
-            PaperProps={{ sx: { bgcolor: "background.default" } }}
+            PaperProps={{ sx: { bgcolor: "#fbfaf6" } }}
         >
             <ManagementTopBar
                 // The server names the report (dec-26-BH-HID); the bare month until it loads.
@@ -97,7 +99,7 @@ export function WriteOffMonthPopup({
                     )
                 ) : (
                     <>
-                        {(rows.length > 0 || filtered) && (
+                        {showFilters && (rows.length > 0 || filtered) && (
                             <Box sx={{ mb: 1.5 }}>
                                 <TableFilterBar
                                     search={filters.item}

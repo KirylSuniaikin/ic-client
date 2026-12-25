@@ -33,7 +33,7 @@ const CARDS: ReadonlyArray<{ name: string; type: ReportExportType; render: (p: C
     },
 ];
 
-const file = { blob: new Blob(["x"]), filename: "nov-26-x.csv" };
+const file = { blob: new Blob(["x"]), filename: "nov-26-x.xlsx" };
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -81,7 +81,7 @@ describe.each(CARDS)("$name download icon", ({ type, render: renderCard }) => {
         expect(onEdit).toHaveBeenCalledTimes(2);
     });
 
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER, null])("is hidden for role %s", (role) => {
+    it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("is hidden for role %s", (role) => {
         show("nov-26-bh-admin", role);
         expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
     });

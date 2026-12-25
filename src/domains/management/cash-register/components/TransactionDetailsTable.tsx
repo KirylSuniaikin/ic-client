@@ -14,6 +14,7 @@ import {
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { useCashRegisterHistory } from "../hooks/useCashRegisterHistory";
 import { CashUpdateType } from "../types";
+import { shortStaffName, staffDisplayName } from "../../../../shared/utils/staffName";
 
 type Props = {
     branchId: string;
@@ -125,6 +126,11 @@ export default function TransactionDetailsTable({ branchId, open, onClose }: Pro
 
                                             <TableCell sx={{ color: 'text.secondary', fontSize: '0.85rem' }}>
                                                 {row.notes || "—"}
+                                                <Box component="span" sx={{ display: 'block', fontSize: '0.75rem' }}>
+                                                    {row.submittedBy
+                                                        ? `By ${shortStaffName(staffDisplayName(row.submittedBy))}`
+                                                        : "—"}
+                                                </Box>
                                             </TableCell>
                                         </TableRow>
                                     );

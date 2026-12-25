@@ -1,6 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import { StaffRoles } from "../../auth/types";
-import { canAdministerStaff, getHireableRoles } from "./types";
+import { canAdministerStaff, getHireableRoles, HIRING_HIERARCHY } from "./types";
 import type { StaffAdminTO } from "./types";
 
 function staff(overrides: Partial<StaffAdminTO> = {}): StaffAdminTO {
@@ -26,7 +26,7 @@ function staff(overrides: Partial<StaffAdminTO> = {}): StaffAdminTO {
 // sees a button that 403s or loses one they are entitled to.
 describe("canAdministerStaff", () => {
     describe("hierarchy", () => {
-        it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
+        it.each([StaffRoles.COOK, StaffRoles.REVIEWER, StaffRoles.WORKSTATION])(
             "lets a MANAGER administer a %s",
             role => {
                 expect(canAdministerStaff(StaffRoles.MANAGER, 1, staff({ role }))).toBe(true);
@@ -48,12 +48,20 @@ describe("canAdministerStaff", () => {
             expect(canAdministerStaff(StaffRoles.OWNER, 1, staff({ id: 2, role: StaffRoles.OWNER }))).toBe(true);
         });
 
-        it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER, null])(
+        it.each([StaffRoles.COOK, StaffRoles.REVIEWER, StaffRoles.WORKSTATION, null])(
             "gives role %s no one to administer",
             role => {
                 expect(canAdministerStaff(role, 1, staff())).toBe(false);
             }
         );
+
+        it("lets SUPER_MANAGER and OWNER administer a WORKSTATION, but never the caller's own row", () => {
+            const workstation = staff({ role: StaffRoles.WORKSTATION });
+
+            expect(canAdministerStaff(StaffRoles.SUPER_MANAGER, 1, workstation)).toBe(true);
+            expect(canAdministerStaff(StaffRoles.OWNER, 1, workstation)).toBe(true);
+            expect(canAdministerStaff(StaffRoles.OWNER, workstation.id, workstation)).toBe(false);
+        });
     });
 
     // Even an owner cannot reset or deactivate themselves: it is the one action with no way back,
@@ -73,8 +81,22 @@ describe("canAdministerStaff", () => {
 describe("getHireableRoles", () => {
     it("offers a MANAGER only the roles below them", () => {
         expect(getHireableRoles(StaffRoles.MANAGER)).toEqual([
-            StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER,
+            StaffRoles.COOK, StaffRoles.REVIEWER,
         ]);
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "never offers WORKSTATION to a %s",
+        role => {
+            expect(getHireableRoles(role)).not.toContain(StaffRoles.WORKSTATION);
+        }
+    );
+
+    it("keeps WORKSTATION in the hierarchy for MANAGER and above, and none for itself", () => {
+        expect(HIRING_HIERARCHY[StaffRoles.MANAGER]).toContain(StaffRoles.WORKSTATION);
+        expect(HIRING_HIERARCHY[StaffRoles.SUPER_MANAGER]).toContain(StaffRoles.WORKSTATION);
+        expect(HIRING_HIERARCHY[StaffRoles.OWNER]).toContain(StaffRoles.WORKSTATION);
+        expect(HIRING_HIERARCHY[StaffRoles.WORKSTATION]).toEqual([]);
     });
 
     it("offers an OWNER every role, their own included", () => {

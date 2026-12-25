@@ -521,7 +521,7 @@ describe("StaffSummaryContent", () => {
         it("hides the column from a caller below MANAGER", async () => {
             mockGetMonthlyShiftReport.mockResolvedValue(makeReport([makeSummary({ staffFoodCost: null })]));
 
-            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.SUPERVISOR} />);
+            render(<StaffSummaryContent branchId="branch-1" role={StaffRoles.WORKSTATION} />);
 
             await waitFor(() => expect(screen.getByText("Penalty Hrs")).toBeTruthy());
             expect(screen.queryByText("Staff food")).toBeNull();

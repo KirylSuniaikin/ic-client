@@ -103,7 +103,7 @@ async function renderTable(): Promise<void> {
 }
 
 function input(field: "orders" | "gross revenue" | "app fees", channel: string): HTMLInputElement {
-    return screen.getByLabelText(`${field} ${channel}`) as HTMLInputElement;
+    return screen.getByLabelText(`${field} ${channel} Sep 26`) as HTMLInputElement;
 }
 
 describe("channel table editing", () => {
@@ -147,7 +147,7 @@ describe("channel table editing", () => {
 
     it("focuses the input when the box around it is clicked, so no part of the box is dead", async () => {
         await renderTable();
-        const box = input("app fees", "Keeta").closest("[data-testid='cell-appFees-keeta'] > div") as HTMLElement;
+        const box = input("app fees", "Keeta").closest("[data-testid='cell-appFees-keeta-2026-09'] > div") as HTMLElement;
 
         await userEvent.click(box);
 
@@ -161,14 +161,17 @@ describe("channel table editing", () => {
 
         await userEvent.type(input("app fees", "Pick Up"), "67.69{Enter}");
 
-        const pickUpRow = screen.getByTestId("cell-appFees-pick up").closest("tr") as HTMLTableRowElement;
-        expect(within(pickUpRow).getByText("1,600.000")).toBeTruthy();
-        expect(within(pickUpRow).getByText("4.1%")).toBeTruthy();
-        const table = pickUpRow.closest("table") as HTMLTableElement;
-        const totalRow = within(table).getByText("Total").closest("tr") as HTMLTableRowElement;
-        // 666.498 + 50 + 67.69 in fees; 1741.08 + 530 + 1667.69 gross.
-        expect(within(totalRow).getByText("784.188")).toBeTruthy();
-        expect(within(totalRow).getByText("3,154.582")).toBeTruthy();
+        // Blocks are stacked, so a channel's figures sit in several rows: Net revenue is the
+        // fourth block and Commission the fifth.
+        const pickUpRows = screen.getAllByText("Pick Up").map(el => el.closest("tr") as HTMLTableRowElement);
+        expect(within(pickUpRows[3]).getAllByText("1,600.000").length).toBeGreaterThan(0);
+        expect(within(pickUpRows[4]).getAllByText("4.1%").length).toBeGreaterThan(0);
+        const table = pickUpRows[0].closest("table") as HTMLTableElement;
+        // [header, orders, gross revenue, app fees, net revenue]
+        const totalRows = within(table).getAllByText("Total").map(el => el.closest("tr") as HTMLTableRowElement);
+        // 666.498 + 50 + 67.69 in fees; 1741.08 + 530 + 1667.69 gross less the fees.
+        expect(within(totalRows[3]).getAllByText("784.188").length).toBeGreaterThan(0);
+        expect(within(totalRows[4]).getAllByText("3,154.582").length).toBeGreaterThan(0);
         expect(screen.queryByText(/no app fee entered/)).toBeNull();
     });
 
@@ -179,7 +182,7 @@ describe("channel table editing", () => {
 
         await userEvent.type(input("orders", "Talabat"), "300{Enter}");
 
-        const cell = screen.getByTestId("cell-orders-talabat");
+        const cell = screen.getByTestId("cell-orders-talabat-2026-09");
         expect(input("orders", "Talabat").value).toBe("300");
         expect(within(cell).getByRole("progressbar", { name: "Saving orders" })).toBeTruthy();
 
@@ -277,7 +280,7 @@ describe("channel table editing", () => {
             "Couldn't save Talabat orders (Sep 26): this row changed since it was loaded — the latest figures are shown."))
             .toBeTruthy();
         await waitFor(() => expect(input("orders", "Talabat").value).toBe("269"));
-        expect(within(screen.getByTestId("cell-orders-talabat")).getByRole("img", { name: "Not saved: orders" }))
+        expect(within(screen.getByTestId("cell-orders-talabat-2026-09")).getByRole("img", { name: "Not saved: orders" }))
             .toBeTruthy();
     });
 
@@ -300,7 +303,7 @@ describe("channel table editing", () => {
         await act(async () => second.resolve(serverMonth([
             { ...talabat, overrideOrders: 310, effectiveOrders: 310, version: 5 }, keeta, pickUp])));
 
-        const cell = screen.getByTestId("cell-orders-talabat");
+        const cell = screen.getByTestId("cell-orders-talabat-2026-09");
         expect(input("orders", "Talabat").value).toBe("310");
         expect(within(cell).queryByRole("progressbar")).toBeNull();
         expect(within(cell).queryByRole("img", { name: "Not saved: orders" })).toBeNull();
@@ -329,7 +332,7 @@ describe("channel table editing", () => {
             { ...keeta, overrideGrossRevenue: null, effectiveGrossRevenue: 526.498, version: 6 }, pickUp]));
         await renderTable();
 
-        await userEvent.click(screen.getByRole("button", { name: "Revert Keeta" }));
+        await userEvent.click(screen.getByRole("button", { name: "Revert Keeta Sep 26" }));
 
         await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1));
         expect(mockPatch).toHaveBeenCalledWith(expect.objectContaining({

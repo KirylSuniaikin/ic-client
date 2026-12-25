@@ -1,32 +1,46 @@
 import { jest, describe, it, expect, beforeEach, beforeAll } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PurchasePopup } from "./PurchasePopup";
-import { extractPurchaseInvoices, getReports, getUser } from "../../../../shared/api/management";
+import { ReceiptCaptureFlow } from "./ReceiptCaptureFlow";
+import { useReceiptCapture } from "../receiptAi/useReceiptCapture";
+import { extractPurchaseInvoices } from "../../../../shared/api/management";
 import { compressReceiptImage } from "../receiptAi/imageCompress";
 import { ReceiptAiUnavailableError, ReceiptUnreadableError } from "../types";
 import type { ExtractedInvoiceTO, PrefilledPurchase } from "../types";
-import type { IBranch } from "../../inventory/types";
 import { setPhone } from "./testMedia";
 
 jest.mock("../../../../shared/api/management");
 jest.mock("../receiptAi/imageCompress");
 
-// The editor has its own suites; here it only records what it was opened with.
+// The photo flow now starts only inside a purchase report ("Add invoice"). This host wires the hook
+// and the flow the same way and records where each exit leads: a prefill or a manual entry.
 const editorProps: Array<Record<string, any>> = [];
-jest.mock("./PurchaseTablePopup", () => ({
-    PurchaseTablePopup: (props: Record<string, any>) => {
-        editorProps.push(props);
-        return <div data-testid="editor">{props.mode}</div>;
-    },
-}));
+
+function Host(): React.JSX.Element {
+    const [opened, setOpened] = React.useState<Record<string, any> | null>(null);
+    const capture = useReceiptCapture({
+        onPrefill: (prefill) => { const p = { mode: "new", prefill }; editorProps.push(p); setOpened(p); },
+        onManual: (photo) => {
+            const p = { mode: "new", prefill: photo ? { invoices: [], photo } : undefined };
+            editorProps.push(p);
+            setOpened(p);
+        },
+    });
+    const manual = (): void => { const p = { mode: "new", prefill: undefined }; editorProps.push(p); setOpened(p); };
+    return (
+        <>
+            <button data-testid="add-invoice" onClick={capture.open}>Add invoice</button>
+            {opened && <div data-testid="editor">{opened.mode}</div>}
+            <ReceiptCaptureFlow capture={capture} onManualEntry={manual} />
+        </>
+    );
+}
 
 beforeAll(() => {
     (globalThis.URL as any).createObjectURL = () => "blob:test";
     (globalThis.URL as any).revokeObjectURL = () => undefined;
 });
 
-const branch: IBranch = { id: "b", externalId: "e", branchNo: 1, branchName: "Main", locale: "en", latitude: null, longitude: null };
 const compressed = new Blob(["small"], { type: "image/jpeg" });
 
 const inv = (vendor: string, total: number): ExtractedInvoiceTO => ({
@@ -39,25 +53,23 @@ function lastEditor(): Record<string, any> {
 }
 
 async function startWithFile() {
-    render(<PurchasePopup open onClose={jest.fn()} adminId={1} branch={branch} />);
-    fireEvent.click(await screen.findByTestId("add-purchase"));
+    render(<Host />);
+    fireEvent.click(await screen.findByTestId("add-invoice"));
     const file = new File(["raw"], "r.jpg", { type: "image/jpeg" });
     fireEvent.change(await screen.findByTestId("chooser-file-input"), { target: { files: [file] } });
 }
 
-describe("PurchasePopup receipt flow", () => {
+describe("receipt photo flow (Add invoice)", () => {
     beforeEach(() => {
         editorProps.length = 0;
         jest.clearAllMocks();
         setPhone(true);
-        jest.mocked(getReports).mockResolvedValue([] as any);
-        jest.mocked(getUser).mockResolvedValue({ id: 1, userName: "admin" });
         jest.mocked(compressReceiptImage).mockResolvedValue(compressed);
     });
 
-    it("the Add button opens the chooser; manual entry opens the plain editor", async () => {
-        render(<PurchasePopup open onClose={jest.fn()} adminId={1} branch={branch} />);
-        fireEvent.click(await screen.findByTestId("add-purchase"));
+    it("Add invoice opens the chooser; manual entry adds a plain invoice", async () => {
+        render(<Host />);
+        fireEvent.click(await screen.findByTestId("add-invoice"));
         fireEvent.click(await screen.findByTestId("chooser-manual"));
         expect(await screen.findByTestId("editor")).toBeTruthy();
         expect(lastEditor().prefill).toBeUndefined();

@@ -1,5 +1,6 @@
 import { jest } from "@jest/globals";
-import type { AdminBaseInfo, AvailabilityChange, BaseAppInfoResponse, Order, CreateOrderRequest, GetHistoryParams, GetHistoryResponse } from "../../../domains/order/types";
+import type { ShiftEventResponse } from "../../types/EventTypes";
+import type { ShiftEventPayload, AdminBaseInfo, AvailabilityChange, BaseAppInfoResponse, Order, CreateOrderRequest, GetHistoryParams, GetHistoryResponse } from "../../../domains/order/types";
 import type { DoughInventoryAmounts } from "../../../domains/management/dough/types";
 import type { OrderStatusData } from "../../../domains/order-status/types";
 import type { StatsCompareRange, StatsResponse } from "../../../domains/management/statistics/types";
@@ -10,6 +11,8 @@ import type { BenefitPaySession, BpgCheckoutResult, BpgPaymentResult, BpgRetryRe
 // Exports only the functions used by hook tests.
 
 export const getBaseAdminInfo = jest.fn<Promise<AdminBaseInfo | undefined>, [string]>();
+
+export const sendShiftEvent = jest.fn<Promise<ShiftEventResponse | undefined>, [ShiftEventPayload]>();
 
 export const getOrderStatus = jest.fn<
     Promise<OrderStatusData | { error: true; message: string }>,

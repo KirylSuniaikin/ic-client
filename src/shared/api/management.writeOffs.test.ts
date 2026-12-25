@@ -7,7 +7,7 @@ import type {
 jest.mock("./client");
 
 import { authFetch, PreResponseNetworkError } from "./client";
-import { createWriteOff, deleteWriteOff, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
+import { createWriteOffReport, deleteWriteOffReport, createWriteOff, deleteWriteOff, fetchMyWriteOffSummary, fetchWriteOffMonths, fetchWriteOffPicker, fetchWriteOffReportEntries } from "./management";
 
 const mockAuthFetch = jest.mocked(authFetch);
 
@@ -141,6 +141,39 @@ describe("fetchWriteOffReportEntries", () => {
     });
 });
 
+describe("spoilage reports by id", () => {
+    it("reads a report by its id alone, without month or branch", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 200));
+
+        await fetchWriteOffReportEntries(BRANCH, 12, { page: 0, size: 30, sort: null, inputers: [], reasons: [], item: "" });
+
+        expect(mockAuthFetch.mock.calls[0][0]).toBe("http://test-api.com/api/write-offs/report/entries?reportId=12&page=0&size=30");
+    });
+
+    it("DELETEs a report by id and passes the server's refusal on", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await deleteWriteOffReport(12);
+        expect(mockAuthFetch.mock.calls[0][0]).toBe("http://test-api.com/api/write-offs/reports/12");
+        expect(mockAuthFetch.mock.calls[0][1]?.method).toBe("DELETE");
+
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "nope" }, 409));
+        await expect(deleteWriteOffReport(12)).rejects.toThrow();
+    });
+
+    it("POSTs a new report for the branch, never retried", async () => {
+        const card = { reportId: 12, month: "2026-12", title: "dec-26-bh (2)", totalCost: null, entryCount: null };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(card, 200));
+
+        await expect(createWriteOffReport(BRANCH)).resolves.toEqual(card);
+
+        const [url, init, retry] = mockAuthFetch.mock.calls[0];
+        expect(url).toBe("http://test-api.com/api/write-offs/reports");
+        expect(init?.method).toBe("POST");
+        expect(JSON.parse(String(init?.body))).toEqual({ branchId: BRANCH });
+        expect(retry).toBeUndefined();
+    });
+});
+
 describe("createWriteOff", () => {
     it("POSTs exactly the request body and returns the created entry", async () => {
         mockAuthFetch.mockResolvedValueOnce(jsonResponse(makeEntry(), 200));
@@ -211,5 +244,25 @@ describe("deleteWriteOff", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
 
         await expect(deleteWriteOff(12)).rejects.toThrow("it no longer exists — reload the page");
+    });
+});
+
+describe("fetchMyWriteOffSummary", () => {
+    it("GETs the caller's own summary and returns the JSON", async () => {
+        const body = { month: "2026-12", entryCount: 7, totalCost: 4.35, uncostedLines: 0 };
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(body, 200));
+
+        const result = await fetchMyWriteOffSummary();
+
+        const [url, init] = mockAuthFetch.mock.calls[0];
+        expect(url).toBe("http://test-api.com/api/write-offs/me/summary");
+        expect(init?.method).toBe("GET");
+        expect(result).toEqual(body);
+    });
+
+    it("throws HTTP 403 on failure", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({}, 403));
+
+        await expect(fetchMyWriteOffSummary()).rejects.toThrow("HTTP 403");
     });
 });

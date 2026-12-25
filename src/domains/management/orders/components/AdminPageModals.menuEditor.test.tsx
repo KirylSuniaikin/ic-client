@@ -72,7 +72,7 @@ describe("AdminPageModals Menu screen by role", () => {
     });
 
     // A stale open flag after the role changed underneath it must still mount nothing.
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER, null])("mounts nothing for role %s with a stale open flag", role => {
+    it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("mounts nothing for role %s with a stale open flag", role => {
         renderModals(role, true);
 
         expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();

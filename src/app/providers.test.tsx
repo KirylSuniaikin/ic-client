@@ -1,9 +1,31 @@
-import { describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { render, screen, act } from "@testing-library/react";
 import { Box } from "@mui/material";
 import i18n from "../shared/i18n";
 import { AppProviders } from "./providers";
+import type { AppVersionStatusResponse } from "../shared/api/appVersion";
+
+let mockInShell = false;
+const mockFetchStatus = jest.fn<Promise<AppVersionStatusResponse>, []>();
+
+jest.mock("../shared/platform/kitchenShell", () => ({
+    isKitchenShell: () => mockInShell,
+}));
+jest.mock("../shared/api/appVersion", () => ({
+    fetchAppVersionStatus: () => mockFetchStatus(),
+}));
+
+beforeEach(() => {
+    mockInShell = false;
+    mockFetchStatus.mockReset();
+    mockFetchStatus.mockResolvedValue({
+        status: "OK",
+        latestVersion: null,
+        minSupportedVersion: null,
+        storeUrl: null,
+    });
+});
 
 describe("AppProviders", () => {
     describe("children rendering", () => {
@@ -42,6 +64,35 @@ describe("AppProviders", () => {
 
             expect(screen.getByText("sibling-a")).toBeTruthy();
             expect(screen.getByText("sibling-b")).toBeTruthy();
+        });
+    });
+
+    describe("kitchen shell gates", () => {
+        it("renders children and never checks the app version on web", async () => {
+            await act(async () => {
+                render(
+                    <AppProviders>
+                        <div>web-child</div>
+                    </AppProviders>
+                );
+            });
+
+            expect(screen.getByText("web-child")).toBeTruthy();
+            expect(mockFetchStatus).not.toHaveBeenCalled();
+        });
+
+        it("mounts the gates in the Kitchen shell and still renders children", async () => {
+            mockInShell = true;
+            await act(async () => {
+                render(
+                    <AppProviders>
+                        <div>shell-child</div>
+                    </AppProviders>
+                );
+            });
+
+            expect(mockFetchStatus).toHaveBeenCalledTimes(1);
+            expect(screen.getByText("shell-child")).toBeTruthy();
         });
     });
 

@@ -36,55 +36,111 @@ describe("buildAdminNavSections", () => {
         expect(sections.map(s => s.title)).toEqual(["Operations", "Money", "Management"]);
     });
 
-    it("gives a MANAGER the full manager item set, minus Logout (pinned separately)", () => {
-        const sections = buildAdminNavSections(StaffRoles.MANAGER, makeHandlers());
+    const MANAGER_ROWS = [
+        "Shifts", "Order History", "Statistics", "Config",
+        "Inventory", "Purchase", "Cash Register", "Blacklist",
+        "Account Manager", "Delivery", "Spoilage",
+    ];
 
-        expect(labelsOf(sections).sort()).toEqual(
-            [
-                "New Order", "Shifts", "Order History", "Statistics", "Config",
-                "Inventory", "Purchase", "Cash Register", "Accounting", "Blacklist",
-                "Account Manager", "Task Board", "Menu",
-                // The dispatcher board (DELIVERY_SPEC.md §4), manager-and-up like Account
-                // Manager and behind the same class of backend gate.
-                "Delivery",
-                "Spoilage",
-            ].sort()
-        );
-        expect(labelsOf(sections)).not.toContain("Logout");
+    // The §6 matrix, one row per role, on the order desk. Spoilage (main's feature) is offered to
+    // COOK and the manager-level set only.
+    it.each([
+        [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config", "Inventory"]],
+        [StaffRoles.COOK, ["Shifts", "Spoilage"]],
+        [StaffRoles.MANAGER, [...MANAGER_ROWS, "Menu"]],
+        [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board", "Menu"]],
+        [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board", "Menu", "Channels"]],
+        [StaffRoles.REVIEWER, ["Order History"]],
+    ])("shows role %s exactly its matrix row set", (role, expected) => {
+        const labels = labelsOf(buildAdminNavSections(role, makeHandlers(), "orders"));
+
+        expect([...labels].sort()).toEqual([...expected].sort());
+        expect(labels).not.toContain("Logout");
     });
 
-    // The board is the one item a null role does NOT inherit from the manager default: it is
-    // gated on isManagerRole, which is also what AdminHomePage uses to decide whether the board
-    // renders at all -- a row that switched to a surface that never appears would be a dead end.
-    // Write-offs is the other: the backend 403s a null role on /api/write-offs/**, so the row
-    // could only ever fail (task-spec I2).
-    it("gives a null role the same set as MANAGER, minus the board toggle and Spoilage", () => {
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.COOK, StaffRoles.WORKSTATION])(
+        "shows no Accounting row to role %s",
+        role => {
+            expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Accounting");
+        }
+    );
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER])(
+        "shows no New Order row to role %s",
+        role => {
+            expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("New Order");
+        }
+    );
+
+    it("offers Order Board on the task board to SUPER_MANAGER and OWNER but not to MANAGER", () => {
+        const onBoard = (role: StaffRoles): string[] =>
+            labelsOf(buildAdminNavSections(role, makeHandlers(), "board"));
+
+        expect(onBoard(StaffRoles.SUPER_MANAGER)).toContain("Order Board");
+        expect(onBoard(StaffRoles.OWNER)).toContain("Order Board");
+        expect(onBoard(StaffRoles.MANAGER)).not.toContain("Order Board");
+    });
+
+    // The backend 403s a null role on /api/write-offs/**, so the row could only ever fail
+    // (task-spec I2).
+    it("gives a null role the same set as MANAGER, minus Spoilage", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
         expect(labelsOf(sections).sort()).toEqual(
-            managerLabels.filter(l => l !== "Task Board" && l !== "Spoilage" && l !== "Menu").sort()
+            managerLabels.filter(l => l !== "Spoilage" && l !== "Menu").sort()
         );
     });
 
-    it("gives a COOK the cook base items plus Spoilage", () => {
+    it("gives a COOK only Shifts and Spoilage", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Spoilage"].sort()
-        );
+        expect(labelsOf(sections).sort()).toEqual(["Shifts", "Spoilage"]);
     });
 
-    it("gives a SUPERVISOR the cook base items plus Cash Register and Spoilage", () => {
-        const sections = buildAdminNavSections(StaffRoles.SUPERVISOR, makeHandlers());
+    it("gives a WORKSTATION exactly New Order, Order History, Config and Inventory, and no Shifts", () => {
+        const sections = buildAdminNavSections(StaffRoles.WORKSTATION, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(
-            ["New Order", "Shifts", "Order History", "Config", "Statistics", "Cash Register", "Spoilage"].sort()
-        );
+        expect(labelsOf(sections).sort()).toEqual(["Config", "Inventory", "New Order", "Order History"]);
+        expect(labelsOf(sections)).not.toContain("Shifts");
+    });
+
+    it("opens the inventory screen from a WORKSTATION's Inventory row", () => {
+        const handlers = makeHandlers();
+        const inventory = buildAdminNavSections(StaffRoles.WORKSTATION, handlers)
+            .flatMap(s => s.items)
+            .find(item => item.label === "Inventory");
+
+        inventory?.onClick();
+
+        expect(handlers.onManagementPageOpen).toHaveBeenCalledTimes(1);
+    });
+
+    describe("partial handlers", () => {
+        it("omits a row whose handler is not supplied", () => {
+            const {onShiftManagementPageOpen: _omitted, ...rest} = makeHandlers();
+
+            expect(labelsOf(buildAdminNavSections(StaffRoles.COOK, rest))).not.toContain("Shifts");
+        });
+
+        it("builds only the rows whose handlers are supplied", () => {
+            const onOpenHistory = jest.fn();
+            const sections = buildAdminNavSections(StaffRoles.WORKSTATION, {logout: jest.fn(), onOpenHistory});
+
+            expect(labelsOf(sections)).toEqual(["Order History"]);
+            sections.flatMap(s => s.items)[0].onClick();
+            expect(onOpenHistory).toHaveBeenCalledTimes(1);
+        });
+
+        it("omits the surface toggle when onSwitchSurface is not supplied", () => {
+            const sections = buildAdminNavSections(StaffRoles.OWNER, {logout: jest.fn()});
+
+            expect(labelsOf(sections)).toEqual([]);
+        });
     });
 
     // Kitchen staff log write-offs (DECISIONS Q1: COOK and above), next to Inventory.
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+    it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
         "puts Spoilage in Management directly after Inventory for role %s and wires onWriteOffsOpen",
         role => {
             const handlers = makeHandlers();
@@ -93,7 +149,7 @@ describe("buildAdminNavSections", () => {
             const index = labels.indexOf("Spoilage");
 
             expect(index).toBeGreaterThanOrEqual(0);
-            // COOK and SUPERVISOR do not see Inventory, so there Write-offs leads the section.
+            // A COOK does not see Inventory, so there Spoilage leads the section.
             expect(index).toBe(labels.includes("Inventory") ? labels.indexOf("Inventory") + 1 : 0);
             management?.items[index].onClick();
 
@@ -101,11 +157,11 @@ describe("buildAdminNavSections", () => {
         }
     );
 
-    it.each([StaffRoles.REVIEWER, null])("hides Spoilage from role %s", role => {
+    it.each([StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("hides Spoilage from role %s", role => {
         expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Spoilage");
     });
 
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+    it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
         "shows Shifts to role %s and wires onShiftManagementPageOpen",
         role => {
             const handlers = makeHandlers();
@@ -157,7 +213,7 @@ describe("buildAdminNavSections", () => {
         expect(handlers.onAccountManagerOpen).toHaveBeenCalledTimes(1);
     });
 
-    it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
+    it.each([StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
         "hides Account Manager from role %s",
         role => {
             const sections = buildAdminNavSections(role, makeHandlers());
@@ -188,7 +244,7 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onAggregatorsOpen).toHaveBeenCalledTimes(1);
         });
 
-        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
             "hides Channels from role %s",
             role => {
                 expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Channels");
@@ -203,7 +259,8 @@ describe("buildAdminNavSections", () => {
             const owner = labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()));
             const superManager = labelsOf(buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers()));
 
-            expect(owner.filter(label => label !== "Channels").sort()).toEqual(superManager.sort());
+            // Accounting is the OWNER's other extra row on this branch.
+            expect(owner.filter(label => label !== "Channels" && label !== "Accounting").sort()).toEqual(superManager.sort());
         });
     });
 
@@ -240,7 +297,7 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onMenuEditorOpen).toHaveBeenCalledTimes(1);
         });
 
-        it.each([StaffRoles.SUPERVISOR, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
             "hides Menu from role %s",
             role => {
                 expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Menu");
@@ -251,7 +308,7 @@ describe("buildAdminNavSections", () => {
     // One row, not two: whichever surface you are NOT on is the one worth offering.
     describe("order desk / task board toggle", () => {
         it("offers Task Board while the order desk is showing", () => {
-            const sections = buildAdminNavSections(StaffRoles.MANAGER, makeHandlers(), "orders");
+            const sections = buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers(), "orders");
             const operations = sections.find(s => s.title === "Operations");
 
             expect(operations?.items.map(i => i.label)).toContain("Task Board");
@@ -259,7 +316,7 @@ describe("buildAdminNavSections", () => {
         });
 
         it("offers Order Board while the task board is showing", () => {
-            const sections = buildAdminNavSections(StaffRoles.MANAGER, makeHandlers(), "board");
+            const sections = buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers(), "board");
             const operations = sections.find(s => s.title === "Operations");
 
             expect(operations?.items.map(i => i.label)).toContain("Order Board");
@@ -283,7 +340,7 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onSwitchSurface).toHaveBeenCalledTimes(2);
         });
 
-        it.each([StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER])(
+        it.each([StaffRoles.MANAGER, StaffRoles.COOK, StaffRoles.WORKSTATION, StaffRoles.REVIEWER])(
             "offers no board toggle to role %s, in either direction",
             role => {
                 for (const tab of ["orders", "board"] as const) {

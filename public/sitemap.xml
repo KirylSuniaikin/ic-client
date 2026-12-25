@@ -15,4 +15,10 @@
   <url>
     <loc>https://ic-pizza.com/privacy/delivery/delete-data</loc>
   </url>
+  <url>
+    <loc>https://ic-pizza.com/privacy/staff</loc>
+  </url>
+  <url>
+    <loc>https://ic-pizza.com/privacy/staff/delete-data</loc>
+  </url>
 </urlset>

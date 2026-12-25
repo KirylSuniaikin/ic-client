@@ -73,30 +73,53 @@ export type UpdateStaffDetailsRequest = {
 // Frontend-only presentation filter mirroring the backend's hiring hierarchy (task-spec.md Task
 // 2c) — the backend is the actual enforcement boundary, this only narrows the role picker.
 export const HIRING_HIERARCHY: Record<StaffRoles, StaffRoles[]> = {
-    [StaffRoles.MANAGER]: [StaffRoles.COOK, StaffRoles.SUPERVISOR, StaffRoles.REVIEWER],
+    [StaffRoles.MANAGER]: [StaffRoles.COOK, StaffRoles.REVIEWER, StaffRoles.WORKSTATION],
     [StaffRoles.SUPER_MANAGER]: [
         StaffRoles.COOK,
-        StaffRoles.SUPERVISOR,
         StaffRoles.REVIEWER,
         StaffRoles.MANAGER,
+        StaffRoles.WORKSTATION,
     ],
     [StaffRoles.OWNER]: [
         StaffRoles.COOK,
-        StaffRoles.SUPERVISOR,
         StaffRoles.REVIEWER,
         StaffRoles.MANAGER,
         StaffRoles.SUPER_MANAGER,
         StaffRoles.OWNER,
+        StaffRoles.WORKSTATION,
     ],
     [StaffRoles.COOK]: [],
-    [StaffRoles.SUPERVISOR]: [],
     [StaffRoles.REVIEWER]: [],
+    [StaffRoles.WORKSTATION]: [],
 };
 
+// Feeds the role pickers, so it never offers WORKSTATION: a workstation is created through its own
+// endpoint (username generated server-side), never through the hire or role-change forms.
 export function getHireableRoles(role: StaffRoles | null): StaffRoles[] {
     if (role === null) return [];
-    return HIRING_HIERARCHY[role] ?? [];
+    return (HIRING_HIERARCHY[role] ?? []).filter(r => r !== StaffRoles.WORKSTATION);
 }
+
+// POST /api/staff/workstations. branchId is honoured for SUPER_MANAGER and OWNER only; a
+// MANAGER's own branch is used regardless. No password: the server generates the login code and
+// rejects any password sent with this request.
+export type CreateWorkstationRequest = {
+    branchId?: string | null;
+};
+
+// A workstation has no person behind it, so name and rate are always null (task-spec §5.3).
+// loginCode is the 6-digit code the tablet signs in with -- returned this once, never again.
+export type CreatedWorkstationTO = Omit<HiredStaffTO, 'fullName' | 'pricePerHour'> & {
+    fullName: null;
+    pricePerHour: null;
+    loginCode: string;
+};
+
+// PUT /api/staff/{id}/password on a WORKSTATION (sent with no body): the server generates a new
+// 6-digit code and this is the only response that ever carries it.
+export type WorkstationLoginCodeTO = {
+    loginCode: string;
+};
 
 // PUT /api/staff/{id}/password. The plaintext is generated here and travels once, to be hashed;
 // the endpoint answers 204, so nothing comes back.
@@ -122,7 +145,8 @@ export function canAdministerStaff(
     target: StaffAdminTO,
 ): boolean {
     if (callerId !== null && target.id === callerId) return false;
-    return getHireableRoles(callerRole).includes(target.role);
+    if (callerRole === null) return false;
+    return (HIRING_HIERARCHY[callerRole] ?? []).includes(target.role);
 }
 
 // PATCH /api/staff/{id}/branch. Required, never null: every staff member belongs to a branch.

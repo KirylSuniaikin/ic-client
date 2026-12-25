@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logger } from "../../../../shared/utils/logger";
 import { fetchWriteOffReportEntries } from "../../../../shared/api/management";
-import type { WriteOffEntriesQuery, WriteOffReportEntriesTO, WriteOffTO } from "../types";
+import type { WriteOffEntriesQuery, WriteOffReportEntriesTO, WriteOffReportRef, WriteOffTO } from "../types";
 import type { WriteOffFilters, WriteOffSort } from "../writeOffReportRows";
 
 /**
@@ -51,13 +51,12 @@ function entriesError(reason: unknown): string {
 }
 
 /**
- * One month's spoilage entries for a branch, a page at a time, filtered and sorted by the server.
- * Any change of month, branch, filter or sort starts again from the first page; the item text is
+ * One spoilage report's entries, a page at a time, filtered and sorted by the server. Any change of report, branch, filter or sort starts again from the first page; the item text is
  * debounced (clearing it is not). Only the latest request may land: a slow response for an old
- * query, or an old page of it, is dropped. `yearMonth` null means no report is open.
+ * query, or an old page of it, is dropped. `reportRef` null means no report is open.
  */
 export function useWriteOffReportEntries(
-    yearMonth: string | null, branchId: string, filters: WriteOffFilters, sort: WriteOffSort | null,
+    reportRef: WriteOffReportRef | null, branchId: string, filters: WriteOffFilters, sort: WriteOffSort | null,
 ): UseWriteOffReportEntriesResult {
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
@@ -94,14 +93,14 @@ export function useWriteOffReportEntries(
         const size = reloadSizeRef.current;
         reloadSizeRef.current = WRITE_OFF_PAGE_SIZE;
 
-        const scope = yearMonth === null ? null : `${branchId}|${yearMonth}`;
+        const scope = reportRef === null ? null : `${branchId}|${reportRef}`;
         if (scope !== scopeRef.current) {
-            // Another month or branch: its rows must not show under this one's title.
+            // Another report or branch: its rows must not show under this one's title.
             scopeRef.current = scope;
             setLoaded(null);
             setError(null);
         }
-        if (yearMonth === null) {
+        if (reportRef === null) {
             setLoading(false);
             return;
         }
@@ -109,7 +108,7 @@ export function useWriteOffReportEntries(
         setLoading(true);
         void (async (): Promise<void> => {
             try {
-                const next = await fetchWriteOffReportEntries(branchId, yearMonth, { ...query, page: 0, size });
+                const next = await fetchWriteOffReportEntries(branchId, reportRef, { ...query, page: 0, size });
                 if (token !== requestTokenRef.current) return;
                 setLoaded({ report: next, entries: next.entries, entryCosts: next.entryCosts, nextPage: size / WRITE_OFF_PAGE_SIZE });
                 setError(null);
@@ -121,18 +120,18 @@ export function useWriteOffReportEntries(
                 if (token === requestTokenRef.current) setLoading(false);
             }
         })();
-    }, [yearMonth, branchId, query, reloadKey]);
+    }, [reportRef, branchId, query, reloadKey]);
 
     const loadMore = useCallback((): void => {
         const current = loadedRef.current;
-        if (yearMonth === null || current === null || !current.report.hasMore || loading || loadingMoreRef.current) return;
+        if (reportRef === null || current === null || !current.report.hasMore || loading || loadingMoreRef.current) return;
         const token = requestTokenRef.current;
         loadingMoreRef.current = true;
         setLoadingMore(true);
         void (async (): Promise<void> => {
             try {
                 const next = await fetchWriteOffReportEntries(
-                    branchId, yearMonth, { ...query, page: current.nextPage, size: WRITE_OFF_PAGE_SIZE });
+                    branchId, reportRef, { ...query, page: current.nextPage, size: WRITE_OFF_PAGE_SIZE });
                 if (token !== requestTokenRef.current) return;
                 setLoaded(prev => {
                     if (prev === null) return prev;
@@ -156,7 +155,7 @@ export function useWriteOffReportEntries(
                 }
             }
         })();
-    }, [yearMonth, branchId, query, loading]);
+    }, [reportRef, branchId, query, loading]);
 
     const reload = useCallback((): void => {
         const count = loadedRef.current?.entries.length ?? 0;

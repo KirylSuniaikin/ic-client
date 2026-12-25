@@ -1,5 +1,26 @@
 import { describe, it, expect } from "@jest/globals";
-import { ZONE_STYLE } from "./zone";
+import { amber } from "@mui/material/colors";
+import { ZONE_BANDS, ZONE_STYLE, zoneTextColor } from "./zone";
+
+describe("ZONE_BANDS", () => {
+    it("lists the four bands best to worst with their ranges", () => {
+        expect(ZONE_BANDS).toEqual([
+            { zone: "GREEN", range: "85+" },
+            { zone: "YELLOW", range: "65-84" },
+            { zone: "ORANGE", range: "41-64" },
+            { zone: "RED", range: "Below 41" },
+        ]);
+    });
+});
+
+describe("zoneTextColor", () => {
+    it("uses the zone background, except amber 800 for yellow", () => {
+        expect(zoneTextColor("GREEN")).toBe(ZONE_STYLE.GREEN.bg);
+        expect(zoneTextColor("YELLOW")).toBe(amber[800]);
+        expect(zoneTextColor("ORANGE")).toBe(ZONE_STYLE.ORANGE.bg);
+        expect(zoneTextColor("RED")).toBe(ZONE_STYLE.RED.bg);
+    });
+});
 
 describe("ZONE_STYLE", () => {
     it("labels the four zones", () => {

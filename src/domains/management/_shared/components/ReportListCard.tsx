@@ -59,7 +59,16 @@ export function ReportListCard({ name, title, subheader, actions, onOpen, testId
                 }
                 sx={{
                     alignItems: "center",
+                    // Every card in a list is the same height: each title and subheader line stays on
+                    // one line and ends in "..." when too long, so a long name or a badge cannot wrap
+                    // one card taller than its neighbours.
+                    minHeight: 88,
                     "& .MuiCardHeader-content": { minWidth: 0 },
+                    "& .MuiCardHeader-content .MuiTypography-root": {
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                    },
                     "& .MuiCardHeader-action": { alignSelf: "center", m: 0 },
                 }}
             />

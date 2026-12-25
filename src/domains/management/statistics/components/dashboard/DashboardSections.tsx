@@ -1,9 +1,15 @@
 import React from "react";
 import {Box, Grid, Table, TableBody, TableCell, TableHead, TableRow, Typography} from "@mui/material";
-import {CHANNEL_KEYS, CHANNEL_LABELS, CHANNEL_SWATCHES} from "../../../_shared/channelColors";
+import {CHANNEL_LABELS, CHANNEL_SWATCHES} from "../../../_shared/channelColors";
 import {formatBd} from "../business/businessFormat";
 import {formatPrepTime} from "../performance/statsFormat";
-import {averagePerOrder, buildNoCourierGrid, formatShare} from "../../utils/dashboardMath";
+import {
+    averagePerOrder,
+    buildNoCourierGrid,
+    channelReading,
+    formatShare,
+    visibleChannelKeys,
+} from "../../utils/dashboardMath";
 import {heatmapColor} from "../../utils/deliveryHourGrid";
 import type {DashboardMetrics, DeliveryAvailabilityStats} from "../../types";
 import {ChannelSwatch} from "./ChannelMixBar";
@@ -39,7 +45,7 @@ export function HeadlineTiles({total, previous, noCourier}: {
         {
             key: "revenue", label: "Revenue · all channels", current: total.revenue, previous: previous.revenue,
             format: formatMoney, unit: "percent", nullReason: "",
-            info: "Pick up, Delivery, Talabat and Keeta together. Delivery is included, so this is higher "
+            info: "Pick up, Delivery, Talabat, Keeta and any Jahez orders together. Delivery is included, so this is higher "
                 + "than the old platform totals, which left it out.",
         },
         {
@@ -79,14 +85,16 @@ export function HeadlineTiles({total, previous, noCourier}: {
 
 /** One card per sales channel: revenue, orders and average, and the change in revenue. */
 export function ChannelCards({total, previous}: {total: DashboardMetrics; previous: DashboardMetrics}): JSX.Element {
+    // Either period: a channel that stopped still explains part of the change in the totals.
+    const keys = visibleChannelKeys([total.channels, previous.channels]);
     return (
         <Grid container spacing={1.5}>
-            {CHANNEL_KEYS.map(key => {
-                const current = total.channels[key];
-                const before = previous.channels[key];
+            {keys.map(key => {
+                const current = channelReading(total.channels, key);
+                const before = channelReading(previous.channels, key);
                 const average = averagePerOrder(current.revenue, current.orders);
                 return (
-                    <Grid key={key} size={{xs: 12, sm: 6, md: 3}}>
+                    <Grid key={key} size={{xs: 12, sm: 6, md: 12 / keys.length}}>
                         <Box
                             data-testid={`channel-card-${key}`}
                             sx={{

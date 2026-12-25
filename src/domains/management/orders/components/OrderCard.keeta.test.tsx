@@ -396,7 +396,7 @@ describe("OrderCard — cancelling an Open-API card through the trash", () => {
         expect(onDeleteClick).not.toHaveBeenCalled();
     });
 
-    it.each([[StaffRoles.COOK], [StaffRoles.SUPERVISOR], [StaffRoles.REVIEWER], [null]])(
+    it.each([[StaffRoles.COOK], [StaffRoles.WORKSTATION], [StaffRoles.REVIEWER], [null]])(
         "tells a %s that only a manager can cancel, with no sheet, no call and no delete",
         role => {
             mockUseAuth.mockReturnValue(authValue(role));

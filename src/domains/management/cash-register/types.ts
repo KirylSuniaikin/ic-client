@@ -17,6 +17,12 @@ export enum CashUpdateType{
     CLOSE_SHIFT_CASH_CHECK = 'CLOSE_SHIFT_CASH_CHECK'
 }
 
+export type SubmitterTO = {
+    id: number;
+    username: string;
+    fullName: string | null;
+}
+
 export interface CashRegisterEventTO {
     id: string;
     notes: string;
@@ -24,6 +30,7 @@ export interface CashRegisterEventTO {
     amount: number;
     type: CashUpdateType;
     date: string;
+    submittedBy?: SubmitterTO | null;
 }
 
 export type GetBranchEventsParams = {

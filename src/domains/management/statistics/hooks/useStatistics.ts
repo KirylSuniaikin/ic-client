@@ -63,7 +63,7 @@ type UseStatistics = {
  * @param canSeePerformance whether to also load the manager-only figures: the get_statistics
  *        payload (revenue, customers, sells by hour) and the delivery figures — availability, and
  *        the delivered-by-hour heatmap behind the Delivery tab. False for roles that can open this
- *        screen but not the Performance or Delivery tabs (COOK, SUPERVISOR): both
+ *        screen but not the Performance or Delivery tabs (COOK): both
  *        {@code /api/get_statistics} and {@code /api/management/delivery/**} are MANAGER-and-up,
  *        so fetching them would be a guaranteed 403 on every open for cards they cannot see.
  */

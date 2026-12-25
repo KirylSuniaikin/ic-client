@@ -20,10 +20,8 @@ import {
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import TelegramIcon from "@mui/icons-material/Telegram";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-// First `Capacitor` import anywhere in src/ — used only to hide the salary-slip download on the
-// Android WebView build, where a <a download> on a blob: URL is a silent no-op (no
-// DownloadListener on the host Activity) rather than a visible failure.
-import {Capacitor} from "@capacitor/core";
+import {isCrewShell} from "../../../../shared/platform/crewShell";
+import {canSaveFiles, openFileInCrewShell} from "../../../../shared/platform/saveFile";
 import dayjs from "dayjs";
 import {downloadReportExport, downloadSalarySlip, getMonthlyShiftReport, getSalarySlipPreview, resendSalarySlip, resendSalarySlips} from "../../../../shared/api/management";
 import type {SalarySlipResendResult} from "../../../../shared/api/management";
@@ -95,7 +93,7 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
     // meaningless even before the 403 -- and on the Android WebView build (Capacitor) a blob
     // download silently does nothing, so the action is hidden there too rather than appearing
     // to work.
-    const showSlipColumn = role === StaffRoles.OWNER && !Capacitor.isNativePlatform();
+    const showSlipColumn = role === StaffRoles.OWNER && canSaveFiles();
     // Resend only asks the backend to deliver to the employee's own Telegram -- no blob download,
     // so it also works on the native build, and managers may use it (the backend pins them to
     // their own branch).
@@ -147,6 +145,11 @@ export function StaffSummaryContent({branchId, role}: Props): JSX.Element {
         setDownloadingStaffId(staffId);
         try {
             const {blob, filename} = await downloadSalarySlip(staffId, yearMonth, form);
+            if (isCrewShell()) {
+                await openFileInCrewShell(blob, filename);
+                handleCloseSlip();
+                return;
+            }
             const objectUrl = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = objectUrl;

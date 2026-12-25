@@ -11,7 +11,6 @@ import { AccountingReportPopup } from "./AccountingReportPopup";
 import {
     Alert,
     Box,
-    Button,
     CircularProgress,
     Container,
     Dialog,
@@ -23,6 +22,10 @@ import type { StaffRoles } from "../../../auth/types";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { useIncrementalList } from "../../../../shared/hooks/useIncrementalList";
 import { InfiniteScrollSentinel } from "../../../../shared/components/InfiniteScrollSentinel";
+import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
+import { ConfirmNewReportSheet } from "../../_shared/components/ConfirmNewReportSheet";
+import { useNewReportGuard } from "../../_shared/hooks/useNewReportGuard";
+import { currentReportMonth, isReportOfMonth } from "../../_shared/utils/reportMonth";
 
 type Props = {
     open: boolean;
@@ -69,6 +72,17 @@ export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.
         setAccountingPopup({ open: true, mode: "new" });
     }
 
+    const reportMonth = currentReportMonth();
+    const newReportGuard = useNewReportGuard({
+        reports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "accounting",
+        onCreate: handleCreateClick,
+    });
+
     function handleEditClick(id: number): void {
         setAccountingPopup({ open: true, mode: "edit", reportId: id });
     }
@@ -104,18 +118,10 @@ export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.
                 <ManagementTopBar
                     title="Accounting"
                     onBack={onClose}
-                    actions={
-                        <Button
-                            variant="contained"
-                            onClick={handleCreateClick}
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: "#E44B4C", "&:hover": { bgcolor: "#c93d3e" } }}
-                        >
-                            New Report
-                        </Button>
-                    }
+                    actions={<AddButton ariaLabel="Add report" testId="add-accounting-report" onClick={newReportGuard.requestCreate} />}
                 />
 
-                <Container maxWidth="sm" sx={{ mt: 2, pb: 3 }}>
+                <Container maxWidth="sm" sx={{ mt: 2, pb: ADD_FAB_CLEARANCE }}>
                     {loading && (
                         <Box sx={{ display: "grid", placeItems: "center", minHeight: 240 }}>
                             <CircularProgress />
@@ -161,7 +167,10 @@ export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.
                         </>
                     )}
                 </Container>
+                <AddFab ariaLabel="Add report" testId="add-accounting-report" onClick={newReportGuard.requestCreate} />
             </Dialog>
+
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
 
             {accountingPopup.open && (
                 <AccountingReportPopup

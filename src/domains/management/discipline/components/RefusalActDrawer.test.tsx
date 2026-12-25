@@ -18,7 +18,7 @@ function staff(id: number, role: StaffRoles, enabled = true): StaffAdminTO {
 const roster: StaffAdminTO[] = [
     staff(7, StaffRoles.MANAGER), // the employee
     staff(1, StaffRoles.COOK),
-    staff(2, StaffRoles.SUPERVISOR),
+    staff(2, StaffRoles.REVIEWER),
     staff(3, StaffRoles.MANAGER),
     staff(4, StaffRoles.SUPER_MANAGER),
     staff(5, StaffRoles.OWNER),
@@ -50,7 +50,7 @@ describe("RefusalActDrawer", () => {
         expect(screen.getByText("Record refusal to sign")).toBeTruthy();
     });
 
-    it("offers MANAGER/SUPER_MANAGER/OWNER as shift chief, never the employee, COOK, SUPERVISOR or disabled staff", () => {
+    it("offers MANAGER/SUPER_MANAGER/OWNER as shift chief, never the employee, COOK, REVIEWER or disabled staff", () => {
         setup(jest.fn<Promise<void>, [RefusalActRequest]>());
 
         expect(optionNames("Shift chief")).toEqual(["Person 3", "Person 4", "Person 5"]);

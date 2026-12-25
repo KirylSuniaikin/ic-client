@@ -13,13 +13,13 @@ import { ADMIN_TOPBAR_PILL_SX } from "../../_shared/components/adminStyles";
 
 const PILL_ROLES: ReadonlySet<StaffRoles> = new Set([
     StaffRoles.COOK,
-    StaffRoles.SUPERVISOR,
+    StaffRoles.WORKSTATION,
     StaffRoles.MANAGER,
     StaffRoles.SUPER_MANAGER,
     StaffRoles.OWNER,
 ]);
 
-/** COOK, SUPERVISOR, MANAGER, SUPER_MANAGER, OWNER. Not REVIEWER, not COURIER (absent from the web enum), not null. */
+/** COOK, WORKSTATION, MANAGER, SUPER_MANAGER, OWNER. Not REVIEWER, not COURIER (absent from the web enum), not null. */
 export function canSeeKeetaStorePill(role: StaffRoles | null): boolean {
     return role !== null && PILL_ROLES.has(role);
 }

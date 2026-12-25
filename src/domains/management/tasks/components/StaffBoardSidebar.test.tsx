@@ -180,6 +180,18 @@ describe("StaffBoardSidebar", () => {
         expect(onSelect).not.toHaveBeenCalled();
     });
 
+    it("changes width in one step, with no animation that would re-lay the board out on every frame", () => {
+        const { rerender } = render(<StaffBoardSidebar {...baseProps({ open: false })} />);
+        const collapsed = window.getComputedStyle(screen.getByTestId("staff-board-sidebar"));
+        expect(collapsed.width).toBe("60px");
+        expect(collapsed.transition).not.toContain("width");
+
+        rerender(<StaffBoardSidebar {...baseProps({ open: true })} />);
+        const expanded = window.getComputedStyle(screen.getByTestId("staff-board-sidebar"));
+        expect(expanded.width).toBe("232px");
+        expect(expanded.transition).not.toContain("width");
+    });
+
     it("shows a loading indicator instead of rows while loading with no owners yet", () => {
         render(<StaffBoardSidebar {...baseProps({ owners: [], loading: true })} />);
 

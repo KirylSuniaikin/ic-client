@@ -52,7 +52,7 @@ export function boardTitle(ownerLabel: string): string {
     return firstName === "" ? "Board" : `${firstName}'s Board`;
 }
 
-export default function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLabel, autoOpenCardId, onAutoOpenHandled }: TaskBoardPanelProps = {}): JSX.Element {
+function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLabel, autoOpenCardId, onAutoOpenHandled }: TaskBoardPanelProps = {}): JSX.Element {
     const board = useTaskBoard(ownerId);
 
     const openCardCount = board.cards.filter(card => card.status !== "DONE").length;
@@ -324,3 +324,8 @@ export default function TaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLa
         </>
     );
 }
+
+// Memoised because the screen around it re-renders for things the board does not show (the
+// sidebar opening and closing): without this every card on the board was rendered again on each
+// toggle, which froze a phone for the length of the tap.
+export default React.memo(TaskBoardPanel);

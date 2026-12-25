@@ -5,12 +5,17 @@ export type AuthRequest = {
 
 export type AuthResponse = {
     token: string
+    /** Personal accounts only; the website ignores it and only IC Crew stores it. */
+    refreshToken?: string
+    /** ISO instant, sent with refreshToken. */
+    accessTokenExpiresAt?: string
 }
 
 export interface MyTokenPayload {
     sub: string;
     branchId: string;
-    exp: number;
+    // Absent on a workstation token, which never expires.
+    exp?: number;
     userId: number;
     role: StaffRoles
 }
@@ -23,17 +28,18 @@ export interface AuthContextType {
     userId: number | null;
     role: StaffRoles | null;
     logout: () => void;
-    login: (token: string) => void;
+    /** refreshToken: from the login response; kept only by IC Crew. */
+    login: (token: string, refreshToken?: string) => void;
     isAuthLoading: boolean;
 }
 
 export enum StaffRoles {
     COOK = "COOK",
-    SUPERVISOR = "SUPERVISOR",
     MANAGER = "MANAGER",
     SUPER_MANAGER = "SUPER_MANAGER",
     OWNER = "OWNER",
-    REVIEWER = "REVIEWER"
+    REVIEWER = "REVIEWER",
+    WORKSTATION = "WORKSTATION"
 }
 
 export function hasCityAccess(role: StaffRoles | null): boolean {

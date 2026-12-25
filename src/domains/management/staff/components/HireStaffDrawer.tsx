@@ -14,7 +14,7 @@ import {
     Typography,
 } from "@mui/material";
 import { logger } from "../../../../shared/utils/logger";
-import { fetchAllBranches, generateTelegramConnectToken } from "../../../../shared/api/management";
+import { fetchAccessibleBranches, generateTelegramConnectToken } from "../../../../shared/api/management";
 import { useAuth } from "../../../auth/context/AuthProvider";
 import { StaffRoles, hasCityAccess } from "../../../auth/types";
 import ResponsiveSheet, { SHEET_Z_INDEX } from "../../_shared/components/ResponsiveSheet";
@@ -69,7 +69,7 @@ export default function HireStaffDrawer({ open, onClose, create, defaultBranchId
     useEffect(() => {
         if (!open || !cityAccess) return;
         let cancelled = false;
-        fetchAllBranches()
+        fetchAccessibleBranches(false)
             .then(all => { if (!cancelled) setBranches(all); })
             .catch(err => {
                 if (cancelled) return;
@@ -77,7 +77,7 @@ export default function HireStaffDrawer({ open, onClose, create, defaultBranchId
                 setFormError("Failed to load branches");
             })
             // Loaded, not "succeeded": a failed fetch has also stopped being in-flight, and the
-              // caller needs the empty-list warning either way.
+            // caller needs the empty-list warning either way.
             .finally(() => { if (!cancelled) setBranchesLoaded(true); });
         return () => { cancelled = true; };
     }, [open, cityAccess]);

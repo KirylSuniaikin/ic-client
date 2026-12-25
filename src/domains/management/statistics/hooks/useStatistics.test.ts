@@ -296,7 +296,7 @@ describe("useStatistics", () => {
         expect(result.current.deliveryHourly).toEqual([]);
     });
 
-    // COOK and SUPERVISOR can open Statistics but not the Performance tab, and
+    // COOK can open Statistics but not the Performance tab, and
     // /api/management/delivery/** is MANAGER-and-up -- fetching it for them would be a
     // guaranteed 403 on every open, for a card they cannot see.
     it("skips the delivery availability fetch entirely for a role that cannot see it", async () => {
@@ -506,7 +506,7 @@ describe("useStatistics", () => {
         expect(result.current.deliveryChainScope).toBeNull();
     });
     describe("dough usage (Consumption tab)", () => {
-        // /api/get_statistics is MANAGER-and-up; a COOK/SUPERVISOR calling it gets a 403 every
+        // /api/get_statistics is MANAGER-and-up; a COOK calling it gets a 403 every
         // time the screen opens. Their only data on this screen is the dough table.
         it("never calls get_statistics for a role that cannot see Performance, yet still loads dough usage", async () => {
             const {result} = renderHook(() => useStatistics(["branch-1", "branch-2"], false));

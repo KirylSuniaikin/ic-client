@@ -1,8 +1,6 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useCallback, useEffect, useMemo, useState} from "react";
 import {BasePurchaseResponse, PrefilledPurchase} from "../types";
-import {useReceiptCapture} from "../receiptAi/useReceiptCapture";
-import {ReceiptCaptureFlow} from "./ReceiptCaptureFlow";
 import {getReports, getUser} from "../../../../shared/api/management";
 import {IBranch, IUser} from "../../inventory/types";
 import {
@@ -25,6 +23,10 @@ import {PurchaseTablePopup} from "./PurchaseTablePopup";
 import {UnpaidInvoicesDrawer} from "./UnpaidInvoicesDrawer";
 import {useIncrementalList} from "../../../../shared/hooks/useIncrementalList";
 import {InfiniteScrollSentinel} from "../../../../shared/components/InfiniteScrollSentinel";
+import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
+import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 const BRAND = "#E44B4C";
 // MUI's warning.main (#ed6c02) at low alpha — the banner has to read as a warning without
@@ -56,16 +58,6 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
         purchaseId?: number;
         prefill?: PrefilledPurchase;
     }>({open: false, mode: "new"});
-
-    // "Add" starts the photo flow; its two exits open the one editor, prefilled or with only the photo pinned.
-    const capture = useReceiptCapture({
-        onPrefill: (prefill) => setPurchasePopup({open: true, mode: "new", prefill}),
-        onManual: (photo) => setPurchasePopup({
-            open: true,
-            mode: "new",
-            prefill: photo ? {invoices: [], photo} : undefined,
-        }),
-    });
 
     // Windows the loaded list; the outstanding banner and the report count below still read the
     // FULL list, which is exactly why this pages the view and not the request.
@@ -129,9 +121,21 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
         );
     }, [purchaseReports]);
 
+    // "Add" opens a new, empty report; invoices (by photo or by hand) are added inside it.
     function handleCreatePurchaseClick() {
         setPurchasePopup({open: true, mode: "new"});
     }
+
+    const reportMonth = currentReportMonth();
+    const newReportGuard = useNewReportGuard({
+        reports: purchaseReports,
+        loading,
+        isCurrentMonth: r => isReportOfMonth(r.title, reportMonth),
+        monthLabel: reportMonth.label,
+        getTitle: r => r.title,
+        reportTypeLabel: "purchase",
+        onCreate: handleCreatePurchaseClick,
+    });
 
     function handleEditClick(purchaseId: number) {
         setPurchasePopup({open: true, mode: "edit", purchaseId});
@@ -155,24 +159,14 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                 <ManagementTopBar
                     title="Purchase"
                     onBack={onClose}
-                    actions={
-                        <Button
-                            variant="contained"
-                            disableElevation
-                            onClick={capture.open}
-                            data-testid="add-purchase"
-                            sx={{ borderRadius: 4, textTransform: "none", fontWeight: 700, bgcolor: BRAND }}
-                        >
-                            Add
-                        </Button>
-                    }
+                    actions={<AddButton ariaLabel="Add report" testId="add-purchase" onClick={newReportGuard.requestCreate} />}
                 />
 
                 <Container
                     maxWidth="sm"
                     sx={{
                         pt: 2,
-                        pb: 4,
+                        pb: ADD_FAB_CLEARANCE,
                     }}
                 >
                     {error && (
@@ -268,7 +262,7 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                             <ReceiptLongRoundedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
                             <Typography color="text.secondary">No purchase reports yet</Typography>
                             <Button
-                                onClick={capture.open}
+                                onClick={handleCreatePurchaseClick}
                                 sx={{ textTransform: "none", fontWeight: 700, color: BRAND }}
                             >
                                 Create the first one
@@ -291,9 +285,10 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                         </>
                     )}
                 </Container>
+                <AddFab ariaLabel="Add report" testId="add-purchase" onClick={newReportGuard.requestCreate} />
             </Dialog>
 
-            <ReceiptCaptureFlow capture={capture} onManualEntry={handleCreatePurchaseClick} />
+            <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
 
             <UnpaidInvoicesDrawer
                 open={unpaidDrawerOpen}

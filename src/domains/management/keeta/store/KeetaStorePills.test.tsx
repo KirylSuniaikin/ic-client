@@ -274,7 +274,7 @@ describe("KeetaStorePills look", () => {
 describe("canSeeKeetaStorePill", () => {
     it.each([
         [StaffRoles.COOK, true],
-        [StaffRoles.SUPERVISOR, true],
+        [StaffRoles.WORKSTATION, true],
         [StaffRoles.MANAGER, true],
         [StaffRoles.SUPER_MANAGER, true],
         [StaffRoles.OWNER, true],

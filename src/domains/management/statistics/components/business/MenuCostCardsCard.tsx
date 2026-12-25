@@ -42,6 +42,15 @@ export default function MenuCostCardsCard(
     const [mode, setMode] = useState<Mode>("menu");
     const [category, setCategory] = useState<string>("");
     const [search, setSearch] = useState<string>("");
+    // Which item cards are open, keyed per tab ("menu-12", "batch-9") so a menu item and a batch
+    // recipe that share an id cannot open each other.
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+
+    const toggleCard = (key: string): void => setExpanded(prev => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key); else next.add(key);
+        return next;
+    });
 
     if (loading && data === null) {
         return <StatSkeleton lines={5}/>;
@@ -62,6 +71,8 @@ export default function MenuCostCardsCard(
 
     const renderCard = (card: MenuItemCostCard): React.JSX.Element => (
         <Accordion key={card.menuItemId} disableGutters
+                   expanded={expanded.has(`menu-${card.menuItemId}`)}
+                   onChange={() => toggleCard(`menu-${card.menuItemId}`)}
                    sx={{boxShadow: 'none', border: '1px solid #f1eae4', borderRadius: 2, mb: 1, '&:before': {display: 'none'}}}>
             <AccordionSummary expandIcon={<ExpandMoreIcon/>}>
                 <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: '100%'}}>
@@ -144,6 +155,8 @@ export default function MenuCostCardsCard(
 
         return (
             <Accordion key={c.id} disableGutters
+                       expanded={expanded.has(`batch-${c.id}`)}
+                       onChange={() => toggleCard(`batch-${c.id}`)}
                        sx={{boxShadow: 'none', border: '1px solid #f1eae4', borderRadius: 2, mb: 1, '&:before': {display: 'none'}}}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon/>}>
                     <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: '100%'}}>
@@ -204,6 +217,24 @@ export default function MenuCostCardsCard(
     const batches = components
         .filter(c => c.ingredients.length > 0)
         .filter(c => search === "" || c.name.toLowerCase().includes(search.toLowerCase()));
+
+    // "All" means the cards on screen now, after the tab, category and search filters.
+    const shownKeys = mode === "batch"
+        ? batches.map(c => `batch-${c.id}`)
+        : visible.map(c => `menu-${c.menuItemId}`);
+    const allShownOpen = shownKeys.length > 0 && shownKeys.every(k => expanded.has(k));
+    const toggleAll = (): void => setExpanded(prev => {
+        const next = new Set(prev);
+        shownKeys.forEach(k => (allShownOpen ? next.delete(k) : next.add(k)));
+        return next;
+    });
+    const pillButtonSx = {
+        textTransform: 'none',
+        borderRadius: 999,
+        borderColor: '#e0e0e0',
+        color: '#3b352c',
+        '&:hover': {borderColor: BRAND_RED, color: BRAND_RED},
+    } as const;
 
     return (
         <>
@@ -295,15 +326,18 @@ export default function MenuCostCardsCard(
                 <Button
                     variant="outlined"
                     size="small"
+                    onClick={toggleAll}
+                    disabled={shownKeys.length === 0}
+                    sx={{...pillButtonSx, ml: 'auto'}}
+                >
+                    {allShownOpen ? "Collapse all" : "Expand all"}
+                </Button>
+
+                <Button
+                    variant="outlined"
+                    size="small"
                     onClick={onSetCosts}
-                    sx={{
-                        ml: 'auto',
-                        textTransform: 'none',
-                        borderRadius: 999,
-                        borderColor: '#e0e0e0',
-                        color: '#3b352c',
-                        '&:hover': {borderColor: BRAND_RED, color: BRAND_RED},
-                    }}
+                    sx={pillButtonSx}
                 >
                     Set ingredient costs
                 </Button>

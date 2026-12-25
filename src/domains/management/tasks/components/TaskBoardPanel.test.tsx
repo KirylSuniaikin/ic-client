@@ -92,6 +92,26 @@ describe("TaskBoardPanel", () => {
         expect(() => render(<TaskBoardPanel />)).not.toThrow();
     });
 
+    it("does not render again when its parent re-renders with the same props", () => {
+        const onOpenCardCountChange = jest.fn();
+        const { rerender } = render(<TaskBoardPanel ownerId={7} ownerLabel="Avery" onOpenCardCountChange={onOpenCardCountChange} />);
+        const rendersAfterMount = mockUseTaskBoard.mock.calls.length;
+
+        rerender(<TaskBoardPanel ownerId={7} ownerLabel="Avery" onOpenCardCountChange={onOpenCardCountChange} />);
+
+        expect(mockUseTaskBoard.mock.calls.length).toBe(rendersAfterMount);
+    });
+
+    it("renders again when a prop changes", () => {
+        const { rerender } = render(<TaskBoardPanel ownerId={7} />);
+        const rendersAfterMount = mockUseTaskBoard.mock.calls.length;
+
+        rerender(<TaskBoardPanel ownerId={8} />);
+
+        expect(mockUseTaskBoard.mock.calls.length).toBeGreaterThan(rendersAfterMount);
+        expect(mockUseTaskBoard).toHaveBeenLastCalledWith(8);
+    });
+
     it("renders all 4 columns, in BACKLOG, BLOCKED, DOING, DONE order, with cards routed to the right column", () => {
         const cards = [
             makeCard({ id: 1, status: "BACKLOG" }),

@@ -150,7 +150,8 @@ export default function StaffBoardSidebar({
                 m: { xs: 1.5, sm: 2 },
                 mr: 0,
                 boxSizing: "border-box",
-                transition: "width 0.2s ease",
+                // No width transition on purpose: the board beside it is sized by what the sidebar
+                // leaves, so an animated width re-wraps and repaints every card on every frame.
             }}
         >
             <Box

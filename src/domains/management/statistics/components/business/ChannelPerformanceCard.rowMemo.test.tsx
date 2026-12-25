@@ -12,27 +12,28 @@ jest.mock("../../../../../shared/api/management");
 
 import { getBusinessStats, patchChannelOverride } from "../../../../../shared/api/management";
 
-// Counting stand-in for the real row. It is memoized exactly like the real one, so it re-renders
+// Counting stand-in for the real cell. It is memoized exactly like the real one, so it re-renders
 // only when the card hands it a prop that changed identity — which is what these tests assert.
 // Prefixed `mock*` so the hoisted jest.mock factory may close over it.
-const mockRowRenderCounts: Record<string, number> = {};
+const mockCellRenderCounts: Record<string, number> = {};
 
 jest.mock("./ChannelPerformanceRow", () => {
     const react: typeof React = require("react");
-    type MockRowProps = {
+    type MockCellProps = {
         row: ChannelRow;
+        field: ChannelField;
         onCommitCell: (row: ChannelRow, field: ChannelField, raw: string) => void;
     };
     return {
         // Only aligns the header and total figures with the cells; its value does not matter here.
         PILL_TEXT_INSET: "14px",
-        ChannelPerformanceRow: react.memo(function MockChannelPerformanceRow({ row, onCommitCell }: MockRowProps) {
-            mockRowRenderCounts[row.channelKey] = (mockRowRenderCounts[row.channelKey] ?? 0) + 1;
+        ChannelCell: react.memo(function MockChannelCell({ row, field, onCommitCell }: MockCellProps) {
+            const key = `${row.channelKey}|${field}`;
+            mockCellRenderCounts[key] = (mockCellRenderCounts[key] ?? 0) + 1;
             return react.createElement(
-                "tr",
+                "td",
                 null,
-                react.createElement("td", null, react.createElement(
-                    "button", { onClick: () => onCommitCell(row, "appFees", "12") }, `edit ${row.channelKey}`)),
+                react.createElement("button", { onClick: () => onCommitCell(row, field, "12") }, `edit ${key}`),
             );
         }),
     };
@@ -85,34 +86,35 @@ function Harness(): React.JSX.Element | null {
     );
 }
 
-describe("ChannelPerformanceCard row memoization", () => {
+describe("ChannelPerformanceCard cell memoization", () => {
     beforeEach(() => {
-        for (const key of Object.keys(mockRowRenderCounts)) delete mockRowRenderCounts[key];
+        for (const key of Object.keys(mockCellRenderCounts)) delete mockCellRenderCounts[key];
         mockGet.mockResolvedValue(report);
     });
 
-    it("re-renders only the edited row, both while it saves and when the server's month replaces the old one", async () => {
+    it("re-renders only the edited cell's channel, both while it saves and when the server's month replaces the old one", async () => {
         let answer: (month: ChannelPerformanceMonth) => void = () => undefined;
         mockPatch.mockReturnValue(new Promise<ChannelPerformanceMonth>(resolve => {
             answer = resolve;
         }));
         render(<Harness/>);
-        await screen.findByText("edit talabat");
-        expect(mockRowRenderCounts).toEqual({ talabat: 1, keeta: 1, "pick up": 1 });
+        await screen.findByText("edit talabat|appFees");
+        const others = ["keeta", "pick up"].flatMap(c => ["orders", "grossRevenue", "appFees"].map(f => `${c}|${f}`));
+        for (const key of [...others, "talabat|orders", "talabat|grossRevenue", "talabat|appFees"]) {
+            expect(mockCellRenderCounts[key]).toBe(1);
+        }
 
-        act(() => screen.getByText("edit talabat").click());
+        act(() => screen.getByText("edit talabat|appFees").click());
         await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1));
 
-        expect(mockRowRenderCounts.keeta).toBe(1);
-        expect(mockRowRenderCounts["pick up"]).toBe(1);
-        const talabatWhileSaving = mockRowRenderCounts.talabat;
-        expect(talabatWhileSaving).toBeGreaterThan(1);
+        for (const key of others) expect(mockCellRenderCounts[key]).toBe(1);
+        const whileSaving = mockCellRenderCounts["talabat|appFees"];
+        expect(whileSaving).toBeGreaterThan(1);
 
         await act(async () => answer(serverMonth([
             { ...rows[0], overrideAppFees: 12, effectiveAppFees: 12, version: 4 }, rows[1], rows[2]])));
 
-        expect(mockRowRenderCounts.talabat).toBeGreaterThan(talabatWhileSaving);
-        expect(mockRowRenderCounts.keeta).toBe(1);
-        expect(mockRowRenderCounts["pick up"]).toBe(1);
+        expect(mockCellRenderCounts["talabat|appFees"]).toBeGreaterThan(whileSaving);
+        for (const key of others) expect(mockCellRenderCounts[key]).toBe(1);
     });
 });

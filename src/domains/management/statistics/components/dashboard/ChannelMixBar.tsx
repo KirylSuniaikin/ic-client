@@ -1,7 +1,6 @@
 import React from "react";
 import {Box, Tooltip, Typography} from "@mui/material";
 import {
-    CHANNEL_KEYS,
     CHANNEL_SHORT_LABELS,
     CHANNEL_SWATCHES,
     type ChannelKey,
@@ -100,10 +99,10 @@ export function ChannelSwatch({channel, size = 12}: {channel: ChannelKey; size?:
 }
 
 /** What the bar's colours mean. The numbers inside the segments are order counts. */
-export function ChannelLegend(): JSX.Element {
+export function ChannelLegend({channels}: {channels: ReadonlyArray<ChannelKey>}): JSX.Element {
     return (
         <Box data-testid="channel-legend" sx={{display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5}}>
-            {CHANNEL_KEYS.map(key => (
+            {channels.map(key => (
                 <Box key={key} sx={{display: "inline-flex", alignItems: "center", gap: 0.5}}>
                     <ChannelSwatch channel={key}/>
                     <Typography variant="caption" sx={{color: TEXT_SECONDARY}}>{CHANNEL_SHORT_LABELS[key]}</Typography>

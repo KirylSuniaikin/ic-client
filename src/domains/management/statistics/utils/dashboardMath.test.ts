@@ -11,6 +11,7 @@ import {
     relativeChange,
     segmentLabelFits,
     sortByValue,
+    visibleChannelKeys,
     worstIndices,
 } from "./dashboardMath";
 import type {DashboardChannels, DeliveryAvailabilityStats} from "../types";
@@ -113,6 +114,28 @@ describe("channelSegments", () => {
     it("is empty when there were no orders", () => {
         const none = {...channels, pickUp: {revenue: 0, orders: 0}, talabat: {revenue: 0, orders: 0}, keeta: {revenue: 0, orders: 0}};
         expect(channelSegments(none)).toEqual([]);
+    });
+});
+
+describe("Jahez, which is only there some of the time", () => {
+    const without: DashboardChannels = {
+        pickUp: {revenue: 30, orders: 3},
+        delivery: {revenue: 0, orders: 0},
+        talabat: {revenue: 0, orders: 0},
+        keeta: {revenue: 0, orders: 0},
+    };
+    const withJahez: DashboardChannels = {...without, jahez: {revenue: 10, orders: 1}};
+
+    it("is listed only when a reading has Jahez orders", () => {
+        const regular = ["pickUp", "delivery", "talabat", "keeta"];
+        expect(visibleChannelKeys([without])).toEqual(regular);
+        expect(visibleChannelKeys([{...without, jahez: {revenue: 0, orders: 0}}])).toEqual(regular);
+        expect(visibleChannelKeys([without, withJahez])).toEqual([...regular, "jahez"]);
+    });
+
+    it("takes its share of the mix bar, and a response without the field still draws", () => {
+        expect(channelSegments(withJahez).map(s => [s.key, s.share])).toEqual([["pickUp", 0.75], ["jahez", 0.25]]);
+        expect(channelSegments(without).map(s => s.key)).toEqual(["pickUp"]);
     });
 });
 

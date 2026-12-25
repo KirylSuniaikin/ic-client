@@ -9,13 +9,21 @@ import type { UseBoardOwnersResult } from "../hooks/useBoardOwners";
 // through) can be asserted without depending on TaskBoardPanel's internals -- that
 // component already has its own dedicated TaskBoardPanel.test.tsx. Echoes ownerId
 // into a data attribute so tests can assert its value across re-renders.
-function mockTaskBoardPanel({ ownerId, onOpenCardCountChange, ownerLabel, autoOpenCardId, onAutoOpenHandled }: {
+type MockPanelProps = {
     ownerId?: number | null;
     onOpenCardCountChange?: (ownerId: number | null, openCardCount: number) => void;
     ownerLabel?: string;
     autoOpenCardId?: number;
     onAutoOpenHandled?: () => void;
-}): JSX.Element {
+};
+
+// Every props object the panel was rendered with, oldest first. The real panel is memoised, so
+// what matters to it is whether each prop keeps its identity across a screen re-render.
+const mockPanelProps: MockPanelProps[] = [];
+
+function mockTaskBoardPanel(props: MockPanelProps): JSX.Element {
+    mockPanelProps.push(props);
+    const { ownerId, onOpenCardCountChange, ownerLabel, autoOpenCardId, onAutoOpenHandled } = props;
     return (
         <div
             data-testid="task-board-panel"
@@ -99,6 +107,7 @@ function stubViewportAsMobile(matches: boolean): void {
 describe("TaskBoardScreen", () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockPanelProps.length = 0;
         mockUseBoardOwners.mockReturnValue(boardOwnersValue());
     });
 
@@ -303,6 +312,27 @@ describe("TaskBoardScreen", () => {
         fireEvent.click(screen.getByTestId("staff-board-sidebar-toggle"));
         expect(screen.getByTestId("staff-board-sidebar").getAttribute("data-open")).toBe("true");
         expect(getOwnerId()).toBe("12");
+    });
+
+    it("role=OWNER: toggling the sidebar hands the board the very same props, so the memoised board is not rendered again", async () => {
+        const owners = [makeOwner({ id: 12 }), makeOwner({ id: 4, username: "casey.manager", role: StaffRoles.MANAGER })];
+        mockUseBoardOwners.mockReturnValue(boardOwnersValue({ owners }));
+        const onAutoOpenHandled = jest.fn();
+
+        render(<TaskBoardScreen role={StaffRoles.OWNER} onAutoOpenHandled={onAutoOpenHandled} />);
+        await waitFor(() => {
+            expect(getOwnerId()).toBe("12");
+        });
+        const before = mockPanelProps[mockPanelProps.length - 1];
+
+        fireEvent.click(screen.getByTestId("staff-board-sidebar-toggle"));
+
+        const after = mockPanelProps[mockPanelProps.length - 1];
+        expect(after).not.toBe(before);
+        expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+        (Object.keys(after) as (keyof MockPanelProps)[]).forEach(key => {
+            expect(after[key]).toBe(before[key]);
+        });
     });
 
     // ownerLabel is the "Andrew's Board" header source; TaskBoardPanel itself decides whether to

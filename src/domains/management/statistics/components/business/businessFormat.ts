@@ -122,3 +122,28 @@ export const WRITE_OFF_GROUP_LABELS: Record<WriteOffReasonGroup, string> = {
 };
 // Object.keys is typed string[]; the keys are exactly the Record's, so the cast only narrows it back.
 export const WRITE_OFF_GROUPS = Object.keys(WRITE_OFF_GROUP_LABELS) as WriteOffReasonGroup[];
+
+export type Growth = {
+    /** "+12.3%" for a ratio figure, "+1.2 pp" for one that is already a percentage. */
+    text: string;
+    direction: "up" | "down" | "flat";
+};
+
+/**
+ * Change against the previous month, or null when it cannot be told. A missing figure on either
+ * side is not a zero, and a previous month of zero has no base to grow from, so both give no number
+ * rather than "+0%" or "Infinity". A figure that is itself a percentage (a margin) changes in
+ * percentage points: "+10%" on a 20% margin would read as 22%, not 30%.
+ */
+export function growthOf(current: number | null, previous: number | null, asPercentagePoints = false): Growth | null {
+    if (current === null || previous === null) return null;
+    if (!asPercentagePoints && previous === 0) return null;
+    const change = asPercentagePoints ? current - previous : ((current - previous) / Math.abs(previous)) * 100;
+    const rounded = Math.round(change * 10) / 10;
+    const unit = asPercentagePoints ? " pp" : "%";
+    if (rounded === 0) return { text: `0.0${unit}`, direction: "flat" };
+    return {
+        text: `${rounded > 0 ? "+" : "−"}${Math.abs(rounded).toFixed(1)}${unit}`,
+        direction: rounded > 0 ? "up" : "down",
+    };
+}

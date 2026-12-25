@@ -1,6 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import {
-    parseCellInput, PNL_CLASSES, PNL_CLASS_LABELS, PNL_CLASS_HINTS, WRITE_OFF_GROUPS, WRITE_OFF_GROUP_LABELS
+    growthOf, parseCellInput, PNL_CLASSES, PNL_CLASS_LABELS, PNL_CLASS_HINTS, WRITE_OFF_GROUPS, WRITE_OFF_GROUP_LABELS
 } from "./businessFormat";
 
 describe("spoilage entry groups", () => {
@@ -67,5 +67,27 @@ describe("parseCellInput", () => {
         expect(parseCellInput("12.5000", false)).toEqual({ kind: "value", value: 12.5 });
         expect(parseCellInput("1000", false)).toEqual({ kind: "value", value: 1000 });
         expect(parseCellInput("12.345", false)).toEqual({ kind: "value", value: 12.345 });
+    });
+});
+
+describe("growthOf", () => {
+    it("is the change against the previous month, with a sign", () => {
+        expect(growthOf(120, 100)).toEqual({ text: "+20.0%", direction: "up" });
+        expect(growthOf(75, 100)).toEqual({ text: "−25.0%", direction: "down" });
+        expect(growthOf(100, 100)).toEqual({ text: "0.0%", direction: "flat" });
+    });
+
+    it("gives no number when either month has no figure, rather than a zero", () => {
+        expect(growthOf(null, 100)).toBeNull();
+        expect(growthOf(100, null)).toBeNull();
+    });
+
+    it("gives no number when the previous month was zero, since there is nothing to grow from", () => {
+        expect(growthOf(50, 0)).toBeNull();
+    });
+
+    it("reads a figure that is already a percentage in percentage points", () => {
+        expect(growthOf(67.5, 69.1, true)).toEqual({ text: "−1.6 pp", direction: "down" });
+        expect(growthOf(5, 0, true)).toEqual({ text: "+5.0 pp", direction: "up" });
     });
 });

@@ -22,6 +22,16 @@ export interface CredentialsRevealPanelProps {
      * always, and HireStaffDrawer's case when link generation was skipped or failed).
      */
     telegramLink?: string | null;
+    /**
+     * "loginCode" for a workstation: `password` then holds its 6-digit code, shown large and
+     * spaced so it can be read off one screen and typed on a kitchen tablet. Defaults to "password".
+     */
+    secretKind?: "password" | "loginCode";
+}
+
+// "042195" -> "042 195": two groups of three are far easier to read aloud and retype.
+function formatLoginCode(code: string): string {
+    return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }
 
 // The one-time reveal of a plaintext password. Extracted from HireStaffDrawer so the reset flow
@@ -36,7 +46,9 @@ export default function CredentialsRevealPanel({
     onDone,
     testIdPrefix,
     telegramLink,
+    secretKind = "password",
 }: CredentialsRevealPanelProps): React.JSX.Element {
+    const isLoginCode = secretKind === "loginCode";
     const [copied, setCopied] = useState(false);
     const [autoCopied, setAutoCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
@@ -98,14 +110,47 @@ export default function CredentialsRevealPanel({
                 sx={{ mb: 2 }}
                 data-testid={`${testIdPrefix}-credentials-username`}
             />
-            <TextField
-                label="Password"
-                fullWidth
-                value={password}
-                InputProps={{ readOnly: true }}
-                sx={{ mb: 2 }}
-                data-testid={`${testIdPrefix}-credentials-password`}
-            />
+            {isLoginCode ? (
+                <Box
+                    sx={{
+                        mb: 2,
+                        py: 2,
+                        px: 1,
+                        borderRadius: "12px",
+                        border: "1px solid #d9d6cd",
+                        backgroundColor: "#faf9f6",
+                        textAlign: "center",
+                    }}
+                >
+                    <Typography sx={{ fontSize: "0.8rem", color: "#6b7079", mb: 0.5 }}>
+                        Login code
+                    </Typography>
+                    <Typography
+                        component="div"
+                        sx={{
+                            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+                            fontSize: { xs: "2.25rem", sm: "2.75rem" },
+                            fontWeight: 700,
+                            letterSpacing: "0.12em",
+                            color: "#1f2430",
+                            whiteSpace: "pre",
+                            lineHeight: 1.2,
+                        }}
+                        data-testid={`${testIdPrefix}-credentials-code`}
+                    >
+                        {formatLoginCode(password)}
+                    </Typography>
+                </Box>
+            ) : (
+                <TextField
+                    label="Password"
+                    fullWidth
+                    value={password}
+                    InputProps={{ readOnly: true }}
+                    sx={{ mb: 2 }}
+                    data-testid={`${testIdPrefix}-credentials-password`}
+                />
+            )}
             {telegramLink && (
                 <TextField
                     label="Telegram link"
@@ -139,7 +184,9 @@ export default function CredentialsRevealPanel({
             )}
 
             <Alert severity="warning" sx={{ mb: 2, borderRadius: "12px" }}>
-                This password will not be shown again.
+                {isLoginCode
+                    ? "This code will not be shown again. Write it down or copy it now."
+                    : "This password will not be shown again."}
             </Alert>
             {copyError && (
                 <Alert severity="error" sx={{ mb: 2 }} data-testid={`${testIdPrefix}-copy-error`}>
@@ -154,7 +201,7 @@ export default function CredentialsRevealPanel({
                 sx={{ ...BRAND_BUTTON_SX, mb: 1 }}
                 data-testid={`${testIdPrefix}-copy-button`}
             >
-                {copied ? "Copied!" : "Copy credentials"}
+                {copied ? "Copied!" : isLoginCode ? "Copy login and code" : "Copy credentials"}
             </Button>
             <Button fullWidth variant="outlined" onClick={onDone} sx={NEUTRAL_BUTTON_SX}>
                 Done

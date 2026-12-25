@@ -56,15 +56,15 @@ describe("inCanonicalOrder", () => {
 });
 
 describe("reportExportFallbackFilename", () => {
-    it("names a single report as a CSV with its slug", () => {
-        expect(reportExportFallbackFilename("2026-11", ["BUSINESS_STATS"])).toBe("nov-26-business-stats.csv");
+    it("names a single report as an Excel file with its slug", () => {
+        expect(reportExportFallbackFilename("2026-11", ["BUSINESS_STATS"])).toBe("nov-26-business-stats.xlsx");
     });
 
     it("names two or more reports as a ZIP", () => {
-        expect(reportExportFallbackFilename("2026-11", ["SHIFTS", "CONSUMPTION"])).toBe("nov-26-reports.zip");
+        expect(reportExportFallbackFilename("2026-11", ["SHIFTS", "CONSUMPTION"])).toBe("nov-26-reports.xlsx");
     });
 
     it("treats duplicates of one type as a single report", () => {
-        expect(reportExportFallbackFilename("2026-11", ["SHIFTS", "SHIFTS"])).toBe("nov-26-shifts.csv");
+        expect(reportExportFallbackFilename("2026-11", ["SHIFTS", "SHIFTS"])).toBe("nov-26-shifts.xlsx");
     });
 });

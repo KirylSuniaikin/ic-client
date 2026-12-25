@@ -1,4 +1,6 @@
 import { authFetch, BASE_URL, DEFAULT_RETRY_DELAYS_MS } from './client';
+import { isCrewShell } from '../platform/crewShell';
+import { openFileInCrewShell } from '../platform/saveFile';
 import { CLIENT_PLATFORM_HEADER, CLIENT_PLATFORM_WEB } from './clientPlatform';
 import type {
     CreateProductRequest,
@@ -30,7 +32,7 @@ import type {
 } from '../../domains/management/purchases/types';
 import { DuplicateVendorNameError, ReceiptAiUnavailableError, ReceiptUnreadableError } from '../../domains/management/purchases/types';
 import type { ConsumptionReportTO, SpendHistoryTO, VendorSpendTO } from '../../domains/management/consumption/types';
-import type { BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
+import type { BranchMonthsResponse, BusinessStatsResponse, CategoryClassification, ChannelOverridePatch, ChannelPerformanceMonth, ComponentCost, MenuCostCardsResponse, NoticeDismissal, UpdateCategoryClassification, UpdateComponentCost } from '../../domains/management/statistics/types';
 import { ChannelRowConflictError } from '../../domains/management/statistics/types';
 import type { BusinessExportSection, ReportExportType } from '../../domains/management/statistics/types';
 import { reportExportFallbackFilename } from '../../domains/management/statistics/reportExport';
@@ -39,6 +41,9 @@ import type {
     CreateShiftReportTO,
     EditShiftReportTO,
     MonthlyShiftReport,
+    MyShiftReportSummaryTO,
+    MyShiftReportTO,
+    SaveMyShiftsRequest,
     ShiftDateRange,
     ShiftReportTO,
     SalarySlipForm,
@@ -74,9 +79,12 @@ import type {
     TaskCardImageMetaTO
 } from '../../domains/management/tasks/types';
 import type {
+    CreateWorkstationRequest,
     CurrentStaffTO,
     HireStaffRequest,
     HiredStaffTO,
+    CreatedWorkstationTO,
+    WorkstationLoginCodeTO,
     StaffAdminTO,
     UpdateStaffDetailsRequest,
     UpdateStaffPayrollRequest
@@ -92,7 +100,7 @@ import type {
     ExplanationRequest,
     IssuePreviewTO,
     IssueViolationRequest,
-    MyWorkSummaryTO,
+    MyMonthHoursTO,
     RefusalActRequest,
     RejectDisputeRequest,
     RosterScoreTO,
@@ -108,7 +116,10 @@ import type {
     CreateWriteOffRequest,
     WriteOffEntriesQuery,
     WriteOffMonthsTO,
+    WriteOffMySummaryTO,
+    WriteOffReportCardTO,
     WriteOffReportEntriesTO,
+    WriteOffReportRef,
     WriteOffPickerTO,
     WriteOffTO
 } from '../../domains/management/writeoffs/types';
@@ -148,6 +159,16 @@ const FETCH_BRANCHES_RETRY_DELAYS_MS = [500, 1500];
 export async function fetchAllBranches(): Promise<IBranch[]> {
     const res = await authFetch(
         BASE_URL + '/branch/fetch_branches?includeInactive=true',
+        { headers: { Accept: "application/json" } },
+        { retryDelaysMs: FETCH_BRANCHES_RETRY_DELAYS_MS }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as IBranch[];
+}
+
+export async function fetchAccessibleBranches(includeInactive: boolean): Promise<IBranch[]> {
+    const res = await authFetch(
+        BASE_URL + `/branch/accessible_branches?includeInactive=${includeInactive}`,
         { headers: { Accept: "application/json" } },
         { retryDelaysMs: FETCH_BRANCHES_RETRY_DELAYS_MS }
     );
@@ -630,6 +651,16 @@ export async function hireStaff(request: HireStaffRequest): Promise<HiredStaffTO
     return res.json();
 }
 
+export async function createWorkstation(request: CreateWorkstationRequest): Promise<CreatedWorkstationTO> {
+    const res = await authFetch(BASE_URL + `/staff/workstations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
 export async function getStaffAdminList(branchId?: string): Promise<StaffAdminTO[]> {
     const query = branchId !== undefined ? `?branchId=${branchId}` : '';
     const res = await authFetch(BASE_URL + `/staff${query}`, {
@@ -649,6 +680,17 @@ export async function resetStaffPassword(id: number, password: string): Promise<
         body: JSON.stringify({ password }),
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+// Same endpoint as resetStaffPassword, but for a WORKSTATION: no body goes up, and the server's
+// freshly generated 6-digit login code comes back -- the only time it is ever sent.
+export async function resetWorkstationLoginCode(id: number): Promise<WorkstationLoginCodeTO> {
+    const res = await authFetch(BASE_URL + `/staff/${id}/password`, {
+        method: "PUT",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
 }
 
 // Returns the updated row so the roster can reconcile in place; refetching would fight the
@@ -748,9 +790,38 @@ export async function downloadSalarySlip(
     return {blob, filename};
 }
 
+// The caller's OWN issued slips -- the backend takes the subject from the token, so no staff id is
+// ever sent. issuedAt is an ISO instant.
+export type MySalarySlipTO = {
+    yearMonth: string;
+    issuedAt: string;
+};
+
+export async function fetchMySalarySlips(): Promise<MySalarySlipTO[]> {
+    const res = await authFetch(BASE_URL + `/staff/me/salary_slips`, {
+        method: "GET",
+        headers: {Accept: "application/json"},
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export async function downloadMySalarySlip(yearMonth: string): Promise<SalarySlipDownload> {
+    const params = new URLSearchParams({yearMonth});
+    const res = await authFetch(BASE_URL + `/staff/me/salary_slip?${params}`, {
+        method: "GET",
+        headers: {Accept: "application/pdf"},
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
+        ?? `Salary_Slip_${yearMonth}.pdf`;
+    return {blob, filename};
+}
+
 export type ReportExportDownload = SalarySlipDownload;
 
-// One CSV for a single report, a ZIP for two or more; the server names the file.
+// One Excel workbook, one sheet per report asked for; the server names the file.
 export async function downloadReportExport(
     branchId: string, month: string, reports: ReadonlyArray<ReportExportType>,
 ): Promise<ReportExportDownload> {
@@ -764,7 +835,7 @@ export async function downloadReportExport(
     return {blob, filename};
 }
 
-// OWNER-only .xlsx in the Backoffice sheet's layout; from/to are yyyy-MM. No sections = every tab.
+// OWNER-only .xlsx, one sheet per table of the Analytics tab; from/to are yyyy-MM. No sections = every sheet.
 export async function downloadBusinessSheet(
     from: string, to: string, sections?: ReadonlyArray<BusinessExportSection>,
 ): Promise<ReportExportDownload> {
@@ -774,7 +845,7 @@ export async function downloadBusinessSheet(
     if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
     const blob = await res.blob();
     const filename = parseContentDispositionFilename(res.headers.get("Content-Disposition"))
-        ?? "business-report.xlsx";
+        ?? `IC-Pizza-Analytics-${from}-${to}.xlsx`;
     return {blob, filename};
 }
 
@@ -885,6 +956,52 @@ export async function initiateAuth(authRequest: AuthRequest): Promise<Response> 
         headers: { "Content-Type": "application/json", [CLIENT_PLATFORM_HEADER]: CLIENT_PLATFORM_WEB },
         body: JSON.stringify(authRequest),
     });
+}
+
+// POST /api/auth/staff/logout -- revokes one IC Crew refresh token and, when given, removes this
+// phone's device token. Idempotent and needs no access token, so it still works when the session it
+// ends has already expired.
+export async function logoutStaffSession(refreshToken: string, deviceToken: string | null): Promise<void> {
+    const body: { refreshToken: string; deviceToken?: string } = { refreshToken };
+    if (deviceToken !== null) body.deviceToken = deviceToken;
+    const res = await fetch(`${BASE_URL}/auth/staff/logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [CLIENT_PLATFORM_HEADER]: CLIENT_PLATFORM_WEB },
+        body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+export type StaffDevicePlatform = "android" | "ios";
+export type StaffPushProvider = "fcm" | "apns";
+
+export type StaffDeviceTokenRequest = {
+    token: string;
+    platform: StaffDevicePlatform;
+    provider: StaffPushProvider;
+    appVersion: string;
+};
+
+// PUT /api/staff/me/device-token -- an upsert keyed by the token, so a replay cannot double-apply
+// and the retry opt-in is safe.
+export async function registerStaffDeviceToken(request: StaffDeviceTokenRequest): Promise<void> {
+    const res = await authFetch(BASE_URL + `/staff/me/device-token`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+    }, { retryDelaysMs: DEFAULT_RETRY_DELAYS_MS });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+}
+
+// DELETE /api/staff/me/device-token -- run on sign-out, so this phone stops getting the person's alerts.
+// No sign-out redirect on a 401: sign-out is already under way.
+export async function unregisterStaffDeviceToken(token: string): Promise<void> {
+    const res = await authFetch(BASE_URL + `/staff/me/device-token`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+    }, { skipAuthRedirectOn401: true });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
 }
 
 export async function getAccountingReports(branchId: string): Promise<AccountingReportSummary[]> {
@@ -1406,6 +1523,10 @@ export async function downloadTaskCardAttachment(cardId: number, attachmentId: n
     });
     if (!res.ok) throw new Error(`Response: ${res.status}`);
     const blob = await res.blob();
+    if (isCrewShell()) {
+        await openFileInCrewShell(blob, filename);
+        return;
+    }
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;
@@ -1504,6 +1625,47 @@ export async function getBusinessStats(from: string, to: string): Promise<Busine
     return await res.json();
 }
 
+/** The Business overview: orders, revenue and spoilage per branch per month. OWNER only. */
+export async function getBusinessBranchMonths(from: string, to: string): Promise<BranchMonthsResponse> {
+    const params = new URLSearchParams({ from, to });
+
+    const res = await authFetch(BASE_URL + `/business-stats/branches?${params}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" }
+    });
+
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return await res.json();
+}
+
+/** Every info notice an owner has hidden for all owners. OWNER only. */
+export async function getNoticeDismissals(): Promise<NoticeDismissal[]> {
+    const res = await authFetch(BASE_URL + `/business-stats/notice-dismissals`, {
+        method: "GET",
+        headers: { Accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return await res.json();
+}
+
+/** Hides one notice for all owners until its number rises above `count`. */
+export async function dismissNotice(key: string, count: number): Promise<void> {
+    const res = await authFetch(BASE_URL + `/business-stats/notice-dismissals/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count }),
+    });
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+}
+
+/** Shows a hidden notice again, for all owners. */
+export async function undismissNotice(key: string): Promise<void> {
+    const res = await authFetch(BASE_URL + `/business-stats/notice-dismissals/${encodeURIComponent(key)}`, {
+        method: "DELETE",
+    });
+    if (!res.ok) throw new Error((await readServerErrorMessage(res)) ?? `HTTP ${res.status}`);
+}
+
 // A 409 gets its own type so the caller can tell "your copy was stale, the latest is loaded" from
 // a refused value; a 400 carries the server's reason (a negative fee, fractional orders).
 async function channelOverrideError(res: Response): Promise<Error> {
@@ -1584,6 +1746,48 @@ export async function putDeliveryEnabled(
     return res.json();
 }
 
+export type DoughWidgetEnabledResponse = {
+    branchId: string;
+    doughWidgetEnabled: boolean;
+};
+
+/**
+ * Per-branch switch for the dough count shown on the Dough station of the kitchen tablets.
+ */
+export async function putDoughWidgetEnabled(
+    branchId: string,
+    doughWidgetEnabled: boolean
+): Promise<DoughWidgetEnabledResponse> {
+    const res = await authFetch(BASE_URL + "/branch/update_dough_widget_enabled", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId, doughWidgetEnabled }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+export type StationsEnabledResponse = {
+    branchId: string;
+    stationsEnabled: boolean;
+};
+
+/**
+ * Per-branch switch for the kitchen station screens on the kitchen tablets.
+ */
+export async function putStationsEnabled(
+    branchId: string,
+    stationsEnabled: boolean
+): Promise<StationsEnabledResponse> {
+    const res = await authFetch(BASE_URL + "/branch/update_stations_enabled", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId, stationsEnabled }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Staff discipline (/api/discipline/**). Server 400/403/404/409 reasons are human text and are
 // shown as they are; a 5xx message is an exception's own text and is replaced.
@@ -1644,8 +1848,46 @@ export async function fetchMyDiscipline(): Promise<StaffDisciplineTO> {
     return disciplineGet("/me");
 }
 
-export async function fetchMyWorkSummary(): Promise<MyWorkSummaryTO> {
-    return disciplineGet("/me/work-summary");
+export async function fetchMyMonthHours(): Promise<MyMonthHoursTO> {
+    return disciplineGet("/me/hours-this-month");
+}
+
+// COOK-only own-rows shift endpoints.
+export async function getMyShiftReports(): Promise<MyShiftReportSummaryTO[]> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function ensureMyCurrentShiftReport(): Promise<MyShiftReportTO> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports/current`, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function getMyShiftReport(id: number): Promise<MyShiftReportTO> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports/${id}`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
+}
+
+export async function saveMyShiftReport(id: number, payload: SaveMyShiftsRequest): Promise<MyShiftReportTO> {
+    const res = await authFetch(BASE_URL + `/shifts/me/reports/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`Response: ${res.status}`);
+    return res.json();
 }
 
 export async function previewViolation(staffId: number, request: IssueViolationRequest): Promise<IssuePreviewTO> {
@@ -1748,6 +1990,15 @@ export async function fetchWriteOffPicker(): Promise<WriteOffPickerTO> {
     return res.json();
 }
 
+export async function fetchMyWriteOffSummary(): Promise<WriteOffMySummaryTO> {
+    const res = await authFetch(BASE_URL + "/write-offs/me/summary", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
 export async function fetchWriteOffMonths(branchId: string): Promise<WriteOffMonthsTO> {
     const params = new URLSearchParams({ branchId });
     const res = await authFetch(BASE_URL + "/write-offs/months?" + params.toString(), {
@@ -1758,10 +2009,31 @@ export async function fetchWriteOffMonths(branchId: string): Promise<WriteOffMon
     return res.json();
 }
 
+export async function createWriteOffReport(branchId: string): Promise<WriteOffReportCardTO> {
+    const res = await authFetch(BASE_URL + "/write-offs/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ branchId }),
+    });
+    if (!res.ok) throw await saveRequestError(res);
+    return res.json();
+}
+
+/** Only an empty report can go: the server answers 409 for one that holds entries. */
+export async function deleteWriteOffReport(reportId: number): Promise<void> {
+    const res = await authFetch(BASE_URL + "/write-offs/reports/" + reportId, { method: "DELETE" });
+    if (!res.ok) throw await saveRequestError(res);
+}
+
 export async function fetchWriteOffReportEntries(
-    branchId: string, month: string, query: WriteOffEntriesQuery,
+    branchId: string, report: WriteOffReportRef, query: WriteOffEntriesQuery,
 ): Promise<WriteOffReportEntriesTO> {
-    const params = new URLSearchParams({ branchId, month, page: String(query.page), size: String(query.size) });
+    const params = new URLSearchParams({
+        // A report id already names its branch.
+        ...(typeof report === "number" ? { reportId: String(report) } : { branchId, month: report }),
+        page: String(query.page),
+        size: String(query.size),
+    });
     if (query.sort !== null) {
         params.set("sort", query.sort.column);
         params.set("dir", query.sort.dir);

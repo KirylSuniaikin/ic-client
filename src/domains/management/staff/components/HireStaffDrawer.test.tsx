@@ -32,13 +32,13 @@ type Branch = { id: string; externalId: string; branchNo: number; branchName: st
 // The drawer fetches its own branch list now: the ambient ManagementBranchScope is seeded from
 // the caller's own scope, so it is empty or one-element exactly when a city-level hirer needs
 // every branch.
-const mockFetchAllBranches = jest.fn<Promise<Branch[]>, []>();
-// Wired through the factory the same way as fetchAllBranches above -- without this, the import
+const mockFetchAccessibleBranches = jest.fn<Promise<Branch[]>, [boolean]>();
+// Wired through the factory the same way as fetchAccessibleBranches above -- without this, the import
 // inside HireStaffDrawer would be undefined and the best-effort try/catch around the token call
 // would silently swallow a TypeError, making a "success" test pass for the wrong reason.
 const mockGenerateTelegramConnectToken = jest.fn<Promise<TelegramConnectTokenResponse>, [number]>();
 jest.mock("../../../../shared/api/management", () => ({
-    fetchAllBranches: () => mockFetchAllBranches(),
+    fetchAccessibleBranches: (includeInactive: boolean) => mockFetchAccessibleBranches(includeInactive),
     generateTelegramConnectToken: (staffId: number) => mockGenerateTelegramConnectToken(staffId),
 }));
 
@@ -79,7 +79,7 @@ describe("HireStaffDrawer", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUseAuth.mockReturnValue({ role: StaffRoles.MANAGER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([]);
+        mockFetchAccessibleBranches.mockResolvedValue([]);
         mockCopyToClipboard.mockResolvedValue(undefined);
         mockGenerateTelegramConnectToken.mockReset();
     });
@@ -90,7 +90,7 @@ describe("HireStaffDrawer", () => {
         fireEvent.mouseDown(within(screen.getByTestId("hire-staff-role-select")).getByRole("combobox"));
 
         expect(screen.getByRole("option", { name: "COOK" })).toBeTruthy();
-        expect(screen.getByRole("option", { name: "SUPERVISOR" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: "WORKSTATION" })).toBeNull();
         expect(screen.getByRole("option", { name: "REVIEWER" })).toBeTruthy();
         expect(screen.queryByRole("option", { name: "MANAGER" })).toBeNull();
         expect(screen.queryByRole("option", { name: "SUPER_MANAGER" })).toBeNull();
@@ -117,11 +117,12 @@ describe("HireStaffDrawer", () => {
 
     it("renders a branch selector for a city-access caller", () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
+        mockFetchAccessibleBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
 
         render(<HireStaffDrawer open onClose={jest.fn()} create={jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>()} />);
 
         expect(screen.getAllByText("Branch").length).toBeGreaterThan(0);
+        expect(mockFetchAccessibleBranches).toHaveBeenCalledWith(false);
     });
 
     it("generates a non-empty password via the Generate button", () => {
@@ -212,7 +213,7 @@ describe("HireStaffDrawer", () => {
     // with nothing. Rendering it before then would flash "no branches" on every single open.
     it("shows a no-branches warning for a city-access caller once the fetch returns none", async () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([]);
+        mockFetchAccessibleBranches.mockResolvedValue([]);
 
         render(<HireStaffDrawer open onClose={jest.fn()} create={jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>()} />);
 
@@ -222,7 +223,7 @@ describe("HireStaffDrawer", () => {
 
     it("surfaces a failed branch fetch instead of leaving an empty picker", async () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockRejectedValue(new Error("HTTP 500"));
+        mockFetchAccessibleBranches.mockRejectedValue(new Error("HTTP 500"));
 
         render(<HireStaffDrawer open onClose={jest.fn()} create={jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>()} />);
 
@@ -232,7 +233,7 @@ describe("HireStaffDrawer", () => {
 
     it("pre-selects the branch the roster was scoped to", async () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
+        mockFetchAccessibleBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
 
         render(
             <HireStaffDrawer
@@ -318,7 +319,7 @@ describe("HireStaffDrawer", () => {
 
     it("includes basicSalary in the create(...) call when filled in as OWNER", async () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
+        mockFetchAccessibleBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
         const createMock = jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>().mockResolvedValue(hired());
 
         render(<HireStaffDrawer open onClose={jest.fn()} create={createMock} />);
@@ -338,7 +339,7 @@ describe("HireStaffDrawer", () => {
 
     it("omits basicSalary from the create(...) call when left empty", async () => {
         mockUseAuth.mockReturnValue({ role: StaffRoles.OWNER, branchId: "branch-1" });
-        mockFetchAllBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
+        mockFetchAccessibleBranches.mockResolvedValue([BRANCH_1, BRANCH_2]);
         const createMock = jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>().mockResolvedValue(hired());
 
         render(<HireStaffDrawer open onClose={jest.fn()} create={createMock} />);

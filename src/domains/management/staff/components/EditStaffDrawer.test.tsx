@@ -236,12 +236,12 @@ describe("EditStaffDrawer", () => {
 
         fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Casey Baker" } });
         fireEvent.mouseDown(screen.getByTestId("edit-staff-role").querySelector("[role='combobox']") as HTMLElement);
-        fireEvent.click(screen.getByRole("option", { name: StaffRoles.SUPERVISOR }));
+        fireEvent.click(screen.getByRole("option", { name: StaffRoles.REVIEWER }));
         fireEvent.click(screen.getByTestId("edit-staff-submit"));
 
         await waitFor(() => expect(updateDetails).toHaveBeenCalledWith(5, {
             fullName: "Casey Baker",
-            role: StaffRoles.SUPERVISOR,
+            role: StaffRoles.REVIEWER,
         }));
         expect(updateDetails).toHaveBeenCalledTimes(1);
     });

@@ -83,7 +83,7 @@ describe("the board's alert, with the Keeta feed wired to it", () => {
         await act(async () => {
             view = renderHook((): Wired => {
                 const feed = useKeetaOrderFeed("branch-1");
-                const board = useAdminOrders("branch-1", stopSound, true, feed.isOpenApiOrder);
+                const board = useAdminOrders("branch-1", stopSound, true, true, feed.isOpenApiOrder);
                 return { feed, board };
             });
         });

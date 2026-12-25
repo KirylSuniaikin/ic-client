@@ -23,29 +23,30 @@ describe("ProfileHeader", () => {
 });
 
 describe("ProfileStats", () => {
-    const summary = { periodStart: "2026-09-25", periodEnd: "2026-10-24", totalHours: 120.5, totalCost: null, totalSalary: null };
+    const hours = { periodStart: "2026-11-01", periodEnd: "2026-11-12", totalHours: 120.5 };
 
-    it("shows score, hours and violation count with the pay period", () => {
-        render(<ProfileStats score={82} zone="GREEN" activeCount={2} summary={summary} />);
+    it("shows score, hours this month and violation count with the date range", () => {
+        render(<ProfileStats score={82} zone="GREEN" activeCount={2} hours={hours} />);
 
         expect(screen.getByTestId("my-profile-score").textContent).toBe("82");
-        expect(screen.getByTestId("profile-hours").textContent).toBe("120.50");
+        expect(screen.getByTestId("profile-hours").textContent).toBe("120.5 h");
+        expect(screen.getByText("Hours this month")).toBeTruthy();
         expect(screen.getByTestId("profile-active-count").textContent).toBe("2");
-        expect(screen.getByText("25 Sep 2026 – 24 Oct 2026")).toBeTruthy();
+        expect(screen.getByTestId("profile-hours-range").textContent).toBe("1 Nov – 12 Nov 2026");
         expect(screen.queryByText(/Total salary/)).toBeNull();
     });
 
-    it("shows pay figures only when present, including a zero salary", () => {
-        render(<ProfileStats score={100} zone="GREEN" activeCount={0} summary={{ ...summary, totalSalary: 0, totalCost: 410 }} />);
+    it("shows a true zero as '0 h'", () => {
+        render(<ProfileStats score={100} zone="GREEN" activeCount={0} hours={{ ...hours, totalHours: 0 }} />);
 
-        expect(screen.getByText("Total salary: BD 0.000")).toBeTruthy();
-        expect(screen.getByText("Total cost: BD 410.000")).toBeTruthy();
+        expect(screen.getByTestId("profile-hours").textContent).toBe("0 h");
     });
 
-    it("shows dashes while data is missing", () => {
-        render(<ProfileStats score={null} zone={null} activeCount={null} summary={null} />);
+    it("shows dashes and no range while data is missing", () => {
+        render(<ProfileStats score={null} zone={null} activeCount={null} hours={null} />);
 
         expect(screen.getByTestId("my-profile-score").textContent).toBe("–");
         expect(screen.getByTestId("profile-hours").textContent).toBe("–");
+        expect(screen.queryByTestId("profile-hours-range")).toBeNull();
     });
 });

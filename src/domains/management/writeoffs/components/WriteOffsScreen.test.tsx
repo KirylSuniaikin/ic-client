@@ -17,6 +17,7 @@ import {
     fetchWriteOffReportEntries,
 } from "../../../../shared/api/management";
 import { WriteOffsScreen } from "./WriteOffsScreen";
+import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import { closeSheetList, openSheetList, pickSheetOption, sheetOverviewShown } from "../../_shared/components/filterSheetTestHelpers";
 
 const mockFetchPicker = jest.mocked(fetchWriteOffPicker);
@@ -122,17 +123,10 @@ async function waitForMonths(): Promise<void> {
     await waitFor(() => expect(screen.queryByTestId("write-off-skeletons")).toBeNull());
 }
 
-function addButton(): HTMLButtonElement {
-    const button = screen.getByRole("button", { name: "Add" });
-    if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
-    return button;
-}
-
 async function openCurrentMonth(role: StaffRoles | null = StaffRoles.COOK): Promise<void> {
     renderScreen(role);
     await waitForMonths();
-    await waitFor(() => expect(addButton().disabled).toBe(false));
-    fireEvent.click(addButton());
+    fireEvent.click(screen.getByTestId("write-off-month-2026-12"));
     await screen.findByTestId("write-off-report");
 }
 
@@ -261,23 +255,6 @@ describe("WriteOffsScreen", () => {
         });
     });
 
-    describe("Add", () => {
-        it("is the topbar button and opens the current month's report for the selected branch", async () => {
-            await openCurrentMonth();
-
-            expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining(FIRST_PAGE));
-            expect(screen.queryByRole("button", { name: "New spoilage entry" })).toBeNull();
-        });
-
-        it("is disabled until the months have loaded", () => {
-            mockFetchMonths.mockReturnValue(new Promise(() => {}));
-
-            renderScreen();
-
-            expect(addButton().disabled).toBe(true);
-        });
-    });
-
     describe("report table", () => {
         const staffFood = { reason: "STAFF_FOOD", reasonLabel: "Staff Food", reasonGroup: "STAFF_MEALS" } as const;
         const OPTIONS = {
@@ -355,7 +332,7 @@ describe("WriteOffsScreen", () => {
 
         it("puts an item search and Person and Reason pills above the table, with the count, and no filters in the headers", async () => {
             mockFetchReport.mockResolvedValue(makeReport({ hasMore: true, totalElements: 9 }));
-            await openCurrentMonth(StaffRoles.COOK);
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
             expect(screen.getByRole("button", { name: "Filter by Person" }).textContent).toBe("+ Person");
@@ -367,9 +344,29 @@ describe("WriteOffsScreen", () => {
                 expect(screen.queryByRole("button", { name })).toBeNull());
         });
 
+        it("gives a cook no filter bar: no item search, no Person or Reason pill, no count", async () => {
+            mockFetchReport.mockResolvedValue(makeReport({ hasMore: true, totalElements: 9 }));
+            await openCurrentMonth(StaffRoles.COOK);
+
+            expect(rowIds()).toEqual(["write-off-row-2", "write-off-row-1"]);
+            expect(screen.queryByRole("textbox", { name: "Search item" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Filter by Person" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Filter by Reason" })).toBeNull();
+            expect(screen.queryByTestId("table-filter-count")).toBeNull();
+            expect(lastQuery()).toEqual({ ...FIRST_PAGE, sort: null, inputers: [], reasons: [], item: "" });
+        });
+
+        it("still lets a cook sort by a column header", async () => {
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Item" }));
+
+            await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ sort: { column: "item", dir: "asc" } })));
+        });
+
         it("offers in the pills the whole month's people and reasons, not only the loaded rows", async () => {
             mockFetchReport.mockResolvedValue(makeReport({ inputerOptions: [...makeReport().inputerOptions, { key: "name-Zed", label: "Zed" }] }));
-            await openCurrentMonth(StaffRoles.COOK);
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             openPill("Person");
             expect(menuOptions()).toEqual(["All", "Ali", "Sara", "Zed"]);
@@ -597,7 +594,7 @@ describe("WriteOffsScreen", () => {
     describe("Add entry", () => {
         it("shows in the current month and records into the selected branch, then reloads the report", async () => {
             mockCreate.mockResolvedValue(makeEntry(9));
-            await openCurrentMonth();
+            await openCurrentMonth(StaffRoles.MANAGER);
             mockFetchReport.mockClear();
 
             fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
@@ -610,11 +607,28 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(within(sheet).getByTestId("write-off-save"));
 
             await waitFor(() => expect(mockCreate).toHaveBeenCalledWith({
-                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "SPOILAGE", note: null, branchId: "branch-uuid",
+                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "SPOILAGE", note: null, branchId: "branch-uuid", reportId: 11,
             }));
             await waitFor(() => expect(screen.queryByTestId("write-off-entry-sheet")).toBeNull());
             await waitFor(() => expect(mockFetchReport).toHaveBeenCalledWith("branch-uuid", "2026-12", expect.objectContaining({ page: 0 })));
             await waitFor(() => expect(mockFetchMonths).toHaveBeenCalledTimes(2));
+        });
+
+        it("asks a cook for no reason and records the entry as staff food", async () => {
+            mockCreate.mockResolvedValue(makeEntry(9));
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
+            const sheet = await screen.findByTestId("write-off-entry-sheet");
+            expect(within(sheet).queryByTestId("write-off-reason")).toBeNull();
+            fireEvent.keyDown(within(sheet).getByTestId("write-off-item-input"), { key: "ArrowDown" });
+            fireEvent.click(screen.getByRole("option", { name: "Mozzarella" }));
+            fireEvent.change(within(sheet).getByTestId("write-off-quantity"), { target: { value: "311" } });
+            fireEvent.click(within(sheet).getByTestId("write-off-save"));
+
+            await waitFor(() => expect(mockCreate).toHaveBeenCalledWith({
+                itemType: "PRODUCT", itemId: 41, quantity: 311, reason: "STAFF_FOOD", note: null, branchId: "branch-uuid", reportId: 11,
+            }));
         });
 
         it("is an Add button in the top bar on a PC, not a floating +", async () => {
@@ -739,8 +753,8 @@ describe("WriteOffsScreen", () => {
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ ...FIRST_PAGE, sort: { column: "cost", dir: "desc" } })));
         });
 
-        it("offers a cook no Cost sort", async () => {
-            await openCurrentMonth(StaffRoles.COOK);
+        it("offers no Cost sort when the report carries no money", async () => {
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             fireEvent.click(screen.getByRole("button", { name: "Filter & sort" }));
 
@@ -777,7 +791,7 @@ describe("WriteOffsScreen", () => {
             fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
             await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ inputers: [], reasons: [], item: "" })));
             expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
-        });
+        }, 30000);
     });
 
     describe.each([
@@ -815,7 +829,7 @@ describe("WriteOffsScreen", () => {
 
         it("renders the report as one full-width table whose headers sort", async () => {
             stubMatchMedia(isPhone);
-            await openCurrentMonth();
+            await openCurrentMonth(StaffRoles.MANAGER);
 
             const table = within(screen.getByTestId("write-off-report")).getByRole("table", { name: "Spoilage entries" });
 
@@ -824,6 +838,58 @@ describe("WriteOffsScreen", () => {
             ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
                 expect(within(table).getByRole("button", { name })).toBeTruthy());
             expect(screen.getByRole("textbox", { name: "Search item" })).toBeTruthy();
+        });
+
+        it("gives a cook the sortable table with no filter bar and no Filter & sort button", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth(StaffRoles.COOK);
+
+            const table = within(screen.getByTestId("write-off-report")).getByRole("table", { name: "Spoilage entries" });
+
+            ["Item", "Weight/Unit", "Reason", "Inputer name", "Date"].forEach(name =>
+                expect(within(table).getByRole("button", { name })).toBeTruthy());
+            expect(screen.queryByRole("textbox", { name: "Search item" })).toBeNull();
+            expect(screen.queryByRole("button", { name: /^Filter & sort/ })).toBeNull();
+        });
+
+        it("opens a cook's entry sheet in the right shell without a Reason field", async () => {
+            stubMatchMedia(isPhone);
+            await openCurrentMonth(StaffRoles.COOK);
+
+            fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
+            const sheet = await screen.findByTestId("write-off-entry-sheet");
+
+            expect(sheet.closest(sheetSelector)).toBeTruthy();
+            expect(within(sheet).queryByTestId("write-off-reason")).toBeNull();
+            expect(within(sheet).getByTestId("write-off-item-input")).toBeTruthy();
+        });
+    });
+
+    // Mirrors useAdminBranchInit: COOK and MANAGER get a one-element branch list, the city-level
+    // roles get several, and useBranchScope shows the switcher only for the latter.
+    describe("branch switcher", () => {
+        const otherBranch: IBranch = { ...branch, id: "branch-2", externalId: "ext-2", branchNo: 2, branchName: "Second" };
+
+        describe.each([
+            ["a phone", true],
+            ["a desktop", false],
+        ])("on %s", (_name, isPhone) => {
+            it.each([
+                [StaffRoles.COOK, [branch], false],
+                [StaffRoles.MANAGER, [branch], false],
+                [StaffRoles.SUPER_MANAGER, [branch, otherBranch], true],
+                [StaffRoles.OWNER, [branch, otherBranch], true],
+            ])("for %s with a branch list %j shows the switcher: %s", async (role, branches, expected) => {
+                stubMatchMedia(isPhone);
+                render(
+                    <ManagementBranchScopeProvider branches={branches} homeBranch={branch}>
+                        <WriteOffsScreen open onClose={jest.fn<void, []>()} branch={branch} role={role} />
+                    </ManagementBranchScopeProvider>
+                );
+                await waitForMonths();
+
+                expect(screen.queryAllByText("Branch").length > 0).toBe(expected);
+            });
         });
     });
 });

@@ -9,7 +9,7 @@ import type { IBranch } from "../../inventory/types";
 
 jest.mock("../../../../shared/api/management");
 
-// ShiftTablePopup is only reachable behind "New Report" and pulls in the whole editable
+// ShiftTablePopup is only reachable behind Add and pulls in the whole editable
 // table; the selector is what's under test.
 jest.mock("./ShiftTablePopup", () => ({
     ShiftTablePopup: (): null => null,

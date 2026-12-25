@@ -13,6 +13,7 @@ import {CustomerAuthUiProvider} from '../domains/customer-auth/context/CustomerA
 import {CustomerAuthModals} from '../domains/customer-auth/components/CustomerAuthModals';
 import baseTheme from '../shared/utils/theme';
 import {AppErrorBoundary} from '../shared/components/AppErrorBoundary';
+import {KitchenShellGates} from '../domains/kitchen-shell/components/KitchenShellGates';
 import '../shared/i18n';
 
 interface AppProvidersProps {
@@ -48,7 +49,7 @@ export function AppProviders({children}: AppProvidersProps): React.JSX.Element {
                         <CustomerAuthProvider>
                             <CustomerAuthUiProvider>
                                 <AppErrorBoundary>
-                                    {children}
+                                    <KitchenShellGates>{children}</KitchenShellGates>
                                 </AppErrorBoundary>
                                 <CustomerAuthModals />
                             </CustomerAuthUiProvider>

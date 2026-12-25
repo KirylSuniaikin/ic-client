@@ -45,6 +45,12 @@ export interface IBranch {
     // branch fetch", and the switch says so instead of guessing a default — showing a delivery
     // branch as disabled (or the reverse) is worse than showing nothing.
     deliveryEnabled?: boolean;
+    // Mirrors BranchTO.doughWidgetEnabled — whether the Dough station shows the dough count.
+    // Optional for the same reason deliveryEnabled is.
+    doughWidgetEnabled?: boolean;
+    // Mirrors BranchTO.stationsEnabled — whether the kitchen station screens are on. Optional for
+    // the same reason deliveryEnabled is; undefined means off.
+    stationsEnabled?: boolean;
     // Mirrors BranchTO.deliveryRadiusKm — how far this kitchen currently delivers, the same number
     // BranchRoutingService applies on every availability check. Recomputed server-side on every
     // read and stored nowhere, so it is never stale.

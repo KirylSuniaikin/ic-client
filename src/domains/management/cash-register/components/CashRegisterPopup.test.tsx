@@ -1,10 +1,11 @@
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { IBranch } from "../../inventory/types";
 import type { BranchScopeResult } from "../../_shared/hooks/useBranchScope";
 import type { BranchBalanceResponse, CashUpdateRequest } from "../types";
 import { PreResponseNetworkError } from "../../../../shared/api/client";
+import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 
 // Factory mocks: the shared manual mock of management.ts does not export these functions.
 // The mock- prefix lets the hoisted factories reference them lazily.
@@ -78,5 +79,67 @@ describe("CashRegisterPopup submit", () => {
         await submitCashIn("10");
 
         expect(await screen.findByText("Not enough cash")).toBeTruthy();
+    });
+});
+
+// The real useBranchScope is delegated to so canSwitch comes from the provider's branch list, the
+// way an SM with one city branch (or an OWNER with many) actually reaches this popup.
+function renderWithScope(branches: IBranch[]): void {
+    // requireActual is typed unknown under @jest/globals; the cast restores the module's own type.
+    const actual = jest.requireActual(
+        "../../_shared/hooks/useBranchScope"
+    ) as typeof import("../../_shared/hooks/useBranchScope");
+    mockUseBranchScope.mockImplementation(fallback => actual.useBranchScope(fallback));
+    render(
+        <ManagementBranchScopeProvider branches={branches} homeBranch={branches[0]}>
+            <CashRegisterPopup branch={branches[0]} open handleClose={jest.fn()} />
+        </ManagementBranchScopeProvider>
+    );
+}
+
+function stubViewport(width: number): void {
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: width });
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+            matches: width >= 600 && query.includes("min-width"), media: query, onchange: null,
+            addListener: (): void => {}, removeListener: (): void => {},
+            addEventListener: (): void => {}, removeEventListener: (): void => {},
+            dispatchEvent: (): boolean => false,
+        }),
+    });
+}
+
+describe("CashRegisterPopup branch switcher", () => {
+    const main: IBranch = { id: "b1", externalId: "e1", branchNo: 1, branchName: "Main", locale: "BH", latitude: null, longitude: null };
+    const seef: IBranch = { id: "b2", externalId: "e2", branchNo: 2, branchName: "Seef", locale: "BH", latitude: null, longitude: null };
+
+    afterEach(() => {
+        Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    it.each([
+        ["phone", 390],
+        ["desktop", 1280],
+    ])("hides the switcher for a one-branch list on %s", async (_name, width) => {
+        stubViewport(width);
+        renderWithScope([main]);
+        await waitFor(() => expect(mockGetBranchBalance).toHaveBeenCalled());
+
+        // Same text query as the "shows" case: the label is not linked to its Select, so a
+        // label-text query would return null even with the switcher rendered.
+        expect(screen.queryAllByText("Branch")).toHaveLength(0);
+    });
+
+    it.each([
+        ["phone", 390],
+        ["desktop", 1280],
+    ])("shows the switcher for a two-branch list on %s", async (_name, width) => {
+        stubViewport(width);
+        renderWithScope([main, seef]);
+        await waitFor(() => expect(mockGetBranchBalance).toHaveBeenCalled());
+
+        expect(screen.getAllByText("Branch").length).toBeGreaterThan(0);
     });
 });

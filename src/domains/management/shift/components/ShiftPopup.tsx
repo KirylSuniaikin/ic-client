@@ -1,8 +1,8 @@
 import { logger } from "../../../../shared/utils/logger";
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useRef, useState} from "react";
 import {
     Button,
-    FormGroup, Checkbox, Typography, Card, Drawer, Box
+    FormGroup, Checkbox, Typography, Card, Drawer, Box, Alert, CircularProgress
 } from "@mui/material";
 import {sendShiftEvent} from "../../../../shared/api/public";
 import type { ShiftEventType } from "../../../order/types";
@@ -17,7 +17,11 @@ interface ShiftPopupProps {
     onClose: () => void;
     stage: ShiftEventType;
     branchId: string;
+    /** Runs after the step is saved, before the sheet closes: re-reads the stage from the server. */
+    onSubmitted?: () => Promise<void> | void;
 }
+
+export const SHIFT_EVENT_FAILED_MESSAGE = "Could not save. Check the connection and try again.";
 
 const CHECKLISTS = {
     OPENING: [
@@ -41,8 +45,13 @@ const CHECKLISTS = {
     ]
 };
 
-export default function ShiftPopup({isOpen, onClose, stage, branchId}: ShiftPopupProps): JSX.Element {
+export default function ShiftPopup({isOpen, onClose, stage, branchId, onSubmitted}: ShiftPopupProps): JSX.Element {
     const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    // The state above only disables the button on the next render; a second tap can land before
+    // that. The ref is read synchronously, so it is what actually stops a double submit.
+    const submittingRef = useRef(false);
 
     const handleCheck = (index: number) => { const updated = [...checklist]; updated[index].done = !updated[index].done; setChecklist(updated); };
 
@@ -56,23 +65,49 @@ export default function ShiftPopup({isOpen, onClose, stage, branchId}: ShiftPopu
         } else {
             setChecklist([]);
         }
+        setError(null);
     }, [stage]);
 
     const allChecked = Array.isArray(checklist) && checklist.every(item => item.done);
 
+    // The sheet stays open until the server has answered. Closing it first, as it used to, hid
+    // a failed request completely: the step looked done and the button never changed.
     const handleSubmit = async (): Promise<void> => {
+        if (submittingRef.current) return;
+        submittingRef.current = true;
+        setSubmitting(true);
+        setError(null);
         try {
-            onClose();
-             await sendShiftEvent({
+            const data = await sendShiftEvent({
                 type: stage,
                 datetime: new Date().toISOString(),
                 branch_id: branchId,
                 cash_amount: null,
                 prep_plan: null,
             });
-        } catch (error) {
-            logger.error('Error occurred while sending an shift event:', error);
+            // sendShiftEvent does not throw: it answers undefined when the request never got
+            // through and { error: true } when the server refused it.
+            if (!data || (data as { error?: boolean }).error) {
+                throw new Error('Shift event was not saved');
+            }
+            await onSubmitted?.();
+            onClose();
+        } catch (err) {
+            logger.error('Error occurred while sending an shift event:', err);
+            setError(SHIFT_EVENT_FAILED_MESSAGE);
+            // The request may still have reached the server with only the answer lost. Re-read
+            // the stage so the button is right either way.
+            void onSubmitted?.();
+        } finally {
+            submittingRef.current = false;
+            setSubmitting(false);
         }
+    };
+
+    const handleClose = (): void => {
+        if (submittingRef.current) return;
+        setError(null);
+        onClose();
     };
 
     const getStageTitle = (stageValue: ShiftEventType): JSX.Element | string => {
@@ -105,7 +140,7 @@ export default function ShiftPopup({isOpen, onClose, stage, branchId}: ShiftPopu
         <Drawer
             anchor="bottom"
             open={isOpen}
-            onClose={onClose}
+            onClose={handleClose}
             sx={{ zIndex: 1350 }}
             PaperProps={{
                 sx: {
@@ -179,11 +214,15 @@ export default function ShiftPopup({isOpen, onClose, stage, branchId}: ShiftPopu
                             zIndex: 1301,
                         }}
                     >
+                        {error && (
+                            <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>
+                        )}
                         <Button
                             onClick={handleSubmit}
                             variant="contained"
                             fullWidth
-                            disabled={!allChecked}
+                            disabled={!allChecked || submitting}
+                            aria-label={submitting ? "Saving" : undefined}
                             sx={{
                                 backgroundColor: "#E44B4C",
                                 borderRadius: "999px",
@@ -195,7 +234,7 @@ export default function ShiftPopup({isOpen, onClose, stage, branchId}: ShiftPopu
                                     backgroundColor: '#c63b3c',
                                 },
                             }}>
-                            Submit
+                            {submitting ? <CircularProgress size={24} sx={{ color: "#fff" }} /> : "Submit"}
                         </Button>
                     </Box>
                 </>
