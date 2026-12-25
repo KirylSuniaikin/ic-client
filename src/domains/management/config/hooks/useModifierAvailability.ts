@@ -106,9 +106,10 @@ function settle(groups: KeetaOptionGroupRows[], optionId: number, enabled: boole
  * The staff Modifiers section's state: the option groups of one branch, the Keeta-only list, the staged switches,
  * and the one Save that sends them. It lives in the screen that owns the Save button (a branch switch replaces the
  * section while it reloads). The option groups are read again on every branch change, with a sequence guard so a
- * slow earlier answer cannot overwrite a newer one; the Keeta-only list is global and read once.
+ * slow earlier answer cannot overwrite a newer one; the Keeta-only list is global and read once. With `active`
+ * false nothing is requested.
  */
-export function useModifierAvailability(branchId: string): ModifierAvailability {
+export function useModifierAvailability(branchId: string, active: boolean = true): ModifierAvailability {
     const { t } = useTranslation("menuAdmin");
     const { t: tKeeta } = useTranslation("keetaAdmin");
     const [keetaLoaded, setKeetaLoaded] = useState(false);
@@ -128,6 +129,7 @@ export function useModifierAvailability(branchId: string): ModifierAvailability 
     translate.current = t;
 
     useEffect(() => {
+        if (!active) return;
         let cancelled = false;
         fetchStaffKeetaOptions().then(
             groups => {
@@ -144,9 +146,10 @@ export function useModifierAvailability(branchId: string): ModifierAvailability 
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [active]);
 
     useEffect(() => {
+        if (!active) return;
         const sequence = ++optionSequence.current;
         setOptionsLoaded(false);
         setAllBranchesState(false);
@@ -167,7 +170,7 @@ export function useModifierAvailability(branchId: string): ModifierAvailability 
             // Unmount, or a newer read: this answer is stale.
             optionSequence.current++;
         };
-    }, [branchId]);
+    }, [branchId, active]);
 
     const loaded = keetaLoaded && optionsLoaded;
     const failure = optionsError ?? keetaError;

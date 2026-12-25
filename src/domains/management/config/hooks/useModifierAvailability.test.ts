@@ -22,6 +22,18 @@ import type { ModifierAvailability } from "./useModifierAvailability";
 
 jest.mock("../../../../shared/api/staffModifiers");
 
+describe("useModifierAvailability: inactive", () => {
+    it("requests nothing while inactive", () => {
+        jest.resetAllMocks();
+
+        const { result } = renderHook(() => useModifierAvailability("branch-a", false));
+
+        expect(result.current.loaded).toBe(false);
+        expect(jest.mocked(fetchStaffOptionGroups)).not.toHaveBeenCalled();
+        expect(jest.mocked(fetchStaffKeetaOptions)).not.toHaveBeenCalled();
+    });
+});
+
 const BRANCH = "branch-1";
 const mockGroups = jest.mocked(fetchStaffOptionGroups);
 const mockOptions = jest.mocked(fetchStaffKeetaOptions);

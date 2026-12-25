@@ -1234,6 +1234,8 @@ const MODIFIER_AVAILABILITY_W7_WORDING_FILES = [
     "../config/components/ModifiersAvailabilitySection.tsx",
     "../config/components/ConfigComponent.tsx",
     "../config/hooks/useModifierAvailability.ts",
+    "../config/components/LegacyModifiersAvailabilitySection.tsx",
+    "../config/hooks/useLegacyModifierAvailability.ts",
 ];
 
 describe("i18n menuAdmin namespace: the per-branch Config Modifiers strings", () => {

@@ -5,6 +5,7 @@ import "../../../../shared/i18n";
 
 import ConfigComponent from "./ConfigComponent";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import { fetchBaseAppInfo, updateAvailability } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
 import {
@@ -31,6 +32,7 @@ import type { StaffOptionGroupTO } from "../modifierAvailabilityTypes";
 jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/staffModifiers");
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
 
 const mockFetchBaseAppInfo = jest.mocked(fetchBaseAppInfo);
 const mockGetDoughInventory = jest.mocked(getDoughInventory);
@@ -93,6 +95,7 @@ function switchBranch(branchName: string): void {
 
 beforeEach(() => {
     jest.resetAllMocks();
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: true });
     mockFetchBaseAppInfo.mockResolvedValue({ menu: MENU, extraIngr: [], toppings: [], isSDoughAvailable: true, userInfo: null } as BaseAppInfoResponse);
     mockGetDoughInventory.mockResolvedValue(DOUGH);
     mockUpdateAvailability.mockResolvedValue("ok");
