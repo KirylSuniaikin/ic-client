@@ -9,11 +9,17 @@ jest.mock("../../../shared/api/appVersion", () => ({
     fetchAppVersionStatus: (signal?: AbortSignal) => mockFetchStatus(signal),
 }));
 
+let mockPlatform = "android";
+jest.mock("@capacitor/core", () => ({
+    Capacitor: { getPlatform: () => mockPlatform },
+}));
+
 const required: AppVersionStatusResponse = {
     status: "UPDATE_REQUIRED",
     latestVersion: "2.0.0",
     minSupportedVersion: "1.5.0",
     storeUrl: "https://play.google.com/x",
+    iosStoreUrl: "https://apps.apple.com/app/id1",
 };
 
 function fireVisible(): void {
@@ -25,6 +31,7 @@ beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-01-01T00:00:00Z"));
     mockFetchStatus.mockReset();
+    mockPlatform = "android";
 });
 
 afterEach(() => {
@@ -41,11 +48,32 @@ describe("useVersionGate", () => {
         expect(result.current.status).toBeNull();
     });
 
-    it("checks at mount and exposes the result", async () => {
+    it("checks at mount and exposes the result with the Google Play link on Android", async () => {
         mockFetchStatus.mockResolvedValue(required);
         const { result } = renderHook(() => useVersionGate(true));
         await act(async () => {});
-        expect(result.current).toEqual(required);
+        expect(result.current).toEqual({
+            status: "UPDATE_REQUIRED",
+            latestVersion: "2.0.0",
+            minSupportedVersion: "1.5.0",
+            storeUrl: "https://play.google.com/x",
+        });
+    });
+
+    it("exposes the App Store link on iPhone", async () => {
+        mockPlatform = "ios";
+        mockFetchStatus.mockResolvedValue(required);
+        const { result } = renderHook(() => useVersionGate(true));
+        await act(async () => {});
+        expect(result.current.storeUrl).toBe("https://apps.apple.com/app/id1");
+    });
+
+    it("exposes no link on iPhone when the server has no App Store link", async () => {
+        mockPlatform = "ios";
+        mockFetchStatus.mockResolvedValue({ ...required, iosStoreUrl: null });
+        const { result } = renderHook(() => useVersionGate(true));
+        await act(async () => {});
+        expect(result.current.storeUrl).toBeNull();
     });
 
     it("fails open and keeps the previous status", async () => {
