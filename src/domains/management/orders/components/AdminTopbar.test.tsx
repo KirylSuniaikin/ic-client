@@ -500,10 +500,26 @@ describe("AdminTopbar — Channels nav row", () => {
             openMenu();
 
             expect(screen.queryByText("Channels")).toBeNull();
-            expect(screen.queryByText("Menu")).toBeNull();
             expect(screen.queryByText("Keeta")).toBeNull();
         }
     );
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("calls onMenuEditorOpen when a %s taps Menu", role => {
+        const onMenuEditorOpen = jest.fn();
+        renderTopbar(role, "orders", undefined, jest.fn(), onMenuEditorOpen);
+        openMenu();
+
+        fireEvent.click(screen.getByText("Menu"));
+
+        expect(onMenuEditorOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])("shows no Menu row for role %s", role => {
+        renderTopbar(role);
+        openMenu();
+
+        expect(screen.queryByText("Menu")).toBeNull();
+    });
 });
 
 // Keeta's open/closed state is a small pill per shop in the bar, from md up (KeetaStorePills has its own tests).

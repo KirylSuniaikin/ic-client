@@ -145,6 +145,22 @@ describe("i18n menuAdmin namespace registration", () => {
     });
 });
 
+const RECIPE_EDITOR_GROUPS = ["recipes", "itemRecipe", "preps", "prep"] as const;
+
+describe("i18n menuAdmin namespace: the recipe editor strings", () => {
+    it("titles the two new sections in both languages", () => {
+        expect(enMenuAdmin.sections).toMatchObject({ recipes: "Recipes", preps: "Prep products" });
+        expect(arMenuAdmin.sections).toMatchObject({ recipes: "الوصفات", preps: "المنتجات المحضّرة" });
+    });
+
+    it.each(RECIPE_EDITOR_GROUPS)("words every %s string in Arabic, not with a copy of the English", group => {
+        const keys = keyTree(enMenuAdmin[group], group);
+
+        expect(keys.length).toBeGreaterThan(0);
+        expect(keys.filter(key => !/[\u0600-\u06FF]/.test(String(i18n.getResource("ar", "menuAdmin", key))))).toEqual([]);
+    });
+});
+
 describe("i18n menuAdmin locale files", () => {
     // Later phases add keys by hand; one canonical layout keeps their diffs to the keys they touch.
     it.each(["en", "ar"])("stores the %s file as 2-space indented JSON that ends in one newline", language => {

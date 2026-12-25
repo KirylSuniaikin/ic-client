@@ -5,6 +5,7 @@ import i18n from "../../../../shared/i18n";
 import LtrBoundary from "../../../../shared/components/LtrBoundary";
 import { ManagementBranchScopeProvider } from "../../_shared/context/ManagementBranchScope";
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
+import * as keetaApi from "../../../../shared/api/keeta";
 import {
     createMenuItem,
     dryRunKeeta,
@@ -30,6 +31,7 @@ import {
 import { makeIssue, makeSyncReport } from "../../keeta/keetaFixtures.testutil";
 import { MenuAdminApiError } from "../types";
 import { MenuEditorScreen } from "./MenuEditorScreen";
+import { StaffRoles } from "../../../auth/types";
 import { fetchKeetaItemAvailableTime, fetchKeetaGroups, fetchKeetaProduct } from "../../../../shared/api/keeta";
 import { makeItemAvailableTime, makeProduct } from "../../keeta/keetaCatalogFixtures.testutil";
 import type { KeetaSyncTarget } from "../../keeta/types";
@@ -63,10 +65,10 @@ const TWO_STORES = makeAggregators({
 
 const BRANCH: IBranch = { id: "branch-a", externalId: "A", branchNo: 1, branchName: "Al Hidd", locale: "en", latitude: null, longitude: null };
 
-function renderScreen(open: boolean = true, onClose: () => void = () => undefined): void {
+function renderScreen(open: boolean = true, onClose: () => void = () => undefined, role: StaffRoles = StaffRoles.OWNER): void {
     render(
         <ManagementBranchScopeProvider branches={[BRANCH]} homeBranch={BRANCH}>
-            <MenuEditorScreen open={open} onClose={onClose} />
+            <MenuEditorScreen open={open} onClose={onClose} role={role} />
         </ManagementBranchScopeProvider>
     );
 }
@@ -100,7 +102,7 @@ beforeEach(() => {
 });
 
 describe("MenuEditorScreen", () => {
-    it("is titled Menu and shows the four cards in order", async () => {
+    it("is titled Menu and shows the owner's cards in order", async () => {
         renderScreen();
         await settleChannels();
 
@@ -110,6 +112,7 @@ describe("MenuEditorScreen", () => {
             "Items",
             "Modifiers",
             "Ingredients",
+            "Prep products",
         ]);
         expect(screen.getByText("Menu")).toBeTruthy();
     });
@@ -199,7 +202,7 @@ describe("MenuEditorScreen", () => {
             render(
                 <LtrBoundary>
                     <ManagementBranchScopeProvider branches={[BRANCH]} homeBranch={BRANCH}>
-                        <MenuEditorScreen open onClose={() => undefined} />
+                        <MenuEditorScreen open onClose={() => undefined} role={StaffRoles.OWNER} />
                     </ManagementBranchScopeProvider>
                 </LtrBoundary>
             );
@@ -210,6 +213,64 @@ describe("MenuEditorScreen", () => {
             expect(screen.getByText("Sync to channels")).toBeTruthy();
             expect(screen.queryByText("القائمة")).toBeNull();
         });
+    });
+});
+
+describe("MenuEditorScreen: a manager", () => {
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])(
+        "shows %s Recipes and Prep products, with no channel sync and no owner-only request",
+        async role => {
+            renderScreen(true, () => undefined, role);
+
+            fireEvent.click(screen.getByTestId("menu-section-recipes-toggle"));
+            fireEvent.click(screen.getByTestId("menu-section-preps-toggle"));
+
+            expect(await screen.findByTestId("menu-recipes")).toBeTruthy();
+            expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Recipes", "Prep products"]);
+            expect(screen.queryByTestId("menu-sync-channels")).toBeNull();
+            expect(screen.queryByTestId("menu-channel-chip-keeta")).toBeNull();
+            expect(menuAdminCalls()).toBe(0);
+            expect(jest.mocked(fetchKeetaGroups)).not.toHaveBeenCalled();
+        }
+    );
+});
+
+describe("MenuEditorScreen: the recipe editor's sections", () => {
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("gives %s the Menu title and a Back button that closes", role => {
+        const onClose = jest.fn();
+        renderScreen(true, onClose, role);
+
+        expect(screen.getByText("Menu")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /back/i }));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("makes no Keeta or menu admin call for a manager, even with every owner card remembered open", async () => {
+        for (const section of ["categories", "items", "modifiers", "ingredients", "recipes", "preps"]) {
+            window.localStorage.setItem(`menuAdmin.section.${section}`, "expanded");
+        }
+
+        renderScreen(true, () => undefined, StaffRoles.MANAGER);
+
+        expect(await screen.findByTestId("menu-recipes")).toBeTruthy();
+        expect(await screen.findByTestId("menu-preps")).toBeTruthy();
+        // The module also exports constants; one function's type stands for them all, as only the calls are read.
+        const keetaFunctions = Object.values(keetaApi).filter((member): member is typeof fetchKeetaGroups => typeof member === "function");
+        const keetaCalls = keetaFunctions.flatMap(member => jest.mocked(member).mock.calls);
+        expect(keetaCalls).toEqual([]);
+        expect(menuAdminCalls()).toBe(0);
+    });
+
+    it("lets the owner open Prep products, and offers the owner no Recipes card", async () => {
+        renderScreen();
+        await settleChannels();
+        expect(screen.queryByTestId("menu-preps")).toBeNull();
+
+        fireEvent.click(screen.getByTestId("menu-section-preps-toggle"));
+
+        expect(await screen.findByTestId("menu-preps")).toBeTruthy();
+        expect(screen.queryByTestId("menu-section-recipes")).toBeNull();
     });
 });
 

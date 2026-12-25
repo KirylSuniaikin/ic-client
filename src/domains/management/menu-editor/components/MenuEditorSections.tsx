@@ -2,6 +2,7 @@ import * as React from "react";
 import { useCallback, useMemo, useRef } from "react";
 import { Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { StaffRoles } from "../../../auth/types";
 import { FoldableCard } from "../../_shared/components/FoldableCard";
 import { knownCount } from "../../_shared/utils/requestText";
 import { IngredientStoreProvider, useIngredientStore } from "../context/IngredientStoreContext";
@@ -14,22 +15,60 @@ import { CategoriesSection } from "./categories/CategoriesSection";
 import { IngredientsSection } from "./ingredients/IngredientsSection";
 import { ItemsSection } from "./items/ItemsSection";
 import { MenuModifiersSection } from "./modifiers/MenuModifiersSection";
+import { PrepsSection } from "./preps/PrepsSection";
+import { RecipesSection } from "./recipes/RecipesSection";
+
+const SECTIONS_SX = { display: "grid", gap: 2 };
 
 /**
- * The owner's Menu screen body: the editor's four sections in folding cards (Modifiers holds the extras, drizzles
- * and choice groups). Every section starts folded and
+ * The Menu screen body, in folding cards. The owner gets the editor's sections (Modifiers holds the extras, drizzles
+ * and choice groups) and Prep products; a manager gets Recipes and Prep products. Every section starts folded and
  * loads only once it is first opened, so a closed section costs no request. What a card counts is read here, above
  * the lazy cards, because a lazy card's children cannot render the card's own count.
  */
-export function MenuEditorSections(): React.JSX.Element {
+export function MenuEditorSections({ role }: { role: StaffRoles }): React.JSX.Element {
     return (
         <IngredientStoreProvider>
-            <Sections />
+            {role === StaffRoles.OWNER ? <OwnerSections /> : <ManagerSections />}
         </IngredientStoreProvider>
     );
 }
 
-function Sections(): React.JSX.Element {
+/** A component of its own, so none of the owner's hooks runs for a manager. */
+function ManagerSections(): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    return (
+        <Box data-testid="menu-editor-sections" sx={SECTIONS_SX}>
+            <FoldableCard
+                title={t("sections.recipes")}
+                memoryKey="menuAdmin.section.recipes"
+                defaultExpanded={false}
+                lazy
+                testId="menu-section-recipes"
+            >
+                <RecipesSection />
+            </FoldableCard>
+            <PrepsCard />
+        </Box>
+    );
+}
+
+function PrepsCard(): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    return (
+        <FoldableCard
+            title={t("sections.preps")}
+            memoryKey="menuAdmin.section.preps"
+            defaultExpanded={false}
+            lazy
+            testId="menu-section-preps"
+        >
+            <PrepsSection />
+        </FoldableCard>
+    );
+}
+
+function OwnerSections(): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const ingredients = useIngredientStore();
     const menuCategories = useMenuCategories();
@@ -60,7 +99,7 @@ function Sections(): React.JSX.Element {
     const categories = useMemo<UseMenuCategoriesResult>(() => ({ ...menuCategories, rename, remove }), [menuCategories, rename, remove]);
 
     return (
-        <Box data-testid="menu-editor-sections" sx={{ display: "grid", gap: 2 }}>
+        <Box data-testid="menu-editor-sections" sx={SECTIONS_SX}>
             <FoldableCard
                 title={t("sections.categories")}
                 memoryKey="menuAdmin.section.categories"
@@ -100,6 +139,7 @@ function Sections(): React.JSX.Element {
             >
                 <IngredientsSection />
             </FoldableCard>
+            <PrepsCard />
         </Box>
     );
 }

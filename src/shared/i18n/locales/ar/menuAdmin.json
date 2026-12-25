@@ -4,7 +4,9 @@
     "items": "الأصناف",
     "modifiers": "الخيارات الإضافية",
     "extras": "الإضافات ورشّات الصوص",
-    "ingredients": "المكوّنات"
+    "ingredients": "المكوّنات",
+    "recipes": "الوصفات",
+    "preps": "المنتجات المحضّرة"
   },
   "screens": {
     "aggregators": "القنوات",
@@ -496,6 +498,62 @@
     },
     "results": "آخر مزامنة",
     "nothingToSync": "لا توجد قناة توصيل مرتبطة بمتجر بعد."
+  },
+  "recipes": {
+    "search": "ابحث في الأصناف",
+    "empty": "لا توجد أصناف هنا.",
+    "noMatch": "لا يوجد صنف يطابق بحثك.",
+    "loadFailed": "تعذّر تحميل الأصناف: {{error}}",
+    "noRecipe": "لا توجد وصفة بعد",
+    "lines": "أسطر الوصفة: {{total}}"
+  },
+  "itemRecipe": {
+    "title": "وصفة {{name}}",
+    "loadFailed": "تعذّر تحميل الوصفة: {{error}}",
+    "save": "حفظ",
+    "discardTitle": "تجاهل التغييرات؟",
+    "discardMessage": "تعديلاتك على هذه الوصفة غير محفوظة."
+  },
+  "preps": {
+    "add": "إضافة منتج محضّر",
+    "addToExisting": "إضافة وصفة إلى مكوّن موجود",
+    "empty": "لا توجد منتجات محضّرة بعد.",
+    "loadFailed": "تعذّر تحميل المنتجات المحضّرة: {{error}}",
+    "yield": "الناتج {{amount}} {{unit}}",
+    "noYield": "الناتج غير محدد",
+    "lines": "أسطر الوصفة: {{total}}",
+    "unitCost": "{{cost}} د.ب {{basis}}"
+  },
+  "prep": {
+    "addTitle": "منتج محضّر جديد",
+    "editTitle": "تعديل المنتج المحضّر",
+    "existingTitle": "إضافة وصفة إلى مكوّن موجود",
+    "loadFailed": "تعذّر تحميل المنتج المحضّر: {{error}}",
+    "name": "الاسم",
+    "renameWarning": "قد يرى الزبائن هذا الاسم إذا لم يكن للمكوّن اسم للزبائن.",
+    "unit": "الوحدة",
+    "unitFixed": "لا يمكن تغيير الوحدة بعد الإنشاء.",
+    "batchYield": "ناتج الدفعة ({{unit}})",
+    "batchYieldHint": "الكمية التي تنتجها دفعة واحدة.",
+    "existing": "مكوّن موجود",
+    "noExisting": "لا يوجد مكوّن ينتظر وصفة.",
+    "lines": "وصفة الدفعة",
+    "addLine": "إضافة مكوّن أو منتج",
+    "products": "منتجات المخزون",
+    "components": "المكوّنات والمنتجات المحضّرة",
+    "noOptions": "لم يتبقَّ ما يمكن إضافته.",
+    "noUnit": "بلا وحدة، لذا لا يمكن استخدامه",
+    "amountLabel": "كمية {{name}} ({{unit}})",
+    "removeLabel": "إزالة {{name}}",
+    "linesRequired": "أضف مكوّنًا واحدًا على الأقل.",
+    "lineCost": "تكلفة السطر",
+    "batchCost": "تكلفة الدفعة",
+    "costNote": "التكاليف من آخر حفظ.",
+    "warnings": "تحذيرات",
+    "create": "إنشاء",
+    "save": "حفظ",
+    "discardTitle": "تجاهل التغييرات؟",
+    "discardMessage": "تعديلاتك على هذا المنتج المحضّر غير محفوظة."
   },
   "modifierAvailability": {
     "heading": "الخيارات الإضافية",

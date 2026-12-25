@@ -15,8 +15,8 @@ function mockNothing(): null {
     return null;
 }
 
-function mockMenuEditorScreen({ onClose }: { onClose: () => void }): JSX.Element {
-    return <button data-testid="menu-editor-screen-stub" onClick={onClose}>stub</button>;
+function mockMenuEditorScreen({ onClose, role }: { onClose: () => void; role: string | null }): JSX.Element {
+    return <button data-testid="menu-editor-screen-stub" data-role={role} onClick={onClose}>stub</button>;
 }
 
 jest.mock("../../menu-editor/components/MenuEditorScreen", () => ({ MenuEditorScreen: mockMenuEditorScreen }));
@@ -125,7 +125,13 @@ describe("AdminPageModals Menu screen", () => {
         expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("mounts the screen for role %s, telling it the role", role => {
+        renderModals(false, role, undefined, true);
+
+        expect(screen.getByTestId("menu-editor-screen-stub").getAttribute("data-role")).toBe(role);
+    });
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "mounts nothing for role %s even when the flag is open",
         role => {
             renderModals(false, role, undefined, true);

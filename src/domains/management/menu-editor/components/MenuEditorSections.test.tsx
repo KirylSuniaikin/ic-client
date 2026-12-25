@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import "../../../../shared/i18n";
 
 import { MenuEditorSections } from "./MenuEditorSections";
+import { StaffRoles } from "../../../auth/types";
 import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import {
     createIngredient,
@@ -79,7 +80,7 @@ const ITEMS = [
 ];
 
 function renderSections(): void {
-    render(<MenuEditorSections />);
+    render(<MenuEditorSections role={StaffRoles.OWNER} />);
 }
 
 /** Every call made to any function of the (automocked) menuAdmin module. */
@@ -114,7 +115,7 @@ beforeEach(() => {
 });
 
 describe("MenuEditorSections: the cards", () => {
-    it("lists the sections in a grid: Categories, then Items, then Modifiers, then Ingredients", () => {
+    it("lists the owner's sections in a grid: Categories, Items, Modifiers, Ingredients, Prep products", () => {
         renderSections();
 
         const grid = screen.getByTestId("menu-editor-sections");
@@ -124,12 +125,14 @@ describe("MenuEditorSections: the cards", () => {
             "menu-section-items",
             "menu-section-modifiers",
             "menu-section-ingredients",
+            "menu-section-preps",
         ]);
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
             "Categories",
             "Items",
             "Modifiers",
             "Ingredients",
+            "Prep products",
         ]);
     });
 
@@ -210,7 +213,7 @@ describe("MenuEditorSections: nothing is requested until a card is opened", () =
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -320,7 +323,7 @@ describe("MenuEditorSections: Categories", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -449,7 +452,7 @@ describe("MenuEditorSections: Items", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -679,7 +682,7 @@ describe("MenuEditorSections: Modifiers", () => {
 
         render(
             <React.StrictMode>
-                <MenuEditorSections />
+                <MenuEditorSections role={StaffRoles.OWNER} />
             </React.StrictMode>
         );
 
@@ -762,6 +765,33 @@ describe("MenuEditorSections: what the Ingredients card shows of its own list", 
         fireEvent.click(screen.getByTestId("menu-ingredients-add"));
 
         await waitFor(() => expect(mockFetchProducts).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("MenuEditorSections: a manager", () => {
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("gives %s only Recipes and Prep products", role => {
+        render(<MenuEditorSections role={role} />);
+
+        const cards = within(screen.getByTestId("menu-editor-sections")).getAllByTestId(/^menu-section-[a-z]+$/);
+        expect(cards.map(card => card.getAttribute("data-testid"))).toEqual(["menu-section-recipes", "menu-section-preps"]);
+        expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Recipes", "Prep products"]);
+    });
+
+    it("mounts no section until it is opened, and requests nothing of the owner's even when the owner's cards were left open", async () => {
+        for (const section of ["categories", "items", "modifiers", "ingredients"]) {
+            window.localStorage.setItem(`menuAdmin.section.${section}`, "expanded");
+        }
+        render(<MenuEditorSections role={StaffRoles.MANAGER} />);
+
+        expect(screen.queryByTestId("menu-recipes")).toBeNull();
+        expect(screen.queryByTestId("menu-preps")).toBeNull();
+        fireEvent.click(toggleOf("menu-section-recipes"));
+        fireEvent.click(toggleOf("menu-section-preps"));
+
+        expect(await screen.findByTestId("menu-recipes")).toBeTruthy();
+        expect(screen.getByTestId("menu-preps")).toBeTruthy();
+        expect(menuAdminCalls()).toBe(0);
+        expect(jest.mocked(fetchKeetaGroups)).not.toHaveBeenCalled();
     });
 });
 
