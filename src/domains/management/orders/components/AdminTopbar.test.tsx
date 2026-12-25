@@ -6,6 +6,7 @@ import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
 import { fetchMyDiscipline, fetchMyMonthHours } from "../../../../shared/api/management";
 import { useKeetaStoreState } from "../../keeta/store/useKeetaStoreState";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import { makeStore } from "../../keeta/keetaFixtures.testutil";
 import { ThemeProvider } from "@mui/material/styles";
 import baseTheme from "../../../../shared/utils/theme";
@@ -20,10 +21,14 @@ jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
 // The pill's shop list and its STOMP topic: mocked so the bar reads no network and each test sets the shops.
 jest.mock("../../keeta/store/useKeetaStoreState");
+// The drawer's modifier-groups flag: off unless a test switches it on.
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
 
 const mockUseKeetaStoreState = jest.mocked(useKeetaStoreState);
+const mockUseModifierGroupsFeature = jest.mocked(useModifierGroupsFeature);
 
 beforeEach(() => {
+    mockUseModifierGroupsFeature.mockReturnValue({ loading: false, enabled: false });
     mockUseKeetaStoreState.mockReturnValue({ shops: [], replaceShop: jest.fn() });
 });
 
@@ -500,21 +505,13 @@ describe("AdminTopbar — Channels nav row", () => {
             openMenu();
 
             expect(screen.queryByText("Channels")).toBeNull();
+            expect(screen.queryByText("Menu")).toBeNull();
             expect(screen.queryByText("Keeta")).toBeNull();
         }
     );
 
-    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
-        "shows no Menu row in the nav drawer for role %s",
-        role => {
-            renderTopbar(role);
-            openMenu();
-
-            expect(screen.queryByText("Menu")).toBeNull();
-        }
-    );
-
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows the Menu row but not Channels to role %s", role => {
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows the Menu row but not Channels to role %s with modifier groups on", role => {
+        mockUseModifierGroupsFeature.mockReturnValue({ loading: false, enabled: true });
         renderTopbar(role);
         openMenu();
 

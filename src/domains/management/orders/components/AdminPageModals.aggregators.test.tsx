@@ -1,8 +1,15 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import { AdminPageModals } from "./AdminPageModals";
+
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
+
+beforeEach(() => {
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
+});
 
 // Only the Aggregators wiring is under test; every other surface AdminPageModals hosts has its own test file
 // and drags in a large tree, so each is stubbed. Stub names start with `mock` so babel-plugin-jest-hoist
@@ -125,8 +132,8 @@ describe("AdminPageModals Menu screen", () => {
         expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
     });
 
-    // Managers get the screen too now (modifiers only): see AdminPageModals.menuEditor.test.tsx.
-    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    // Modifier groups off; with them on, managers get the screen too: see AdminPageModals.menuEditor.test.tsx.
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "mounts nothing for role %s even when the flag is open",
         role => {
             renderModals(false, role, undefined, true);

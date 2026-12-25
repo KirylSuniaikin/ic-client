@@ -2,6 +2,7 @@ import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals
 import React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 
 import { ItemEditor } from "./ItemEditor";
 import type { ItemWriteKind } from "../../hooks/useItemForm";
@@ -22,6 +23,11 @@ import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/management");
 jest.mock("../../../../../shared/api/keeta");
+jest.mock("../../../_shared/hooks/useModifierGroupsFeature");
+
+beforeEach(() => {
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
+});
 
 const mockFetchProduct = jest.mocked(fetchKeetaProduct);
 const mockFetchGroups = jest.mocked(fetchKeetaGroups);

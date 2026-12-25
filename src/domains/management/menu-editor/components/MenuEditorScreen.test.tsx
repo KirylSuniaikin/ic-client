@@ -22,6 +22,7 @@ import { fetchProducts } from "../../../../shared/api/management";
 import { fetchItemModifiers, fetchModifierGroup, fetchModifierGroups, fetchModifierTargets } from "../../../../shared/api/modifierGroups";
 import { CONVERTED_GROUPS, makeItemModifiers, makeModifierGroup, makeModifierOption, makeModifierTargets } from "../modifierGroupFixtures.testutil";
 import { setPhone } from "../../purchases/components/testMedia";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import type { IBranch } from "../../inventory/types";
 import {
     BUILT_IN_CATEGORIES,
@@ -48,6 +49,11 @@ jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/keeta");
 jest.mock("../../../../shared/api/modifierGroups");
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
+
+beforeEach(() => {
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
+});
 
 const mockFetchMenuItems = jest.mocked(fetchMenuItems);
 const mockFetchExtras = jest.mocked(fetchExtras);

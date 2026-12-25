@@ -7,7 +7,11 @@ import { fetchKeetaCategories, fetchKeetaGroups, fetchKeetaProducts, fetchKeetaS
 import { makeGroup, makeKeetaCategory, makeProductStatus, makeProductSummary, makeStatuses } from "../../../keeta/keetaCatalogFixtures.testutil";
 import { CONVERTED_GROUPS } from "../../modifierGroupFixtures.testutil";
 import { MenuModifiersSection } from "./MenuModifiersSection";
+import { fetchExtras, fetchToppings } from "../../../../../shared/api/menuAdmin";
+import { makeExtraGroup, makeTopping } from "../../menuEditorFixtures.testutil";
+import { useAddons } from "../../hooks/useAddons";
 
+jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/modifierGroups");
 jest.mock("../../../../../shared/api/keeta");
 
@@ -105,5 +109,79 @@ describe("MenuModifiersSection", () => {
         expect(screen.getByTestId("menu-modifiers-panel-groups").hidden).toBe(false);
         expect(mockGroups).toHaveBeenCalledTimes(1);
         expect(mockModifierGroups).toHaveBeenCalledTimes(1);
+    });
+});
+
+// Modifier groups off: the parent hands over the extras and drizzles, and the groups are never read.
+describe("MenuModifiersSection with modifier groups off", () => {
+    function Harness(): React.JSX.Element {
+        const addons = useAddons();
+        return <MenuModifiersSection addons={addons} />;
+    }
+
+    beforeEach(() => {
+        jest.mocked(fetchExtras).mockResolvedValue([makeExtraGroup({ groupId: 20, name: "Extra Cheese" })]);
+        jest.mocked(fetchToppings).mockResolvedValue([makeTopping({ id: 30, name: "Ranch Drizzle" })]);
+    });
+
+    it("offers Extras & drizzles, Choice groups and Items, with Extras & drizzles chosen", async () => {
+        render(<Harness />);
+
+        const tabs = screen.getByTestId("menu-modifiers-tabs");
+        expect(within(tabs).getAllByRole("button").map(tab => tab.textContent)).toEqual(["Extras & drizzles", "Choice groups", "Items"]);
+        expect(screen.getByTestId("menu-modifiers-tab-addons").getAttribute("aria-pressed")).toBe("true");
+        expect(await screen.findByTestId("menu-extra-row-20")).toBeTruthy();
+        expect(screen.queryByTestId("menu-modifiers-panel-modifierGroups")).toBeNull();
+        expect(mockModifierGroups).not.toHaveBeenCalled();
+        expect(mockGroups).not.toHaveBeenCalled();
+    });
+
+    it("keeps the hint behind the ⓘ, worded as before", async () => {
+        render(<Harness />);
+
+        const hint = "Extras, drizzles, removals and combos are offered on every channel. Choice groups you add yourself are on Keeta only for now. Changes reach the delivery channels at the next Sync to channels.";
+        expect(screen.queryByText(hint)).toBeNull();
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifiers-hint")).getByRole("img", { name: "About Modifiers" }));
+
+        expect(await screen.findByText(hint)).toBeTruthy();
+    });
+
+    it("reads no Keeta group, product or status until a Keeta panel is chosen", async () => {
+        render(<Harness />);
+
+        await screen.findByTestId("menu-extra-row-20");
+        expect(screen.queryByTestId("menu-modifiers-panel-groups")).toBeNull();
+        expect(screen.queryByTestId("menu-modifiers-panel-products")).toBeNull();
+        expect(mockGroups).not.toHaveBeenCalled();
+        expect(fetchKeetaProducts).not.toHaveBeenCalled();
+        expect(fetchKeetaStatuses).not.toHaveBeenCalled();
+    });
+
+    it("shows the choice groups and the items once chosen, StrictMode too, reading each once", async () => {
+        render(<React.StrictMode><Harness /></React.StrictMode>);
+
+        fireEvent.click(screen.getByTestId("menu-modifiers-tab-groups"));
+        expect(await screen.findByTestId("keeta-group-row-41")).toBeTruthy();
+        fireEvent.click(screen.getByTestId("menu-modifiers-tab-products"));
+        expect(await screen.findByTestId("keeta-product-row-12")).toBeTruthy();
+
+        expect(mockGroups).toHaveBeenCalledTimes(1);
+        expect(fetchKeetaProducts).toHaveBeenCalledTimes(1);
+        expect(fetchKeetaStatuses).toHaveBeenCalledTimes(1);
+        expect(mockModifierGroups).not.toHaveBeenCalled();
+    });
+
+    it("keeps the extras mounted while a Keeta panel is shown, reading nothing again on the way back", async () => {
+        render(<Harness />);
+        await screen.findByTestId("menu-extra-row-20");
+        fireEvent.click(screen.getByTestId("menu-modifiers-tab-groups"));
+        await screen.findByTestId("keeta-group-row-41");
+        expect(screen.getByTestId("menu-modifiers-panel-addons").hidden).toBe(true);
+
+        fireEvent.click(screen.getByTestId("menu-modifiers-tab-addons"));
+
+        expect(screen.getByTestId("menu-modifiers-panel-addons").hidden).toBe(false);
+        expect(fetchExtras).toHaveBeenCalledTimes(1);
+        expect(mockModifierGroups).not.toHaveBeenCalled();
     });
 });

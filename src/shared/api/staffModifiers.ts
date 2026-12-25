@@ -5,6 +5,7 @@ import { BASE_URL } from "./client";
 import { JSON_HEADERS, requestJson, requestOutcome } from "./keeta";
 import type { KeetaStatusChangeTO } from "../../domains/management/keeta/types";
 import type {
+    ModifierGroupsFeatureResponse,
     StaffAddonAvailabilityRequest,
     StaffAddonAvailabilityResultTO,
     StaffAddonAvailabilityTO,
@@ -15,6 +16,10 @@ import type {
 } from "../../domains/management/config/modifierAvailabilityTypes";
 
 const BASE = `${BASE_URL}/modifier-availability`;
+
+export function fetchModifierGroupsFeature(): Promise<ModifierGroupsFeatureResponse> {
+    return requestJson<ModifierGroupsFeatureResponse>(`${BASE}/feature`, { method: "GET" });
+}
 
 export function fetchStaffAddonAvailability(): Promise<StaffAddonAvailabilityTO> {
     return requestJson<StaffAddonAvailabilityTO>(`${BASE}/addons`, { method: "GET" });

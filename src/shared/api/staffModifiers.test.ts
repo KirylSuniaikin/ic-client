@@ -1,6 +1,7 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { authFetch, BASE_URL } from "./client";
 import {
+    fetchModifierGroupsFeature,
     fetchStaffAddonAvailability,
     fetchStaffKeetaOptions,
     fetchStaffOptionGroups,
@@ -149,6 +150,25 @@ describe("staff option availability", () => {
         const error = await caught(fetchStaffOptionGroups("b"));
 
         expect(error).toMatchObject({ message: "Forbidden", status: 403 });
+    });
+});
+
+describe("the modifier groups flag", () => {
+    it.each([true, false])("GETs the feature and returns enabled %s", async enabled => {
+        mockAuthFetch.mockResolvedValue(json({ enabled }));
+
+        await expect(fetchModifierGroupsFeature()).resolves.toEqual({ enabled });
+
+        expect(calledUrl()).toBe(`${BASE}/feature`);
+        expect(calledInit().method).toBe("GET");
+    });
+
+    it("throws a 404 from a backend without the endpoint", async () => {
+        mockAuthFetch.mockResolvedValue(json({ message: "Not Found" }, 404));
+
+        const error = await caught(fetchModifierGroupsFeature());
+
+        expect(error).toMatchObject({ status: 404 });
     });
 });
 

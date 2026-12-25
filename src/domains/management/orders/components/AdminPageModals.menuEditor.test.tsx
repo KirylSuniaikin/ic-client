@@ -1,8 +1,17 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import { AdminPageModals } from "./AdminPageModals";
+
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
+
+const mockFeature = jest.mocked(useModifierGroupsFeature);
+
+beforeEach(() => {
+    mockFeature.mockReturnValue({ loading: false, enabled: true });
+});
 
 // Only the Menu wiring is under test; the stub shows which mode it was mounted in. Stub names start with `mock`
 // so babel-plugin-jest-hoist allows the factories to reference them.
@@ -69,6 +78,30 @@ describe("AdminPageModals Menu screen by role", () => {
         renderModals(StaffRoles.OWNER, true);
 
         expect(screen.getByTestId("menu-editor-screen-stub").getAttribute("data-modifiers-only")).toBe("false");
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("mounts nothing for %s with modifier groups off or still loading", role => {
+        for (const loading of [false, true]) {
+            mockFeature.mockReturnValue({ loading, enabled: false });
+            renderModals(role, true);
+        }
+
+        expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
+    });
+
+    it("mounts the full screen for an OWNER with modifier groups off, without asking for the flag", () => {
+        mockFeature.mockReturnValue({ loading: false, enabled: false });
+        renderModals(StaffRoles.OWNER, true);
+
+        expect(screen.getByTestId("menu-editor-screen-stub").getAttribute("data-modifiers-only")).toBe("false");
+        expect(mockFeature).toHaveBeenLastCalledWith(false);
+    });
+
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])("does not ask for the flag for %s while the Menu screen is closed", role => {
+        renderModals(role, false);
+
+        expect(mockFeature).toHaveBeenLastCalledWith(false);
+        expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
     });
 
     // A stale open flag after the role changed underneath it must still mount nothing.

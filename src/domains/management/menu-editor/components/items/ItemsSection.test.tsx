@@ -2,6 +2,7 @@ import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals
 import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 
 import { ItemsSection } from "./ItemsSection";
 import { smallInputPaddingTop } from "../menuFieldSx.testutil";
@@ -41,6 +42,11 @@ import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogF
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/keeta");
+jest.mock("../../../_shared/hooks/useModifierGroupsFeature");
+
+beforeEach(() => {
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
+});
 
 installPointerEvents();
 

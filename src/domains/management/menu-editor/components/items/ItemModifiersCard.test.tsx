@@ -56,6 +56,14 @@ describe("ItemModifiersCard: the entry for our channels", () => {
         expect(screen.getByTestId("menu-item-modifiers-save-first").textContent).toBe("Save the item first, then its modifier groups can be edited.");
     });
 
+    it("has no row at all without onEditGroups, which is how modifier groups switched off reads", () => {
+        renderCard({ onEditGroups: undefined });
+
+        expect(screen.queryByTestId("menu-item-modifiers-ours")).toBeNull();
+        expect(screen.queryByTestId("menu-item-modifiers-save-first")).toBeNull();
+        expect(screen.getByTestId("menu-item-modifiers-no-product")).toBeTruthy();
+    });
+
     it("disables the button while the editor is locked", () => {
         renderCard({ disabled: true });
 

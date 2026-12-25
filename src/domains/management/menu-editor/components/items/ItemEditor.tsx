@@ -5,6 +5,7 @@ import { Alert, Box, Button, CircularProgress, Dialog } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 import { ManagementTopBar } from "../../../_shared/components/ManagementTopBar";
 import {
     ADMIN_HAIRLINE,
@@ -286,6 +287,7 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
     const keetaProductList = useKeetaProductList();
     const [linksSheet, setLinksSheet] = useState<{ open: boolean; product: KeetaProductTO | null }>({ open: false, product: null });
     const [groupsSheetOpen, setGroupsSheetOpen] = useState(false);
+    const modifierGroups = useModifierGroupsFeature();
     const hasKeetaProducts = keetaProducts.products.length > 0;
     const { ensureLoaded: ensureGroupsLoaded } = keetaGroups;
     useEffect(() => {
@@ -327,7 +329,7 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                         groups={keetaGroups.groups}
                         disabled={locked}
                         onEdit={editKeetaProduct}
-                        onEditGroups={() => setGroupsSheetOpen(true)}
+                        onEditGroups={modifierGroups.enabled ? () => setGroupsSheetOpen(true) : undefined}
                         canEditGroups={group !== null}
                     />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">

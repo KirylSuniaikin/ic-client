@@ -5,6 +5,7 @@ import "../../../../../shared/i18n";
 
 import { ItemEditor } from "./ItemEditor";
 import { ItemModifiersSheet } from "../modifier-groups/ItemModifiersSheet";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 import type { ItemWriteKind } from "../../hooks/useItemForm";
 import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
 import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
@@ -50,6 +51,9 @@ jest.mock("../../../../../shared/api/management");
 jest.mock("../../../../../shared/api/keeta");
 // The sheet has its own tests; here only the entry is checked.
 jest.mock("../modifier-groups/ItemModifiersSheet");
+jest.mock("../../../_shared/hooks/useModifierGroupsFeature");
+
+const mockFeature = jest.mocked(useModifierGroupsFeature);
 
 const mockFetchItem = jest.mocked(fetchMenuItem);
 const mockCreate = jest.mocked(createMenuItem);
@@ -261,6 +265,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 const GROUPS = [PEPPERONI, LOCKED, ARCHIVED, COMBO, SIDES, WRAP];
 
 beforeEach(() => {
+    mockFeature.mockReturnValue({ loading: false, enabled: false });
     jest.mocked(ItemModifiersSheet).mockImplementation(({ open, itemGroupId, onClose }) =>
         open ? (
             <div data-testid="stub-item-modifier-groups" data-item={itemGroupId}>
@@ -2399,7 +2404,32 @@ describe("ItemEditor: a warning in the cost", () => {
     });
 });
 
+describe("ItemEditor: modifier groups switched off", () => {
+    it("has no Our channels row and no sheet, only the Keeta part", async () => {
+        await renderLoaded(10);
+
+        expect(screen.getByTestId("menu-item-modifiers")).toBeTruthy();
+        expect(screen.queryByTestId("menu-item-modifiers-ours")).toBeNull();
+        expect(screen.queryByTestId("menu-item-modifiers-edit-groups")).toBeNull();
+        expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
+        expect(jest.mocked(ItemModifiersSheet)).not.toHaveBeenCalled();
+    });
+
+    it("has no Our channels row while the flag is loading", async () => {
+        mockFeature.mockReturnValue({ loading: true, enabled: false });
+
+        await renderLoaded(10);
+
+        expect(screen.getByTestId("menu-item-modifiers")).toBeTruthy();
+        expect(screen.queryByTestId("menu-item-modifiers-ours")).toBeNull();
+    });
+});
+
 describe("ItemEditor: modifier groups sheet", () => {
+    beforeEach(() => {
+        mockFeature.mockReturnValue({ loading: false, enabled: true });
+    });
+
     it("opens the sheet for the item's group from Edit modifier groups, and closing returns to the editor", async () => {
         await renderLoaded(10);
         expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();

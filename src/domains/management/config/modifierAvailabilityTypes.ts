@@ -1,6 +1,9 @@
 import type { KeetaRequiredGroupEffectTO } from "../keeta/types";
 import type { WarningTO } from "../menu-editor/types";
 
+/** GET /api/modifier-availability/feature: whether modifier groups are switched on. */
+export interface ModifierGroupsFeatureResponse { enabled: boolean }
+
 export interface StaffExtraTO { groupId: number; name: string; available: boolean }
 export interface StaffDrizzleTO { id: number; name: string; available: boolean }
 export interface StaffAddonAvailabilityTO { extras: StaffExtraTO[]; drizzles: StaffDrizzleTO[] }

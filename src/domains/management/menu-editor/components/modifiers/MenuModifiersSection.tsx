@@ -10,36 +10,43 @@ import { ProductList } from "../../../keeta/components/modifiers/ProductList";
 import { KeetaStatusProvider } from "../../../keeta/context/KeetaStatusContext";
 import { useKeetaGroupList } from "../../../keeta/hooks/useKeetaGroups";
 import { useKeetaProductList } from "../../../keeta/hooks/useKeetaProductList";
+import type { UseAddonsResult } from "../../hooks/useAddons";
 import { useModifierGroups } from "../../hooks/useModifierGroups";
+import { AddonsSection } from "../addons/AddonsSection";
 import { ModifierGroupsPanel } from "../modifier-groups/ModifierGroupsPanel";
 
-export type ModifierPanel = "modifierGroups" | "groups" | "products";
+export type ModifierPanel = "addons" | "modifierGroups" | "groups" | "products";
 
-const PANELS: ReadonlyArray<ModifierPanel> = ["modifierGroups", "groups", "products"];
+interface MenuModifiersSectionProps {
+    /** Given while modifier groups are switched off: the first panel is then Extras & drizzles. */
+    addons?: UseAddonsResult;
+}
 
 /**
  * Menu → Modifiers: everything a customer can add to or change on an item, in one place. The modifier groups
- * (extras, drizzles and the rest, with their rules and where they apply), the Keeta choice groups with their
- * options, and which groups each item offers. A panel mounts at its first visit and stays mounted while
- * hidden, so a list read once is not read again on a switch; a Keeta panel never opened reads nothing.
+ * (or, while they are switched off, the extras and drizzles), the Keeta choice groups with their options, and
+ * which groups each item offers. A panel mounts at its first visit and stays mounted while hidden, so a list
+ * read once is not read again on a switch; a Keeta panel never opened reads nothing.
  */
-export function MenuModifiersSection(): React.JSX.Element {
+export function MenuModifiersSection({ addons }: MenuModifiersSectionProps): React.JSX.Element {
     return (
         <KeetaStatusProvider>
-            <ModifiersContent />
+            <ModifiersContent addons={addons} />
         </KeetaStatusProvider>
     );
 }
 
-function ModifiersContent(): React.JSX.Element {
+function ModifiersContent({ addons }: MenuModifiersSectionProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const modifierGroups = useModifierGroups();
     const groups = useKeetaGroupList();
     const products = useKeetaProductList();
-    const [panel, setPanel] = useState<ModifierPanel>("modifierGroups");
-    const [visited, setVisited] = useState<ReadonlySet<ModifierPanel>>(() => new Set<ModifierPanel>(["modifierGroups"]));
+    const first: ModifierPanel = addons ? "addons" : "modifierGroups";
+    const panels: ReadonlyArray<ModifierPanel> = [first, "groups", "products"];
+    const [panel, setPanel] = useState<ModifierPanel>(first);
+    const [visited, setVisited] = useState<ReadonlySet<ModifierPanel>>(() => new Set<ModifierPanel>([first]));
 
-    const options: AdminSegmentOption<ModifierPanel>[] = PANELS.map(key => ({
+    const options: AdminSegmentOption<ModifierPanel>[] = panels.map(key => ({
         value: key,
         label: t(`modifiers.tabs.${key}`),
         testId: `menu-modifiers-tab-${key}`,
@@ -68,8 +75,9 @@ function ModifiersContent(): React.JSX.Element {
                     <InfoHint text={t("modifiers.hint")} label={t("sections.modifiers")} />
                 </Box>
             </Box>
-            <Box hidden={panel !== "modifierGroups"} data-testid="menu-modifiers-panel-modifierGroups">
-                <ModifierGroupsPanel list={modifierGroups} />
+            {/* The panel reads its list when it mounts, so leaving it out keeps the new endpoints untouched. */}
+            <Box hidden={panel !== first} data-testid={`menu-modifiers-panel-${first}`}>
+                {addons ? <AddonsSection addons={addons} /> : <ModifierGroupsPanel list={modifierGroups} />}
             </Box>
             {visited.has("groups") && (
                 <Box hidden={panel !== "groups"} data-testid="menu-modifiers-panel-groups">
