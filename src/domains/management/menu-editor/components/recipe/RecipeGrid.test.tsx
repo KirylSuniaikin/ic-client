@@ -63,10 +63,11 @@ interface HarnessProps {
     initial?: RecipeDraft;
     showErrors?: boolean;
     disabled?: boolean;
+    variant?: "card" | "page";
     onCreate?: (typedName: string) => void;
 }
 
-function Harness({ category = "Pizzas", sizeKeys = PIZZA_KEYS, initial = STORED_PIZZA, showErrors = false, disabled = false, onCreate }: HarnessProps): React.JSX.Element {
+function Harness({ category = "Pizzas", sizeKeys = PIZZA_KEYS, initial = STORED_PIZZA, showErrors = false, disabled = false, variant, onCreate }: HarnessProps): React.JSX.Element {
     const [recipe, setRecipe] = useState(initial);
     latest = recipe;
     const add = useCallback((ingredient: IngredientTO) => setRecipe(prev => addRecipeRow(prev, ingredient)), []);
@@ -79,6 +80,7 @@ function Harness({ category = "Pizzas", sizeKeys = PIZZA_KEYS, initial = STORED_
         <IngredientStoreProvider>
             <StoreStatus />
             <RecipeGrid
+                variant={variant}
                 recipe={recipe}
                 sizeKeys={sizeKeys}
                 rule={ruleOf(category)}
@@ -129,6 +131,15 @@ function commitAmount(componentId: number, key: SizeKey, text: string): void {
     fireEvent.blur(amount(componentId, key));
 }
 
+/** Opens a row's "⋯", where its switches and its removal are. */
+function openMenu(componentId: number): void {
+    fireEvent.click(screen.getByTestId(`menu-recipe-more-${componentId}`));
+}
+
+function closeMenu(componentId: number): void {
+    fireEvent.keyDown(screen.getByTestId(`menu-recipe-menu-${componentId}`), { key: "Escape" });
+}
+
 function toggle(testId: string): void {
     fireEvent.click(screen.getByTestId(testId));
 }
@@ -175,6 +186,17 @@ describe("RecipeGrid: the card", () => {
         await renderGrid();
 
         expect(mockFetchIngredients).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("RecipeGrid: as the recipe screen's page", () => {
+    it("has no title of its own, which the screen's top bar carries, and the same rows and picker", async () => {
+        await renderGrid({ variant: "page" });
+
+        expect(within(screen.getByTestId("menu-recipe")).queryByRole("heading")).toBeNull();
+        expect(rowIds()).toEqual(["7", "8"]);
+        expect(screen.getByTestId("menu-recipe-header").textContent).toBe("IngredientSML");
+        expect(field("menu-recipe-add").placeholder).toBe("+ Add ingredient");
     });
 });
 
@@ -235,55 +257,37 @@ describe("RecipeGrid: the rows", () => {
         expect(within(row(7)).queryByText("ml")).toBeNull();
     });
 
-    it("names the size columns in the header, with the item's switches after them", async () => {
+    it("names the size columns in the header, in the order of the cells under them", async () => {
         await renderGrid();
 
-        const header = within(screen.getByTestId("menu-recipe-header"));
-        expect(header.getByText("Ingredient")).toBeTruthy();
-        expect(header.getByText("S")).toBeTruthy();
-        expect(header.getByText("M")).toBeTruthy();
-        expect(header.getByText("L")).toBeTruthy();
-        expect(header.getByText("Customer may remove")).toBeTruthy();
-        expect(header.getByText("Shown")).toBeTruthy();
-    });
-
-    it("sets the header columns in the order of the cells under them: the sizes, then Customer may remove, then Shown", async () => {
-        await renderGrid();
-
-        expect(screen.getByTestId("menu-recipe-header").textContent).toBe("IngredientSMLCustomer may removeShown");
+        expect(screen.getByTestId("menu-recipe-header").textContent).toBe("IngredientSML");
         expect(within(row(7)).getAllByRole("textbox").map(cell => cell.getAttribute("data-testid"))).toEqual([
             "menu-recipe-amount-7-S",
             "menu-recipe-amount-7-M",
             "menu-recipe-amount-7-L",
         ]);
-        expect(within(row(7)).getAllByRole("switch").map(control => control.getAttribute("data-testid"))).toEqual([
-            "menu-recipe-removable-7",
-            "menu-recipe-shown-7",
-        ]);
     });
 
-    it("captions every cell of a row for the phone layout, where the header is hidden: each amount with its size, each switch with its meaning", async () => {
+    it("keeps the header in view under the top bar while the rows scroll", async () => {
         await renderGrid();
 
-        // eslint-disable-next-line testing-library/no-node-access -- the captions are painted by CSS from this attribute, so it is the only place the phone layout's labels exist in the DOM
-        const captions = Array.from(row(7).querySelectorAll("[data-caption]")).map(caption => caption.getAttribute("data-caption"));
-        expect(captions).toEqual(["S", "M", "L", "Customer may remove", "Shown"]);
+        expect(getComputedStyle(screen.getByTestId("menu-recipe-header")).position).toBe("sticky");
     });
 
-    it("captions the one amount of a one-size item with its size, and a category without switches with no switch caption", async () => {
-        const single = setRecipeAmount(addRecipeRow(EMPTY_RECIPE, MOZZARELLA), 7, "single", "120");
-        await renderGrid({ category: "Sides", sizeKeys: ["single"], initial: single });
+    it("marks an ingredient customers can remove and one they do not see, and no other", async () => {
+        await renderGrid({ initial: setRecipeShown(addRecipeRow(STORED_PIZZA, BASIL), 10, false) });
 
-        // eslint-disable-next-line testing-library/no-node-access -- see above
-        const captions = Array.from(row(7).querySelectorAll("[data-caption]")).map(caption => caption.getAttribute("data-caption"));
-        expect(captions).toEqual(["One size"]);
+        expect(screen.queryByTestId("menu-recipe-mark-7")).toBeNull();
+        expect(screen.getByTestId("menu-recipe-mark-8").textContent).toBe("can be removed");
+        expect(screen.getByTestId("menu-recipe-mark-10").textContent).toBe("hidden");
     });
 
     it("names the controls of an ingredient that has a customer label by its own name, which is what the owner knows it by", async () => {
         await renderGrid({ initial: addRecipeRow(EMPTY_RECIPE, OLIVES) });
 
-        expect(screen.getByRole("button", { name: "Remove Olives" })).toBe(screen.getByTestId("menu-recipe-remove-9"));
         expect(screen.getByRole("textbox", { name: "Olives, S" })).toBe(amount(9, "S"));
+        fireEvent.click(screen.getByRole("button", { name: "Options for Olives" }));
+        expect(screen.getByRole("dialog", { name: "Options for Olives" })).toBeTruthy();
         expect(switchNamed("Show Olives to customers")).toBe(field("menu-recipe-shown-9"));
         expect(switchNamed("Customer may remove Olives")).toBe(field("menu-recipe-removable-9"));
     });
@@ -367,24 +371,34 @@ describe("RecipeGrid: amounts", () => {
 });
 
 describe("RecipeGrid: the switches of a category whose customers see the ingredients", () => {
-    it("has a pair of switches per row, named for the ingredient and set as the row is", async () => {
+    it("has a pair of switches behind each row's button, named for the ingredient and set as the row is", async () => {
         await renderGrid();
+        expect(screen.queryAllByRole("switch")).toHaveLength(0);
 
+        openMenu(7);
+        expect(screen.getByTestId("menu-recipe-menu-7").textContent).toBe("Customer may removeShown to customerRemove ingredient");
         expect(switchNamed("Show Mozzarella to customers").checked).toBe(true);
         expect(switchNamed("Customer may remove Mozzarella").checked).toBe(false);
+        closeMenu(7);
+        await waitFor(() => expect(screen.queryByTestId("menu-recipe-menu-7")).toBeNull());
+
+        openMenu(8);
         expect(switchNamed("Customer may remove Pepperoni").checked).toBe(true);
     });
 
     it("lets the customer remove an ingredient when its switch is turned on", async () => {
         await renderGrid();
 
+        openMenu(7);
         toggle("menu-recipe-removable-7");
 
         expect(latest.rows[0].deletable).toBe(true);
+        expect(screen.getByTestId("menu-recipe-mark-7").textContent).toBe("can be removed");
     });
 
     it("turns Customer may remove off, and locks it, when the ingredient is hidden", async () => {
         await renderGrid();
+        openMenu(8);
         expect(field("menu-recipe-removable-8").checked).toBe(true);
 
         toggle("menu-recipe-shown-8");
@@ -397,6 +411,7 @@ describe("RecipeGrid: the switches of a category whose customers see the ingredi
 
     it("unlocks Customer may remove again when the ingredient is shown, but leaves it off", async () => {
         await renderGrid();
+        openMenu(8);
         toggle("menu-recipe-shown-8");
 
         toggle("menu-recipe-shown-8");
@@ -408,7 +423,8 @@ describe("RecipeGrid: the switches of a category whose customers see the ingredi
     it("locks both switches while the editor is saving or the item is archived", async () => {
         await renderGrid({ disabled: true });
 
-        expect(field("menu-recipe-shown-7").disabled).toBe(true);
+        openMenu(8);
+        expect(field("menu-recipe-shown-8").disabled).toBe(true);
         expect(field("menu-recipe-removable-8").disabled).toBe(true);
     });
 
@@ -422,13 +438,10 @@ describe("RecipeGrid: the switches of a category whose customers see the ingredi
 describe("RecipeGrid: the categories whose customers never see removal options", () => {
     const SIDES = setRecipeAmount(addRecipeRow(EMPTY_RECIPE, MOZZARELLA), 7, "single", "120");
 
-    it("has no switch and no switch column, and explains why once", async () => {
-        await renderGrid({ category: "Sides", sizeKeys: ["single"], initial: SIDES });
+    it("has no mark and no switch, and explains why once", async () => {
+        await renderGrid({ category: "Sides", sizeKeys: ["single"], initial: setRecipeRemovable(SIDES, 7, true) });
 
-        expect(screen.queryAllByRole("switch")).toHaveLength(0);
-        const header = within(screen.getByTestId("menu-recipe-header"));
-        expect(header.queryByText("Customer may remove")).toBeNull();
-        expect(header.queryByText("Shown")).toBeNull();
+        expect(screen.queryByTestId("menu-recipe-mark-7")).toBeNull();
         expect(screen.getByTestId("menu-recipe-header").textContent).toBe("IngredientOne size");
         expect(screen.getAllByTestId("menu-recipe-info")).toHaveLength(1);
         fireEvent.mouseOver(within(screen.getByTestId("menu-recipe-info")).getByRole("img", { name: "About Recipe" }));
@@ -440,6 +453,7 @@ describe("RecipeGrid: the categories whose customers never see removal options",
     it.each(["Sides", "Sauces", "Beverages"] as const)("does the same for %s", async category => {
         await renderGrid({ category, sizeKeys: ["single"], initial: SIDES });
 
+        openMenu(7);
         expect(screen.queryAllByRole("switch")).toHaveLength(0);
         expect(screen.getByTestId("menu-recipe-info")).toBeTruthy();
     });
@@ -448,12 +462,14 @@ describe("RecipeGrid: the categories whose customers never see removal options",
         await renderGrid({ category: "Sides", sizeKeys: ["single"], initial: SIDES });
 
         expect(amount(7, "single").value).toBe("120");
-        expect(screen.getByTestId("menu-recipe-remove-7")).toBeTruthy();
+        openMenu(7);
+        expect(screen.getByTestId("menu-recipe-menu-7").textContent).toBe("Remove ingredient");
     });
 
     it.each(["Pizzas", "Brick Pizzas", "Baguette Pizzas", "Ramadan"] as const)("shows the switches for %s", async category => {
         await renderGrid({ category, sizeKeys: ["single"], initial: SIDES });
 
+        openMenu(7);
         expect(screen.getAllByRole("switch")).toHaveLength(2);
         expect(screen.queryByTestId("menu-recipe-info")).toBeNull();
     });
@@ -461,7 +477,6 @@ describe("RecipeGrid: the categories whose customers never see removal options",
     it("explains a custom category without removal in its own words, not the one-tap wording", async () => {
         await renderGrid({ category: "Bowls", sizeKeys: ["single"], initial: SIDES });
 
-        expect(screen.queryAllByRole("switch")).toHaveLength(0);
         fireEvent.mouseOver(within(screen.getByTestId("menu-recipe-info")).getByRole("img", { name: "About Recipe" }));
         expect((await screen.findByRole("tooltip")).textContent).toBe(
             "Customers cannot remove ingredients from items in this category, so there are no switches here."
@@ -491,17 +506,20 @@ describe("RecipeGrid: a category without a recipe", () => {
 });
 
 describe("RecipeGrid: removing an ingredient", () => {
-    it("takes the row out, named for the ingredient on its button", async () => {
+    it("takes the row and its menu out", async () => {
         await renderGrid();
 
-        fireEvent.click(screen.getByRole("button", { name: "Remove Pepperoni" }));
+        openMenu(8);
+        fireEvent.click(screen.getByRole("button", { name: "Remove ingredient" }));
 
+        expect(screen.queryByTestId("menu-recipe-menu-8")).toBeNull();
         expect(rowIds()).toEqual(["7"]);
         expect(latest.rows.map(entry => entry.componentId)).toEqual([7]);
     });
 
     it("puts the ingredient back among the ones the picker offers", async () => {
         await renderGrid();
+        openMenu(8);
         fireEvent.click(screen.getByTestId("menu-recipe-remove-8"));
 
         const options = await openPicker();
@@ -512,6 +530,7 @@ describe("RecipeGrid: removing an ingredient", () => {
     it("locks the button while the editor is saving or the item is archived", async () => {
         await renderGrid({ disabled: true });
 
+        openMenu(7);
         expect(screen.getByTestId("menu-recipe-remove-7").hasAttribute("disabled")).toBe(true);
     });
 });

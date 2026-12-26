@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Dialog } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Dialog, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { ManagementTopBar } from "../../../_shared/components/ManagementTopBar";
@@ -10,13 +10,14 @@ import {
     ADMIN_PILL_BUTTON_SX,
     ADMIN_PRIMARY_BUTTON_SX,
 } from "../../../_shared/components/adminStyles";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import { useIngredientStore } from "../../context/IngredientStoreContext";
 import { useCostPreview } from "../../hooks/useCostPreview";
 import { useItemRecipe } from "../../hooks/useItemRecipe";
 import type { RecipeItemTO } from "../../types";
 import { builtInLabelKey } from "../../utils/menuRules";
-import { CostPanel, CostStrip } from "../recipe/CostPanel";
-import { RecipeGrid } from "../recipe/RecipeGrid";
+import { CostLine, CostProblems } from "../recipe/CostPanel";
+import { RecipeGrid, useRecipeFlagsInfo } from "../recipe/RecipeGrid";
 
 interface ItemRecipeEditorProps {
     open: boolean;
@@ -92,15 +93,33 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
 
     const { item } = form;
     const hasRecipe = item !== null && item.hasRecipe;
+    const rule = {
+        hasRecipe,
+        // Nothing to explain before the item is read.
+        removableShown: item === null || item.removableShown,
+        builtIn: item !== null && builtInLabelKey(item.category) !== null,
+    };
+    const flagsInfo = useRecipeFlagsInfo(rule);
+    const title = item?.name ?? name;
 
     return (
         <>
-            <ManagementTopBar title={t("itemRecipe.title", { name: item?.name ?? name })} onBack={() => requestClose()} />
+            <ManagementTopBar
+                title={title}
+                titleSlot={
+                    // The bar's own title is cut to one line; an item's long name wraps.
+                    <Typography variant="h6" component="h1" sx={{ fontWeight: 700, lineHeight: 1.2, minWidth: 0, overflowWrap: "anywhere" }}>
+                        {title}
+                    </Typography>
+                }
+                onBack={() => requestClose()}
+                actions={flagsInfo !== undefined && <InfoHint text={flagsInfo} label={title} />}
+            />
             <Box
                 sx={{
                     flexGrow: 1,
                     width: "100%",
-                    maxWidth: 1100,
+                    maxWidth: 900,
                     mx: "auto",
                     px: { xs: 1.5, sm: 3 },
                     py: { xs: 1.5, sm: 2.5 },
@@ -139,73 +158,69 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
                                 {t("validation.fixFields")}
                             </Alert>
                         )}
-                        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 360px" }, gap: 2, alignItems: "start" }}>
-                            <Box sx={{ minWidth: 0 }}>
-                                <RecipeGrid
-                                    recipe={form.recipe}
-                                    sizeKeys={form.sizes.map(row => row.key)}
-                                    rule={{
-                                        hasRecipe: item.hasRecipe,
-                                        removableShown: item.removableShown,
-                                        builtIn: builtInLabelKey(item.category) !== null,
-                                    }}
-                                    errors={form.errors}
-                                    showErrors={form.attempted}
-                                    disabled={form.submitting}
-                                    onAdd={form.addIngredient}
-                                    onRemove={form.removeIngredient}
-                                    onCommitAmount={form.commitAmount}
-                                    onShown={form.setShown}
-                                    onRemovable={form.setRemovable}
-                                />
+                        <RecipeGrid
+                            variant="page"
+                            recipe={form.recipe}
+                            sizeKeys={form.sizes.map(row => row.key)}
+                            rule={rule}
+                            errors={form.errors}
+                            showErrors={form.attempted}
+                            disabled={form.submitting}
+                            onAdd={form.addIngredient}
+                            onRemove={form.removeIngredient}
+                            onCommitAmount={form.commitAmount}
+                            onShown={form.setShown}
+                            onRemovable={form.setRemovable}
+                        />
+                        {hasRecipe && (
+                            <Box sx={{ mt: 1.5 }}>
+                                <CostProblems preview={preview} />
                             </Box>
-                            <Box
-                                sx={{
-                                    minWidth: 0,
-                                    position: { md: "sticky" },
-                                    top: { md: 80 },
-                                    maxHeight: { md: "calc(100vh - 168px)" },
-                                    overflowY: { md: "auto" },
-                                }}
-                            >
-                                <CostPanel sizes={form.sizes} hasRecipe={item.hasRecipe} preview={preview} />
-                            </Box>
-                        </Box>
+                        )}
                     </>
                 )}
             </Box>
 
-            <Box sx={{ position: "sticky", bottom: 0, zIndex: 2 }}>
-                {hasRecipe && <CostStrip sizes={form.sizes} preview={preview} />}
+            {hasRecipe && (
                 <Box
                     sx={{
+                        position: "sticky",
+                        bottom: 0,
+                        zIndex: 2,
                         bgcolor: "#fff",
                         borderTop: `1px solid ${ADMIN_HAIRLINE}`,
                         px: { xs: 1.5, sm: 3 },
-                        pt: 1.5,
+                        pt: 1,
                         pb: "calc(12px + env(safe-area-inset-bottom))",
                     }}
+                    data-testid="menu-recipe-footer"
                 >
-                    <Box sx={{ maxWidth: 1100, mx: "auto", display: "flex", justifyContent: "flex-end", gap: 1 }}>
-                        <Button onClick={() => requestClose()} disabled={form.submitting} sx={ADMIN_PILL_BUTTON_SX} data-testid="menu-recipe-cancel">
-                            {t("common.cancel")}
-                        </Button>
-                        {hasRecipe && (
+                    <Box sx={{ maxWidth: 852, mx: "auto" }}>
+                        <CostLine sizes={form.sizes} preview={preview}>
+                            <Button
+                                onClick={() => requestClose()}
+                                disabled={form.submitting}
+                                // A phone has Back in the top bar; the footer's width goes to Save.
+                                sx={{ ...ADMIN_PILL_BUTTON_SX, display: { xs: "none", sm: "inline-flex" } }}
+                                data-testid="menu-recipe-cancel"
+                            >
+                                {t("common.cancel")}
+                            </Button>
                             <Button
                                 variant="contained"
                                 disableElevation
                                 onClick={() => void form.submit()}
                                 disabled={form.submitting}
                                 startIcon={form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
-                                sx={ADMIN_PRIMARY_BUTTON_SX}
+                                sx={{ ...ADMIN_PRIMARY_BUTTON_SX, minHeight: 44 }}
                                 data-testid="menu-recipe-submit"
                             >
                                 {t("itemRecipe.save")}
                             </Button>
-                        )}
+                        </CostLine>
                     </Box>
                 </Box>
-            </Box>
+            )}
 
             <ConfirmSheet
                 open={discarding}

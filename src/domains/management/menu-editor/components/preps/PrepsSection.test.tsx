@@ -98,8 +98,21 @@ function commit(testId: string, value: string): void {
     fireEvent.blur(cell);
 }
 
+/** "+ Add ingredient" puts the focused picker, already open, in its place. */
+function openPicker(): void {
+    fireEvent.click(screen.getByTestId("menu-prep-add"));
+}
+
+function closeSheet(): void {
+    fireEvent.click(within(screen.getByTestId("menu-prep-sheet")).getByRole("button", { name: "Close" }));
+}
+
+function editName(): void {
+    fireEvent.click(screen.getByTestId("menu-prep-edit-name"));
+}
+
 async function pickLine(name: string): Promise<void> {
-    fireEvent.mouseDown(input("menu-prep-add-line"));
+    openPicker();
     fireEvent.click(await screen.findByRole("option", { name: new RegExp(`^${name}`) }));
 }
 
@@ -112,6 +125,7 @@ async function openEdit(): Promise<void> {
 async function openCreate(): Promise<void> {
     renderSection();
     fireEvent.click(await screen.findByTestId("menu-preps-add"));
+    fireEvent.click(await screen.findByTestId("menu-preps-add-new"));
     await screen.findByTestId("menu-prep-form");
 }
 
@@ -125,13 +139,12 @@ beforeEach(() => {
 });
 
 describe("PrepsSection list", () => {
-    it("shows name, yield, line count and the cost per kilogram", async () => {
+    it("shows name, batch size and the cost per kilogram", async () => {
         renderSection();
         const row = await screen.findByTestId("menu-prep-row-5");
         expect(within(row).getByText("Marinara")).toBeTruthy();
-        expect(screen.getByTestId("menu-prep-yield-5").textContent).toBe("Yield 16500 g");
-        expect(screen.getByTestId("menu-prep-lines-5").textContent).toBe("Lines: 2");
-        expect(screen.getByTestId("menu-prep-cost-5").textContent).toBe("2.000 BD per kg");
+        expect(screen.getByTestId("menu-prep-yield-5").textContent).toBe("16500 g batch");
+        expect(screen.getByTestId("menu-prep-cost-5").textContent).toBe("2.000 BD/kg");
     });
 
     it("says so when there are no preps, and offers Retry after a failed read", async () => {
@@ -147,6 +160,36 @@ describe("PrepsSection list", () => {
         mockFetchPreps.mockResolvedValueOnce([SUMMARY]);
         fireEvent.click(screen.getByTestId("menu-preps-retry"));
         expect(await screen.findByTestId("menu-prep-row-5")).toBeTruthy();
+    });
+
+    it("puts the ones without a recipe or a yield first, with No cost instead of a zero", async () => {
+        mockFetchPreps.mockResolvedValueOnce([
+            SUMMARY,
+            { ...SUMMARY, id: 6, name: "Ranch", unit: "ML", unitCost: 0.00185 },
+            { ...SUMMARY, id: 7, name: "Stock", lineCount: 0, unitCost: 0, costSource: "MISSING" },
+            { ...SUMMARY, id: 8, name: "Vinaigrette", batchYield: null, unitCost: 0, costSource: "MISSING" },
+        ]);
+        renderSection();
+        const list = await screen.findByTestId("menu-preps-list");
+        expect(Array.from(list.children).map(row => row.getAttribute("data-testid"))).toEqual([7, 8, 5, 6].map(id => `menu-prep-row-${id}`));
+        expect(screen.getByTestId("menu-prep-incomplete-7").textContent).toBe("No recipe");
+        expect(screen.getByTestId("menu-prep-incomplete-8").textContent).toBe("No yield");
+        expect(screen.getByTestId("menu-prep-cost-7").textContent).toBe("No cost");
+        expect(screen.getByTestId("menu-prep-cost-8").textContent).toBe("No cost");
+        expect(screen.getByTestId("menu-prep-cost-6").textContent).toBe("1.850 BD/l");
+        expect(screen.queryByTestId("menu-prep-incomplete-5")).toBeNull();
+    });
+
+    it("filters by name and says so when nothing matches", async () => {
+        mockFetchPreps.mockResolvedValueOnce([SUMMARY, { ...SUMMARY, id: 6, name: "Ranch" }]);
+        renderSection();
+        await screen.findByTestId("menu-prep-row-5");
+        fireEvent.change(input("menu-preps-search"), { target: { value: " RAN " } });
+        expect(screen.queryByTestId("menu-prep-row-5")).toBeNull();
+        expect(screen.getByTestId("menu-prep-row-6")).toBeTruthy();
+        fireEvent.change(input("menu-preps-search"), { target: { value: "zzz" } });
+        expect(screen.getByTestId("menu-preps-no-match").textContent).toBe("Nothing found");
+        expect(screen.queryByTestId("menu-preps-list")).toBeNull();
     });
 });
 
@@ -183,7 +226,7 @@ describe("PrepSheet create", () => {
         expect(notify).toHaveBeenCalledWith({ kind: "created", name: "Pizza sauce", warnings: [] });
         // The sheet stays on the saved answer: batch cost and the line costs are readable, and the unit is now fixed.
         expect((await screen.findByTestId("menu-prep-batch-cost")).textContent).toContain("33.000");
-        expect(screen.getByTestId("menu-prep-line-cost-p41").textContent).toBe("24.000");
+        expect(screen.getByTestId("menu-prep-line-cost-p41").textContent).toBe("24.000 BD");
         expect(screen.getByTestId("menu-prep-unit-fixed")).toBeTruthy();
     });
 
@@ -204,7 +247,7 @@ describe("PrepSheet create", () => {
         const unitInfo = await screen.findByTestId("menu-prep-unit-fixed");
 
         const text = screen.getByTestId("menu-prep-form").textContent;
-        for (const hint of ["cannot be changed", "How much one batch", "Customers may see", "from the last save"]) expect(text).not.toContain(hint);
+        for (const hint of ["cannot be changed", "Customers may see", "from the last save"]) expect(text).not.toContain(hint);
         fireEvent.mouseOver(within(unitInfo).getByRole("img", { name: "About Unit" }));
         expect((await screen.findByRole("tooltip")).textContent).toBe("The unit cannot be changed after creation.");
     });
@@ -288,7 +331,7 @@ describe("PrepSheet create", () => {
 
     it("offers products and other components, each with its unit, and cannot pick a product with no unit", async () => {
         await openCreate();
-        fireEvent.mouseDown(input("menu-prep-add-line"));
+        openPicker();
         const options = await screen.findAllByRole("option");
         const texts = options.map(option => option.textContent ?? "");
         expect(texts).toContain("Tomatoesg");
@@ -299,7 +342,7 @@ describe("PrepSheet create", () => {
 
     it("renders the picker's list above the sheet", async () => {
         await openCreate();
-        fireEvent.mouseDown(input("menu-prep-add-line"));
+        openPicker();
         const listbox = await screen.findByRole("listbox");
         const popper = listbox.closest(".MuiAutocomplete-popper");
         expect(popper).not.toBeNull();
@@ -310,6 +353,78 @@ describe("PrepSheet create", () => {
 });
 
 describe("PrepSheet edit", () => {
+    it("is titled with the product's name and keeps the name fields behind the pencil", async () => {
+        await openEdit();
+        const sheet = screen.getByTestId("menu-prep-sheet");
+        expect(within(sheet).getByText("Marinara")).toBeTruthy();
+        expect(screen.queryByTestId("menu-prep-name")).toBeNull();
+
+        editName();
+        fireEvent.change(input("menu-prep-name"), { target: { value: "Marinara 2" } });
+        editName();
+
+        expect(screen.queryByTestId("menu-prep-name")).toBeNull();
+        expect(within(sheet).getByText("Marinara 2")).toBeTruthy();
+    });
+
+    it("opens the name fields by itself for a refused name and keeps them open while it is corrected", async () => {
+        mockUpdate.mockRejectedValue(new MenuAdminApiError(409, "NAME_TAKEN", "That name is taken"));
+        await openEdit();
+        commit("menu-prep-amount-c17", "400");
+        fireEvent.click(screen.getByTestId("menu-prep-save"));
+
+        expect(await screen.findByText("That name is taken")).toBeTruthy();
+        fireEvent.change(input("menu-prep-name"), { target: { value: "Marinara 2" } });
+        expect(screen.queryByText("That name is taken")).toBeNull();
+        expect(input("menu-prep-name").value).toBe("Marinara 2");
+    });
+
+    it("marks the costs as last saved, and drops the cost of an edited line, until the edit is undone", async () => {
+        await openEdit();
+        expect(screen.getByTestId("menu-prep-unit-cost").textContent).toBe("per batch · 2.000 BD/kg");
+        expect(screen.queryByTestId("menu-prep-cost-stale")).toBeNull();
+
+        commit("menu-prep-amount-c17", "999");
+        expect(screen.getByTestId("menu-prep-cost-stale").textContent).toBe("last saved");
+        expect(screen.getByTestId("menu-prep-line-cost-c17").textContent).toBe("—");
+        expect(screen.getByTestId("menu-prep-line-cost-p41").textContent).toBe("24.000 BD");
+
+        commit("menu-prep-amount-c17", "350");
+        expect(screen.queryByTestId("menu-prep-cost-stale")).toBeNull();
+        expect(screen.getByTestId("menu-prep-line-cost-c17").textContent).toBe("1.000 BD");
+    });
+
+    it("says No cost rather than zero, and gives no unit cost without a yield", async () => {
+        mockFetchPrep.mockResolvedValue({ ...STORED, batchCost: 0, unitCost: 0, costSource: "MISSING" });
+        await openEdit();
+        expect(screen.getByTestId("menu-prep-batch-cost").textContent).toBe("No cost");
+        expect(screen.queryByTestId("menu-prep-unit-cost")).toBeNull();
+    });
+
+    it("focuses the picker opened by Add ingredient and puts the button back on blur", async () => {
+        await openEdit();
+        openPicker();
+        expect(document.activeElement).toBe(input("menu-prep-add-line"));
+        fireEvent.blur(input("menu-prep-add-line"));
+        expect(screen.queryByTestId("menu-prep-add-line")).toBeNull();
+        expect(screen.getByTestId("menu-prep-add")).toBeTruthy();
+    });
+
+    it("scrolls to the message of a refused save, which the pinned Save can leave out of view", async () => {
+        const scroll = jest.fn();
+        Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scroll });
+        try {
+            await openEdit();
+            fireEvent.change(input("menu-prep-yield"), { target: { value: "" } });
+            expect(scroll).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByTestId("menu-prep-save"));
+            expect(screen.getByTestId("menu-prep-fix")).toBeTruthy();
+            expect(scroll).toHaveBeenCalled();
+        } finally {
+            Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+        }
+    });
+
     describe("in Arabic", () => {
         afterEach(async () => {
             await act(async () => {
@@ -330,12 +445,13 @@ describe("PrepSheet edit", () => {
 
     it("loads the stored prep with its costs and warnings, and fixes the unit", async () => {
         await openEdit();
+        editName();
         expect(input("menu-prep-name").value).toBe("Marinara");
         expect(input("menu-prep-yield").value).toBe("16500");
         expect(input("menu-prep-amount-p41").value).toBe("12000");
         expect(input("menu-prep-amount-c17").value).toBe("350");
         expect(screen.getByTestId("menu-prep-batch-cost").textContent).toContain("33.000");
-        expect(screen.getByTestId("menu-prep-line-cost-c17").textContent).toBe("1.000");
+        expect(screen.getByTestId("menu-prep-line-cost-c17").textContent).toBe("1.000 BD");
         expect(screen.getByTestId("menu-prep-warnings")).toBeTruthy();
         expect(screen.getByTestId("menu-prep-unit-fixed")).toBeTruthy();
         expect(screen.getByTestId("menu-prep-unit-option-ML").hasAttribute("disabled")).toBe(true);
@@ -343,7 +459,7 @@ describe("PrepSheet edit", () => {
 
     it("does not offer the prep itself as a line", async () => {
         await openEdit();
-        fireEvent.mouseDown(input("menu-prep-add-line"));
+        openPicker();
         const options = await screen.findAllByRole("option");
         const names = options.map(option => option.textContent ?? "");
         expect(names.some(name => name.startsWith("Marinara"))).toBe(false);
@@ -389,7 +505,7 @@ describe("PrepSheet edit", () => {
 
     it("closes straight away when nothing changed", async () => {
         await openEdit();
-        fireEvent.click(screen.getByTestId("menu-prep-cancel"));
+        closeSheet();
         await waitFor(() => expect(screen.queryByTestId("menu-prep-form")).toBeNull());
     });
 
@@ -397,13 +513,13 @@ describe("PrepSheet edit", () => {
         await openEdit();
         commit("menu-prep-amount-c17", "999");
 
-        fireEvent.click(screen.getByTestId("menu-prep-cancel"));
+        closeSheet();
         expect(await screen.findByTestId("menu-prep-discard-sheet")).toBeTruthy();
         fireEvent.click(within(screen.getByTestId("menu-prep-discard-sheet")).getByText("Keep editing"));
         await waitFor(() => expect(screen.queryByTestId("menu-prep-discard-sheet")).toBeNull());
         expect(input("menu-prep-amount-c17").value).toBe("999");
 
-        fireEvent.click(screen.getByTestId("menu-prep-cancel"));
+        closeSheet();
         fireEvent.click(within(await screen.findByTestId("menu-prep-discard-sheet")).getByText("Discard"));
         await waitFor(() => expect(screen.queryByTestId("menu-prep-form")).toBeNull());
         expect(mockUpdate).not.toHaveBeenCalled();
@@ -417,6 +533,7 @@ describe("PrepSheet: add a recipe to an existing ingredient", () => {
         });
         mockUpdate.mockResolvedValue({ ...STORED, id: 20, name: "Pesto", unit: "ML" });
         renderSection();
+        fireEvent.click(await screen.findByTestId("menu-preps-add"));
         fireEvent.click(await screen.findByTestId("menu-preps-add-existing"));
         await screen.findByTestId("menu-prep-existing");
         fireEvent.mouseDown(input("menu-prep-existing-input"));
@@ -425,6 +542,7 @@ describe("PrepSheet: add a recipe to an existing ingredient", () => {
 
         fireEvent.click(options[1]);
         await screen.findByTestId("menu-prep-form");
+        editName();
         expect(input("menu-prep-name").value).toBe("Pesto");
         expect(screen.getByTestId("menu-prep-unit-fixed")).toBeTruthy();
         fireEvent.change(input("menu-prep-yield"), { target: { value: "500" } });
@@ -442,7 +560,8 @@ describe("PrepSheet at both widths", () => {
     it.each([PHONE, DESKTOP])("renders the whole form at %i px", async width => {
         setWidth(width);
         await openEdit();
-        for (const id of ["menu-prep-name", "menu-prep-yield", "menu-prep-add-line", "menu-prep-save"]) {
+        editName();
+        for (const id of ["menu-prep-name", "menu-prep-yield", "menu-prep-add", "menu-prep-save"]) {
             expect(screen.getByTestId(id)).toBeTruthy();
         }
         // A phone gets a bottom drawer, a PC a centred dialog.

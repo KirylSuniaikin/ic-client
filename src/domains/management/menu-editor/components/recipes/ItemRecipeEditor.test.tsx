@@ -121,6 +121,11 @@ function commit(componentId: number, key: string, value: string): void {
     fireEvent.blur(input);
 }
 
+/** Opens a row's "⋯", where its switches and its removal are. */
+function openMenu(componentId: number): void {
+    fireEvent.click(screen.getByTestId(`menu-recipe-more-${componentId}`));
+}
+
 function openPicker(typed: string): void {
     const picker = screen.getByTestId("menu-recipe-add");
     fireEvent.focus(picker);
@@ -138,7 +143,7 @@ function button(testId: string): HTMLButtonElement {
 }
 
 function pressEscape(): void {
-    fireEvent.keyDown(screen.getByRole("heading", { name: /^Recipe:/ }), { key: "Escape", code: "Escape" });
+    fireEvent.keyDown(screen.getByRole("heading", { level: 1 }), { key: "Escape", code: "Escape" });
 }
 
 async function editorClosed(): Promise<void> {
@@ -159,6 +164,7 @@ describe("ItemRecipeEditor: the save payload", () => {
     it("sends the switches of a line the same way in every size that uses it", async () => {
         await openItem();
 
+        openMenu(7);
         fireEvent.click(screen.getByTestId("menu-recipe-removable-7"));
         fireEvent.click(screen.getByTestId("menu-recipe-submit"));
 
@@ -175,6 +181,7 @@ describe("ItemRecipeEditor: the save payload", () => {
     it("takes away removability when a line is hidden from customers", async () => {
         await openItem();
 
+        openMenu(7);
         fireEvent.click(screen.getByTestId("menu-recipe-removable-7"));
         fireEvent.click(screen.getByTestId("menu-recipe-shown-7"));
         fireEvent.click(screen.getByTestId("menu-recipe-submit"));
@@ -331,6 +338,30 @@ describe("ItemRecipeEditor: saving", () => {
     });
 });
 
+describe("ItemRecipeEditor: the pinned cost", () => {
+    it("shows each size's cost beside Save, and keeps the figures folded until the line is pressed", async () => {
+        await openItem();
+
+        const footer = within(screen.getByTestId("menu-recipe-footer"));
+        await waitFor(() => expect(footer.getByTestId("menu-cost-line-S").textContent).toBe("S 0.900"), { timeout: 3000 });
+        expect(footer.getByTestId("menu-recipe-submit")).toBeTruthy();
+        expect(screen.queryByTestId("menu-cost-S-margin")).toBeNull();
+
+        fireEvent.click(screen.getByTestId("menu-cost-line"));
+        expect(screen.getByTestId("menu-cost-S-margin").textContent).toBe("2.600");
+    });
+
+    it("says when the cost could not be worked out without the line being opened, and asks again", async () => {
+        mockPreview.mockRejectedValueOnce(new Error("Costing is down"));
+        await openItem();
+
+        expect((await screen.findByTestId("menu-cost-error", undefined, { timeout: 3000 })).textContent).toContain("Costing is down");
+        fireEvent.click(screen.getByTestId("menu-cost-retry"));
+
+        await waitFor(() => expect(screen.queryByTestId("menu-cost-error")).toBeNull());
+    });
+});
+
 describe("ItemRecipeEditor: loading and errors", () => {
     it("can be left while the recipe is still being read", async () => {
         mockFetchItem.mockImplementation(() => new Promise<RecipeItemTO>(() => undefined));
@@ -339,7 +370,7 @@ describe("ItemRecipeEditor: loading and errors", () => {
         expect(screen.getByTestId("menu-recipe-editor-loading")).toBeTruthy();
         expect(screen.queryByTestId("menu-recipe-submit")).toBeNull();
 
-        fireEvent.click(screen.getByTestId("menu-recipe-cancel"));
+        fireEvent.click(screen.getByRole("button", { name: "back" }));
 
         await editorClosed();
     });
@@ -369,6 +400,17 @@ describe("ItemRecipeEditor: loading and errors", () => {
 });
 
 describe("ItemRecipeEditor: layout", () => {
+    it("explains in the top bar why an item of a category without removal has no switches, and nothing for a pizza", async () => {
+        await openItem(30);
+
+        expect(screen.getByRole("img", { name: "About Fries" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "back" }));
+        await editorClosed();
+        fireEvent.click(screen.getByTestId("menu-recipe-item-10"));
+        await screen.findByTestId("menu-recipe");
+        expect(screen.queryByRole("img", { name: /^About/ })).toBeNull();
+    });
+
     it.each([PHONE, DESKTOP])("opens the ingredient list above the full-screen editor at %i px", async width => {
         setWidth(width);
         await openItem();

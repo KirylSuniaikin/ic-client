@@ -1629,8 +1629,14 @@ async function addToRecipe(entry: string): Promise<void> {
     fireEvent.blur(field("menu-recipe-add"));
 }
 
-function recipeSwitches(): HTMLElement[] {
-    return within(screen.getByTestId("menu-recipe")).queryAllByRole("switch");
+/** Opens the "⋯" of a recipe row, where its switches and its removal are. */
+function openRecipeMenu(componentId: number): void {
+    click(`menu-recipe-more-${componentId}`);
+}
+
+/** The switches of the row whose menu is open. */
+function recipeSwitches(componentId: number): HTMLElement[] {
+    return within(screen.getByTestId(`menu-recipe-menu-${componentId}`)).queryAllByRole("switch");
 }
 
 /** The cost request of the stored Pepperoni pizza, as the item stands when it opens. */
@@ -1650,7 +1656,8 @@ describe("ItemEditor: the recipe of a stored item", () => {
         expect(screen.getByTestId("menu-recipe-row-8")).toBeTruthy();
         expect(field("menu-recipe-amount-7-S").value).toBe("90");
         expect(field("menu-recipe-amount-8-L").value).toBe("75");
-        expect(recipeSwitches()).toHaveLength(4);
+        openRecipeMenu(7);
+        expect(recipeSwitches(7)).toHaveLength(2);
     });
 
     it("reads the ingredient list once it opens", async () => {
@@ -1698,7 +1705,8 @@ describe("ItemEditor: the recipe of a stored item", () => {
     it("sends a removed ingredient in no size", async () => {
         await renderLoaded(10);
 
-        fireEvent.click(screen.getByRole("button", { name: "Remove Pepperoni" }));
+        openRecipeMenu(8);
+        click("menu-recipe-remove-8");
         click("menu-item-submit");
 
         await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
@@ -1708,7 +1716,9 @@ describe("ItemEditor: the recipe of a stored item", () => {
     it("sends the flags the owner set, hiding an ingredient also making it unremovable, on every size", async () => {
         await renderLoaded(10);
 
+        openRecipeMenu(7);
         click("menu-recipe-removable-7");
+        openRecipeMenu(8);
         click("menu-recipe-shown-8");
         click("menu-item-submit");
 
@@ -1734,6 +1744,7 @@ describe("ItemEditor: the recipe of a stored item", () => {
 
         expect(field("menu-recipe-amount-7-S").disabled).toBe(true);
         expect(field("menu-recipe-add").disabled).toBe(true);
+        openRecipeMenu(7);
         expect(screen.getByTestId("menu-recipe-remove-7").hasAttribute("disabled")).toBe(true);
         expect(switchOf("menu-recipe-shown-7").disabled).toBe(true);
     });
@@ -1747,8 +1758,10 @@ describe("ItemEditor: the recipe of a stored item", () => {
 
         expect(field("menu-recipe-amount-7-S").disabled).toBe(true);
         expect(field("menu-recipe-add").disabled).toBe(true);
+        openRecipeMenu(7);
         expect(screen.getByTestId("menu-recipe-remove-7").hasAttribute("disabled")).toBe(true);
         expect(switchOf("menu-recipe-shown-7").disabled).toBe(true);
+        openRecipeMenu(8);
         expect(switchOf("menu-recipe-removable-8").disabled).toBe(true);
         await act(async () => {
             pending.resolve(makeGroup());
@@ -1828,9 +1841,11 @@ describe("ItemEditor: the recipe of a new item", () => {
         renderEditor();
         await addToRecipe("Olives · Black olives");
 
+        openRecipeMenu(9);
         expect(switchOf("menu-recipe-shown-9").checked).toBe(true);
         expect(switchOf("menu-recipe-removable-9").checked).toBe(true);
         await addToRecipe("Mozzarella");
+        openRecipeMenu(7);
         expect(switchOf("menu-recipe-removable-7").checked).toBe(false);
     });
 
@@ -1880,6 +1895,7 @@ describe("ItemEditor: the recipe of a new item", () => {
         click("menu-item-submit");
         await screen.findByTestId("menu-recipe-row-error-7");
 
+        openRecipeMenu(7);
         click("menu-recipe-remove-7");
 
         expect(screen.queryByTestId("menu-recipe-row-7")).toBeNull();
@@ -1950,7 +1966,8 @@ describe("ItemEditor: the categories whose customers see no removal options", ()
     it("shows no switch for a Sides item, and says why once", async () => {
         await renderLoaded(30);
 
-        expect(recipeSwitches()).toHaveLength(0);
+        openRecipeMenu(7);
+        expect(recipeSwitches(7)).toHaveLength(0);
         expect(screen.getAllByTestId("menu-recipe-info")).toHaveLength(1);
         expect(field("menu-recipe-amount-7-single").value).toBe("120");
         expect(screen.getByTestId("menu-recipe-remove-7")).toBeTruthy();
@@ -2230,6 +2247,7 @@ describe("ItemEditor: the live cost", () => {
         expect(mockPreview).toHaveBeenCalledTimes(1);
         await screen.findByTestId("menu-cost-single-total");
 
+        openRecipeMenu(7);
         click("menu-recipe-remove-7");
         await pass(2000);
 

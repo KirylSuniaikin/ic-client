@@ -176,6 +176,7 @@ describe("ItemEditor recipe row memoization", () => {
     it("renders only the row whose switch was turned", async () => {
         await openEditor();
 
+        fireEvent.click(screen.getByTestId("menu-recipe-more-8"));
         fireEvent.click(switchOf("menu-recipe-shown-8"));
 
         expect(switchOf("menu-recipe-shown-8").checked).toBe(false);

@@ -346,10 +346,13 @@ describe("i18n menuAdmin namespace: enum labels", () => {
 const PHASE_E_ENGLISH = {
     recipe: {
         mayRemove: "Customer may remove",
-        shown: "Shown",
+        shown: "Shown to customer",
         mayRemoveLabel: "Customer may remove {{name}}",
         shownLabel: "Show {{name}} to customers",
-        removeLabel: "Remove {{name}}",
+        moreLabel: "Options for {{name}}",
+        remove: "Remove ingredient",
+        markRemovable: "can be removed",
+        markHidden: "hidden",
         amountLabel: "{{name}}, {{size}}",
         add: "Add ingredient",
         create: "Create “{{name}}”…",
@@ -358,6 +361,7 @@ const PHASE_E_ENGLISH = {
         rowEmpty: "Enter an amount for at least one size, or remove the ingredient.",
     },
     cost: {
+        line: "Cost, BD",
         incomplete: "Incomplete",
         showLines: "Lines ({{total}})",
         unitCost: "{{cost}} BD per {{unit}}",
