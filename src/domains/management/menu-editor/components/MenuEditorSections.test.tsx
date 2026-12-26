@@ -45,6 +45,7 @@ import {
 } from "../menuEditorFixtures.testutil";
 import { fetchKeetaItemAvailableTime, fetchKeetaGroups, fetchKeetaProduct } from "../../../../shared/api/keeta";
 import { makeItemAvailableTime, makeProduct } from "../../keeta/keetaCatalogFixtures.testutil";
+import { hintTextOf } from "./menuHint.testutil";
 
 jest.mock("../../../../shared/api/menuAdmin");
 jest.mock("../../../../shared/api/management");
@@ -272,6 +273,12 @@ describe("MenuEditorSections: Categories", () => {
         expect(await screen.findByRole("heading", { level: 2, name: "Categories (9)" })).toBeTruthy();
         expect(mockFetchCategories).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("menu-category-row-9")).toBeTruthy();
+    });
+
+    it("keeps what a built-in category allows behind an icon beside the title", async () => {
+        renderSections();
+
+        expect(await hintTextOf("menu-section-categories-info")).toBe("Built-in categories can be moved but not renamed or deleted.");
     });
 
     it("shows no count while the first read is out", async () => {

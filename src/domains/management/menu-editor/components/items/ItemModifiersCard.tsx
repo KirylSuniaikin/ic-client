@@ -9,6 +9,7 @@ import type { UseItemKeetaProductsResult } from "../../hooks/useItemKeetaProduct
 import type { MenuItemGroupTO } from "../../types";
 import { ROW_LIST_SX } from "../modifier-groups/itemRowStyles";
 import { keetaProductSizeName } from "./ItemChannelsCard";
+import { NoKeetaProduct } from "./NoKeetaProduct";
 
 interface ItemModifiersCardProps {
     group: MenuItemGroupTO | null;
@@ -119,9 +120,7 @@ export function ItemModifiersCard({
                 </Box>
             )}
             {status === "idle" && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-item-modifiers-no-product">
-                    {t("item.modifiers.noProduct")}
-                </Typography>
+                <NoKeetaProduct hint={t("item.modifiers.noProduct")} testId="menu-item-modifiers-no-product" />
             )}
             {status === "loading" && products.length === 0 && <CircularProgress size={22} data-testid="menu-item-modifiers-loading" />}
             {status === "error" && (

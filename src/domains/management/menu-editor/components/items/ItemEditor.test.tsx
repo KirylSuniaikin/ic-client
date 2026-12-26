@@ -43,6 +43,7 @@ import {
     makeRecipeLine,
     makeSizeDetail,
 } from "../../menuEditorFixtures.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 // The ingredient sheet, opened from the recipe, reads the inventory products.
@@ -605,45 +606,45 @@ describe("ItemEditor: the name of a stored item", () => {
         expect(screen.getByTestId("menu-item-price-M")).toBeTruthy();
     });
 
-    it("is editable, with no warning, until it is changed", async () => {
+    it("is editable, with no rename hint, until it is changed", async () => {
         await renderLoaded(10);
 
         expect(field("menu-item-name").disabled).toBe(false);
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-item-rename-hint")).toBeNull();
     });
 
-    it("warns, once the stored name is changed, that past orders, receipts, reports and the built-in photo follow", async () => {
+    it("explains, once the stored name is changed, that past orders, receipts, reports and the built-in photo follow", async () => {
         await renderLoaded(10);
 
         change("menu-item-name", "Pepperoni Deluxe");
 
-        expect(textOf("menu-item-rename-warning")).toBe(
+        expect(await hintTextOf("menu-item-rename-hint")).toBe(
             "Renaming also renames this item on past orders, receipts and reports, and the built-in photo is matched by name."
         );
     });
 
-    it("takes the warning away when the name is typed back", async () => {
+    it("takes the rename hint away when the name is typed back", async () => {
         await renderLoaded(10);
         change("menu-item-name", "Pepperoni Deluxe");
 
         change("menu-item-name", "Pepperoni");
 
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-item-rename-hint")).toBeNull();
     });
 
-    it("never warns about the name of an item being created", () => {
+    it("never explains a rename for an item being created", () => {
         renderEditor();
 
         change("menu-item-name", "Anything at all");
 
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-item-rename-hint")).toBeNull();
     });
 
-    it("is disabled, with the reason beneath it, when the apps recognise the item by it", async () => {
+    it("is disabled, with the reason behind an icon, when the apps recognise the item by it", async () => {
         await renderLoaded(12);
 
         expect(field("menu-item-name").disabled).toBe(true);
-        expect(helperTextOf("menu-item-name")).toBe("This name is fixed: the apps recognise the item by it.");
+        expect(await hintTextOf("menu-item-name-locked-hint")).toBe("This name is fixed: the apps recognise the item by it.");
         expect(field("menu-item-name-ar").disabled).toBe(false);
     });
 
@@ -784,7 +785,7 @@ describe("ItemEditor: validation on Save", () => {
 });
 
 describe("ItemEditor: creating an item", () => {
-    it("shows every branch of the owner's scope as a live switch, starting off", () => {
+    it("shows every branch of the owner's scope as a live switch, starting off", async () => {
         renderEditor();
 
         for (const id of ["branch-a", "branch-b"]) {
@@ -794,7 +795,7 @@ describe("ItemEditor: creating an item", () => {
         }
         expect(screen.getByRole("switch", { name: "On the menu at Al Hidd" })).toBeTruthy();
         expect(screen.getByRole("switch", { name: "On the menu at Riffa" })).toBeTruthy();
-        expect(textOf("menu-item-branches-hidden")).toBe("Stays hidden until you switch it on");
+        expect(await hintTextOf("menu-item-branches-info")).toBe("Stays hidden until you switch it on");
     });
 
     it("sends the branches switched on, sorted, with the create", async () => {
@@ -922,11 +923,16 @@ describe("ItemEditor: creating an item", () => {
 });
 
 describe("ItemEditor: the Keeta switch", () => {
-    it("is on for a new item and explains what off means", () => {
+    it("is on for a new item and explains what off means", async () => {
         renderEditor();
 
         expect(switchOf("menu-item-on-keeta").checked).toBe(true);
-        expect(screen.getByText("Off: left out of the Keeta menu at the next push. Our website, app and POS still sell it.")).toBeTruthy();
+        expect(await hintTextOf("menu-item-on-keeta-hint")).toBe(
+            "Off: left out of the Keeta menu at the next push. Our website, app and POS still sell it."
+        );
+        // Opening the explanation must not flip the switch beside it.
+        fireEvent.click(within(screen.getByTestId("menu-item-on-keeta-hint")).getByRole("img"));
+        expect(switchOf("menu-item-on-keeta").checked).toBe(true);
     });
 
     it("sends false to the update when it is turned off", async () => {
@@ -1213,7 +1219,7 @@ describe("ItemEditor: branches", () => {
             true,
         ]);
         expect(screen.getByRole("switch", { name: "On the menu at Riffa" })).toBe(switchOf("menu-item-branch-b2"));
-        expect(screen.queryByTestId("menu-item-branches-hidden")).toBeNull();
+        expect(screen.queryByTestId("menu-item-branches-info")).toBeNull();
     });
 
     it("says what each branch's stock makes of it", async () => {

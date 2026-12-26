@@ -1,4 +1,3 @@
-// Assumed: the "customers see it only while it is offered" hint shows on create only, as in the extra sheet (the spec words it for extras).
 import * as React from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -147,11 +146,6 @@ function ToppingForm({ topping, addons, onDone }: ToppingFormProps): React.JSX.E
                     onChange={next => form.setField("available", next)}
                     testId="menu-drizzle-offered"
                 />
-                {form.creating && (
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }} data-testid="menu-drizzle-offered-hint">
-                        {t("drizzle.offeredHint")}
-                    </Typography>
-                )}
             </Box>
 
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>

@@ -16,6 +16,7 @@ import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
 import { MenuAdminApiError } from "../../types";
 import type { CategoryTO } from "../../types";
 import { BUILT_IN_CATEGORIES, makeCategory } from "../../menuEditorFixtures.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 
@@ -134,7 +135,6 @@ describe("CategoriesSection: the list", () => {
             expect(screen.getByTestId(`menu-category-${id}-handle`)).toBeTruthy();
         }
         expect(screen.queryByTestId("menu-category-locked-9")).toBeNull();
-        expect(textOf("menu-categories-hint")).toBe("Built-in categories can be moved but not renamed or deleted.");
     });
 
     it("shows a loader, and keeps Add off, until the list has been read", async () => {
@@ -174,7 +174,8 @@ describe("CategoriesSection: create", () => {
 
         fireEvent.click(screen.getByTestId("menu-categories-add"));
         expect(textOf("menu-category-sheet")).toContain("Add category");
-        expect(textOf("menu-category-sheet")).toContain("Sizes and ingredient removal cannot be changed after the category is created.");
+        expect(await hintTextOf("menu-category-fixed-hint")).toBe("Sizes and ingredient removal cannot be changed after the category is created.");
+        expect(screen.queryByTestId("menu-category-rename-hint")).toBeNull();
         change("menu-category-name", "Desserts");
         fireEvent.click(screen.getByTestId("menu-category-sizes-SML"));
         fireEvent.click(field("menu-category-removable"));
@@ -239,7 +240,7 @@ describe("CategoriesSection: rename", () => {
         expect(textOf("menu-category-fixed")).toContain("Ingredients removable");
         expect(screen.queryByTestId("menu-category-sizes")).toBeNull();
         expect(screen.queryByTestId("menu-category-removable")).toBeNull();
-        expect(textOf("menu-category-sheet")).toContain("Its items move with it, and Keeta shows the new name after the next send.");
+        expect(await hintTextOf("menu-category-rename-hint")).toBe("Its items move with it, and Keeta shows the new name after the next send.");
     });
 
     it("renames with both names and shows the new name in its row", async () => {

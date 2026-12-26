@@ -9,7 +9,6 @@ import {
     linksToIngredient,
     sizeLabelKey,
     unitLabelKey,
-    unitNameKey,
 } from "./menuLabels";
 import type { CostSource } from "../types";
 
@@ -46,7 +45,6 @@ describe("menuLabels: label keys", () => {
 
     it.each(MEASURE_UNITS)("names the keys of the unit %s", unit => {
         expect(unitLabelKey(unit)).toBe(`units.${unit}`);
-        expect(unitNameKey(unit)).toBe(`unitNames.${unit}`);
         expect(costBasisKey(unit)).toBe(`costBasis.${unit}`);
     });
 

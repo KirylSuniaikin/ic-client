@@ -15,6 +15,7 @@ import type { MenuItemGroupTO } from "../../types";
 import { makeGroup } from "../../menuEditorFixtures.testutil";
 import { clearMatchMedia, stubMatchMedia } from "../../../../../shared/hooks/stubMatchMedia.testutil";
 import { smallInputPaddingTop } from "../menuFieldSx.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -158,7 +159,7 @@ describe("ItemKeetaTimeCard: reading", () => {
         });
 
         const ranges = screen.getByTestId(`${P}-ranges`);
-        expect(within(ranges).getByText("Sold only in date ranges, set outside this screen:")).toBeTruthy();
+        expect(within(ranges).getByText("Sold only in date ranges:")).toBeTruthy();
         expect(within(ranges).getByText("2026-10-23 08:44 to 2026-10-24 08:44")).toBeTruthy();
         expect(within(ranges).getByText("From 2026-11-01 12:00")).toBeTruthy();
     });
@@ -235,7 +236,8 @@ describe("ItemKeetaTimeCard: no Keeta product", () => {
         mockFetch.mockResolvedValue(makeItemAvailableTime({ productIds: [] }));
         renderCard();
 
-        expect((await screen.findByTestId(`${P}-no-product`)).textContent).toContain("This item has no Keeta product yet");
+        expect((await screen.findByTestId(`${P}-no-product`)).textContent).toContain("No Keeta product yet");
+        expect(await hintTextOf(`${P}-no-product`)).toContain("so its Keeta selling time cannot be set");
         expect(editButton().disabled).toBe(true);
         expect(screen.queryByTestId(`${P}-summary`)).toBeNull();
     });
@@ -536,6 +538,16 @@ describe("ItemKeetaTimeCard: editing the week", () => {
         expect(screen.queryByTestId(`${P}-week`)).toBeNull();
     });
 
+    it("keeps the rules of the weekly hours behind an icon, there only while they apply", async () => {
+        await renderReady();
+        await openSheet();
+        expect(screen.queryByTestId(`${P}-weekly-hint`)).toBeNull();
+
+        click(`${P}-mode-weekly`);
+
+        expect(await hintTextOf(`${P}-weekly-hint`)).toContain("A day with no period is not sold.");
+    });
+
     it("labels each time field with its day", async () => {
         await renderReady();
         await openSheet();
@@ -567,7 +579,9 @@ describe("ItemKeetaTimeCard: editing the week", () => {
 
         const current = screen.getByTestId(`${P}-ranges-current`);
         expect(within(current).getByText("From 2026-11-01 12:00")).toBeTruthy();
-        expect(screen.getByText("Choose Same as working hours or Weekly hours to replace them.")).toBeTruthy();
+        expect(await hintTextOf(`${P}-ranges-hint`)).toBe(
+            "Set outside this screen. Choose Same as working hours or Weekly hours to replace them."
+        );
         expect(screen.getByTestId(`${P}-mode-all`).getAttribute("aria-pressed")).toBe("false");
         expect(screen.getByTestId(`${P}-mode-weekly`).getAttribute("aria-pressed")).toBe("false");
     });

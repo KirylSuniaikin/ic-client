@@ -14,6 +14,8 @@ import { OUR_PRICE_DECIMALS } from "../../utils/menuRules";
 import type { MoneyError } from "../../utils/menuRules";
 import { ItemKeetaTimeCard } from "./ItemKeetaTimeCard";
 import { ItemSwitchRow } from "./ItemSwitchRow";
+import { NoKeetaProduct } from "./NoKeetaProduct";
+import { MenuHint } from "../MenuHint";
 import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
 /**
@@ -127,15 +129,18 @@ export function ItemChannelsCard({ form, selling, keetaProducts, onEditKeetaProd
                 <Typography component="h3" sx={{ fontWeight: 700, color: ADMIN_TEXT }}>
                     {t("channels.keeta")}
                 </Typography>
-                <Box>
-                    <ItemSwitchRow
-                        label={t("item.onKeeta")}
-                        checked={draft.onKeeta}
-                        disabled={locked}
-                        onChange={checked => form.setField("onKeeta", checked)}
-                        testId="menu-item-on-keeta"
-                    />
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>{t("item.onKeetaCaption")}</Typography>
+                {/* Beside the row, not in it: the whole row is the switch's label, so a tap on the icon would flip it. */}
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                        <ItemSwitchRow
+                            label={t("item.onKeeta")}
+                            checked={draft.onKeeta}
+                            disabled={locked}
+                            onChange={checked => form.setField("onKeeta", checked)}
+                            testId="menu-item-on-keeta"
+                        />
+                    </Box>
+                    <MenuHint text={t("item.onKeetaCaption")} label={t("item.onKeeta")} testId="menu-item-on-keeta-hint" />
                 </Box>
                 <Divider />
                 <ItemKeetaTimeCard group={group} disabled={locked} selling={selling} />
@@ -174,9 +179,7 @@ function KeetaSizeNames({ group, keetaProducts, disabled, onEdit }: KeetaSizeNam
                 {t("item.channels.sizeName", { channel: t("channels.keeta") })}
             </Typography>
             {status === "idle" && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-item-keeta-size-names-no-product">
-                    {t("item.channels.noProduct")}
-                </Typography>
+                <NoKeetaProduct hint={t("item.channels.noProduct")} testId="menu-item-keeta-size-names-no-product" />
             )}
             {status === "loading" && products.length === 0 && <CircularProgress size={22} data-testid="menu-item-keeta-size-names-loading" />}
             {status === "error" && (

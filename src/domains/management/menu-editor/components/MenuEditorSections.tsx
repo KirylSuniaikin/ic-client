@@ -118,6 +118,7 @@ function OwnerSections(): React.JSX.Element {
         <Box data-testid="menu-editor-sections" sx={SECTIONS_SX}>
             <FoldableCard
                 title={t("sections.categories")}
+                info={t("categoryList.builtInHint")}
                 memoryKey="menuAdmin.section.categories"
                 defaultExpanded={false}
                 lazy

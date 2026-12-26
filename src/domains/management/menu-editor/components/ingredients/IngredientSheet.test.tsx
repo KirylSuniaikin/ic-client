@@ -12,6 +12,7 @@ import { MenuAdminApiError } from "../../types";
 import type { IngredientRequest, IngredientTO } from "../../types";
 import type { ProductTO } from "../../../inventory/types";
 import { makeIngredient } from "../../menuEditorFixtures.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/management");
@@ -158,12 +159,12 @@ describe("IngredientSheet: a new ingredient", () => {
         expect(field("menu-ingredient-name").value).toBe("Truffle oil");
     });
 
-    it("shows no costing facts, no delete and no rename warning", async () => {
+    it("shows no costing facts, no delete and no rename hint", async () => {
         await renderSheet();
 
         expect(screen.queryByTestId("menu-ingredient-facts")).toBeNull();
         expect(screen.queryByTestId("menu-ingredient-delete")).toBeNull();
-        expect(screen.queryByTestId("menu-ingredient-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-ingredient-rename-hint")).toBeNull();
     });
 
     it("switches the unit through the segments' aria-pressed", async () => {
@@ -175,12 +176,12 @@ describe("IngredientSheet: a new ingredient", () => {
         expect(pressed("menu-ingredient-unit-option-GRAMS")).toBe("false");
     });
 
-    it("names the unit options in words", async () => {
+    it("names the unit options by their short units", async () => {
         await renderSheet();
 
-        expect(textOf("menu-ingredient-unit-option-GRAMS")).toBe("Grams");
-        expect(textOf("menu-ingredient-unit-option-ML")).toBe("Millilitres");
-        expect(textOf("menu-ingredient-unit-option-PIECES")).toBe("Pieces");
+        expect(textOf("menu-ingredient-unit-option-GRAMS")).toBe("g");
+        expect(textOf("menu-ingredient-unit-option-ML")).toBe("ml");
+        expect(textOf("menu-ingredient-unit-option-PIECES")).toBe("pcs");
     });
 
     it("sends the exact request, with the name cleaned and a comma read as the decimal point", async () => {
@@ -242,7 +243,7 @@ describe("IngredientSheet: a new ingredient", () => {
     it("tells the owner an empty label shows the name", async () => {
         await renderSheet();
 
-        expect(screen.getByText("Customers see this in place of the name. Leave it empty to show the name.")).toBeTruthy();
+        expect(await hintTextOf("menu-ingredient-label-hint")).toBe("Customers see this in place of the name. Leave it empty to show the name.");
     });
 });
 
@@ -328,10 +329,10 @@ describe("IngredientSheet: the manual cost", () => {
         expect(screen.getByLabelText("Manual cost (BD per kg)")).toBeTruthy();
 
         fireEvent.click(screen.getByTestId("menu-ingredient-unit-option-ML"));
-        expect(screen.getByLabelText("Manual cost (BD per litre)")).toBeTruthy();
+        expect(screen.getByLabelText("Manual cost (BD per l)")).toBeTruthy();
 
         fireEvent.click(screen.getByTestId("menu-ingredient-unit-option-PIECES"));
-        expect(screen.getByLabelText("Manual cost (BD per piece)")).toBeTruthy();
+        expect(screen.getByLabelText("Manual cost (BD per pc)")).toBeTruthy();
     });
 
     it("keeps the unit when the pressed button is clicked again", async () => {
@@ -354,7 +355,7 @@ describe("IngredientSheet: the inventory product", () => {
             "Mozzarella blockg4.500 BD per kg",
             "Mystery box2.000 BD",
             "Paper cupspcsnot bought yet",
-            "Tomato sauceml1.200 BD per litre",
+            "Tomato sauceml1.200 BD per l",
         ]);
     });
 
@@ -400,7 +401,7 @@ describe("IngredientSheet: the inventory product", () => {
         await chooseProduct("Paper cups");
 
         expect(textOf("menu-ingredient-unit-mismatch")).toBe(
-            "The product is measured in Pieces, this ingredient in Grams: the cost will not compare."
+            "The product is measured in pcs, this ingredient in g: the cost will not compare."
         );
     });
 
@@ -411,7 +412,7 @@ describe("IngredientSheet: the inventory product", () => {
 
         fireEvent.click(screen.getByTestId("menu-ingredient-unit-option-ML"));
         expect(textOf("menu-ingredient-unit-mismatch")).toBe(
-            "The product is measured in Grams, this ingredient in Millilitres: the cost will not compare."
+            "The product is measured in g, this ingredient in ml: the cost will not compare."
         );
 
         fireEvent.click(screen.getByTestId("menu-ingredient-unit-option-GRAMS"));
@@ -496,7 +497,7 @@ describe("IngredientSheet: the inventory product, edge cases", () => {
         fireEvent.click(screen.getByTestId("menu-ingredient-unit-option-ML"));
 
         expect(textOf("menu-ingredient-unit-mismatch")).toBe(
-            "The product is measured in Grams, this ingredient in Millilitres: the cost will not compare."
+            "The product is measured in g, this ingredient in ml: the cost will not compare."
         );
     });
 
@@ -752,15 +753,15 @@ describe("IngredientSheet: an ingredient being edited", () => {
         expect(screen.getByTestId("menu-ingredient-sheet")).toBeTruthy();
     });
 
-    it("warns about the rename only once the name has changed, and not when it is typed back", async () => {
+    it("explains the rename only once the name has changed, and not when it is typed back", async () => {
         await renderSheet(STORED);
-        expect(screen.queryByTestId("menu-ingredient-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-ingredient-rename-hint")).toBeNull();
 
         change("menu-ingredient-name", "Mozzarella cheese");
-        expect(textOf("menu-ingredient-rename-warning")).toBe("Kitchen tickets and past orders show this name, so they change too.");
+        expect(await hintTextOf("menu-ingredient-rename-hint")).toBe("Kitchen tickets and past orders show this name, so they change too.");
 
         change("menu-ingredient-name", "  Mozzarella ");
-        expect(screen.queryByTestId("menu-ingredient-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-ingredient-rename-hint")).toBeNull();
     });
 
     it("shows what the ingredient costs now, where that comes from, and how many recipe lines use it", async () => {
@@ -782,15 +783,15 @@ describe("IngredientSheet: an ingredient being edited", () => {
     it("explains that a batch recipe sets the cost", async () => {
         await renderSheet(makeIngredient({ id: 7, batch: true, costSource: "BATCH" }));
 
-        expect(textOf("menu-ingredient-batch-note")).toBe(
+        expect(await hintTextOf("menu-ingredient-batch-hint")).toBe(
             "Costed from its batch recipe: the product and the manual cost are not used while it has one."
         );
     });
 
-    it("shows no batch note for an ingredient that has no batch recipe", async () => {
+    it("shows no batch hint for an ingredient that has no batch recipe", async () => {
         await renderSheet(STORED);
 
-        expect(screen.queryByTestId("menu-ingredient-batch-note")).toBeNull();
+        expect(screen.queryByTestId("menu-ingredient-batch-hint")).toBeNull();
     });
 
     it("words a known warning our way and shows an unknown one as the backend said it", async () => {

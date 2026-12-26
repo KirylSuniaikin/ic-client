@@ -72,10 +72,7 @@ export function CategoriesSection({ categories }: { categories: UseMenuCategorie
                 <CircularProgress size={22} data-testid="menu-categories-loading" />
             )}
 
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 1.5 }}>
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, flexGrow: 1 }} data-testid="menu-categories-hint">
-                    {t("categoryList.builtInHint")}
-                </Typography>
+            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1.5 }}>
                 <Button
                     variant="contained"
                     disableElevation
