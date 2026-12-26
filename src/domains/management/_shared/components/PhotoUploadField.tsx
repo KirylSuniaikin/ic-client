@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
+import InfoHint from "../../statistics/components/business/InfoHint";
 import { describeError } from "../utils/requestText";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "./adminStyles";
 
@@ -14,7 +15,7 @@ export interface PhotoUploadFieldLabels {
     remove: string;
     /** The thumbnail's alt text. */
     alt: string;
-    /** Small print under the source caption. */
+    /** Behind an ⓘ beside the source caption. */
     hint?: string;
     /** Shown for a failure that carries no message of its own. */
     requestFailed: string;
@@ -105,14 +106,16 @@ export function PhotoUploadField({
                     </Box>
                 )}
                 <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid={`${testId}-source`}>
-                        {sourceCaption}
-                    </Typography>
-                    {labels.hint && (
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }} data-testid={`${testId}-hint`}>
-                            {labels.hint}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                        <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid={`${testId}-source`}>
+                            {sourceCaption}
                         </Typography>
-                    )}
+                        {labels.hint && (
+                            <Box sx={{ display: "flex" }} data-testid={`${testId}-hint`}>
+                                <InfoHint text={labels.hint} label={labels.alt} />
+                            </Box>
+                        )}
+                    </Box>
                 </Box>
             </Box>
 

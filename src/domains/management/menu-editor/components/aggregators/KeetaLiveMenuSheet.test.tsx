@@ -6,6 +6,7 @@ import "../../../../../shared/i18n";
 import { KeetaLiveMenuSheet } from "./KeetaLiveMenuSheet";
 import type { KeetaLiveMenuTO } from "../../types";
 import { makeLiveMenu } from "../../menuEditorFixtures.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 import { makeIssue } from "../../../keeta/keetaFixtures.testutil";
 
 const EMPTY_DIFF = makeLiveMenu().diff as NonNullable<KeetaLiveMenuTO["diff"]>;
@@ -65,11 +66,12 @@ describe("KeetaLiveMenuSheet", () => {
         expect(screen.queryByTestId("menu-live-counts")).toBeNull();
     });
 
-    it("shows the title, the fetched-at line and the six counts", () => {
+    it("shows the title, the fetched-at line and the six counts", async () => {
         renderSheet();
 
         expect(screen.getByText("Keeta's menu: IC Pizza Al Hidd")).toBeTruthy();
         expect(textOf("menu-live-fetched-at")).toContain("Read from Keeta at 2026-10-27");
+        expect(await hintTextOf("menu-live-follow-hint")).toBe("An item saved in the last few minutes may not be compared yet.");
         expect(textOf("menu-live-count-keetaCategories")).toContain("Categories on Keeta");
         expect(textOf("menu-live-count-keetaProducts")).toContain("Products on Keeta");
         expect(textOf("menu-live-count-keetaProductsSoldOut")).toContain("Sold out on Keeta");

@@ -18,6 +18,7 @@ import type { IBranch } from "../../../inventory/types";
 import { BUILT_IN_CATEGORIES, makeCostLine, makeCostSummary, makeGroup } from "../../menuEditorFixtures.testutil";
 import { clearMatchMedia, stubMatchMedia } from "../../../../../shared/hooks/stubMatchMedia.testutil";
 import { smallInputPaddingTop } from "../menuFieldSx.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/management");
@@ -134,11 +135,19 @@ describe("ItemEditor: Channels & prices", () => {
         expect(mockFetchProduct.mock.calls.map(([id]) => id).sort()).toEqual([41, 42, 43]);
     });
 
-    it("reads no Keeta product or group for a new item, and says why both cards are empty", () => {
+    it("reads no Keeta product or group for a new item, and says why both cards are empty", async () => {
         renderEditor(null);
 
-        expect(screen.getByTestId("menu-item-keeta-size-names-no-product")).toBeTruthy();
-        expect(screen.getByTestId("menu-item-modifiers-no-product")).toBeTruthy();
+        for (const id of ["menu-item-keeta-size-names-no-product", "menu-item-modifiers-no-product"]) {
+            expect(screen.getByTestId(id).textContent).toContain("No Keeta product yet");
+        }
+        expect(await hintTextOf("menu-item-keeta-size-names-no-product")).toBe(
+            "Not on Keeta yet: the Keeta products are made from the saved item."
+        );
+        expect(await hintTextOf("menu-item-modifiers-no-product")).toBe(
+            "Choice groups can be set once the item has a Keeta product, which is made from the saved item."
+        );
+        expect(await hintTextOf("menu-item-modifiers-info")).toContain("The choice groups this item offers on Keeta, per size.");
         expect(mockFetchProduct).not.toHaveBeenCalled();
         expect(mockFetchGroups).not.toHaveBeenCalled();
     });

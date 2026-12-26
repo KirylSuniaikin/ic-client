@@ -20,6 +20,7 @@ import { sizeLabelKey } from "../../utils/menuLabels";
 import { NAME_MAX_LENGTH, OPTION_KEETA_DECIMALS, OUR_PRICE_DECIMALS, PIZZA_SIZES } from "../../utils/menuRules";
 import type { MoneyError } from "../../utils/menuRules";
 import { hasStoredPhoto } from "../../utils/photoDraft";
+import { MenuHint } from "../MenuHint";
 import { MenuPhotoField } from "../MenuPhotoField";
 import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
@@ -83,7 +84,7 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                 </Alert>
             )}
 
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: form.renamed ? 1 : 2 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
                 <TextField
                     label={t("extra.name")}
                     value={draft.name}
@@ -92,6 +93,11 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                     helperText={nameText}
                     disabled={locked}
                     InputLabelProps={{ shrink: true }}
+                    InputProps={{
+                        endAdornment: form.renamed ? (
+                            <MenuHint text={t("extra.renameWarning")} label={t("extra.name")} testId="menu-extra-rename-hint" />
+                        ) : undefined,
+                    }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ "data-testid": "menu-extra-name" }}
                 />
@@ -105,11 +111,6 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                     inputProps={{ dir: "rtl", "data-testid": "menu-extra-name-ar" }}
                 />
             </Box>
-            {form.renamed && (
-                <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-extra-rename-warning">
-                    {t("extra.renameWarning")}
-                </Alert>
-            )}
 
             <Box sx={{ mb: 2 }}>
                 <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
@@ -195,11 +196,6 @@ function ExtraForm({ extra, addons, onDone }: ExtraFormProps): React.JSX.Element
                         );
                     })}
                 </Box>
-                {form.creating && (
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }} data-testid="menu-extra-offered-hint">
-                        {t("extra.offeredHint")}
-                    </Typography>
-                )}
             </Box>
 
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>

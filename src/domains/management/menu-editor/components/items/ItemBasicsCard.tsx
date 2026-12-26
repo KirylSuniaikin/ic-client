@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Alert, Box, MenuItem, TextField, Typography } from "@mui/material";
+import { Box, MenuItem, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
@@ -9,6 +9,7 @@ import type { UseItemFormResult } from "../../hooks/useItemForm";
 import type { CategoryTO } from "../../types";
 import { shownError } from "../../utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../utils/menuRules";
+import { MenuHint } from "../MenuHint";
 import { categoryLabel } from "./categoryLabel";
 import { ItemSwitchRow } from "./ItemSwitchRow";
 
@@ -33,7 +34,9 @@ export function ItemBasicsCard({ form, categories }: ItemBasicsCardProps): React
     const shownName = shownError(errors.name, attempted);
     const nameText = form.nameServerError
         ?? (shownName !== null ? t(`validation.${shownName}`, { max: NAME_MAX_LENGTH }) : undefined);
-    const nameHelp = nameText ?? (nameLocked ? t("item.nameLocked") : undefined);
+    let nameHint: React.JSX.Element | undefined;
+    if (nameLocked) nameHint = <MenuHint text={t("item.nameLocked")} label={t("item.name")} testId="menu-item-name-locked-hint" />;
+    else if (form.renamed) nameHint = <MenuHint text={t("item.renameWarning")} label={t("item.name")} testId="menu-item-rename-hint" />;
 
     return (
         <FoldableCard title={t("item.basics")} testId="menu-item-basics">
@@ -65,15 +68,16 @@ export function ItemBasicsCard({ form, categories }: ItemBasicsCardProps): React
                 </Typography>
             )}
 
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: form.renamed ? 1 : 2 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
                 <TextField
                     label={t("item.name")}
                     value={draft.name}
                     onChange={event => form.setField("name", event.target.value)}
                     error={nameText !== undefined}
-                    helperText={nameHelp}
+                    helperText={nameText}
                     disabled={locked || nameLocked}
                     InputLabelProps={{ shrink: true }}
+                    InputProps={{ endAdornment: nameHint }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ "data-testid": "menu-item-name" }}
                 />
@@ -87,11 +91,6 @@ export function ItemBasicsCard({ form, categories }: ItemBasicsCardProps): React
                     inputProps={{ dir: "rtl", "data-testid": "menu-item-name-ar" }}
                 />
             </Box>
-            {form.renamed && (
-                <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-rename-warning">
-                    {t("item.renameWarning")}
-                </Alert>
-            )}
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
                 <TextField

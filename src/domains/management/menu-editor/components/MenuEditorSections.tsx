@@ -63,6 +63,7 @@ function Sections(): React.JSX.Element {
         <Box data-testid="menu-editor-sections" sx={{ display: "grid", gap: 2 }}>
             <FoldableCard
                 title={t("sections.categories")}
+                info={t("categoryList.builtInHint")}
                 memoryKey="menuAdmin.section.categories"
                 defaultExpanded={false}
                 lazy

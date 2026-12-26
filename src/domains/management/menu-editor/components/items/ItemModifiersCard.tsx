@@ -8,6 +8,7 @@ import { isCustomGroup } from "../../../keeta/utils/groupDraft";
 import type { UseItemKeetaProductsResult } from "../../hooks/useItemKeetaProducts";
 import type { MenuItemGroupTO } from "../../types";
 import { keetaProductSizeName } from "./ItemChannelsCard";
+import { NoKeetaProduct } from "./NoKeetaProduct";
 
 interface ItemModifiersCardProps {
     group: MenuItemGroupTO | null;
@@ -29,14 +30,9 @@ export function ItemModifiersCard({ group, keetaProducts, groups, disabled, onEd
     const byId = new Map(groups.map(known => [known.id, known]));
 
     return (
-        <FoldableCard title={t("item.modifiers.title")} testId="menu-item-modifiers">
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }}>
-                {t("item.modifiers.hint")}
-            </Typography>
+        <FoldableCard title={t("item.modifiers.title")} info={t("item.modifiers.hint")} testId="menu-item-modifiers">
             {status === "idle" && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-item-modifiers-no-product">
-                    {t("item.modifiers.noProduct")}
-                </Typography>
+                <NoKeetaProduct hint={t("item.modifiers.noProduct")} testId="menu-item-modifiers-no-product" />
             )}
             {status === "loading" && products.length === 0 && <CircularProgress size={22} data-testid="menu-item-modifiers-loading" />}
             {status === "error" && (

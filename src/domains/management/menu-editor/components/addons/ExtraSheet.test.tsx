@@ -17,6 +17,7 @@ import { MenuAdminApiError } from "../../types";
 import type { ExtraGroupRequest, ExtraGroupTO } from "../../types";
 import { OWN_MENU_PHOTO_PATH } from "../../../../../shared/utils/imageMap";
 import { makeExtraGroup, makeMenuPhoto } from "../../menuEditorFixtures.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 import { smallInputPaddingTop } from "../menuFieldSx.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
@@ -131,7 +132,7 @@ beforeEach(() => {
 });
 
 describe("ExtraSheet: a new extra", () => {
-    it("opens empty, in S, M and L, with nothing offered, and says new extras start that way (D1)", () => {
+    it("opens empty, in S, M and L, with nothing offered (D1)", () => {
         renderSheet();
 
         expect(textOf("menu-extra-sheet")).toContain("Add extra");
@@ -142,7 +143,6 @@ describe("ExtraSheet: a new extra", () => {
             expect(field(`menu-extra-keeta-${size}`).value).toBe("");
             expect(field(`menu-extra-offered-${size}`).checked).toBe(false);
         }
-        expect(textOf("menu-extra-offered-hint")).toBe("Customers see it only while it is offered.");
     });
 
     it("has neither Archive nor Restore", () => {
@@ -289,7 +289,6 @@ describe("ExtraSheet: a stored extra", () => {
         expect(field("menu-extra-offered-S").checked).toBe(true);
         expect(field("menu-extra-offered-M").checked).toBe(false);
         expect(field("menu-extra-offered-L").checked).toBe(true);
-        expect(screen.queryByTestId("menu-extra-offered-hint")).toBeNull();
         expect(screen.getByTestId("menu-extra-archive")).toBeTruthy();
         expect(screen.queryByTestId("menu-extra-restore")).toBeNull();
     });
@@ -439,21 +438,21 @@ describe("ExtraSheet: an extra missing a size", () => {
     });
 });
 
-describe("ExtraSheet: the rename warning", () => {
+describe("ExtraSheet: the rename hint", () => {
     it("is not there when the sheet opens", () => {
         renderSheet(STORED);
 
-        expect(screen.queryByTestId("menu-extra-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-extra-rename-hint")).toBeNull();
     });
 
-    it("appears once the stored name is changed, and goes when it is typed back", () => {
+    it("appears once the stored name is changed, and goes when it is typed back", async () => {
         renderSheet(STORED);
 
         change("menu-extra-name", "Extra Cheddar");
-        expect(textOf("menu-extra-rename-warning")).toBe("Past orders and receipts show the new name.");
+        expect(await hintTextOf("menu-extra-rename-hint")).toBe("Past orders and receipts show the new name.");
 
         change("menu-extra-name", "Extra Cheese");
-        expect(screen.queryByTestId("menu-extra-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-extra-rename-hint")).toBeNull();
     });
 
     it("ignores spaces around or inside the name, which are cleaned before it is sent", () => {
@@ -461,7 +460,7 @@ describe("ExtraSheet: the rename warning", () => {
 
         change("menu-extra-name", "  Extra   Cheese ");
 
-        expect(screen.queryByTestId("menu-extra-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-extra-rename-hint")).toBeNull();
     });
 
     it("never shows on a new extra, which has no stored name", () => {
@@ -469,7 +468,7 @@ describe("ExtraSheet: the rename warning", () => {
 
         change("menu-extra-name", "Anything");
 
-        expect(screen.queryByTestId("menu-extra-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-extra-rename-hint")).toBeNull();
     });
 });
 

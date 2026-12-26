@@ -80,15 +80,10 @@
     "ML": "ml",
     "PIECES": "pcs"
   },
-  "unitNames": {
-    "GRAMS": "Grams",
-    "ML": "Millilitres",
-    "PIECES": "Pieces"
-  },
   "costBasis": {
     "GRAMS": "per kg",
-    "ML": "per litre",
-    "PIECES": "per piece"
+    "ML": "per l",
+    "PIECES": "per pc"
   },
   "costSources": {
     "BATCH": "Batch recipe",
@@ -194,7 +189,6 @@
     "priceLabel": "Our price, {{size}}",
     "keetaLabel": "Keeta price, {{size}}",
     "offeredLabel": "Offered, {{size}}",
-    "offeredHint": "Customers see it only while it is offered.",
     "archiveTitle": "Archive extra?",
     "archiveMessage": "Archive “{{name}}”? Customers will no longer see it. You can restore it later.",
     "restoreTitle": "Restore extra?",
@@ -209,7 +203,6 @@
     "price": "Our price (BD)",
     "keetaPrice": "Keeta price (BD)",
     "offered": "Offered to customers",
-    "offeredHint": "Customers see it only while it is offered.",
     "archiveTitle": "Archive drizzle?",
     "archiveMessage": "Archive “{{name}}”? Customers will no longer see it. You can restore it later.",
     "restoreTitle": "Restore drizzle?",
@@ -268,6 +261,7 @@
     "restoreTitle": "Restore item?",
     "restoreMessage": "Restore “{{name}}”? It comes back hidden; switch it on for the branches that should sell it.",
     "archivedNote": "Archived: restore it to edit.",
+    "noKeetaProduct": "No Keeta product yet",
     "keetaTime": {
       "title": "Keeta selling time",
       "hint": "When Keeta sells this item. Every size gets the same time; it reaches Keeta at the next Send.",
@@ -280,10 +274,10 @@
       "summaryRanges": "Custom dates",
       "editAria": "Edit Keeta selling time",
       "notSold": "Not sold",
-      "dateRanges": "Sold only in date ranges, set outside this screen:",
+      "dateRanges": "Sold only in date ranges:",
       "range": "{{start}} to {{end}}",
       "openEnded": "From {{start}}",
-      "rangesReplace": "Choose Same as working hours or Weekly hours to replace them.",
+      "rangesReplace": "Set outside this screen. Choose Same as working hours or Weekly hours to replace them.",
       "mixed": "The sizes have different selling times; this shows the first size's. Saving sets every size to the same time.",
       "weeklyHint": "A day with no period is not sold. A period cannot pass midnight: split it in two. An end of 24:00 is sent as 23:59.",
       "to": "to",

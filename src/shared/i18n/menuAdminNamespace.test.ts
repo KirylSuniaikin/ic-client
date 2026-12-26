@@ -16,7 +16,6 @@ import {
     costWarningLabelKey,
     sizeLabelKey,
     unitLabelKey,
-    unitNameKey,
 } from "../../domains/management/menu-editor/utils/menuLabels";
 import { KEETA_BLOCKING_CODES, KEETA_PHOTO_WARNING_CODES } from "../../domains/management/menu-editor/utils/aggregators";
 import { BUILT_IN_TRAITS, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
@@ -210,8 +209,7 @@ const PHASE_B_ENGLISH = {
     },
     sizes: { S: "S", M: "M", L: "L", single: "One size" },
     units: { GRAMS: "g", ML: "ml", PIECES: "pcs" },
-    unitNames: { GRAMS: "Grams", ML: "Millilitres", PIECES: "Pieces" },
-    costBasis: { GRAMS: "per kg", ML: "per litre", PIECES: "per piece" },
+    costBasis: { GRAMS: "per kg", ML: "per l", PIECES: "per pc" },
     costSources: { BATCH: "Batch recipe", PRODUCT: "Inventory product", MANUAL: "Manual cost", MISSING: "No cost" },
     costWarnings: {
         COMPONENT_COST_MISSING: "No cost",
@@ -245,7 +243,7 @@ function nonNull(keys: Array<string | null>): string[] {
 // The built-in traits overlay is the only place a category label key lives; a custom category shows its own name.
 const CATEGORY_LABEL_KEYS = ["categories.all", ...MENU_CATEGORIES.map(category => BUILT_IN_TRAITS[category].labelKey)];
 const SIZE_LABEL_KEYS = SIZE_VALUES.map(sizeLabelKey);
-const UNIT_LABEL_KEYS = nonNull(MEASURE_UNITS.flatMap(unit => [unitLabelKey(unit), unitNameKey(unit), costBasisKey(unit)]));
+const UNIT_LABEL_KEYS = nonNull(MEASURE_UNITS.flatMap(unit => [unitLabelKey(unit), costBasisKey(unit)]));
 const COST_SOURCE_LABEL_KEYS = nonNull(COST_SOURCES.map(costSourceLabelKey));
 const WARNING_LABEL_KEYS = nonNull(COST_WARNING_CODES.map(costWarningLabelKey));
 
@@ -311,7 +309,6 @@ describe("i18n menuAdmin namespace: enum labels", () => {
             expect(Object.keys(bundle.categories).sort()).toEqual(CATEGORY_LABEL_KEYS.map(key => key.replace("categories.", "")).sort());
             expect(Object.keys(bundle.sizes).sort()).toEqual(SIZE_LABEL_KEYS.map(key => key.replace("sizes.", "")).sort());
             expect(Object.keys(bundle.units).sort()).toEqual([...MEASURE_UNITS].sort());
-            expect(Object.keys(bundle.unitNames).sort()).toEqual([...MEASURE_UNITS].sort());
             expect(Object.keys(bundle.costBasis).sort()).toEqual([...MEASURE_UNITS].sort());
             expect(Object.keys(bundle.costSources).sort()).toEqual([...COST_SOURCES].sort());
             expect(Object.keys(bundle.costWarnings).sort()).toEqual([...COST_WARNING_CODES].sort());
@@ -721,6 +718,7 @@ describe("i18n menuAdmin namespace: the Aggregators strings", () => {
 // sign-off). The day names come from keetaAdmin `days.*` through `tKeeta`, which the scan below does not match.
 const KEETA_TIME_W4_ENGLISH = {
     item: {
+        noKeetaProduct: "No Keeta product yet",
         keetaTime: {
             title: "Keeta selling time",
             hint: "When Keeta sells this item. Every size gets the same time; it reaches Keeta at the next Send.",
@@ -734,10 +732,10 @@ const KEETA_TIME_W4_ENGLISH = {
             summaryRanges: "Custom dates",
             editAria: "Edit Keeta selling time",
             notSold: "Not sold",
-            dateRanges: "Sold only in date ranges, set outside this screen:",
+            dateRanges: "Sold only in date ranges:",
             range: "{{start}} to {{end}}",
             openEnded: "From {{start}}",
-            rangesReplace: "Choose Same as working hours or Weekly hours to replace them.",
+            rangesReplace: "Set outside this screen. Choose Same as working hours or Weekly hours to replace them.",
             mixed: "The sizes have different selling times; this shows the first size's. Saving sets every size to the same time.",
             weeklyHint: "A day with no period is not sold. A period cannot pass midnight: split it in two. An end of 24:00 is sent as 23:59.",
             to: "to",
