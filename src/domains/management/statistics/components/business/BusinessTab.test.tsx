@@ -316,7 +316,7 @@ describe("BusinessTab", () => {
 
             renderTab();
 
-            await screen.findByText("📊 Key metrics");
+            await screen.findByText("📊 KPI");
             expect(screen.queryByText(/categories classified/)).toBeNull();
         });
 
@@ -435,7 +435,7 @@ describe("BusinessTab", () => {
 
             renderTab();
 
-            expect(await screen.findByText("📊 Key metrics")).toBeTruthy();
+            expect(await screen.findByText("📊 KPI")).toBeTruthy();
         });
     });
 
@@ -583,7 +583,7 @@ describe("BusinessTab", () => {
             renderTab();
             await openCard("🛵 Channel performance");
 
-            const input = screen.getByLabelText("app fees Keeta") as HTMLInputElement;
+            const input = screen.getByLabelText("app fees Keeta Jun 26") as HTMLInputElement;
             expect(input.value).toBe("");
             expect(input.placeholder).toBe("—");
         });
@@ -592,7 +592,7 @@ describe("BusinessTab", () => {
             renderTab();
             await openCard("🛵 Channel performance");
 
-            await userEvent.type(screen.getByLabelText("app fees Keeta"), "88.5{Enter}");
+            await userEvent.type(screen.getByLabelText("app fees Keeta Jun 26"), "88.5{Enter}");
 
             expect(mockSaveChannelCell).toHaveBeenCalledTimes(1);
             expect(mockSaveChannelCell).toHaveBeenCalledWith("2026-06", "keeta", "appFees", 88.5);
@@ -612,7 +612,7 @@ describe("BusinessTab", () => {
             await openCard("🛵 Channel performance");
 
             const warning = await screen.findByText(/no app fee entered/);
-            const table = screen.getByTestId("cell-orders-keeta").closest("table") as HTMLTableElement;
+            const table = screen.getByTestId("cell-orders-keeta-2026-06").closest("table") as HTMLTableElement;
             expect(table.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         });
 
@@ -620,7 +620,7 @@ describe("BusinessTab", () => {
             renderTab();
             await openCard("🛵 Channel performance");
 
-            const cell = await screen.findByTestId("cell-grossRevenue-keeta");
+            const cell = await screen.findByTestId("cell-grossRevenue-keeta-2026-06");
             expect((within(cell).getByRole("textbox") as HTMLInputElement).value).toBe("530.000");
         });
 
@@ -628,21 +628,19 @@ describe("BusinessTab", () => {
             renderTab();
             await openCard("🛵 Channel performance");
 
-            await userEvent.click(await screen.findByRole("button", { name: "Revert Keeta" }));
+            await userEvent.click(await screen.findByRole("button", { name: "Revert Keeta Jun 26" }));
 
             expect(mockRevertChannelRow).toHaveBeenCalledWith("2026-06", "keeta");
         });
 
-        it("enables revert only on a row whose orders or gross revenue are overridden", async () => {
-            // Revert no longer touches the app fee, so a row whose only edit is its fee (Talabat)
-            // has nothing to revert, and offering the action would imply otherwise.
+        it("offers revert only on a cell whose orders or gross revenue are overridden", async () => {
+            // Revert no longer touches the app fee, so a channel whose only edit is its fee
+            // (Talabat) has nothing to revert, and offering the action would imply otherwise.
             renderTab();
             await openCard("🛵 Channel performance");
 
-            expect((await screen.findByRole("button", { name: "Revert Keeta" })).hasAttribute("disabled"))
-                .toBe(false);
-            expect(screen.getByRole("button", { name: "Revert Talabat" }).hasAttribute("disabled"))
-                .toBe(true);
+            expect(await screen.findByRole("button", { name: "Revert Keeta Jun 26" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Revert Talabat Jun 26" })).toBeNull();
         });
 
         it("has no Refresh channel data button: the figures are live", async () => {
@@ -720,6 +718,23 @@ describe("BusinessTab", () => {
     });
 
     describe("KPI block", () => {
+        it("shows each month's growth against the month before, and a dash for the first month", async () => {
+            renderTab();
+
+            await screen.findByTestId("kpi-dailyOrders");
+            expect(screen.getByTestId("kpi-dailyOrders-2026-06-growth").textContent).toBe("—");
+            expect(screen.getByTestId("kpi-dailyOrders-2026-07-growth").textContent).toBe("+18.7%");
+            // A margin moves in points: "-2.3%" of 69.1% would be a different, wrong number.
+            expect(screen.getByTestId("kpi-grossProfitMargin-2026-07-growth").textContent).toBe("−1.6 pp");
+        });
+
+        it("shows no growth for a KPI that has no figure in either month", async () => {
+            renderTab();
+
+            await screen.findByTestId("kpi-debtEquity");
+            expect(screen.getByTestId("kpi-debtEquity-2026-07-growth").textContent).toBe("—");
+        });
+
         it("renders an em dash with a reason rather than a zero when a KPI is unavailable", async () => {
             // "0x debt to equity" and "we do not track debt to equity" look identical on a
             // dashboard and mean opposite things.
@@ -771,7 +786,7 @@ describe("BusinessTab", () => {
             expect(tile.textContent).not.toContain("0.000");
         });
 
-        it("shows the food cost tiles exactly as the server computed them, with the trend", async () => {
+        it("shows the food cost rows exactly as the server computed them", async () => {
             const withFoodCost: BusinessStatsResponse = {
                 ...report,
                 kpi: report.kpi.map(block => block.period === "2026-07"
@@ -792,9 +807,6 @@ describe("BusinessTab", () => {
             const tile = await screen.findByTestId("kpi-foodCost");
             expect(tile.textContent).toContain("27.45%");
             expect(tile.textContent).toContain("actual COGS");
-            // The browser no longer drops the comparison: the previous month comes from the server.
-            // 27.45 against 25.00 is up 10%.
-            expect(tile.textContent).toContain("10%");
             expect(screen.getByTestId("kpi-foodCostRecipe").textContent).toContain("22.68%");
         });
 
@@ -817,18 +829,27 @@ describe("BusinessTab", () => {
             expect(tile.textContent).not.toContain("0.00%");
         });
 
-        it("explains prime cost in the Key metrics info", async () => {
+        it("explains prime cost in the KPI info", async () => {
             renderTab();
 
-            await userEvent.hover(await screen.findByRole("img", { name: "About 📊 Key metrics" }));
+            await userEvent.hover(await screen.findByRole("img", { name: "About 📊 KPI" }));
 
             expect(await screen.findByText(/Prime cost is the actual COGS plus labour/)).toBeTruthy();
         });
 
-        it("shows the latest month in the range", async () => {
+        it("shows every month in the range as a column, oldest first, for comparing", async () => {
             renderTab();
 
-            expect(await screen.findByText("July 2026")).toBeTruthy();
+            const table = (await screen.findByTestId("kpi-tradingDays")).closest("table") as HTMLTableElement;
+            const headers = within(table).getAllByRole("columnheader").map(h => h.textContent);
+            expect(headers).toEqual(["KPI", "Jun 26", "Jul 26"]);
+
+            // Gross profit margin has a figure in both months, side by side.
+            const margin = screen.getByTestId("kpi-grossProfitMargin");
+            expect(within(margin).getByTestId("kpi-grossProfitMargin-2026-06").textContent).toContain("69.10%");
+            expect(within(margin).getByTestId("kpi-grossProfitMargin-2026-07").textContent).toContain("67.50%");
+            // Trading days exists only in July: June shows a dash, not a zero.
+            expect(screen.getByTestId("kpi-tradingDays-2026-06").textContent).toContain("—");
         });
 
         it("explains which revenue each ratio divides by, and where trading days come from", async () => {
@@ -836,7 +857,7 @@ describe("BusinessTab", () => {
             // and a food cost no longer add up to 100%; the card has to say why.
             renderTab();
 
-            await userEvent.hover(await screen.findByRole("img", { name: "About 📊 Key metrics" }));
+            await userEvent.hover(await screen.findByRole("img", { name: "About 📊 KPI" }));
 
             expect(await screen.findByText(/Margins divide by net revenue/)).toBeTruthy();
             expect(screen.getByText(/food cost, COGS and labour divide by gross revenue/)).toBeTruthy();
@@ -921,7 +942,7 @@ describe("BusinessTab", () => {
                 .map(button => button.getAttribute("aria-label"));
 
             expect(cards).toEqual([
-                "Collapse 📊 Key metrics",
+                "Collapse 📊 KPI",
                 "Expand 🛵 Channel performance",
                 "Expand 📈 Profit & loss",
                 "Expand 🧾 Monthly expenses",
@@ -988,7 +1009,7 @@ describe("BusinessTab", () => {
     it("leaves the server's notices to the Analytics tab, which shows them once above every view", async () => {
         renderTab();
 
-        await screen.findByText("📊 Key metrics");
+        await screen.findByText("📊 KPI");
         expect(screen.queryByText(/includes orders recorded before branches existed/)).toBeNull();
     });
 

@@ -63,7 +63,7 @@ export default function BusinessTab({
     } = useBusinessCategories();
     const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
     const shows = (section: BusinessView): boolean => view === undefined || view === section;
-    // On its own tab a section is the whole page, so it opens; in the full list only Key metrics does.
+    // On its own tab a section is the whole page, so it opens; in the full list only KPI does.
     const alone = view !== undefined;
 
     // A card that shows nothing while shut just forces you to open all six, so each carries the
@@ -126,7 +126,7 @@ export default function BusinessTab({
                     {/* The report's notices are shown once by the Analytics tab, above whichever
                         view is picked, where each can be hidden for all owners (BusinessNotices). */}
 
-                    {shows("keyMetrics") && <CollapsibleCard title="📊 Key metrics" defaultExpanded
+                    {shows("keyMetrics") && <CollapsibleCard title="📊 KPI" defaultExpanded
                                      info="Every metric is business-wide, all branches summed. A metric showing an em dash is missing an input rather than reading zero — hover it for the reason. Margins divide by net revenue (gross revenue less app fees); food cost, COGS and labour divide by gross revenue. Food cost is the actual COGS from the profit statement (stock movement less staff meals, comps and in-kind spoilage entries); the recipe-card figure beside it is what the recipes predict, and the gap is spoilage plus the unexplained variance. Without a stock count food cost and prime cost show an em dash rather than an estimate. Direct orders are pick-up and our own delivery. Trading days are the days with a shift opening or any order, counted rather than assumed. Prime cost is the actual COGS plus labour (staff meals included once, in labour), and its percentage divides by gross revenue."
                                      summary={monthLabel(data.months[data.months.length - 1])}>
                         <KpiBlockCard blocks={data.kpi}/>

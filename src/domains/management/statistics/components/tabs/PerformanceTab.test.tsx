@@ -6,10 +6,9 @@ import type {UseDashboard} from "../../hooks/useDashboard";
 import type {DashboardBranch, DashboardMetrics, DashboardResponse, DeliveryAvailabilityStats} from "../../types";
 
 // Both Details tables are @mui/x-data-grid, which cannot load in this jest environment (no
-// TextEncoder); they have their own suites. GlobalStatsCard is likewise covered by its own.
+// TextEncoder); they have their own suites.
 jest.mock("../TopProductsTable", () => ({TopProductsTable: () => <div data-testid="top-products"/>}));
 jest.mock("../RevenueByHourTable", () => ({RevenueByHourTable: () => <div data-testid="revenue-by-hour"/>}));
-jest.mock("../performance/GlobalStatsCard", () => ({GlobalStatsCard: () => <div data-testid="global-stats"/>}));
 
 // jsdom implements no matchMedia, so useMediaQuery reads false (desktop) unless stubbed.
 function stubViewportAsPhone(matches: boolean): void {
@@ -93,7 +92,6 @@ function renderTab(dashboard: UseDashboard, selectedBranchCount: number = 1): vo
             selectedBranchCount={selectedBranchCount}
             rangeStats={null}
             sellStats={[]}
-            globalStats={null}
         />
     );
 }
@@ -253,6 +251,16 @@ describe("PerformanceTab branches side by side", () => {
             .toBe("Pick up · 1 order · 10.000 BD · 1%");
     });
 
+    it("adds Jahez to the bar and the legend when a branch had Jahez orders", () => {
+        stubViewportAsPhone(false);
+        const withJahez = branch("b3", "Riffa", {channels: {...metrics().channels, jahez: {revenue: 250, orders: 25}}});
+        renderTab(hookState({data: dashboardResponse({branches: [TWO_BRANCHES[0], withJahez]})}), 2);
+
+        expect(within(screen.getByTestId("channel-legend")).getByText("Jahez")).toBeTruthy();
+        expect(within(screen.getByTestId("branch-row-b3")).getByTestId("mix-label-jahez").textContent).toBe("25");
+        expect(within(screen.getByTestId("branch-row-b1")).queryByTestId("mix-segment-jahez")).toBeNull();
+    });
+
     it("becomes one card per branch on a phone, with the same figures and the bar", () => {
         stubViewportAsPhone(true);
         renderTab(hookState({
@@ -285,6 +293,29 @@ describe.each([
         expect(screen.getByText("Delivery (own couriers)")).toBeTruthy();
     });
 
+    it("leaves the Jahez card out when there were no Jahez orders", () => {
+        stubViewportAsPhone(phone);
+        renderTab(hookState());
+
+        expect(screen.queryByTestId("channel-card-jahez")).toBeNull();
+    });
+
+    it("shows the Jahez card when there were Jahez orders", () => {
+        stubViewportAsPhone(phone);
+        const channels = metrics().channels;
+        renderTab(hookState({
+            data: dashboardResponse({
+                total: metrics({channels: {...channels, jahez: {revenue: 60, orders: 5}}}),
+                previousTotal: metrics({channels: {...channels, jahez: {revenue: 40, orders: 4}}}),
+            }),
+        }));
+        const jahez = screen.getByTestId("channel-card-jahez");
+        expect(within(jahez).getByText("Jahez")).toBeTruthy();
+        expect(within(jahez).getByText("60.000 BD")).toBeTruthy();
+        expect(within(jahez).getByText(/5 orders · 12\.000 BD avg/)).toBeTruthy();
+        expect(within(jahez).getByLabelText("up 50%")).toBeTruthy();
+    });
+
     it("renders the four customer tiles with trends", () => {
         stubViewportAsPhone(phone);
         renderTab(hookState({
@@ -302,7 +333,7 @@ describe.each([
         stubViewportAsPhone(phone);
         renderTab(hookState());
 
-        for (const title of ["Items sold", "Revenue by hour", "No courier by hour", "All-time stats"]) {
+        for (const title of ["Items sold", "Revenue by hour", "No courier by hour"]) {
             expect(screen.getByRole("button", {name: `Expand ${title}`})).toBeTruthy();
         }
         expect(screen.queryByTestId("revenue-by-hour")).toBeNull();

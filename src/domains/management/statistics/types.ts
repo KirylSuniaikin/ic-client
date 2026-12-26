@@ -1101,6 +1101,8 @@ export type DashboardChannels = {
     delivery: DashboardChannel;
     talabat: DashboardChannel;
     keeta: DashboardChannel;
+    /** Absent from a backend that predates it: the two are deployed separately. */
+    jahez?: DashboardChannel;
 };
 
 export type DashboardMetrics = {

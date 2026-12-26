@@ -3,7 +3,7 @@ import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PricingCostCardsSection from "./PricingCostCardsSection";
-import type { ComponentCost } from "../types";
+import type { ComponentCost, MenuItemCostCard } from "../types";
 
 // Factoryless jest.mock() — resolves to src/shared/api/__mocks__/management.ts.
 jest.mock("../../../../shared/api/management");
@@ -304,5 +304,61 @@ describe("PricingCostCardsSection", () => {
             await waitFor(() => expect(mockComponents).toHaveBeenCalledTimes(2));
             expect(mockCostCards).toHaveBeenCalledTimes(2);
         });
+    });
+});
+
+describe("PricingCostCardsSection — Expand all / Collapse all", () => {
+    const card = (menuItemId: number, name: string, category: string): MenuItemCostCard => ({
+        menuItemId, category, name, size: null, salePrice: 3, lines: [],
+        totalCost: 1, grossProfit: 2, foodCostPercent: 33.3, complete: true,
+    });
+    const summary = (name: string): HTMLElement => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockCostCards.mockResolvedValue({
+            cards: [card(1, "Margherita", "Pizza"), card(2, "Pepperoni", "Pizza"), card(3, "Fries", "Sides")],
+            menuItemsWithoutRecipe: [],
+            costing: { componentsUsed: 0, componentsResolved: 0, coveragePercent: 100, warnings: [] },
+        });
+        mockComponents.mockResolvedValue([]);
+    });
+
+    it("opens every item card and then closes them all again", async () => {
+        render(<PricingCostCardsSection/>);
+        await openCard("🍕 Menu cost cards");
+        await screen.findByText("Margherita");
+        ["Margherita", "Pepperoni", "Fries"].forEach(n => expect(summary(n).getAttribute("aria-expanded")).toBe("false"));
+
+        await userEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        ["Margherita", "Pepperoni", "Fries"].forEach(n => expect(summary(n).getAttribute("aria-expanded")).toBe("true"));
+
+        await userEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+        ["Margherita", "Pepperoni", "Fries"].forEach(n => expect(summary(n).getAttribute("aria-expanded")).toBe("false"));
+    });
+
+    it("only touches the cards the search leaves on screen", async () => {
+        render(<PricingCostCardsSection/>);
+        await openCard("🍕 Menu cost cards");
+        await screen.findByText("Margherita");
+
+        await userEvent.type(screen.getByPlaceholderText("Search"), "Fries");
+        await userEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        expect(summary("Fries").getAttribute("aria-expanded")).toBe("true");
+        await userEvent.clear(screen.getByPlaceholderText("Search"));
+
+        expect(summary("Margherita").getAttribute("aria-expanded")).toBe("false");
+        // Not every shown card is open any more, so the button offers to open the rest.
+        expect(screen.getByRole("button", { name: "Expand all" })).toBeTruthy();
+    });
+
+    it("still opens and closes a single card by its own header", async () => {
+        render(<PricingCostCardsSection/>);
+        await openCard("🍕 Menu cost cards");
+        await screen.findByText("Pepperoni");
+
+        await userEvent.click(summary("Pepperoni"));
+        expect(summary("Pepperoni").getAttribute("aria-expanded")).toBe("true");
+        expect(summary("Margherita").getAttribute("aria-expanded")).toBe("false");
     });
 });
