@@ -7,6 +7,7 @@ import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import { useModifierOptionForm } from "../../hooks/useModifierOptionForm";
 import { useModifierTargets } from "../../hooks/useModifierTargets";
 import type { ModifierOptionTO } from "../../modifierGroupTypes";
@@ -16,6 +17,7 @@ import { hasOptionErrors, isOptionLocked } from "../../utils/modifierOptionDraft
 import type { OptionGroupContext } from "../../utils/modifierOptionDraft";
 import { hasStoredPhoto } from "../../utils/photoDraft";
 import { MenuPhotoField } from "../MenuPhotoField";
+import { BuiltInMark } from "./BuiltInMark";
 import { OptionBranchSwitches } from "./OptionBranchSwitches";
 import { OptionPriceFields } from "./OptionPriceFields";
 import { OptionRecipeField } from "./OptionRecipeField";
@@ -106,9 +108,7 @@ function OptionForm({ groupId, option, context, onSaved, onDone }: OptionFormPro
                 </Alert>
             )}
             {lockedFields && (
-                <Alert severity="info" sx={{ mb: 2 }} data-testid="menu-modifier-option-readonly-note">
-                    {t("modifierGroups.locked.system")}
-                </Alert>
+                <BuiltInMark reason={t("modifierGroups.locked.system")} testId="menu-modifier-option-readonly-note" />
             )}
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
@@ -207,9 +207,10 @@ function OptionForm({ groupId, option, context, onSaved, onDone }: OptionFormPro
             </Box>
 
             {form.creating && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 2 }} data-testid="menu-modifier-option-branches-hint">
-                    {t("modifierGroups.option.branchesOnCreate")}
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 2 }} data-testid="menu-modifier-option-branches-hint">
+                    <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT }}>{t("modifierGroups.option.branches")}</Typography>
+                    <InfoHint text={t("modifierGroups.option.branchesOnCreate")} label={t("modifierGroups.option.branches")} />
+                </Box>
             )}
             {!form.creating && !readOnly && context.kind !== "SYSTEM" && (
                 <Box sx={{ mb: 2 }}>

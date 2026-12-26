@@ -8,6 +8,7 @@ import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } fr
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import type { ModifierGroupSummaryTO, ModifierOptionTO, PriceTO } from "../../modifierGroupTypes";
 import type { OptionGroupContext } from "../../utils/modifierOptionDraft";
 import { ModifierOptionSheet } from "./ModifierOptionSheet";
@@ -113,7 +114,12 @@ export function GroupOptionList({ options, group, disabled, onReorder, onOptionS
     return (
         <Box data-testid="modifier-group-options">
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 0.75 }}>
-                <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, flexGrow: 1 }}>{t("modifierGroups.sheet.options")}</Typography>
+                <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, flexGrow: removeGroup ? 0 : 1 }}>{t("modifierGroups.sheet.options")}</Typography>
+                {removeGroup && (
+                    <Box sx={{ display: "flex" }} data-testid="modifier-group-options-remove-note">
+                        <InfoHint text={t("modifierGroups.sheet.removeOptionsNote")} label={t("modifierGroups.sheet.options")} />
+                    </Box>
+                )}
                 {!removeGroup && !locked && !disabled && (
                     <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => openSheet(null)} sx={ADMIN_PILL_BUTTON_SX} data-testid="modifier-group-add-option">
                         {t("modifierGroups.sheet.addOption")}
@@ -121,11 +127,7 @@ export function GroupOptionList({ options, group, disabled, onReorder, onOptionS
                 )}
             </Box>
 
-            {removeGroup ? (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="modifier-group-options-remove-note">
-                    {t("modifierGroups.sheet.removeOptionsNote")}
-                </Typography>
-            ) : (
+            {!removeGroup && (
                 <>
                     {actionError !== null && (
                         <Alert severity="error" sx={{ mb: 1 }} data-testid="modifier-group-options-error">

@@ -14,6 +14,7 @@ import {
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import { useModifierGroupForm } from "../../hooks/useModifierGroupForm";
 import type { UseModifierGroupFormResult } from "../../hooks/useModifierGroupForm";
 import type { UseModifierGroupsResult } from "../../hooks/useModifierGroups";
@@ -23,6 +24,7 @@ import { shownError } from "../../utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../utils/menuRules";
 import { describePerOption, describeRule } from "../../utils/modifierGroupText";
 import type { TextRef } from "../../utils/modifierGroupText";
+import { BuiltInMark } from "./BuiltInMark";
 import { GroupAppliesToField } from "./GroupAppliesToField";
 import { GroupOptionList } from "./GroupOptionList";
 import { TranslateButton } from "./TranslateButton";
@@ -87,8 +89,13 @@ function SwitchRow({ label, checked, disabled, onChange, testId }: SwitchRowProp
     );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }): React.JSX.Element {
-    return <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, mb: 0.75 }}>{children}</Typography>;
+function SectionTitle({ children, info }: { children: string; info?: string }): React.JSX.Element {
+    return (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 0.75 }}>
+            <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT }}>{children}</Typography>
+            {info !== undefined && <InfoHint text={info} label={children} />}
+        </Box>
+    );
 }
 
 interface GroupFormProps {
@@ -162,9 +169,7 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                         </Alert>
                     )}
                     {reasonKey !== null && (
-                        <Alert severity="info" sx={{ mb: 2 }} data-testid="menu-modifier-group-locked">
-                            {t(reasonKey)}
-                        </Alert>
+                        <BuiltInMark reason={t(reasonKey)} testId="menu-modifier-group-locked" />
                     )}
 
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
@@ -276,7 +281,7 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                     </Box>
 
                     <Box sx={{ mb: 2 }}>
-                        <SectionTitle>{t("modifierGroups.sheet.pricing")}</SectionTitle>
+                        <SectionTitle info={form.creating ? undefined : t("modifierGroups.sheet.pricingFixedHint")}>{t("modifierGroups.sheet.pricing")}</SectionTitle>
                         {form.creating ? (
                             <AdminSegmentedControl
                                 options={[
@@ -289,12 +294,9 @@ function GroupForm({ groupId, list, onDone }: GroupFormProps): React.JSX.Element
                                 disabled={locked}
                             />
                         ) : (
-                            <>
-                                <Typography variant="body2" sx={{ color: ADMIN_TEXT }} data-testid="menu-modifier-group-pricing-text">
-                                    {draft.pricing === "ONE_PRICE" ? t("modifierGroups.sheet.pricingOne") : t("modifierGroups.sheet.pricingPerSize")}
-                                </Typography>
-                                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>{t("modifierGroups.sheet.pricingFixedHint")}</Typography>
-                            </>
+                            <Typography variant="body2" sx={{ color: ADMIN_TEXT }} data-testid="menu-modifier-group-pricing-text">
+                                {draft.pricing === "ONE_PRICE" ? t("modifierGroups.sheet.pricingOne") : t("modifierGroups.sheet.pricingPerSize")}
+                            </Typography>
                         )}
                     </Box>
 

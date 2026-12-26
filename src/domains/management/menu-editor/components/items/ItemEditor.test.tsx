@@ -1157,10 +1157,11 @@ describe("ItemEditor: the photo", () => {
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
     });
 
-    it("shows the new hint under the photo", async () => {
+    it("shows the new hint beside the photo", async () => {
         renderEditor();
 
-        expect(textOf("menu-item-photo-hint")).toBe(
+        fireEvent.mouseOver(within(screen.getByTestId("menu-item-photo-hint")).getByRole("img", { name: "About Photo" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
             "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
         );
     });

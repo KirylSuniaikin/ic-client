@@ -392,7 +392,8 @@ describe("ModifierGroupSheet: locks", () => {
         renderSheet(1);
         await loaded();
 
-        expect(screen.getByTestId("menu-modifier-group-locked").textContent).toContain("built-in group");
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifier-group-locked")).getByRole("img", { name: "About Built-in" }));
+        expect((await screen.findByRole("tooltip")).textContent).toContain("built-in group");
         expect(screen.getByTestId("menu-modifier-group-required").hasAttribute("disabled")).toBe(true);
         expect(input("menu-modifier-group-unlimited").disabled).toBe(true);
         expect(screen.queryByTestId("modifier-group-add-option")).toBeNull();
@@ -409,8 +410,10 @@ describe("ModifierGroupSheet: locks", () => {
         renderSheet(3);
         await loaded();
 
-        expect(screen.getByTestId("menu-modifier-group-locked").textContent).toContain("cannot be archived")
-        expect(screen.getByTestId("menu-modifier-group-locked").textContent).not.toContain("prices");
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifier-group-locked")).getByRole("img", { name: "About Built-in" }));
+        const reason = (await screen.findByRole("tooltip")).textContent;
+        expect(reason).toContain("cannot be archived");
+        expect(reason).not.toContain("prices");
         expect(screen.queryByTestId("menu-modifier-group-archive")).toBeNull();
         expect(screen.getByTestId("menu-modifier-group-required").hasAttribute("disabled")).toBe(false);
         expect(screen.getByTestId("menu-modifier-group-pricing-text").textContent).toBe("Price per size");
@@ -421,7 +424,8 @@ describe("ModifierGroupSheet: locks", () => {
         renderSheet(5);
         await loaded();
 
-        expect(screen.getByTestId("menu-modifier-group-locked").textContent).toContain("ingredients");
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifier-group-locked")).getByRole("img", { name: "About Built-in" }));
+        expect((await screen.findByRole("tooltip")).textContent).toContain("ingredients");
         expect(screen.getByTestId("modifier-group-options-remove-note")).toBeTruthy();
         expect(screen.queryByTestId("modifier-group-options-empty")).toBeNull();
     });
