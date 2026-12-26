@@ -46,6 +46,7 @@ beforeEach(() => {
         latestVersion: null,
         minSupportedVersion: null,
         storeUrl: null,
+        iosStoreUrl: null,
     });
     localStorage.clear();
     localStorage.setItem("jwt_token", "t");

@@ -1,4 +1,5 @@
-import { describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect } from "@jest/globals";
+import { Capacitor } from "@capacitor/core";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import { UpdateRequiredScreen } from "./UpdateRequiredScreen";
@@ -23,6 +24,14 @@ describe("UpdateRequiredScreen", () => {
             expect(screen.getByText("Contact support")).toBeTruthy();
         }
     );
+
+    it("names the App Store on iPhone", () => {
+        jest.spyOn(Capacitor, "getPlatform").mockReturnValue("ios");
+        render(<UpdateRequiredScreen minSupportedVersion="1.5.0" storeUrl="https://apps.apple.com/app/id1" />);
+
+        const link = screen.getByRole("link", { name: "Open the App Store" });
+        expect(link.getAttribute("href")).toBe("https://apps.apple.com/app/id1");
+    });
 
     it("has no dismiss control", () => {
         render(<UpdateRequiredScreen minSupportedVersion="1.5.0" storeUrl={null} />);

@@ -17,6 +17,6 @@ export const KITCHEN_APP_NAME: string = "IC Kitchen";
 /** Distinctive Capacitor WebView hostname => origin https://kitchen.ic-pizza.com. */
 export const KITCHEN_HOSTNAME: string = "kitchen.ic-pizza.com";
 /** Must equal android versionName. Strict major.minor.patch (backend SemVer.parse). */
-export const KITCHEN_APP_VERSION: string = "1.0.0";
+export const KITCHEN_APP_VERSION: string = "1.0.1";
 /** Route the shell starts on. Today's APK opens https://ic-pizza.com/admin. */
 export const KITCHEN_START_PATH: string = "/admin";
