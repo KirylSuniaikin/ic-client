@@ -10,10 +10,12 @@ import {
     fetchModifierTargets,
     previewModifierGroupArchive,
     previewModifierGroupUpdate,
+    previewModifierOptionUpdate,
     reorderModifierOptions,
     restoreModifierGroup,
     translateToArabic,
     updateModifierGroup,
+    updateModifierOption,
 } from "../../../../../shared/api/modifierGroups";
 import { clearMatchMedia, stubViewportWidth } from "../../../../../shared/hooks/stubMatchMedia.testutil";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
@@ -30,9 +32,12 @@ import {
 import type { ModifierGroupSummaryTO, ModifierGroupTO } from "../../modifierGroupTypes";
 import { MenuAdminApiError } from "../../types";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
+import { previewStaffOptionAvailability, saveStaffOptionAvailability } from "../../../../../shared/api/staffModifiers";
+import { makeStaffOptionResult } from "../../../config/modifierAvailabilityFixtures.testutil";
 import { ModifierGroupSheet } from "./ModifierGroupSheet";
 
 jest.mock("../../../../../shared/api/modifierGroups");
+jest.mock("../../../../../shared/api/staffModifiers");
 installPointerEvents();
 
 const mockReorder = jest.mocked(reorderModifierOptions);
@@ -44,6 +49,10 @@ const mockPreview = jest.mocked(previewModifierGroupUpdate);
 const mockArchive = jest.mocked(archiveModifierGroup);
 const mockPreviewArchive = jest.mocked(previewModifierGroupArchive);
 const mockRestore = jest.mocked(restoreModifierGroup);
+const mockPreviewOption = jest.mocked(previewModifierOptionUpdate);
+const mockUpdateOption = jest.mocked(updateModifierOption);
+const mockPreviewSwitch = jest.mocked(previewStaffOptionAvailability);
+const mockSaveSwitch = jest.mocked(saveStaffOptionAvailability);
 const mockTranslate = jest.mocked(translateToArabic);
 
 const SAUCES = makeModifierGroup({
@@ -84,9 +93,23 @@ function isOn(testId: string): boolean {
     return input(testId).checked;
 }
 
-async function loaded(): Promise<void> {
-    await screen.findByTestId("menu-modifier-group-name");
+function click(testId: string): void {
+    fireEvent.click(screen.getByTestId(testId));
+}
+
+/** The group is read, and with it the targets; an existing group's name fields sit behind the pencil. */
+async function loaded(names = true): Promise<void> {
+    await screen.findByTestId("menu-modifier-group-rule");
+    if (names && screen.queryByTestId("menu-modifier-group-name") === null) click("menu-modifier-group-edit-name");
+}
+
+async function openSoldWith(): Promise<void> {
+    click("menu-modifier-group-sold-with");
     await screen.findByTestId("modifier-group-add-item");
+}
+
+function openMenu(): void {
+    click("menu-modifier-group-more");
 }
 
 beforeEach(() => {
@@ -108,11 +131,12 @@ describe("ModifierGroupSheet: a new group", () => {
         expect(screen.queryByTestId("menu-modifier-group-min")).toBeNull();
         expect(isOn("menu-modifier-group-unlimited")).toBe(true);
         expect(isOn("menu-modifier-group-repeatable")).toBe(false);
-        expect(isOn("menu-modifier-group-sold-ours")).toBe(true);
-        expect(isOn("menu-modifier-group-sold-keeta")).toBe(true);
+        expect(screen.getByTestId("menu-modifier-group-sold-on").textContent).toContain("Our channels, Keeta");
         expect(isOn("menu-modifier-group-enabled")).toBe(true);
         expect(screen.getByTestId("menu-modifier-group-pricing-one").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByTestId("menu-modifier-group-rule-preview").textContent).toBe("Optional");
+        expect(screen.getByTestId("menu-modifier-group-optional").getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByTestId("menu-modifier-group-sold-with").textContent).toContain("Not attached to anything");
+        expect(screen.queryByTestId("menu-modifier-group-edit-name")).toBeNull();
         expect(screen.queryByTestId("modifier-group-options")).toBeNull();
         expect(mockFetch).not.toHaveBeenCalled();
     });
@@ -146,7 +170,7 @@ describe("ModifierGroupSheet: a new group", () => {
         fireEvent.click(screen.getByTestId("menu-modifier-group-repeatable"));
         typeInto("menu-modifier-group-per-option", "2");
         fireEvent.click(screen.getByTestId("menu-modifier-group-pricing-size"));
-        expect(screen.getByTestId("menu-modifier-group-rule-preview").textContent).toBe("Required, choose 1 to 3. Each option up to 2 times");
+        expect(screen.getByTestId("menu-modifier-group-rule").textContent).toContain("From");
         fireEvent.click(screen.getByTestId("menu-modifier-group-save"));
 
         await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
@@ -234,6 +258,7 @@ describe("ModifierGroupSheet: applies to", () => {
         renderSheet(null);
         await loaded();
         typeInto("menu-modifier-group-name", "Toppings");
+        await openSoldWith();
 
         fireEvent.mouseDown(screen.getByRole("combobox", { name: "Add category" }));
         fireEvent.click(within(screen.getByRole("listbox")).getByText("Pizzas"));
@@ -250,6 +275,7 @@ describe("ModifierGroupSheet: applies to", () => {
         renderSheet(null);
         await loaded();
         typeInto("menu-modifier-group-name", "Toppings");
+        await openSoldWith();
         fireEvent.mouseDown(screen.getByRole("combobox", { name: "Add category" }));
         fireEvent.click(within(screen.getByRole("listbox")).getByText("Pizzas"));
 
@@ -257,6 +283,7 @@ describe("ModifierGroupSheet: applies to", () => {
         fireEvent.click(screen.getByTestId("menu-modifier-group-save"));
         expect(mockCreate).not.toHaveBeenCalled();
         expect(screen.getByTestId("modifier-group-size-error")).toBeTruthy();
+        expect(screen.getByTestId("menu-modifier-group-sold-with-error").textContent).toBe("Keep at least one size.");
 
         fireEvent.click(screen.getByTestId("modifier-group-attachment-0-size-L"));
         fireEvent.click(screen.getByTestId("modifier-group-attachment-0-size-M"));
@@ -273,6 +300,7 @@ describe("ModifierGroupSheet: applies to", () => {
         );
         renderSheet(60);
         await loaded();
+        await openSoldWith();
 
         fireEvent.mouseDown(screen.getByRole("combobox", { name: "Add category" }));
         const options = within(screen.getByRole("listbox")).getAllByRole("option").map(option => option.textContent);
@@ -296,6 +324,7 @@ describe("ModifierGroupSheet: editing a manager's group", () => {
         expect(screen.getByTestId("menu-modifier-group-pricing-text").textContent).toBe("One price");
         expect(screen.getByTestId("modifier-group-option-601")).toBeTruthy();
         expect(screen.queryByTestId("menu-modifier-group-locked")).toBeNull();
+        openMenu();
         expect(screen.getByTestId("menu-modifier-group-archive")).toBeTruthy();
     });
 
@@ -357,6 +386,7 @@ describe("ModifierGroupSheet: editing a manager's group", () => {
         const { onClose, notices } = renderSheet(60);
         await loaded();
 
+        openMenu();
         fireEvent.click(screen.getByTestId("menu-modifier-group-archive"));
         const sheet = await screen.findByTestId("menu-modifier-group-archive-sheet");
         expect(sheet.textContent).toContain("Archive “Sauces”?");
@@ -375,7 +405,7 @@ describe("ModifierGroupSheet: editing a manager's group", () => {
         await loaded();
 
         expect(screen.queryByTestId("menu-modifier-group-save")).toBeNull();
-        expect(screen.queryByTestId("menu-modifier-group-archive")).toBeNull();
+        expect(screen.queryByTestId("menu-modifier-group-more")).toBeNull();
         expect(input("menu-modifier-group-name").disabled).toBe(true);
         fireEvent.click(screen.getByTestId("menu-modifier-group-restore"));
         fireEvent.click(await screen.findByTestId("menu-modifier-group-restore-sheet-confirm"));
@@ -398,10 +428,13 @@ describe("ModifierGroupSheet: locks", () => {
         expect(input("menu-modifier-group-unlimited").disabled).toBe(true);
         expect(screen.queryByTestId("modifier-group-add-option")).toBeNull();
         expect(screen.queryByTestId("modifier-group-option-handle-11")).toBeNull();
-        expect(screen.queryByTestId("menu-modifier-group-archive")).toBeNull();
+        expect(screen.queryByTestId("menu-modifier-group-more")).toBeNull();
         expect(input("menu-modifier-group-name").disabled).toBe(false);
         expect(input("menu-modifier-group-enabled").disabled).toBe(false);
+        click("menu-modifier-group-sold-on");
         expect(input("menu-modifier-group-sold-keeta").disabled).toBe(false);
+        click("menu-modifier-group-sold-on-done");
+        await openSoldWith();
         expect(screen.getByRole("combobox", { name: "Add category" }).getAttribute("aria-disabled")).not.toBe("true");
     });
 
@@ -414,7 +447,7 @@ describe("ModifierGroupSheet: locks", () => {
         const reason = (await screen.findByRole("tooltip")).textContent;
         expect(reason).toContain("cannot be archived");
         expect(reason).not.toContain("prices");
-        expect(screen.queryByTestId("menu-modifier-group-archive")).toBeNull();
+        expect(screen.queryByTestId("menu-modifier-group-more")).toBeNull();
         expect(screen.getByTestId("menu-modifier-group-required").hasAttribute("disabled")).toBe(false);
         expect(screen.getByTestId("menu-modifier-group-pricing-text").textContent).toBe("Price per size");
     });
@@ -448,6 +481,8 @@ describe("ModifierGroupSheet: a stale option reorder", () => {
         await loaded();
         typeInto("menu-modifier-group-name", "Typed name");
 
+        openMenu();
+        click("menu-modifier-group-reorder-options");
         dragBy(screen.getByTestId("modifier-group-option-handle-601"), 25, 85);
 
         expect((await screen.findByTestId("modifier-group-options-error")).textContent).toBe("The list changed");
@@ -466,23 +501,199 @@ describe("ModifierGroupSheet: layout", () => {
         await loaded();
 
         expect(screen.getByTestId("menu-modifier-group-sheet")).toBeTruthy();
-        for (const testId of ["menu-modifier-group-name", "menu-modifier-group-rule", "modifier-group-applies-to", "modifier-group-options", "menu-modifier-group-save"]) {
+        for (const testId of ["menu-modifier-group-name", "menu-modifier-group-rule", "menu-modifier-group-sold-with", "menu-modifier-group-sold-on", "menu-modifier-group-enabled", "modifier-group-options", "menu-modifier-group-save"]) {
             expect(screen.getByTestId(testId)).toBeTruthy();
         }
         // Names wrap rather than push the sheet wider than the screen.
         expect(getComputedStyle(screen.getByTestId("menu-modifier-group-form")).minWidth).toBe("0");
     });
+});
 
-    it.each([360, 1280])("sizes the rule number fields like the Name field at %i px", async width => {
-        stubViewportWidth(width);
-        mockFetch.mockResolvedValue({ ...SAUCES, min: 1, max: 3, maxPerOption: 2 });
+describe("ModifierGroupSheet: prices and switches in the list", () => {
+    function setPrice(id: number, value: string): void {
+        typeInto(`modifier-group-option-price-${id}`, value);
+    }
+
+    beforeEach(() => {
+        mockPreview.mockResolvedValue(makeDryRun());
+        mockPreviewOption.mockResolvedValue(makeDryRun());
+        mockPreviewSwitch.mockResolvedValue(makeStaffOptionResult());
+        mockSaveSwitch.mockResolvedValue(makeStaffOptionResult());
+        mockUpdate.mockResolvedValue(SAUCES);
+        mockUpdateOption.mockImplementation(async (id, request) => makeModifierOption({ id, name: request.name, prices: request.prices }));
+    });
+
+    it("sends nothing before Save, then only the changed price and the group not at all", async () => {
+        const { onClose, notices } = renderSheet(60);
+        await loaded(false);
+
+        setPrice(601, "0.75");
+        expect(mockPreviewOption).not.toHaveBeenCalled();
+        click("menu-modifier-group-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockUpdateOption).toHaveBeenCalledTimes(1);
+        expect(mockUpdateOption).toHaveBeenCalledWith(601, expect.objectContaining({ prices: [{ size: null, price: 0.75, keetaPrice: 0.5, offered: true }] }));
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(mockSaveSwitch).not.toHaveBeenCalled();
+        expect(notices).toEqual([{ kind: "saved", name: "Sauces", warnings: [] }]);
+    });
+
+    it("checks options switched off together in one dry run, and writes only after Save anyway", async () => {
+        mockPreviewSwitch.mockResolvedValue(makeStaffOptionResult({ warnings: [makeItemsUnorderableWarning(["Pepperoni"])] }));
+        const { onClose } = renderSheet(60);
+        await loaded(false);
+
+        click("modifier-group-option-switch-601");
+        click("modifier-group-option-switch-602");
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("menu-modifier-group-warn-sheet")).textContent).toContain("Pepperoni");
+        expect(mockSaveSwitch).not.toHaveBeenCalled();
+        click("menu-modifier-group-warn-sheet-confirm");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        const request = { branchId: "branch-a", allBranches: true, options: [{ optionId: 601, available: false }, { optionId: 602, available: false }] };
+        expect(mockPreviewSwitch.mock.calls).toEqual([[request]]);
+        expect(mockSaveSwitch.mock.calls).toEqual([[request]]);
+    });
+
+    it("asks again when the saved rule makes the switch hurt, and Go back keeps the switch unsaved", async () => {
+        const required = { ...SAUCES, min: 1 };
+        mockUpdate.mockResolvedValue(required);
+        // Before the rule is stored the switch does no harm; after it, it does.
+        mockPreviewSwitch
+            .mockResolvedValueOnce(makeStaffOptionResult())
+            .mockResolvedValueOnce(makeStaffOptionResult({ warnings: [makeItemsUnorderableWarning(["Cola"])] }));
+        const { onClose } = renderSheet(60);
+        await loaded(false);
+        click("menu-modifier-group-required");
+        click("modifier-group-option-switch-601");
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("menu-modifier-group-warn-sheet")).textContent).toContain("Cola");
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        click("menu-modifier-group-warn-sheet-cancel");
+
+        expect((await screen.findByTestId("menu-modifier-group-error")).textContent).toBe("Only a part was saved. The option switches were not changed.");
+        expect(mockSaveSwitch).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(isOn("modifier-group-option-switch-601")).toBe(false);
+    });
+
+    it("keeps what was not written after a refusal in the middle, and the next Save sends only that", async () => {
+        mockUpdateOption
+            .mockImplementationOnce(async (id, request) => makeModifierOption({ id, name: request.name, prices: request.prices }))
+            .mockRejectedValueOnce(new MenuAdminApiError(422, "INVALID", "Bad figure"));
+        const { onClose } = renderSheet(60);
+        await loaded(false);
+        setPrice(601, "0.75");
+        setPrice(602, "0.8");
+
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("menu-modifier-group-error")).textContent).toBe("Only a part was saved. BBQ: Bad figure");
+        expect(onClose).not.toHaveBeenCalled();
+        mockUpdateOption.mockClear();
+        click("menu-modifier-group-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockUpdateOption.mock.calls.map(call => call[0])).toEqual([602]);
+    });
+
+    it("does not blame the group's name for a refused option", async () => {
+        mockPreviewOption.mockRejectedValue(new MenuAdminApiError(409, "NAME_TAKEN", "An option named 'Ranch' already exists"));
         renderSheet(60);
-        await loaded();
+        await loaded(false);
+        setPrice(601, "0.75");
 
-        const isSmall = (testId: string): boolean => input(testId).closest(".MuiInputBase-root")?.classList.contains("MuiInputBase-sizeSmall") ?? true;
-        expect(isSmall("menu-modifier-group-name")).toBe(false);
-        for (const testId of ["menu-modifier-group-min", "menu-modifier-group-max", "menu-modifier-group-per-option"]) {
-            expect(isSmall(testId)).toBe(false);
-        }
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("menu-modifier-group-error")).textContent).toBe("Ranch: An option named 'Ranch' already exists");
+        expect(screen.queryByTestId("menu-modifier-group-name")).toBeNull();
+        expect(mockUpdateOption).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing while a price is not a figure", async () => {
+        renderSheet(60);
+        await loaded(false);
+        setPrice(601, "");
+
+        click("menu-modifier-group-save");
+
+        expect(screen.getByTestId("menu-modifier-group-fix")).toBeTruthy();
+        expect(screen.getByTestId("modifier-group-option-price-error-601").textContent).toBe("Required.");
+        expect(mockPreviewOption).not.toHaveBeenCalled();
+    });
+});
+
+describe("ModifierGroupSheet: the name and closing", () => {
+    function pressClose(): void {
+        fireEvent.click(within(screen.getByTestId("menu-modifier-group-sheet")).getByLabelText("Close"));
+    }
+
+    it("titles the sheet with the name, whose fields sit behind the pencil", async () => {
+        renderSheet(60);
+        await loaded(false);
+        const sheet = screen.getByTestId("menu-modifier-group-sheet");
+        expect(within(sheet).getByText("Sauces")).toBeTruthy();
+        expect(screen.queryByTestId("menu-modifier-group-name")).toBeNull();
+
+        click("menu-modifier-group-edit-name");
+        typeInto("menu-modifier-group-name", "Dips");
+
+        expect(within(sheet).getByText("Dips")).toBeTruthy();
+    });
+
+    it("opens the name fields by itself when the server refuses the name", async () => {
+        mockPreview.mockRejectedValue(new MenuAdminApiError(409, "NAME_TAKEN", "A group called Sauces exists"));
+        renderSheet(60);
+        await loaded(false);
+
+        click("menu-modifier-group-save");
+
+        expect(await screen.findByText("A group called Sauces exists")).toBeTruthy();
+        expect(input("menu-modifier-group-name").value).toBe("Sauces");
+    });
+
+    it("closes at once when nothing changed", async () => {
+        const { onClose } = renderSheet(60);
+        await loaded(false);
+
+        pressClose();
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["a price", () => typeInto("modifier-group-option-price-601", "0.9")],
+        ["a switch", () => click("modifier-group-option-switch-601")],
+        ["the rule", () => click("menu-modifier-group-required")],
+    ])("asks before it drops %s", async (_label, change) => {
+        const { onClose } = renderSheet(60);
+        await loaded(false);
+        change();
+
+        pressClose();
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByTestId("menu-modifier-group-discard-sheet-confirm"));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("sums up the channels in the Sold on row and sends them with Save", async () => {
+        mockPreview.mockResolvedValue(makeDryRun());
+        mockUpdate.mockResolvedValue(SAUCES);
+        const { onClose } = renderSheet(60);
+        await loaded(false);
+
+        click("menu-modifier-group-sold-on");
+        click("menu-modifier-group-sold-keeta");
+        click("menu-modifier-group-sold-on-done");
+        expect(screen.getByTestId("menu-modifier-group-sold-on").textContent).toBe("Sold onOur channels");
+        click("menu-modifier-group-save");
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockUpdate).toHaveBeenCalledWith(60, expect.objectContaining({ soldOnOurs: true, soldOnKeeta: false }));
     });
 });

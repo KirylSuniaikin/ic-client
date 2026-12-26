@@ -28,7 +28,7 @@ interface SwitchLineProps {
 
 function SwitchLine({ label, checked, disabled, onChange, testId, bold = false }: SwitchLineProps): React.JSX.Element {
     return (
-        <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, cursor: disabled ? "default" : "pointer" }}>
+        <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 1, minHeight: 40, minWidth: 0, cursor: disabled ? "default" : "pointer" }}>
             <AdminSwitch size="small" checked={checked} disabled={disabled} onChange={onChange} ariaLabel={label} testId={testId} />
             <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: bold ? 700 : 400, wordBreak: "break-word", minWidth: 0 }}>
                 {label}
@@ -48,7 +48,7 @@ export function OptionBranchSwitches({ branches, allBranches, disabled, error, o
                     {error}
                 </Alert>
             )}
-            <Box sx={{ display: "grid", gap: 1, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5, minWidth: 0 }}>
+            <Box sx={{ display: "grid", border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, px: 1.5, py: 0.5, minWidth: 0 }}>
                 <SwitchLine
                     bold
                     label={t("modifierGroups.option.branchesAll")}

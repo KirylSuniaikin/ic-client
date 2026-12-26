@@ -45,6 +45,16 @@ describe("OptionBranchSwitches", () => {
         expect(screen.getByText(LONG_NAME)).toBeTruthy();
     });
 
+    it("gives every row a 40 px target", () => {
+        renderSwitches();
+
+        for (const testId of ["menu-modifier-option-branches-all", "menu-modifier-option-branch-branch-a", "menu-modifier-option-branch-branch-b"]) {
+            const row = input(testId).closest("label");
+            if (row === null) throw new Error(`${testId} has no row`);
+            expect(getComputedStyle(row).minHeight).toBe("40px");
+        }
+    });
+
     it("reports a branch switch and the master switch", () => {
         const { onBranch, onAll } = renderSwitches();
 

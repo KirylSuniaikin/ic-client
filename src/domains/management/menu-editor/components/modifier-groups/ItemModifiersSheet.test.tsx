@@ -127,10 +127,11 @@ describe("ItemModifiersSheet: loading", () => {
         expect(mockFetch).toHaveBeenCalledWith(10);
         const ids = screen.getAllByTestId(/^item-group-\d+$/).map(element => element.getAttribute("data-testid"));
         expect(ids).toEqual(["item-group-1", "item-group-2", "item-group-3", "item-group-4", "item-group-5"]);
-        expect(screen.getByTestId("item-modifiers-name").textContent).toBe("Pepperoni");
+        expect(screen.getByText("Pepperoni")).toBeTruthy();
+        expect(screen.queryByText("Modifier groups of this item")).toBeNull();
     });
 
-    it("orders by the effective priority and flags a hidden group", async () => {
+    it("orders by the effective priority and marks a hidden group as changed", async () => {
         mockFetch.mockResolvedValue(itemWith({ overrides: [makeItemOverride({ groupId: 4, hidden: true, priority: 5 })] }));
         mockGroups.mockResolvedValue(ATTACHABLE);
 
@@ -141,7 +142,8 @@ describe("ItemModifiersSheet: loading", () => {
             const ids = screen.getAllByTestId(/^item-group-\d+$/).map(element => element.getAttribute("data-testid"));
             expect(ids[0]).toBe("item-group-4");
         });
-        expect(screen.getByTestId("item-group-off-4")).toBeTruthy();
+        expect(screen.getByTestId("item-group-changed-4").textContent).toBe("Changed");
+        expect(screen.queryByTestId("item-group-changed-1")).toBeNull();
         expect(isOn("item-group-visible-4")).toBe(false);
     });
 
@@ -271,12 +273,31 @@ describe("ItemModifiersSheet: saving", () => {
     });
 });
 
+describe("ItemModifiersSheet: reorder mode", () => {
+    it("shows the handles only while reordering, in place of the switches", async () => {
+        renderSheet();
+        await ready();
+        expect(screen.queryByTestId("item-group-handle-1")).toBeNull();
+
+        click("item-modifiers-reorder");
+        expect(screen.getByTestId("item-group-handle-1")).toBeTruthy();
+        expect(screen.queryByTestId("item-group-visible-1")).toBeNull();
+        expect(screen.queryByTestId("item-modifiers-add-group-open")).toBeNull();
+        expect(screen.getByTestId("item-modifiers-reorder").textContent).toBe("Done");
+
+        click("item-modifiers-reorder");
+        expect(screen.queryByTestId("item-group-handle-1")).toBeNull();
+        expect(screen.getByTestId("item-group-visible-1")).toBeTruthy();
+    });
+});
+
 describe("ItemModifiersSheet: dragging", () => {
     it("puts a group moved to the start at half of the first priority and sends only that group", async () => {
         const { onClose } = renderSheet();
         await ready();
 
         // Dough one place down is Garlic crust one place up: it leads, at half of Dough's 10.
+        click("item-modifiers-reorder");
         fireEvent.keyDown(screen.getByTestId("item-group-handle-1"), { key: "ArrowDown" });
         await waitFor(() => {
             const ids = screen.getAllByTestId(/^item-group-\d+$/).map(element => element.getAttribute("data-testid"));
@@ -292,6 +313,7 @@ describe("ItemModifiersSheet: dragging", () => {
         const { onClose } = renderSheet();
         await ready();
 
+        click("item-modifiers-reorder");
         fireEvent.keyDown(screen.getByTestId("item-group-handle-4"), { key: "ArrowDown" });
         await waitFor(() => {
             const ids = screen.getAllByTestId(/^item-group-\d+$/).map(element => element.getAttribute("data-testid"));
@@ -317,6 +339,7 @@ describe("ItemModifiersSheet: dragging", () => {
         const { onClose } = renderSheet();
         await screen.findByTestId("item-group-2");
 
+        click("item-modifiers-reorder");
         fireEvent.keyDown(screen.getByTestId("item-group-handle-4"), { key: "ArrowUp" });
         await waitFor(() => {
             const ids = screen.getAllByTestId(/^item-group-\d+$/).map(element => element.getAttribute("data-testid"));
@@ -343,6 +366,7 @@ describe("ItemModifiersSheet: dragging", () => {
         const { onClose } = renderSheet();
         await screen.findByTestId("item-group-2");
 
+        click("item-modifiers-reorder");
         fireEvent.keyDown(screen.getByTestId("item-group-handle-3"), { key: "ArrowUp" });
         release([
             makeModifierGroupSummary({ id: 1, priority: 29 }),
@@ -370,6 +394,7 @@ describe("ItemModifiersSheet: dragging", () => {
         renderSheet();
         await ready();
 
+        click("item-modifiers-reorder");
         fireEvent.keyDown(screen.getByTestId("item-group-handle-1"), { key: "ArrowDown" });
 
         const alert = await screen.findByTestId("item-modifiers-action-error");
@@ -378,25 +403,74 @@ describe("ItemModifiersSheet: dragging", () => {
 });
 
 describe("ItemModifiersSheet: group controls", () => {
-    it("offers SYSTEM and REMOVE groups only the switch and the handle", async () => {
+    it("offers SYSTEM and REMOVE groups only the switch, and their options read-only", async () => {
         renderSheet();
         await ready();
 
-        click("item-group-toggle-1");
-        click("item-group-toggle-5");
-
+        click("item-group-open-1");
         expect(screen.getByTestId("item-group-visible-1")).toBeTruthy();
-        expect(screen.getByTestId("item-group-handle-5")).toBeTruthy();
         expect(screen.queryByTestId("item-group-min-1")).toBeNull();
-        expect(screen.queryByTestId("item-group-max-5")).toBeNull();
         expect(screen.queryByTestId("item-option-visible-100")).toBeNull();
+
+        click("item-group-back");
+        click("item-group-open-5");
+        expect(screen.queryByTestId("item-group-max-5")).toBeNull();
         expect(screen.getByTestId("item-option-component-9").textContent).toContain("Cheese");
+    });
+
+    it("opens one group as a step with Back, and keeps what was changed in it", async () => {
+        renderSheet();
+        await ready();
+
+        click("item-group-open-4");
+        expect(document.activeElement).toBe(screen.getByTestId("item-group-back"));
+        expect(screen.queryByTestId("item-group-1")).toBeNull();
+        expect(screen.queryByTestId("item-modifiers-size-S")).toBeNull();
+        fireEvent.change(input("item-group-min-4"), { target: { value: "1" } });
+        click("item-group-back");
+
+        expect(document.activeElement).toBe(screen.getByTestId("item-group-open-4"));
+        expect(screen.getByTestId("item-group-changed-4")).toBeTruthy();
+        click("item-group-open-4");
+        expect(input("item-group-min-4").value).toBe("1");
+    });
+
+    it("opens the group and the option a refused Save is about, from the list", async () => {
+        renderSheet();
+        await ready();
+        click("item-group-open-4");
+        click("item-option-toggle-400");
+        click("item-option-price-switch-400");
+        fireEvent.change(input("item-option-400-price-single"), { target: { value: "" } });
+        click("item-group-back");
+
+        click("item-modifiers-save");
+
+        expect(await screen.findByTestId("item-option-price-needed-400")).toBeTruthy();
+        expect(mockPreview).not.toHaveBeenCalled();
+    });
+
+    it("moves to a size that has the group a refused Save is about", async () => {
+        const small = resolvedFive().filter(group => group.groupId !== 3);
+        mockFetch.mockResolvedValue(itemWith({ sizes: [{ menuItemId: 1, size: "S", groups: small }, { menuItemId: 2, size: "L", groups: resolvedFive() }] }));
+        renderSheet();
+        await ready();
+        click("item-modifiers-size-L");
+        click("item-group-open-3");
+        fireEvent.change(input("item-group-max-3"), { target: { value: "0" } });
+        click("item-group-back");
+        click("item-modifiers-size-S");
+
+        click("item-modifiers-save");
+
+        expect(await screen.findByTestId("item-group-max-3")).toBeTruthy();
+        expect(screen.getByText("Enter a whole number, 1 or more.")).toBeTruthy();
     });
 
     it("blocks a max below 1 and a max below the min, and sends nothing", async () => {
         renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
         fireEvent.change(input("item-group-max-4"), { target: { value: "0" } });
         click("item-modifiers-save");
@@ -412,7 +486,7 @@ describe("ItemModifiersSheet: group controls", () => {
     it("blocks a negative min", async () => {
         renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
         fireEvent.change(input("item-group-min-4"), { target: { value: "-1" } });
 
@@ -424,7 +498,7 @@ describe("ItemModifiersSheet: group controls", () => {
     it("sends typed min and max, and a blank field as inherit", async () => {
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
         expect(input("item-group-min-4").placeholder).toBe("0");
 
         fireEvent.change(input("item-group-min-4"), { target: { value: "1" } });
@@ -437,7 +511,7 @@ describe("ItemModifiersSheet: group controls", () => {
     it("hides an option for this item", async () => {
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
         click("item-option-visible-400");
         click("item-modifiers-save");
@@ -449,7 +523,8 @@ describe("ItemModifiersSheet: group controls", () => {
     it("stores null when the default is set back to the inherited value", async () => {
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
+        click("item-option-toggle-400");
         expect(isOn("item-option-default-400")).toBe(false);
 
         click("item-option-default-400");
@@ -464,8 +539,9 @@ describe("ItemModifiersSheet: group controls", () => {
     it("seeds a price override from the resolved price, and turning it off sends null", async () => {
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
+        click("item-option-toggle-400");
         click("item-option-price-switch-400");
         expect(input("item-option-400-price-single").value).toBe("0.5");
         fireEvent.change(input("item-option-400-price-single"), { target: { value: "0.8" } });
@@ -479,7 +555,8 @@ describe("ItemModifiersSheet: group controls", () => {
     it("turns a price override off again with no override left", async () => {
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
+        click("item-option-toggle-400");
         click("item-option-price-switch-400");
 
         click("item-option-price-switch-400");
@@ -492,7 +569,8 @@ describe("ItemModifiersSheet: group controls", () => {
     it("requires a price in an override", async () => {
         renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
+        click("item-option-toggle-400");
         click("item-option-price-switch-400");
         fireEvent.change(input("item-option-400-price-single"), { target: { value: "" } });
 
@@ -505,8 +583,9 @@ describe("ItemModifiersSheet: group controls", () => {
     it("seeds a per-size override with the sizes the option is at as offered", async () => {
         renderSheet();
         await ready();
-        click("item-group-toggle-3");
+        click("item-group-open-3");
 
+        click("item-option-toggle-300");
         click("item-option-price-switch-300");
 
         expect(isOn("item-option-300-offered-S")).toBe(true);
@@ -525,7 +604,7 @@ describe("ItemModifiersSheet: reset", () => {
         mockFetch.mockResolvedValue(customised());
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
         click("item-group-reset-4");
         click("item-modifiers-save");
@@ -555,12 +634,107 @@ describe("ItemModifiersSheet: reset", () => {
     });
 });
 
+describe("ItemModifiersSheet: closing", () => {
+    const CLOSERS: Array<[string, () => void]> = [
+        ["the corner button", () => void fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+        ["Escape", () => void fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+        ["a tap outside", () => tapOutside()],
+    ];
+    function tapOutside(): void {
+        const container = screen.getByRole("dialog").parentElement;
+        if (container === null) throw new Error("The dialog has no container");
+        fireEvent.mouseDown(container);
+        fireEvent.click(container);
+    }
+
+    it.each(CLOSERS)("closes at once by %s when nothing changed", async (_label, close) => {
+        const { onClose } = renderSheet();
+        await ready();
+
+        close();
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(screen.queryByTestId("item-modifiers-discard-sheet")).toBeNull();
+    });
+
+    it.each(CLOSERS)("asks by %s when something changed; Keep editing keeps it, Discard closes unsaved", async (_label, close) => {
+        const { onClose } = renderSheet();
+        await ready();
+        click("item-group-visible-4");
+
+        close();
+        await screen.findByTestId("item-modifiers-discard-sheet");
+        expect(onClose).not.toHaveBeenCalled();
+        click("item-modifiers-discard-sheet-cancel");
+        await waitFor(() => expect(screen.queryByTestId("item-modifiers-discard-sheet")).toBeNull());
+        expect(isOn("item-group-visible-4")).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        await screen.findByTestId("item-modifiers-discard-sheet");
+        click("item-modifiers-discard-sheet-confirm");
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("counts a figure whose field still has the focus, and takes the focus off it first", async () => {
+        const { onClose } = renderSheet();
+        await ready();
+        click("item-group-open-4");
+        const field = input("item-group-min-4");
+        field.focus();
+        const blurred = jest.fn<void, []>();
+        field.addEventListener("blur", blurred);
+        fireEvent.change(field, { target: { value: "1" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        expect(await screen.findByTestId("item-modifiers-discard-sheet")).toBeTruthy();
+        expect(blurred).toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("does not ask after a change was taken back", async () => {
+        const { onClose } = renderSheet();
+        await ready();
+        click("item-group-visible-4");
+        click("item-group-visible-4");
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it("stays open while a save is running", async () => {
+        mockUpdate.mockReturnValue(new Promise<ItemModifiersTO>(() => undefined));
+        const { onClose } = renderSheet();
+        await ready();
+        click("item-group-visible-4");
+        click("item-modifiers-save");
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        expect(screen.queryByTestId("item-modifiers-discard-sheet")).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("closes without a question when the item could not be read", async () => {
+        mockFetch.mockRejectedValue(new MenuAdminApiError(500, null, "Item read is down"));
+        const { onClose } = renderSheet();
+        await screen.findByTestId("item-modifiers-error");
+
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("ItemModifiersSheet: item-only groups", () => {
     it("lists only live, enabled CHOICE groups the item does not have, and adds the picked one", async () => {
         const { onClose } = renderSheet();
         await ready();
 
-        fireEvent.mouseDown(input("item-modifiers-add-group"));
+        click("item-modifiers-add-group-open");
         await screen.findByRole("option", { name: "Sauces" });
         expect(screen.queryByRole("option", { name: "Switched off" })).toBeNull();
         expect(screen.queryByRole("option", { name: "Old" })).toBeNull();
@@ -577,7 +751,7 @@ describe("ItemModifiersSheet: item-only groups", () => {
     it("removes an item-only group again", async () => {
         const { onClose } = renderSheet();
         await ready();
-        fireEvent.mouseDown(input("item-modifiers-add-group"));
+        click("item-modifiers-add-group-open");
         fireEvent.click(await screen.findByRole("option", { name: "Sauces" }));
 
         click("item-group-remove-60");
@@ -601,7 +775,7 @@ describe("ItemModifiersSheet: item-only groups", () => {
         );
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-63");
+        click("item-group-open-63");
 
         click("item-group-remove-63");
         await waitFor(() => expect(screen.queryByTestId("item-group-63")).toBeNull());
@@ -622,11 +796,11 @@ describe("ItemModifiersSheet: item-only groups", () => {
         );
         const { onClose } = renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
         click("item-group-remove-4");
         await waitFor(() => expect(screen.queryByTestId("item-group-remove-4")).toBeNull());
-        expect(screen.getByTestId("item-group-4")).toBeTruthy();
+        expect(screen.getByTestId("item-group-details-4")).toBeTruthy();
         click("item-modifiers-save");
 
         await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -642,7 +816,7 @@ describe("ItemModifiersSheet: item-only groups", () => {
         mockFetch.mockResolvedValue(itemWith({ sizes: [{ menuItemId: 1, size: "S", groups: direct }], itemGroupIds: [4] }));
         renderSheet();
         await ready();
-        click("item-group-toggle-4");
+        click("item-group-open-4");
 
         click("item-group-remove-4");
 
@@ -656,7 +830,7 @@ describe("ItemModifiersSheet: item-only groups", () => {
         renderSheet();
         await ready();
 
-        fireEvent.mouseDown(input("item-modifiers-add-group"));
+        click("item-modifiers-add-group-open");
 
         expect(await screen.findByText("Groups are down")).toBeTruthy();
     });
@@ -673,7 +847,7 @@ describe.each([
         // Long English and Arabic names wrap inside the sheet, they do not widen it.
         expect(screen.getByTestId("menu-item-modifier-groups-sheet")).toBeTruthy();
 
-        fireEvent.mouseDown(input("item-modifiers-add-group"));
+        click("item-modifiers-add-group-open");
         const popper = (await screen.findByRole("listbox")).closest(".MuiAutocomplete-popper");
 
         if (!(popper instanceof HTMLElement)) throw new Error("The group popper is not rendered");

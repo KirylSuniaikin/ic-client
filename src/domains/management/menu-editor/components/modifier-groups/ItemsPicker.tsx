@@ -1,13 +1,17 @@
 import * as React from "react";
 import { useMemo, useState } from "react";
-import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, ButtonBase, CircularProgress, InputAdornment, TextField, Typography } from "@mui/material";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { useTranslation } from "react-i18next";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
-import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import { ADMIN_PAGE_BG, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import type { UseModifierTargetsResult } from "../../hooks/useModifierTargets";
 import type { ModifierTargetItemTO } from "../../modifierGroupTypes";
 import { isComboCategory } from "../../utils/modifierGroupDraft";
+import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
+import { ChangedMark } from "./ChangedMark";
+import { ROW_HAIRLINES_SX, ROW_LIST_SX } from "./itemRowStyles";
 
 interface ItemsPickerProps {
     open: boolean;
@@ -58,9 +62,17 @@ function ItemsPickerBody({ targets, onPick }: Pick<ItemsPickerProps, "targets" |
                 fullWidth
                 value={search}
                 onChange={event => setSearch(event.target.value)}
-                label={t("modifierGroups.itemsPicker.search")}
-                sx={{ ...ROUNDED_FIELD_SX, mb: 1.5 }}
-                inputProps={{ "data-testid": "menu-modifier-items-search" }}
+                size="small"
+                placeholder={t("modifierGroups.itemsPicker.search")}
+                sx={{ ...ROUNDED_SMALL_FIELD_SX, mb: 1.5 }}
+                InputProps={{
+                    startAdornment: (
+                        <InputAdornment position="start">
+                            <SearchRoundedIcon fontSize="small" />
+                        </InputAdornment>
+                    ),
+                }}
+                inputProps={{ "aria-label": t("modifierGroups.itemsPicker.search"), "data-testid": "menu-modifier-items-search" }}
             />
             {targets.status === "error" && targets.error !== null && (
                 <Alert
@@ -82,58 +94,42 @@ function ItemsPickerBody({ targets, onPick }: Pick<ItemsPickerProps, "targets" |
                     {t("modifierGroups.itemsPicker.empty")}
                 </Typography>
             )}
-            <Box sx={{ display: "grid", gap: 1.5 }}>
-                {blocks.map(block => (
-                    <Box key={block.category} data-testid={`menu-modifier-items-category-${block.category}`}>
-                        <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, mb: 0.75, wordBreak: "break-word" }}>{block.category}</Typography>
-                        <Box sx={{ display: "grid", gap: 0.75 }}>
+            {blocks.length > 0 && (
+                <Box sx={ROW_LIST_SX}>
+                    {blocks.map(block => (
+                        <Box key={block.category} data-testid={`menu-modifier-items-category-${block.category}`} sx={ROW_HAIRLINES_SX}>
+                            <Typography
+                                variant="caption"
+                                component="h3"
+                                sx={{ fontWeight: 700, color: ADMIN_TEXT_MUTED, bgcolor: ADMIN_PAGE_BG, px: 1.75, py: 0.75, overflowWrap: "anywhere" }}
+                            >
+                                {block.category}
+                            </Typography>
                             {block.items.map(item => (
                                 <ButtonBase
                                     key={item.itemGroupId}
                                     onClick={() => onPick(item.itemGroupId)}
                                     data-testid={`menu-modifier-items-row-${item.itemGroupId}`}
-                                    sx={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "flex-start",
-                                        textAlign: "start",
-                                        gap: 1,
-                                        border: `1px solid ${ADMIN_HAIRLINE}`,
-                                        borderRadius: 3,
-                                        px: 1.25,
-                                        py: 0.75,
-                                        minWidth: 0,
-                                        width: "100%",
-                                    }}
+                                    sx={{ display: "flex", justifyContent: "flex-start", textAlign: "start", gap: 1, minHeight: 56, pl: 1.75, pr: 1.25, py: 1, minWidth: 0, width: "100%" }}
                                 >
                                     <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                                        <Typography sx={{ color: ADMIN_TEXT, wordBreak: "break-word" }}>{item.name}</Typography>
-                                        {item.nameAr !== null && (
-                                            <Typography variant="body2" dir="rtl" sx={{ color: ADMIN_TEXT_MUTED, wordBreak: "break-word", textAlign: "start" }}>
-                                                {item.nameAr}
+                                        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1, rowGap: 0.25 }}>
+                                            <Typography component="span" sx={{ fontWeight: 700, color: ADMIN_TEXT, overflowWrap: "anywhere" }}>
+                                                {item.name}
                                             </Typography>
-                                        )}
-                                    </Box>
-                                    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 0.5, flexShrink: 0 }}>
-                                        {item.overridden && (
-                                            <Chip
-                                                size="small"
-                                                color="warning"
-                                                variant="outlined"
-                                                label={t("modifierGroups.itemsPicker.customised")}
-                                                data-testid={`menu-modifier-items-customised-${item.itemGroupId}`}
-                                            />
-                                        )}
-                                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
+                                            {item.overridden && <ChangedMark testId={`menu-modifier-items-customised-${item.itemGroupId}`} />}
+                                        </Box>
+                                        <Typography component="span" variant="body2" sx={{ display: "block", color: ADMIN_TEXT_MUTED }}>
                                             {t("modifierGroups.itemsPicker.groupCount", { n: item.groupCount })}
                                         </Typography>
                                     </Box>
+                                    <ChevronRightRoundedIcon fontSize="small" sx={theme => ({ color: ADMIN_TEXT_MUTED, flexShrink: 0, ...(theme.direction === "rtl" ? { transform: "scaleX(-1)" } : {}) })} />
                                 </ButtonBase>
                             ))}
                         </Box>
-                    </Box>
-                ))}
-            </Box>
+                    ))}
+                </Box>
+            )}
         </Box>
     );
 }

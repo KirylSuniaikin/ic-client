@@ -215,7 +215,7 @@ function requiredWhole(text: string, field: string): number {
     return value;
 }
 
-function toAttachmentRequest(row: AttachmentDraft): AttachmentRequest {
+export function toAttachmentRequest(row: AttachmentDraft): AttachmentRequest {
     const everySize = PIZZA_SIZES.every(size => row.sizes.includes(size));
     return {
         target: row.target,
@@ -244,4 +244,23 @@ export function toGroupRequest(draft: GroupDraft, kind: ModifierKind): ModifierG
         enabled: draft.enabled,
         attachments: draft.attachments.map(toAttachmentRequest),
     };
+}
+
+/**
+ * What the draft would store, as one comparable text: two drafts with the same key save the same thing. Works on an
+ * invalid draft too, and ignores figures that are switched off (a maximum under "No limit").
+ */
+export function groupDraftKey(draft: GroupDraft): string {
+    return JSON.stringify([
+        cleanName(draft.name),
+        blankToNull(draft.nameAr),
+        draft.required ? draft.min.trim() : null,
+        draft.unlimited ? null : draft.max.trim(),
+        draft.repeatable ? draft.maxPerOption.trim() : null,
+        draft.pricing,
+        draft.soldOnOurs,
+        draft.soldOnKeeta,
+        draft.enabled,
+        draft.attachments.map(toAttachmentRequest),
+    ]);
 }

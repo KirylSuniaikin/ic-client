@@ -6,26 +6,33 @@ import {
     fetchModifierGroup,
     previewModifierGroupArchive,
     previewModifierGroupUpdate,
+    previewModifierOptionUpdate,
     reorderModifierOptions,
     restoreModifierGroup,
     updateModifierGroup,
+    updateModifierOption,
 } from "../../../../shared/api/modifierGroups";
+import { previewStaffOptionAvailability, saveStaffOptionAvailability } from "../../../../shared/api/staffModifiers";
 import { describeError } from "../../_shared/utils/requestText";
 import { useMenuNotice } from "../context/MenuNoticeContext";
 import type { ModifierGroupSummaryTO, ModifierGroupTO, ModifierOptionTO, ModifierTargetsTO } from "../modifierGroupTypes";
 import { hasErrorCode } from "../types";
-import type { LoadStatus, MenuSize } from "../types";
+import type { LoadStatus, MenuSize, WarningTO } from "../types";
 import {
     attachmentFromCategory,
     attachmentFromItem,
     draftFromGroup,
     emptyGroupDraft,
+    groupDraftKey,
     groupErrors,
     hasGroupErrors,
     toGroupRequest,
 } from "../utils/modifierGroupDraft";
 import type { AttachmentDraft, GroupAction, GroupDraft, GroupDraftErrors } from "../utils/modifierGroupDraft";
 import { PIZZA_SIZES } from "../utils/menuRules";
+import { distinctWarnings, requiredGroupSentence } from "../utils/optionBranchPlan";
+import { hasInlineEdits, hasInlineErrors, planInlineWrites, withSwitchWritten } from "../utils/optionInlineEdits";
+import type { InlineWrites, OptionInlineEdit, OptionInlineEdits } from "../utils/optionInlineEdits";
 import type { UseModifierGroupsResult } from "./useModifierGroups";
 import { useDryRunConfirm } from "./useDryRunConfirm";
 import type { DryRunConfirmState } from "./useDryRunConfirm";
@@ -59,6 +66,14 @@ export interface UseModifierGroupFormResult {
     reorderOptions: (ids: number[]) => Promise<void>;
     /** The option sheet saved, archived or restored an option: put the answer in the list and the panel's count. */
     adoptOption: (option: ModifierOptionTO) => void;
+    /** Prices and switches changed in the list; they wait for Save with the rest of the sheet. */
+    optionEdits: OptionInlineEdits;
+    setOptionPrice: (optionId: number, price: string) => void;
+    setOptionAvailable: (optionId: number, available: boolean) => void;
+    /** An inline price is not a valid figure. */
+    optionErrors: boolean;
+    /** Something is not saved yet, so closing asks first. */
+    dirty: boolean;
     submitting: boolean;
     /** An option reorder is in flight: saving, archiving and restoring wait for it. */
     reorderPending: boolean;
@@ -68,7 +83,9 @@ export interface UseModifierGroupFormResult {
     nameServerError: string | null;
     submit: () => Promise<void>;
     /** The warning confirm of an update. */
-    warnConfirm: DryRunConfirmState<ModifierGroupTO>;
+    warnConfirm: DryRunConfirmState<GroupSaveResult>;
+    /** The second question, only when the saved rule makes a switch hurt in a way the first one could not know. */
+    switchConfirm: DryRunConfirmState<GroupSaveResult>;
     confirming: GroupAction | null;
     /** The server's warning sentences for the archive, shown in the confirm message. */
     archiveWarnings: string[];
@@ -78,6 +95,27 @@ export interface UseModifierGroupFormResult {
     confirmAction: () => Promise<void>;
     /** The server's refusal of the archive or the restore, kept on the confirm sheet. */
     actionError: string | null;
+}
+
+/** What a save has written so far. */
+export interface GroupSaveResult {
+    group: ModifierGroupTO | null;
+    options: ModifierOptionTO[];
+    complete: boolean;
+}
+
+/** A refused preview or write, and whether it was the group's own (only that one can be about the group's name). */
+interface SaveFailure {
+    problem: unknown;
+    ofGroup: boolean;
+}
+
+/** Thrown for a refused option write, so the message says which option it is about. */
+class OptionWriteError extends Error {
+    constructor(name: string, reason: string) {
+        super(`${name}: ${reason}`);
+        this.name = "OptionWriteError";
+    }
 }
 
 interface GroupFormOptions {
@@ -103,13 +141,15 @@ function liveFirst(options: readonly ModifierOptionTO[]): ModifierOptionTO[] {
 /**
  * The group sheet's state and operations. Validation runs on Save: a click with errors sends nothing. A new group is
  * created straight away; an update is previewed first (`?dryRun=true`) and asks before it goes ahead when the server
- * warns. A save, an archive and a restore close the sheet.
+ * warns. A save, an archive and a restore close the sheet. Prices and switches changed in the option list are part of
+ * the same save: nothing on the sheet is written before Save, and only what changed is written.
  */
 export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFormOptions): UseModifierGroupFormResult {
     const { t } = useTranslation("menuAdmin");
     // Through a ref, so the actions below stay the same functions when the language changes.
     const requestFailed = useRef(t("common.requestFailed"));
     requestFailed.current = t("common.requestFailed");
+    const { t: tKeeta } = useTranslation("keetaAdmin");
     const notify = useMenuNotice();
     const creating = groupId === null;
     const [group, setGroup] = useState<ModifierGroupTO | null>(null);
@@ -117,6 +157,7 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
     const [loadError, setLoadError] = useState<string | null>(null);
     const [draft, setDraft] = useState<GroupDraft>(emptyGroupDraft);
     const [options, setOptions] = useState<ModifierOptionTO[]>([]);
+    const [optionEdits, setOptionEdits] = useState<OptionInlineEdits>({});
     const [attempted, setAttempted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [reorderPending, setReorderPending] = useState(false);
@@ -126,11 +167,12 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
     const [confirming, setConfirming] = useState<GroupAction | null>(null);
     const [archiveWarnings, setArchiveWarnings] = useState<string[]>([]);
     const [actionError, setActionError] = useState<string | null>(null);
-    const warnConfirm = useDryRunConfirm<ModifierGroupTO>();
+    const warnConfirm = useDryRunConfirm<GroupSaveResult>();
+    const switchConfirm = useDryRunConfirm<GroupSaveResult>();
     const mounted = useRef(true);
     const loadSequence = useRef(0);
     // The refusal of the newest preview or commit, kept with its code: the confirm hook only keeps the text.
-    const failure = useRef<unknown>(null);
+    const failure = useRef<SaveFailure | null>(null);
     // The categories the draft was last matched against, so a later read of the targets matches it once.
     const matchedTargets = useRef<ModifierTargetsTO | null>(null);
 
@@ -151,6 +193,7 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
             setGroup(answer);
             setOptions(liveFirst(answer.options));
             setDraft(draftFromGroup(answer));
+            setOptionEdits({});
             matchedTargets.current = null;
             setStatus("ready");
         } catch (problem) {
@@ -182,6 +225,16 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
 
     const readOnly = group !== null && group.archived;
     const errors = useMemo(() => groupErrors(draft), [draft]);
+    const groupChanged = groupDraftKey(draft) !== groupDraftKey(group === null ? emptyGroupDraft() : draftFromGroup(group));
+    const optionsChanged = group !== null && hasInlineEdits(options, optionEdits, group);
+    const optionErrors = group !== null && hasInlineErrors(options, optionEdits, group);
+    const dirty = status === "ready" && !readOnly && (groupChanged || optionsChanged);
+
+    const editOption = useCallback((optionId: number, edit: OptionInlineEdit): void => {
+        setOptionEdits(prev => ({ ...prev, [optionId]: { ...prev[optionId], ...edit } }));
+    }, []);
+    const setOptionPrice = useCallback((optionId: number, price: string): void => editOption(optionId, { price }), [editOption]);
+    const setOptionAvailable = useCallback((optionId: number, available: boolean): void => editOption(optionId, { available }), [editOption]);
 
     const setText = useCallback((key: GroupFormScalar, value: string): void => {
         setDraft(prev => ({ ...prev, [key]: value }));
@@ -263,6 +316,8 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
     const adoptOption = (saved: ModifierOptionTO): void => {
         const next = liveFirst([...options.filter(option => option.id !== saved.id), saved]);
         setOptions(next);
+        // The option sheet opened with the inline edits in it, so its save settled them.
+        setOptionEdits(prev => ({ ...prev, [saved.id]: {} }));
         if (group === null) return;
         const optionCount = next.filter(option => !option.archived).length;
         setGroup({ ...group, optionCount });
@@ -280,49 +335,132 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
         else setError(describeError(problem, requestFailed.current));
     };
 
+    /** Runs one call of a save, keeping its refusal: the confirm hook only keeps the text. */
+    const remember = async <T>(call: () => Promise<T>, optionName: string | null = null): Promise<T> => {
+        try {
+            return await call();
+        } catch (problem) {
+            const shown = optionName === null ? problem : new OptionWriteError(optionName, describeError(problem, requestFailed.current));
+            failure.current = { problem: shown, ofGroup: optionName === null };
+            throw shown;
+        }
+    };
+
+    const switchNames = (request: InlineWrites["switches"][number]): string =>
+        request.options.map(change => options.find(option => option.id === change.optionId)?.name ?? String(change.optionId)).join(", ");
+
+    const previewSwitches = async (switches: InlineWrites["switches"]): Promise<{ warnings: WarningTO[] }[]> => {
+        const answers: { warnings: WarningTO[] }[] = [];
+        for (const request of switches) answers.push(await remember(() => previewStaffOptionAvailability(request), switchNames(request)));
+        return answers;
+    };
+
+    /** The sheet stays open after a part of the save went through: it moves on to what is stored and keeps the rest. */
+    const adoptWritten = (written: GroupSaveResult): void => {
+        if (written.group !== null) {
+            setGroup(written.group);
+            setDraft(draftFromGroup(written.group));
+            matchedTargets.current = null;
+            list.patch(summaryOf(written.group));
+        }
+        setOptions(prev => prev.map(option => written.options.find(saved => saved.id === option.id) ?? option));
+    };
+
+    /** The changes of an existing group: the group itself, then the option prices, then the switches. Null: the draft stays. */
+    const saveChanges = async (stored: ModifierGroupTO): Promise<GroupSaveResult | null> => {
+        const writes = planInlineWrites(options, optionEdits, stored);
+        const { prices, switches } = writes;
+        // Nothing changed at all still saves the group, as it always did.
+        const writeGroup = groupChanged || !optionsChanged;
+        const request = toGroupRequest(draft, stored.kind);
+        const written: GroupSaveResult = { group: null, options: [], complete: false };
+        const accepted = new Set<string>();
+
+        // One at a time: every dry run is a rolled-back write on the same group.
+        const previewAll = async (): Promise<{ warnings: WarningTO[] }> => {
+            const answers: { warnings: WarningTO[] }[] = [];
+            if (writeGroup) answers.push(await remember(() => previewModifierGroupUpdate(stored.id, request)));
+            for (const price of prices) {
+                answers.push(await remember(() => previewModifierOptionUpdate(price.option.id, price.request), price.option.name));
+            }
+            answers.push(...(await previewSwitches(switches)));
+            const warnings = distinctWarnings(answers);
+            warnings.forEach(warning => accepted.add(warning.message));
+            return { warnings };
+        };
+        const writeGroupAndPrices = async (): Promise<GroupSaveResult> => {
+            if (writeGroup) written.group = await remember(() => updateModifierGroup(stored.id, request));
+            for (const price of prices) {
+                written.options.push(await remember(() => updateModifierOption(price.option.id, price.request), price.option.name));
+            }
+            return written;
+        };
+        // The first dry run judged the switches against the old rule. With the new one stored, ask again if that changes the answer.
+        const previewAgain = async (): Promise<{ warnings: WarningTO[] }> => {
+            if (!writeGroup) return { warnings: [] };
+            const warnings = distinctWarnings(await previewSwitches(switches));
+            return { warnings: warnings.filter(warning => !accepted.has(warning.message)) };
+        };
+        const writeSwitches = async (): Promise<GroupSaveResult> => {
+            for (const change of switches) {
+                const result = await remember(() => saveStaffOptionAvailability(change), switchNames(change));
+                for (const { optionId } of change.options) {
+                    const before = written.options.find(option => option.id === optionId) ?? options.find(option => option.id === optionId);
+                    if (before === undefined) continue;
+                    written.options = [...written.options.filter(option => option.id !== optionId), withSwitchWritten(before, change)];
+                }
+                for (const effect of result.requiredGroups) {
+                    notify({ kind: "message", severity: "warning", text: requiredGroupSentence(effect, (key, values) => tKeeta(key, values)) });
+                }
+            }
+            return written;
+        };
+
+        let done = await warnConfirm.run(previewAll, writeGroupAndPrices);
+        if (done !== null && switches.length > 0) done = await switchConfirm.run(previewAgain, writeSwitches);
+        if (done !== null) return { ...written, complete: true };
+        if (mounted.current) adoptWritten(written);
+        return written.group !== null || written.options.length > 0 ? written : null;
+    };
+
     const submit = async (): Promise<void> => {
         if (submitting || reordering.current || readOnly || status !== "ready") return;
         setAttempted(true);
-        if (hasGroupErrors(errors)) return;
+        if (hasGroupErrors(errors) || optionErrors) return;
         setSubmitting(true);
         setError(null);
         setNameServerError(null);
         failure.current = null;
-        let saved: ModifierGroupTO | null;
         if (group === null) {
+            let created: ModifierGroupTO;
             try {
-                saved = await createModifierGroup(toGroupRequest(draft, "CHOICE"));
+                created = await createModifierGroup(toGroupRequest(draft, "CHOICE"));
             } catch (problem) {
                 if (!mounted.current) return;
                 showFailure(problem);
                 setSubmitting(false);
                 return;
             }
-        } else {
-            const request = toGroupRequest(draft, group.kind);
-            // Keeps the refusal with its code, whether it came from the preview or the commit.
-            const remember = async <T>(call: () => Promise<T>): Promise<T> => {
-                try {
-                    return await call();
-                } catch (problem) {
-                    failure.current = problem;
-                    throw problem;
-                }
-            };
-            saved = await warnConfirm.run(
-                () => remember(() => previewModifierGroupUpdate(group.id, request)),
-                () => remember(() => updateModifierGroup(group.id, request))
-            );
-            if (!mounted.current) return;
-            if (saved === null) {
-                // Cancelled at the warning, or refused: either way the draft stays.
-                if (failure.current !== null) showFailure(failure.current);
-                setSubmitting(false);
-                return;
+            finish(created, "created");
+            return;
+        }
+        const result = await saveChanges(group);
+        if (!mounted.current) return;
+        if (result === null || !result.complete) {
+            // Cancelled at a warning, or refused: what was not written stays in the draft.
+            const refused = failure.current;
+            if (result !== null) {
+                const reason = refused === null ? t("modifierGroups.sheet.notConfirmed") : describeError(refused.problem, requestFailed.current);
+                setError(t("modifierGroups.sheet.partlySaved", { error: reason }));
+            } else if (refused !== null) {
+                if (refused.ofGroup) showFailure(refused.problem);
+                else setError(describeError(refused.problem, requestFailed.current));
             }
+            setSubmitting(false);
+            return;
         }
         // `submitting` stays on: the sheet is closing, and a second Save would repeat the write.
-        finish(saved, creating ? "created" : "saved");
+        finish(result.group ?? { ...group, warnings: [] }, "saved");
     };
 
     const askArchive = async (): Promise<void> => {
@@ -395,12 +533,18 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
         options,
         reorderOptions,
         adoptOption,
+        optionEdits,
+        setOptionPrice,
+        setOptionAvailable,
+        optionErrors,
+        dirty,
         submitting,
         reorderPending,
         error,
         nameServerError,
         submit,
         warnConfirm,
+        switchConfirm,
         confirming,
         archiveWarnings,
         askArchive,

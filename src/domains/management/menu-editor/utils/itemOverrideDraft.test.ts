@@ -12,6 +12,7 @@ import {
     removeItemGroup,
     reorderPriorities,
     resetAll,
+    sameItemDraft,
     resetGroup,
     seedOptionPrices,
     toItemModifiersRequest,
@@ -249,5 +250,19 @@ describe("movedGroupId", () => {
 
     it("finds nothing when the order is the same", () => {
         expect(movedGroupId([1, 2], [1, 2])).toBeNull();
+    });
+});
+
+describe("sameItemDraft", () => {
+    const first = { ...blankGroupOverride(1), hidden: true };
+    const second = { ...blankGroupOverride(2), min: "1" };
+
+    it("ignores the order overrides and groups were added in", () => {
+        expect(sameItemDraft({ overrides: [first, second], itemGroupIds: [5, 6] }, { overrides: [second, first], itemGroupIds: [6, 5] })).toBe(true);
+    });
+
+    it("sees a changed field and a changed group list", () => {
+        expect(sameItemDraft({ overrides: [first], itemGroupIds: [] }, { overrides: [{ ...first, max: "2" }], itemGroupIds: [] })).toBe(false);
+        expect(sameItemDraft({ overrides: [first], itemGroupIds: [] }, { overrides: [first], itemGroupIds: [5] })).toBe(false);
     });
 });

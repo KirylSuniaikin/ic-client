@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { clearMatchMedia, stubViewportWidth } from "../../../../../shared/hooks/stubMatchMedia.testutil";
@@ -74,10 +74,10 @@ afterEach(() => {
 });
 
 describe("OptionRecipeField", () => {
-    it("says so when there is no recipe", () => {
+    it("shows only the ingredient picker when there is no recipe", () => {
         renderField();
 
-        expect(screen.getByTestId("menu-modifier-option-recipe-empty")).toBeTruthy();
+        expect(screen.getByTestId("menu-modifier-option-recipe").textContent).toBe("Add ingredientAdd ingredient");
     });
 
     it("shows a line with the ingredient, its unit and one amount per size", () => {
@@ -85,7 +85,8 @@ describe("OptionRecipeField", () => {
 
         const line = screen.getByTestId("menu-modifier-option-recipe-line-1");
         expect(line.textContent).toContain("Mozzarella");
-        expect(line.textContent).toContain("g");
+        expect(screen.getByLabelText("Mozzarella, amount for M (g)")).toBe(input("menu-modifier-option-recipe-amount-1-M"));
+        expect(within(line).getAllByText("S (g)").length).toBeGreaterThan(0);
         expect(input("menu-modifier-option-recipe-amount-1-S").value).toBe("10");
         expect(input("menu-modifier-option-recipe-amount-1-M").value).toBe("12.5");
         expect(input("menu-modifier-option-recipe-amount-1-L").value).toBe("15");
@@ -97,6 +98,20 @@ describe("OptionRecipeField", () => {
 
         expect(input("menu-modifier-option-recipe-amount-1-single").value).toBe("3");
         expect(screen.queryByTestId("menu-modifier-option-recipe-amount-1-S")).toBeNull();
+    });
+
+    it.each([
+        ["GRAMS", "g"],
+        ["PIECES", "pcs"],
+        ["ML", "ml"],
+    ] as const)("labels the single amount of a %s ingredient with %s, never as a price", (unit, shown) => {
+        const line = { ...newRecipeLine({ id: 1, name: "Ranch sauce", unit }, "ONE_PRICE"), amounts: [{ size: null, amount: "20" }] };
+        renderField({ recipe: [line], pricing: "ONE_PRICE" });
+
+        const text = screen.getByTestId("menu-modifier-option-recipe-line-1").textContent ?? "";
+        expect(text).toContain(`Amount (${shown})`);
+        expect(text).not.toContain("Price");
+        expect(screen.getByLabelText(`Ranch sauce: Amount (${shown})`)).toBeTruthy();
     });
 
     it("reports an edited amount with its size, and a removal", () => {

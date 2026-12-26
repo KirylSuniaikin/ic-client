@@ -84,7 +84,7 @@ describe("ItemsPicker", () => {
     it("marks only the customised items", () => {
         renderPicker(targetsOf(LOADED));
 
-        expect(screen.getByTestId("menu-modifier-items-customised-11").textContent).toBe("Customised");
+        expect(screen.getByTestId("menu-modifier-items-customised-11").textContent).toBe("Changed");
         expect(screen.queryByTestId("menu-modifier-items-customised-10")).toBeNull();
     });
 
@@ -143,13 +143,14 @@ describe("ItemsPicker", () => {
     it.each([
         ["a phone", true],
         ["a desktop", false],
-    ])("renders long English and Arabic names on %s, the Arabic one right-to-left", (_label, phone) => {
+    ])("wraps a long name on %s, without the Arabic one", (_label, phone) => {
         setPhone(phone);
         renderPicker(targetsOf(LOADED));
 
         const row = screen.getByTestId("menu-modifier-items-row-40");
         expect(row.textContent).toContain(LONG_ITEM.name);
-        expect(row.querySelector('[dir="rtl"]')?.textContent).toBe(LONG_ITEM.nameAr);
+        expect(getComputedStyle(screen.getByText(LONG_ITEM.name)).overflowWrap).toBe("anywhere");
+        expect(row.textContent).not.toContain(LONG_ITEM.nameAr);
         expect(screen.getByTestId("menu-modifier-items-picker")).toBeTruthy();
     });
 });
