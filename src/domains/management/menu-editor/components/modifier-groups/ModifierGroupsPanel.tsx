@@ -1,18 +1,22 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import type { UseModifierGroupsResult } from "../../hooks/useModifierGroups";
 import { useModifierTargets } from "../../hooks/useModifierTargets";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
+import { groupMatches } from "../../utils/modifierGroupText";
+import { SMALL_OUTLINED_INPUT_CENTRED_SX } from "../menuFieldSx";
 import { ItemModifiersSheet } from "./ItemModifiersSheet";
 import { ItemsPicker } from "./ItemsPicker";
+import { ROW_LIST_SX } from "./itemRowStyles";
 import { ModifierGroupRow } from "./ModifierGroupRow";
 import { ModifierGroupSheet } from "./ModifierGroupSheet";
 
@@ -23,22 +27,26 @@ interface GroupSheetState {
     groupId: number | null;
 }
 
+const TEXT_BUTTON_SX = { ...ADMIN_PILL_BUTTON_SX, minHeight: 40, px: 1.25 } as const;
 // Outside the component so the sortable list gets the same function on every render.
 const getGroupId = (group: ModifierGroupSummaryTO): number => group.id;
 
-/** Menu → Modifiers → Groups: the modifier groups in priority order, each row opening its sheet. Reads the list when it mounts. */
+/** Menu → Modifiers → Groups: the modifier groups in priority order, with a search; each row opens its sheet. Reads the list when it mounts. */
 export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult }): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { ensureLoaded, status, includeArchived, groups, reorder } = list;
     const [sheet, setSheet] = useState<GroupSheetState>({ open: false, groupId: null });
     const [actionError, setActionError] = useState<string | null>(null);
+    const [search, setSearch] = useState("");
+    const [reorderMode, setReorderMode] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     // The item whose sheet is open (or fading out); null until one was picked.
     const [itemSheet, setItemSheet] = useState<{ open: boolean; itemGroupId: number | null }>({ open: false, itemGroupId: null });
     const targets = useModifierTargets();
     const { ensureLoaded: ensureTargetsLoaded, reload: reloadTargets } = targets;
-    // A reorder is possible only while the list is the live one, so the list locks (and the handles
-    // disappear) while archived rows are shown.
+    // The server takes the whole live list, so an order can be changed only while exactly that list is on screen.
+    const reordering = reorderMode && !includeArchived;
+    const canReorder = !includeArchived && search.trim() === "" && groups.length > 1;
     const order = useSortableList({
         items: groups,
         getId: getGroupId,
@@ -47,46 +55,75 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
             return reorder(ids);
         },
         onError: failure => setActionError(describeError(failure, t("common.requestFailed"))),
-        disabled: includeArchived,
+        disabled: !reordering,
     });
 
     useEffect(() => {
         ensureLoaded();
     }, [ensureLoaded]);
 
+    const shown = order.items.filter(group => groupMatches(group, search, targets.targets));
+
     return (
         <Box data-testid="menu-modifier-groups" data-sheet-open={sheet.open} data-sheet-group={sheet.groupId ?? ""}>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 1.5 }}>
-                <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer", flexGrow: 1 }}>
-                    <AdminSwitch
-                        size="small"
-                        checked={includeArchived}
-                        onChange={on => list.setIncludeArchived(on)}
-                        ariaLabel={t("common.showArchived")}
-                        testId="menu-modifier-groups-show-archived"
-                    />
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>{t("common.showArchived")}</Typography>
-                </Box>
-                <Button
-                    variant="outlined"
-                    onClick={() => {
-                        ensureTargetsLoaded();
-                        setPickerOpen(true);
-                    }}
-                    sx={ADMIN_PILL_BUTTON_SX}
-                    data-testid="menu-modifier-groups-items"
-                >
-                    {t("modifierGroups.itemsPicker.button")}
-                </Button>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <TextField
+                    size="small"
+                    type="search"
+                    value={search}
+                    // An item is found through its category, which only this list knows.
+                    onFocus={ensureTargetsLoaded}
+                    onChange={event => setSearch(event.target.value)}
+                    placeholder={t("modifierGroups.search")}
+                    disabled={reordering}
+                    sx={{ ...ROUNDED_FIELD_SX, ...SMALL_OUTLINED_INPUT_CENTRED_SX, flexGrow: 1, minWidth: 0, "& input::placeholder": { fontWeight: 400 } }}
+                    inputProps={{ "aria-label": t("modifierGroups.search"), "data-testid": "menu-modifier-groups-search" }}
+                />
                 <Button
                     variant="contained"
                     disableElevation
                     startIcon={<AddRoundedIcon />}
                     onClick={() => setSheet({ open: true, groupId: null })}
-                    sx={ADMIN_PRIMARY_BUTTON_SX}
+                    disabled={reordering}
+                    sx={{ ...ADMIN_PRIMARY_BUTTON_SX, minHeight: 40, px: 2, flexShrink: 0 }}
                     data-testid="menu-modifier-groups-add"
                 >
-                    {t("modifierGroups.add")}
+                    {t("common.add")}
+                </Button>
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", minHeight: 40, my: 0.5 }}>
+                {!reordering && (
+                    <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 1, minHeight: 40, cursor: "pointer" }}>
+                        <AdminSwitch
+                            size="small"
+                            checked={includeArchived}
+                            onChange={on => list.setIncludeArchived(on)}
+                            ariaLabel={t("common.showArchived")}
+                            testId="menu-modifier-groups-show-archived"
+                        />
+                        <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>{t("common.showArchived")}</Typography>
+                    </Box>
+                )}
+                <Box sx={{ flexGrow: 1 }} />
+                {!reordering && (
+                    <Button
+                        onClick={() => {
+                            ensureTargetsLoaded();
+                            setPickerOpen(true);
+                        }}
+                        sx={TEXT_BUTTON_SX}
+                        data-testid="menu-modifier-groups-items"
+                    >
+                        {t("modifierGroups.itemsPicker.button")}
+                    </Button>
+                )}
+                <Button
+                    onClick={() => setReorderMode(!reordering)}
+                    disabled={!reordering && !canReorder}
+                    sx={TEXT_BUTTON_SX}
+                    data-testid="menu-modifier-groups-reorder"
+                >
+                    {reordering ? t("modifierGroups.done") : t("modifierGroups.reorder")}
                 </Button>
             </Box>
 
@@ -118,25 +155,33 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
                 </Typography>
             )}
 
-            <Box sx={{ display: "grid", gap: 1 }}>
-                {order.items.map(group => (
-                    <ModifierGroupRow
-                        key={group.id}
-                        group={group}
-                        rowRef={order.rowRef(group.id)}
-                        handle={
-                            includeArchived ? null : (
-                                <DragHandle
-                                    {...order.handleProps(group.id)}
-                                    ariaLabel={t("common.dragHandle", { name: group.name })}
-                                    testId={`modifier-group-handle-${group.id}`}
-                                />
-                            )
-                        }
-                        onOpen={() => setSheet({ open: true, groupId: group.id })}
-                    />
-                ))}
-            </Box>
+            {groups.length > 0 && shown.length === 0 && (
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-modifier-groups-no-match">
+                    {t("modifierGroups.noMatch")}
+                </Typography>
+            )}
+
+            {shown.length > 0 && (
+                <Box sx={ROW_LIST_SX}>
+                    {shown.map(group => (
+                        <ModifierGroupRow
+                            key={group.id}
+                            group={group}
+                            rowRef={order.rowRef(group.id)}
+                            handle={
+                                reordering ? (
+                                    <DragHandle
+                                        {...order.handleProps(group.id)}
+                                        ariaLabel={t("common.dragHandle", { name: group.name })}
+                                        testId={`modifier-group-handle-${group.id}`}
+                                    />
+                                ) : null
+                            }
+                            onOpen={() => setSheet({ open: true, groupId: group.id })}
+                        />
+                    ))}
+                </Box>
+            )}
 
             <ItemsPicker
                 open={pickerOpen}

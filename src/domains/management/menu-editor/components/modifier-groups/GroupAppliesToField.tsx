@@ -3,7 +3,7 @@ import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, MenuIte
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useTranslation } from "react-i18next";
 import { SHEET_MENU_PROPS, SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
-import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { UseModifierTargetsResult } from "../../hooks/useModifierTargets";
 import type { ModifierTargetItemTO } from "../../modifierGroupTypes";
@@ -12,6 +12,7 @@ import { sizeLabelKey } from "../../utils/menuLabels";
 import { PIZZA_SIZES } from "../../utils/menuRules";
 import { offerableCategories, offerableItems } from "../../utils/modifierGroupDraft";
 import type { AttachmentDraft } from "../../utils/modifierGroupDraft";
+import { ROW_LIST_SX } from "./itemRowStyles";
 
 interface GroupAppliesToFieldProps {
     attachments: readonly AttachmentDraft[];
@@ -45,25 +46,23 @@ export function GroupAppliesToField({
 
     return (
         <Box data-testid="modifier-group-applies-to">
-            <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, mb: 0.75 }}>{t("modifierGroups.sheet.appliesTo")}</Typography>
-
             {attachments.length === 0 ? (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }} data-testid="modifier-group-applies-none">
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 2 }} data-testid="modifier-group-applies-none">
                     {t("modifierGroups.appliesTo.none")}
                 </Typography>
             ) : (
-                <Box sx={{ display: "grid", gap: 0.75, mb: 1 }}>
+                <Box sx={{ ...ROW_LIST_SX, mb: 2 }}>
                     {attachments.map((row, index) => (
                         <Box
                             key={`${row.target}-${row.categoryId ?? row.itemGroupId}`}
                             data-testid={`modifier-group-attachment-${index}`}
-                            sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, px: 1.25, py: 0.5, minWidth: 0 }}
+                            sx={{ pl: 1.75, pr: 1, py: 0.5, minWidth: 0 }}
                         >
                             <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
-                                <Typography sx={{ flexGrow: 1, minWidth: 0, color: ADMIN_TEXT, wordBreak: "break-word" }}>{row.name}</Typography>
+                                <Typography sx={{ flexGrow: 1, minWidth: 0, fontWeight: 700, color: ADMIN_TEXT, overflowWrap: "anywhere" }}>{row.name}</Typography>
                                 <IconButton
-                                    size="small"
                                     disabled={disabled}
+                                    sx={{ width: 40, height: 40 }}
                                     aria-label={t("modifierGroups.sheet.removeAttachment", { name: row.name })}
                                     onClick={() => onRemove(index)}
                                     data-testid={`modifier-group-attachment-remove-${index}`}
@@ -88,7 +87,7 @@ export function GroupAppliesToField({
                                                 disabled={disabled}
                                                 aria-pressed={on}
                                                 onClick={() => onToggleSize(index, size)}
-                                                sx={{ ...ADMIN_PILL_BUTTON_SX, minWidth: 44 }}
+                                                sx={{ ...ADMIN_PILL_BUTTON_SX, minWidth: 48, minHeight: 40 }}
                                                 data-testid={`modifier-group-attachment-${index}-size-${size}`}
                                             >
                                                 {t(sizeLabelKey(size))}
@@ -124,7 +123,7 @@ export function GroupAppliesToField({
             {loaded === null && targets.status !== "error" && <CircularProgress size={18} data-testid="modifier-group-targets-loading" />}
 
             {loaded !== null && (
-                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5 }}>
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, pt: 0.75 }}>
                     <TextField
                         select
                         label={t("modifierGroups.sheet.addCategory")}

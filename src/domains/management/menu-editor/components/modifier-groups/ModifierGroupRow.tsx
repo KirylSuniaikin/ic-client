@@ -1,68 +1,54 @@
 import * as React from "react";
-import { Box, ButtonBase, Chip, Typography } from "@mui/material";
+import { Box, Chip } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
-import { describeAppliesTo, describePerOption, describeRule, modifierGroupChips } from "../../utils/modifierGroupText";
+import { describePerOption, describeRule, modifierGroupChips, soldWithText } from "../../utils/modifierGroupText";
+import { SheetRow } from "./SheetRow";
 
 interface ModifierGroupRowProps {
     group: ModifierGroupSummaryTO;
     rowRef: (element: HTMLElement | null) => void;
-    /** The drag handle; null while a reorder is not possible. */
+    /** The drag handle while the list is being reordered; null otherwise. */
     handle: React.ReactNode;
     onOpen: () => void;
 }
 
+/** One group of the list: its name, then its rule and where it is sold. */
 export function ModifierGroupRow({ group, rowRef, handle, onOpen }: ModifierGroupRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const rule = describeRule(group);
     const perOption = describePerOption(group.maxPerOption);
-    const appliesTo = describeAppliesTo(group.attachments);
     const chips = modifierGroupChips(group);
-    const ruleText = [t(rule.key, rule.values), perOption === null ? null : t(perOption.key, perOption.values)]
-        .filter((sentence): sentence is string => sentence !== null)
-        .join(". ");
+    const summary = [
+        t(rule.key, rule.values),
+        ...(perOption === null ? [] : [t(perOption.key, perOption.values)]),
+        soldWithText(group.attachments, (key, values) => t(key, values)),
+    ].join(" · ");
 
     return (
-        <Box
-            ref={rowRef}
-            data-testid={`modifier-group-row-${group.id}`}
-            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5, minWidth: 0 }}
-        >
-            <ButtonBase
-                onClick={onOpen}
-                data-testid={`modifier-group-open-${group.id}`}
-                sx={{ flexGrow: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-start", textAlign: "left", p: 1.25, borderRadius: 3 }}
-            >
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, wordBreak: "break-word" }}>{group.name}</Typography>
-                    {group.nameAr && (
-                        <Typography variant="body2" dir="rtl" sx={{ color: ADMIN_TEXT_MUTED, textAlign: "left", wordBreak: "break-word" }}>
-                            {group.nameAr}
-                        </Typography>
-                    )}
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT, mt: 0.25, wordBreak: "break-word" }} data-testid={`modifier-group-rule-${group.id}`}>
-                        {ruleText}
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, wordBreak: "break-word" }} data-testid={`modifier-group-applies-${group.id}`}>
-                        {t(appliesTo.key, appliesTo.values)}
-                    </Typography>
-                    {(chips.keetaOnly || chips.off || chips.archived) && (
-                        <Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
-                            {chips.keetaOnly && (
-                                <Chip size="small" label={t("modifierGroups.chip.keetaOnly")} data-testid={`modifier-group-keeta-only-${group.id}`} />
-                            )}
-                            {chips.off && (
-                                <Chip size="small" variant="outlined" label={t("modifierGroups.chip.off")} data-testid={`modifier-group-off-${group.id}`} />
-                            )}
-                            {chips.archived && (
-                                <Chip size="small" variant="outlined" label={t("common.archived")} data-testid={`modifier-group-archived-${group.id}`} />
-                            )}
-                        </Box>
-                    )}
-                </Box>
-            </ButtonBase>
-            {handle}
+        <Box ref={rowRef} data-testid={`modifier-group-row-${group.id}`} sx={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+            <SheetRow
+                title={group.name}
+                chips={
+                    <>
+                        {chips.keetaOnly && (
+                            <Chip component="span" size="small" label={t("modifierGroups.chip.keetaOnly")} data-testid={`modifier-group-keeta-only-${group.id}`} />
+                        )}
+                        {chips.off && (
+                            <Chip component="span" size="small" variant="outlined" label={t("modifierGroups.chip.off")} data-testid={`modifier-group-off-${group.id}`} />
+                        )}
+                        {chips.archived && (
+                            <Chip component="span" size="small" variant="outlined" label={t("common.archived")} data-testid={`modifier-group-archived-${group.id}`} />
+                        )}
+                    </>
+                }
+                summary={summary}
+                muted={chips.off || chips.archived}
+                onOpen={handle === null ? onOpen : undefined}
+                testId={`modifier-group-open-${group.id}`}
+                summaryTestId={`modifier-group-summary-${group.id}`}
+            />
+            {handle !== null && <Box sx={{ pr: 1, "& .MuiIconButton-root": { width: 40, height: 40 } }}>{handle}</Box>}
         </Box>
     );
 }

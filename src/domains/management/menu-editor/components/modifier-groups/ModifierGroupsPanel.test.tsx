@@ -91,6 +91,12 @@ function handleOf(id: number): HTMLButtonElement {
     return element;
 }
 
+function reorderButton(): HTMLButtonElement {
+    const element = screen.getByTestId("menu-modifier-groups-reorder");
+    if (!(element instanceof HTMLButtonElement)) throw new Error("Reorder is not a button");
+    return element;
+}
+
 const ROW_PITCH = 58;
 const BOXES = {
     "modifier-group-row-1": { top: 0, height: 50 },
@@ -159,15 +165,12 @@ describe("ModifierGroupsPanel: reading", () => {
 });
 
 describe("ModifierGroupsPanel: rows", () => {
-    it("shows each converted group's name, Arabic name, rule and where it applies", async () => {
+    it("shows each converted group's name, then its rule and where it is sold", async () => {
         await renderLoaded();
 
-        expect(textOf("modifier-group-open-1")).toContain("Dough");
-        expect(textOf("modifier-group-open-1")).toContain("العجين");
-        expect(textOf("modifier-group-rule-1")).toBe("Required, choose 1");
-        expect(textOf("modifier-group-applies-1")).toBe("Applies to Pizzas (M, L)");
-        expect(textOf("modifier-group-rule-3")).toBe("Optional");
-        expect(textOf("modifier-group-applies-5")).toBe("Applies to Pizzas, Wraps");
+        expect(textOf("modifier-group-open-1")).toBe("DoughMust pick 1 · Pizzas M, L");
+        expect(textOf("modifier-group-summary-3")).toBe("Optional · Pizzas");
+        expect(textOf("modifier-group-summary-5")).toBe("Optional · Pizzas, Wraps");
     });
 
     it("words a repeatable, limited group and counts the attachments beyond two", async () => {
@@ -175,14 +178,7 @@ describe("ModifierGroupsPanel: rows", () => {
         render(<Harness />);
         await screen.findByTestId("modifier-group-row-7");
 
-        expect(textOf("modifier-group-rule-7")).toBe("Required, choose 1 to 3. Each option up to 2 times");
-        expect(textOf("modifier-group-applies-7")).toBe("Applies to Pizzas, Wraps and 1 more");
-    });
-
-    it("sets Arabic names right to left", async () => {
-        await renderLoaded();
-
-        expect(screen.getByText("العجين").getAttribute("dir")).toBe("rtl");
+        expect(textOf("modifier-group-summary-7")).toBe("Must pick 1 to 3 · up to 2 of each · Pizzas, Wraps + 1 more");
     });
 
     it("shows the Keeta only and Off chips, and none on an ordinary group", async () => {
@@ -208,31 +204,91 @@ describe("ModifierGroupsPanel: rows", () => {
 });
 
 describe("ModifierGroupsPanel: Show archived", () => {
-    it("reads again with archived rows, hides the handles, and brings them back when turned off", async () => {
+    it("reads again with archived rows, allows no reorder meanwhile, and allows it again when turned off", async () => {
         await renderLoaded();
-        expect(handleOf(1)).toBeTruthy();
+        expect(reorderButton().disabled).toBe(false);
 
         fireEvent.click(screen.getByTestId("menu-modifier-groups-show-archived"));
 
         await screen.findByTestId("modifier-group-row-9");
         expect(mockFetch).toHaveBeenLastCalledWith(true);
+        expect(reorderButton().disabled).toBe(true);
         expect(screen.queryByTestId("modifier-group-handle-1")).toBeNull();
-        expect(screen.queryByTestId("modifier-group-handle-9")).toBeNull();
 
         fireEvent.click(screen.getByTestId("menu-modifier-groups-show-archived"));
 
         await waitFor(() => expect(screen.queryByTestId("modifier-group-row-9")).toBeNull());
         expect(mockFetch).toHaveBeenLastCalledWith(false);
-        expect(handleOf(1)).toBeTruthy();
+        expect(reorderButton().disabled).toBe(false);
+    });
+});
+
+describe("ModifierGroupsPanel: search", () => {
+    function searchFor(value: string): void {
+        fireEvent.change(screen.getByTestId("menu-modifier-groups-search"), { target: { value } });
+    }
+
+    it.each([
+        ["a group name", "driz", ["4"]],
+        ["an Arabic name", "العجين", ["1"]],
+        ["where the group is attached", "wraps", ["5"]],
+    ])("finds a group by %s", async (_label, needle, ids) => {
+        await renderLoaded();
+
+        searchFor(needle);
+
+        expect(rowIds()).toEqual(ids);
+    });
+
+    it("finds groups by an item of their category, reading the item list once, when the search is entered", async () => {
+        mockTargets.mockResolvedValue(makeModifierTargets());
+        await renderLoaded();
+        expect(mockTargets).not.toHaveBeenCalled();
+
+        fireEvent.focus(screen.getByTestId("menu-modifier-groups-search"));
+        searchFor("margherita");
+
+        await waitFor(() => expect(rowIds()).toEqual(["1", "2", "3", "4", "5"]));
+        fireEvent.click(screen.getByTestId("menu-modifier-groups-items"));
+        expect(mockTargets).toHaveBeenCalledTimes(1);
+    });
+
+    it("says when nothing matches, and offers no reorder of a part of the list", async () => {
+        await renderLoaded();
+
+        searchFor("zzz");
+        expect(textOf("menu-modifier-groups-no-match")).toBe("No groups match.");
+        expect(reorderButton().disabled).toBe(true);
+
+        searchFor("");
+        expect(rowIds()).toHaveLength(5);
+        expect(reorderButton().disabled).toBe(false);
     });
 });
 
 describe("ModifierGroupsPanel: reordering", () => {
+    it("shows the handles only between Reorder and Done, and opens no group meanwhile", async () => {
+        await renderLoaded();
+        expect(screen.queryByTestId("modifier-group-handle-1")).toBeNull();
+
+        fireEvent.click(reorderButton());
+
+        expect(handleOf(1)).toBeTruthy();
+        expect(reorderButton().textContent).toBe("Done");
+        fireEvent.click(screen.getByTestId("modifier-group-open-1"));
+        expect(screen.getByTestId("menu-modifier-groups").getAttribute("data-sheet-open")).toBe("false");
+
+        fireEvent.click(reorderButton());
+        expect(screen.queryByTestId("modifier-group-handle-1")).toBeNull();
+        expect(reorderButton().textContent).toBe("Reorder");
+    });
+
     it("sends every live id once and shows the server's order", async () => {
         await renderLoaded();
         const answer = [GARLIC, DOUGH, EXTRAS, DRIZZLES, REMOVE].map((group, index) => ({ ...group, priority: (index + 1) * 10 }));
         mockReorder.mockResolvedValue(answer);
 
+        fireEvent.click(reorderButton());
         dragBy(handleOf(1), PRESS_Y, PRESS_Y + ROW_PITCH);
 
         await waitFor(() => expect(rowIds()).toEqual(["2", "1", "3", "4", "5"]));
@@ -245,6 +301,7 @@ describe("ModifierGroupsPanel: reordering", () => {
         await renderLoaded();
         mockReorder.mockRejectedValue(new MenuAdminApiError(422, "INVALID", "Send every group"));
 
+        fireEvent.click(reorderButton());
         dragBy(handleOf(1), PRESS_Y, PRESS_Y + ROW_PITCH);
 
         expect((await screen.findByTestId("menu-modifier-groups-action-error")).textContent).toBe("Send every group");
@@ -255,6 +312,7 @@ describe("ModifierGroupsPanel: reordering", () => {
         await renderLoaded();
         mockReorder.mockRejectedValue(new MenuAdminApiError(409, "STALE_LIST", "The list changed"));
 
+        fireEvent.click(reorderButton());
         dragBy(handleOf(1), PRESS_Y, PRESS_Y + ROW_PITCH);
 
         expect((await screen.findByTestId("menu-modifier-groups-action-error")).textContent).toBe("The list changed");
@@ -278,17 +336,18 @@ describe("ModifierGroupsPanel: opening", () => {
 
         expect(root.getAttribute("data-sheet-open")).toBe("true");
         expect(root.getAttribute("data-sheet-group")).toBe("3");
-        expect(await nameValue()).toBe("Extras");
+        await screen.findByTestId("menu-modifier-group-rule");
+        expect(screen.getByTestId("menu-modifier-group-sheet").textContent).toContain("Extras");
         expect(mockFetchGroup).toHaveBeenCalledWith(3);
     });
 
-    it("opens New group as an empty sheet, without reading a group", async () => {
+    it("opens Add as an empty sheet, without reading a group", async () => {
         await renderLoaded();
         const root = screen.getByTestId("menu-modifier-groups");
 
         fireEvent.click(screen.getByTestId("menu-modifier-groups-add"));
 
-        expect(screen.getByTestId("menu-modifier-groups-add").textContent).toBe("New group");
+        expect(screen.getByTestId("menu-modifier-groups-add").textContent).toBe("Add");
         expect(root.getAttribute("data-sheet-open")).toBe("true");
         expect(root.getAttribute("data-sheet-group")).toBe("");
         expect(await nameValue()).toBe("");

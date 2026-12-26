@@ -1,5 +1,7 @@
 // Which per-branch writes an option's branch switches need (/api/modifier-availability/options).
 import type { KeetaRequiredGroupEffectTO } from "../../keeta/types";
+import type { ModifierOptionTO } from "../modifierGroupTypes";
+import type { WarningTO } from "../types";
 
 export interface BranchSwitchDraft {
     branchId: string;
@@ -53,4 +55,26 @@ export function requiredGroupSentence(
 ): string {
     const products = effect.products.map(product => product.displayName ?? product.code).join(", ");
     return translate("modifiers.status.toast.requiredGroup", { products });
+}
+
+/** The switches as the server holds them; none for a new option. */
+export function branchDrafts(option: ModifierOptionTO | null): BranchSwitchDraft[] {
+    return (option?.branches ?? []).map(branch => ({
+        branchId: branch.branchId,
+        branchName: branch.branchName,
+        stored: branch.available,
+        available: branch.available,
+    }));
+}
+
+/** Every warning once, in order: several dry runs of one save often answer the same sentence. */
+export function distinctWarnings(answers: readonly { warnings: WarningTO[] }[]): WarningTO[] {
+    const seen = new Set<string>();
+    const distinct: WarningTO[] = [];
+    for (const warning of answers.flatMap(answer => answer.warnings)) {
+        if (seen.has(warning.message)) continue;
+        seen.add(warning.message);
+        distinct.push(warning);
+    }
+    return distinct;
 }

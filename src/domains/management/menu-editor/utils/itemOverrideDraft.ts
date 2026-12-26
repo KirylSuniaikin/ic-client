@@ -71,6 +71,18 @@ export function draftFromItemModifiers(to: ItemModifiersTO): ItemModifiersDraft 
     };
 }
 
+/** True when both drafts ask for the same. The order overrides and groups were added in says nothing, so it does not count. */
+export function sameItemDraft(a: ItemModifiersDraft, b: ItemModifiersDraft): boolean {
+    const comparable = (draft: ItemModifiersDraft): string =>
+        JSON.stringify({
+            overrides: [...draft.overrides]
+                .sort((x, y) => x.groupId - y.groupId)
+                .map(override => ({ ...override, options: [...override.options].sort((x, y) => x.optionId - y.optionId) })),
+            itemGroupIds: [...draft.itemGroupIds].sort((x, y) => x - y),
+        });
+    return comparable(a) === comparable(b);
+}
+
 export function blankOptionOverride(optionId: number): OptionOverrideDraft {
     return { optionId, hidden: false, isDefault: null, prices: null };
 }

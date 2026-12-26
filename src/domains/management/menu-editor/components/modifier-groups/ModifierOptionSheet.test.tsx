@@ -101,6 +101,11 @@ function isOn(testId: string): boolean {
     return input(testId).checked;
 }
 
+/** An existing option's name fields sit behind the pencil beside the title. */
+function openNames(): void {
+    click("menu-modifier-option-edit-name");
+}
+
 function textOf(testId: string): string {
     return screen.getByTestId(testId).textContent ?? "";
 }
@@ -278,8 +283,9 @@ describe("ModifierOptionSheet: validation", () => {
 describe("ModifierOptionSheet: editing an Extras option", () => {
     it("fills the form from the option", () => {
         renderSheet({ option: JALAPENO, context: EXTRAS_CONTEXT, groupId: EXTRAS.id });
+        openNames();
 
-        expect(screen.getByText("Edit option")).toBeTruthy();
+        expect(within(screen.getByTestId("menu-modifier-option-sheet")).getByText("Jalapeno")).toBeTruthy();
         expect(input("menu-modifier-option-name").value).toBe("Jalapeno");
         expect(input("menu-modifier-option-name-ar").value).toBe("هلابينو");
         expect(input("menu-modifier-option-price-M").value).toBe("0.4");
@@ -290,6 +296,7 @@ describe("ModifierOptionSheet: editing an Extras option", () => {
         const saved = { ...JALAPENO, name: "Jalapeno 2" };
         mockUpdate.mockResolvedValue(saved);
         const { onClose, onSaved, notices } = renderSheet({ option: JALAPENO, context: EXTRAS_CONTEXT, groupId: EXTRAS.id });
+        openNames();
         change("menu-modifier-option-name", "Jalapeno 2");
 
         click("menu-modifier-option-save");
@@ -343,6 +350,7 @@ describe("ModifierOptionSheet: editing an Extras option", () => {
     it("keeps the draft and writes nothing on Go back", async () => {
         mockPreview.mockResolvedValue(makeDryRun([makeItemsUnorderableWarning(["Pepperoni"])]));
         const { onClose } = renderSheet({ option: JALAPENO, context: EXTRAS_CONTEXT, groupId: EXTRAS.id });
+        openNames();
         change("menu-modifier-option-name", "Jalapeno 2");
 
         click("menu-modifier-option-save");
@@ -455,6 +463,7 @@ describe("ModifierOptionSheet: archive and restore", () => {
 
     it("is read-only when archived, except Restore", () => {
         renderSheet({ option: { ...RANCH, archived: true } });
+        openNames();
 
         expect(input("menu-modifier-option-name").disabled).toBe(true);
         expect(input("menu-modifier-option-price-single").disabled).toBe(true);
@@ -570,6 +579,7 @@ describe("ModifierOptionSheet: the branch switches", () => {
         const { onClose, onSaved } = renderSheet({
             option: { ...RANCH, branches: [{ branchId: "branch-a", branchName: "Al Hidd ".repeat(12), available: true }, { branchId: "branch-b", branchName: "Riffa", available: true }] },
         });
+        openNames();
         expect(isOn("menu-modifier-option-branches-all")).toBe(true);
 
         click("menu-modifier-option-branch-branch-b");
@@ -606,6 +616,7 @@ describe("ModifierOptionSheet: the branch switches", () => {
         mockUpdate.mockResolvedValue(RANCH);
         mockSaveStaff.mockResolvedValue(makeStaffOptionResult());
         const { onClose } = renderSheet({ option: RANCH });
+        openNames();
         change("menu-modifier-option-name", "Ranch dip");
         click("menu-modifier-option-branch-branch-a");
 
@@ -639,6 +650,7 @@ describe("ModifierOptionSheet: the branch switches", () => {
         mockPreviewStaff.mockResolvedValue(makeStaffOptionResult());
         mockSaveStaff.mockRejectedValue(new Error("Riffa is closed"));
         const { onClose, onSaved } = renderSheet({ option: RANCH });
+        openNames();
         change("menu-modifier-option-name", "Ranch dip");
         click("menu-modifier-option-branch-branch-b");
 
@@ -654,6 +666,45 @@ describe("ModifierOptionSheet: the branch switches", () => {
     });
 });
 
+describe("ModifierOptionSheet: the name and closing", () => {
+    it("titles the sheet with the name and keeps its fields behind the pencil", () => {
+        renderSheet({ option: RANCH });
+        const sheet = screen.getByTestId("menu-modifier-option-sheet");
+        expect(within(sheet).getByText("Ranch")).toBeTruthy();
+        expect(screen.queryByTestId("menu-modifier-option-name")).toBeNull();
+
+        openNames();
+        change("menu-modifier-option-name", "Ranch dip");
+
+        expect(within(sheet).getByText("Ranch dip")).toBeTruthy();
+    });
+
+    it("opens the name fields by itself when the server refuses the name", async () => {
+        mockUpdate.mockRejectedValue(new MenuAdminApiError(409, "NAME_TAKEN", "An option named 'Ranch' already exists"));
+        renderSheet({ option: RANCH });
+
+        click("menu-modifier-option-save");
+
+        expect(await screen.findByText("An option named 'Ranch' already exists")).toBeTruthy();
+        expect(input("menu-modifier-option-name").value).toBe("Ranch");
+    });
+
+    it("closes at once with nothing changed, and asks before it drops a change", async () => {
+        const { onClose } = renderSheet({ option: RANCH });
+        change("menu-modifier-option-price-single", "0.9");
+
+        fireEvent.click(screen.getByLabelText("Close"));
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByTestId("menu-modifier-option-discard-sheet-cancel"));
+        expect(input("menu-modifier-option-price-single").value).toBe("0.9");
+
+        change("menu-modifier-option-price-single", "0.5");
+        await waitFor(() => expect(screen.queryByTestId("menu-modifier-option-discard-sheet")).toBeNull());
+        fireEvent.click(screen.getByLabelText("Close"));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("ModifierOptionSheet: layout", () => {
     it.each([360, 1280])("renders the whole form at %i px, above the sheet beneath it, and lets long names wrap", width => {
         stubViewportWidth(width);
@@ -662,6 +713,7 @@ describe("ModifierOptionSheet: layout", () => {
             context: EXTRAS_CONTEXT,
             groupId: EXTRAS.id,
         });
+        openNames();
 
         const sheet = screen.getByTestId("menu-modifier-option-sheet");
         expect(sheet).toBeTruthy();

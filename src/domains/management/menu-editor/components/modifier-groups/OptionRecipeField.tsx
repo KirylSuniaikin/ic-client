@@ -4,7 +4,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useTranslation } from "react-i18next";
 import { formatUnit } from "../../../../../shared/utils/unitFormat";
 import { SHEET_MENU_PROPS } from "../../../_shared/components/ResponsiveSheet";
-import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ADMIN_HAIRLINE, ADMIN_TEXT } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { UseModifierTargetsResult } from "../../hooks/useModifierTargets";
 import type { ModifierPricing, ModifierTargetIngredientTO } from "../../modifierGroupTypes";
@@ -50,12 +50,7 @@ export function OptionRecipeField({ recipe, errors, pricing, targets, attempted,
 
     return (
         <Box data-testid="menu-modifier-option-recipe" sx={{ minWidth: 0 }}>
-            {recipe.length === 0 && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }} data-testid="menu-modifier-option-recipe-empty">
-                    {t("modifierGroups.option.recipeEmpty")}
-                </Typography>
-            )}
-            <Box sx={{ display: "grid", gap: 0.75, mb: 1 }}>
+            <Box sx={{ display: "grid", gap: 0.75, mb: recipe.length > 0 ? 1.5 : 0 }}>
                 {recipe.map((line, index) => {
                     const lineErrors = errors[index];
                     const message = lineText(lineErrors);
@@ -69,13 +64,10 @@ export function OptionRecipeField({ recipe, errors, pricing, targets, attempted,
                             <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
                                 <Typography sx={{ flexGrow: 1, minWidth: 0, fontWeight: 700, color: ADMIN_TEXT, wordBreak: "break-word" }}>
                                     {line.componentName}
-                                    <Typography component="span" variant="body2" sx={{ color: ADMIN_TEXT_MUTED, ml: 0.75 }}>
-                                        {formatUnit(line.unit)}
-                                    </Typography>
                                 </Typography>
                                 <IconButton
-                                    size="small"
                                     disabled={disabled}
+                                    sx={{ width: 40, height: 40, flexShrink: 0 }}
                                     aria-label={t("modifierGroups.option.recipeRemove", { name: line.componentName })}
                                     onClick={() => onRemove(line.componentId)}
                                     data-testid={`menu-modifier-option-recipe-remove-${line.componentId}`}
@@ -86,13 +78,14 @@ export function OptionRecipeField({ recipe, errors, pricing, targets, attempted,
                             <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${sizes.length}, minmax(0, 1fr))`, gap: 1, mt: 0.75 }}>
                                 {sizes.map((size, sizeIndex) => {
                                     const key = sizeKey(size);
-                                    const sizeName = size === null ? t("modifierGroups.option.priceSingle") : t(sizeLabelKey(size));
+                                    const unit = formatUnit(line.unit);
+                                    const label = size === null ? t("modifierGroups.option.recipeAmountUnit", { unit }) : `${t(sizeLabelKey(size))} (${unit})`;
                                     const invalid = shownError(lineErrors?.amounts[sizeIndex] ?? null, attempted) !== null;
                                     return (
                                         <TextField
                                             key={key}
                                             size="small"
-                                            label={sizeName}
+                                            label={label}
                                             value={line.amounts.find(amount => amount.size === size)?.amount ?? ""}
                                             onChange={event => onAmount(line.componentId, size, event.target.value)}
                                             error={invalid}
@@ -101,7 +94,9 @@ export function OptionRecipeField({ recipe, errors, pricing, targets, attempted,
                                             sx={ROUNDED_SMALL_FIELD_SX}
                                             inputProps={{
                                                 inputMode: "decimal",
-                                                "aria-label": t("modifierGroups.option.recipeAmountLabel", { name: line.componentName, size: sizeName }),
+                                                "aria-label": size === null
+                                                    ? `${line.componentName}: ${label}`
+                                                    : t("modifierGroups.option.recipeAmountLabel", { name: line.componentName, size: label }),
                                                 "data-testid": `menu-modifier-option-recipe-amount-${line.componentId}-${key}`,
                                             }}
                                         />

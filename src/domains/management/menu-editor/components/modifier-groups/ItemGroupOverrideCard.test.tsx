@@ -3,9 +3,9 @@ import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
-import { makeItemModifiers, makeResolvedGroup, makeResolvedOption } from "../../modifierGroupFixtures.testutil";
-import type { ResolvedGroupTO } from "../../modifierGroupTypes";
-import { blankGroupOverride, itemGroupErrors, updateGroupOverride } from "../../utils/itemOverrideDraft";
+import { makeItemModifiers, makeItemOverride, makeResolvedGroup, makeResolvedOption } from "../../modifierGroupFixtures.testutil";
+import type { ItemModifiersTO, ResolvedGroupTO } from "../../modifierGroupTypes";
+import { blankGroupOverride, blankOptionOverride, itemGroupErrors } from "../../utils/itemOverrideDraft";
 import type { GroupOverrideDraft, ItemModifiersDraft } from "../../utils/itemOverrideDraft";
 import { ItemGroupOverrideCard } from "./ItemGroupOverrideCard";
 
@@ -15,12 +15,13 @@ interface Options {
     group?: ResolvedGroupTO;
     override?: GroupOverrideDraft | null;
     removable?: boolean;
+    item?: ItemModifiersTO;
 }
 
-function renderCard({ group = makeResolvedGroup({ groupId: 60, options: [makeResolvedOption({ optionId: 600, name: "Ranch" })] }), override = null, removable = false }: Options = {}) {
+function renderCard({ group = makeResolvedGroup({ groupId: 60, options: [makeResolvedOption({ optionId: 600, name: "Ranch", price: 0.5 })] }), override = null, removable = false, item = makeItemModifiers() }: Options = {}) {
     const updates: ItemModifiersDraft[] = [];
     const onUpdate = jest.fn<void, [(draft: ItemModifiersDraft) => ItemModifiersDraft]>(change => void updates.push(change({ overrides: [], itemGroupIds: [] })));
-    const onReset = jest.fn<void, [number]>();
+    const onBack = jest.fn<void, []>();
     const onRemove = jest.fn<void, [number]>();
     render(
         <ItemGroupOverrideCard
@@ -29,57 +30,67 @@ function renderCard({ group = makeResolvedGroup({ groupId: 60, options: [makeRes
             errors={itemGroupErrors(override ?? blankGroupOverride(group.groupId), { min: group.min, max: group.max })}
             inherited={{ min: group.min, max: group.max }}
             inheritedDefault={(_id, resolved) => resolved}
-            item={makeItemModifiers()}
+            item={item}
+            size="S"
             attempted={false}
             removable={removable}
             disabled={false}
-            handle={<span data-testid="the-handle" />}
+            backRef={null}
+            onBack={onBack}
             onUpdate={onUpdate}
-            onReset={onReset}
             onRemove={onRemove}
         />
     );
-    return { updates, onReset, onRemove };
+    return { updates, onBack, onRemove };
+}
+
+function overrideWith(change: Partial<GroupOverrideDraft>): GroupOverrideDraft {
+    return { ...blankGroupOverride(60), ...change };
 }
 
 describe("ItemGroupOverrideCard", () => {
-    it("starts folded, with the switch and the handle, and unfolds to the min and max", () => {
-        renderCard();
-
-        expect(screen.getByTestId("item-group-visible-60")).toBeTruthy();
-        expect(screen.getByTestId("the-handle")).toBeTruthy();
-        expect(screen.queryByTestId("item-group-min-60")).toBeNull();
-        fireEvent.click(screen.getByTestId("item-group-toggle-60"));
+    it("shows the general rule as the grey figures of blank fields, and goes back", () => {
+        const { onBack } = renderCard();
 
         expect((screen.getByTestId("item-group-min-60") as HTMLInputElement).placeholder).toBe("0");
         expect((screen.getByTestId("item-group-max-60") as HTMLInputElement).placeholder).toBe("∞");
+        expect((screen.getByTestId("item-group-min-60") as HTMLInputElement).value).toBe("");
+        fireEvent.click(screen.getByTestId("item-group-back"));
+
+        expect(onBack).toHaveBeenCalledTimes(1);
     });
 
-    it("dims a switched-off group and says so", () => {
-        renderCard({ override: { ...blankGroupOverride(60), hidden: true } });
-
-        expect(screen.getByTestId("item-group-off-60").textContent).toBe("Off for this item");
-        expect((screen.getByTestId("item-group-visible-60") as HTMLInputElement).checked).toBe(false);
-    });
-
-    it("lays an OFF card out exactly like an ON one, only dimmed", () => {
-        renderCard({ override: { ...blankGroupOverride(60), hidden: true } });
-        const offToggle = getComputedStyle(screen.getByTestId("item-group-toggle-60"));
-        const offCard = getComputedStyle(screen.getByTestId("item-group-60"));
-        const offSnapshot = { justify: offToggle.justifyContent, align: offToggle.alignItems, gap: offToggle.gap, padding: offToggle.padding, cardPadding: offCard.padding, opacity: offCard.opacity };
-        cleanup();
+    it("marks nothing on a group that inherits everything", () => {
         renderCard();
-        const onToggle = getComputedStyle(screen.getByTestId("item-group-toggle-60"));
-        const onCard = getComputedStyle(screen.getByTestId("item-group-60"));
 
-        expect(onToggle.justifyContent).toBe("flex-start");
-        expect(offSnapshot.justify).toBe("flex-start");
-        expect(offSnapshot.align).toBe(onToggle.alignItems);
-        expect(offSnapshot.gap).toBe(onToggle.gap);
-        expect(offSnapshot.padding).toBe(onToggle.padding);
-        expect(offSnapshot.cardPadding).toBe(onCard.padding);
-        expect(offSnapshot.opacity).toBe("0.65");
-        expect(onCard.opacity).toBe("1");
+        expect(screen.queryByText("Changed")).toBeNull();
+        expect(screen.getByTestId("item-option-summary-600").textContent).toBe("0.500 BD");
+    });
+
+    it.each([
+        ["a switched-off group", { hidden: true }, "item-group-off-60"],
+        ["a typed most", { max: "2" }, "item-group-limits-changed-60"],
+        ["a place of its own in the order", { priority: 5 }, "item-group-order-changed-60"],
+        ["a hidden option", { options: [{ ...blankOptionOverride(600), hidden: true }] }, "item-option-changed-600"],
+    ])("marks %s, and only that", (_label, change, testId) => {
+        renderCard({ override: overrideWith(change) });
+
+        expect(screen.getAllByText("Changed")).toHaveLength(1);
+        expect(screen.getByTestId(testId).textContent).toContain("Changed");
+    });
+
+    it("shows the item's own price of an option in place of the general one", () => {
+        const prices = [{ size: null, price: "0.8", keetaPrice: "", storedKeetaPrice: null, offered: true }];
+        renderCard({ override: overrideWith({ options: [{ ...blankOptionOverride(600), prices }] }) });
+
+        expect(screen.getByTestId("item-option-summary-600").textContent).toBe("0.800 BD");
+    });
+
+    it("shows no price once a stored one is undone, because the general price is not in the answer", () => {
+        const stored = makeItemOverride({ groupId: 60, options: [{ optionId: 600, hidden: false, isDefault: null, prices: [{ size: null, price: 0.5, keetaPrice: null, offered: true }] }] });
+        renderCard({ item: makeItemModifiers({ overrides: [stored] }) });
+
+        expect(screen.getByTestId("item-option-summary-600").textContent).toBe("");
     });
 
     it("reports a switch as an update of the group's override", () => {
@@ -90,23 +101,14 @@ describe("ItemGroupOverrideCard", () => {
         expect(updates[0].overrides).toEqual([{ ...blankGroupOverride(60), hidden: true }]);
     });
 
-    it("shows Reset only on a customised group, and Remove only on a directly attached one", () => {
-        const { onReset, onRemove } = renderCard({ override: updateGroupOverride({ overrides: [], itemGroupIds: [] }, 60, group => ({ ...group, min: "1" })).overrides[0], removable: true });
-        fireEvent.click(screen.getByTestId("item-group-toggle-60"));
+    it("offers Remove only on a directly attached group", () => {
+        const { onRemove } = renderCard({ removable: true });
 
-        fireEvent.click(screen.getByTestId("item-group-reset-60"));
         fireEvent.click(screen.getByTestId("item-group-remove-60"));
 
-        expect(screen.getByTestId("item-group-customised-60")).toBeTruthy();
-        expect(onReset).toHaveBeenCalledWith(60);
         expect(onRemove).toHaveBeenCalledWith(60);
-    });
-
-    it("has no Reset or Remove on a group that inherits everything", () => {
+        cleanup();
         renderCard();
-        fireEvent.click(screen.getByTestId("item-group-toggle-60"));
-
-        expect(screen.queryByTestId("item-group-reset-60")).toBeNull();
         expect(screen.queryByTestId("item-group-remove-60")).toBeNull();
     });
 
@@ -114,18 +116,15 @@ describe("ItemGroupOverrideCard", () => {
         renderCard({
             group: makeResolvedGroup({ groupId: 5, kind: "REMOVE", options: [makeResolvedOption({ optionId: null, componentId: 9, name: "Cheese" })] }),
         });
-        fireEvent.click(screen.getByTestId("item-group-toggle-5"));
 
         expect(screen.getByTestId("item-option-component-9").textContent).toContain("Cheese");
         expect(screen.queryByTestId("item-group-min-5")).toBeNull();
     });
 
-    it("wraps long English and Arabic names instead of widening the card", () => {
-        renderCard({ group: makeResolvedGroup({ groupId: 60, name: LONG_NAME, nameAr: "اسم مجموعة طويل جداً يجب أن يلتف على الهاتف ولا يوسع البطاقة أبداً", options: [] }) });
+    it("wraps a long name and leaves out the Arabic one", () => {
+        renderCard({ group: makeResolvedGroup({ groupId: 60, name: LONG_NAME, nameAr: "اسم مجموعة طويل", options: [] }) });
 
-        const name = screen.getByText(LONG_NAME);
-
-        expect(getComputedStyle(name).wordBreak).toBe("break-word");
-        expect(screen.getByText(/اسم مجموعة طويل/).getAttribute("dir")).toBe("rtl");
+        expect(getComputedStyle(screen.getByText(LONG_NAME)).overflowWrap).toBe("anywhere");
+        expect(screen.queryByText("اسم مجموعة طويل")).toBeNull();
     });
 });

@@ -18,8 +18,10 @@ import { hasErrorCode } from "../types";
 import type { ItemSize, MenuPhotoTO, WarningTO } from "../types";
 import { draftFromOption, emptyOptionDraft, hasOptionErrors, newRecipeLine, optionErrors, toOptionRequest } from "../utils/modifierOptionDraft";
 import type { OptionAction, OptionDraft, OptionDraftErrors, OptionGroupContext } from "../utils/modifierOptionDraft";
-import { allBranchesOn, planBranchWrites, requiredGroupSentence, setEveryBranch, settleBranches } from "../utils/optionBranchPlan";
+import { allBranchesOn, branchDrafts, distinctWarnings, planBranchWrites, requiredGroupSentence, setEveryBranch, settleBranches } from "../utils/optionBranchPlan";
 import type { BranchSwitchDraft, BranchWriteStep } from "../utils/optionBranchPlan";
+import { withInlinePrice } from "../utils/optionInlineEdits";
+import type { OptionInlineEdit } from "../utils/optionInlineEdits";
 import { CLEARED_PHOTO, addonPhotoPreview, uploadedPhoto } from "../utils/photoDraft";
 import type { PhotoPreview } from "../utils/photoDraft";
 import { useDryRunConfirm } from "./useDryRunConfirm";
@@ -49,6 +51,8 @@ export interface UseModifierOptionFormResult {
     errors: OptionDraftErrors;
     /** Save was pressed: from then on a missing figure or name shows too. */
     attempted: boolean;
+    /** Something is not saved yet, so closing asks first. */
+    dirty: boolean;
     creating: boolean;
     /** The option is archived: nothing can be edited until it is restored. */
     readOnly: boolean;
@@ -81,15 +85,6 @@ interface WriteResult {
     complete: boolean;
 }
 
-function branchDrafts(option: ModifierOptionTO | null): BranchSwitchDraft[] {
-    return (option?.branches ?? []).map(branch => ({
-        branchId: branch.branchId,
-        branchName: branch.branchName,
-        stored: branch.available,
-        available: branch.available,
-    }));
-}
-
 /** The option with the switches the server holds now, for the group sheet's list. */
 function withStoredBranches(option: ModifierOptionTO, drafts: readonly BranchSwitchDraft[]): ModifierOptionTO {
     if (drafts.length === 0) return option;
@@ -106,15 +101,8 @@ function stepRequest(optionId: number, step: BranchWriteStep): StaffOptionAvaila
     return { branchId: step.branchId, allBranches: step.allBranches, options: [{ optionId, available: step.available }] };
 }
 
-function distinctWarnings(answers: readonly { warnings: WarningTO[] }[]): WarningTO[] {
-    const seen = new Set<string>();
-    const distinct: WarningTO[] = [];
-    for (const warning of answers.flatMap(answer => answer.warnings)) {
-        if (seen.has(warning.message)) continue;
-        seen.add(warning.message);
-        distinct.push(warning);
-    }
-    return distinct;
+function draftKey(draft: OptionDraft, branches: readonly BranchSwitchDraft[]): string {
+    return JSON.stringify([draft, branches.map(branch => branch.available)]);
 }
 
 interface OptionFormOptions {
@@ -122,6 +110,8 @@ interface OptionFormOptions {
     /** The option as the list holds it; null for a new one. */
     option: ModifierOptionTO | null;
     context: OptionGroupContext;
+    /** The price and switch changed in the group's list and not saved yet; the sheet starts from them. */
+    edit?: OptionInlineEdit;
     /** Called with the server's answer to every write, before the sheet closes. */
     onSaved: (option: ModifierOptionTO) => void;
     /** Called once the option is saved, archived or restored and the sheet can close. */
@@ -133,7 +123,7 @@ interface OptionFormOptions {
  * created straight away; an update is previewed first (`?dryRun=true`) and asks before it goes ahead when the server
  * warns. A save, an archive and a restore close the sheet.
  */
-export function useModifierOptionForm({ groupId, option, context, onSaved, onDone }: OptionFormOptions): UseModifierOptionFormResult {
+export function useModifierOptionForm({ groupId, option, context, edit, onSaved, onDone }: OptionFormOptions): UseModifierOptionFormResult {
     const { t } = useTranslation("menuAdmin");
     // Through a ref, so the actions below stay the same functions when the language changes.
     const requestFailed = useRef(t("common.requestFailed"));
@@ -145,8 +135,12 @@ export function useModifierOptionForm({ groupId, option, context, onSaved, onDon
     // switch refused after the option itself was saved) moves it on.
     const [stored, setStored] = useState<ModifierOptionTO | null>(option);
     const readOnly = stored !== null && stored.archived;
-    const [draft, setDraft] = useState<OptionDraft>(() => (stored === null ? emptyOptionDraft(context.pricing) : draftFromOption(stored)));
-    const [branches, setBranches] = useState<BranchSwitchDraft[]>(() => branchDrafts(option));
+    const [draft, setDraft] = useState<OptionDraft>(() => (stored === null ? emptyOptionDraft(context.pricing) : withInlinePrice(draftFromOption(stored), edit)));
+    const [branches, setBranches] = useState<BranchSwitchDraft[]>(() =>
+        edit?.available === undefined ? branchDrafts(option) : setEveryBranch(branchDrafts(option), edit.available)
+    );
+    // What closing loses nothing of: the draft as it opened, or as the last partial save left it.
+    const [baseline, setBaseline] = useState<string>(() => draftKey(draft, branches));
     const [branchError, setBranchError] = useState<string | null>(null);
     const [attempted, setAttempted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -306,6 +300,7 @@ export function useModifierOptionForm({ groupId, option, context, onSaved, onDon
                             setStored(adopted);
                             setBranches(settled);
                             if (writeOption) setDraft(draftFromOption(adopted));
+                            setBaseline(draftKey(draftFromOption(adopted), branchDrafts(adopted)));
                             setBranchError(t("modifierGroups.option.branchSaveFailed", { error: describeError(problem, requestFailed.current) }));
                             onSaved(adopted);
                         }
@@ -397,6 +392,7 @@ export function useModifierOptionForm({ groupId, option, context, onSaved, onDon
         branchError,
         errors,
         attempted,
+        dirty: !readOnly && draftKey(draft, branches) !== baseline,
         creating,
         readOnly,
         photo,

@@ -861,21 +861,24 @@ describe("the Send photo result strings", () => {
 const MODIFIER_GROUPS_W2_ENGLISH = {
     modifiers: { tabs: { modifierGroups: "Groups" } },
     modifierGroups: {
-        add: "New group",
+        search: "Search group or item",
+        reorder: "Reorder",
+        done: "Done",
         empty: "No groups yet.",
         loadFailed: "Could not load the groups: {{error}}",
         rule: {
             optional: "Optional",
             optionalUpTo: "Optional, up to {{max}}",
-            requiredChoose: "Required, choose {{min}}",
-            requiredAtLeast: "Required, at least {{min}}",
-            requiredRange: "Required, choose {{min}} to {{max}}",
-            perOption: "Each option up to {{n}} times",
+            requiredChoose: "Must pick {{min}}",
+            requiredAtLeast: "Must pick {{min}} or more",
+            requiredRange: "Must pick {{min}} to {{max}}",
+            perOption: "up to {{n}} of each",
         },
         appliesTo: {
             none: "Not attached to anything",
-            list: "Applies to {{names}}",
-            more: "Applies to {{names}} and {{n}} more",
+            oneItem: "1 item",
+            items: "{{n}} items",
+            more: "{{n}} more",
         },
         chip: { keetaOnly: "Keeta only", off: "Off" },
     },
@@ -896,7 +899,8 @@ const MODIFIER_GROUPS_W2_BUILT_KEYS = [
     "modifierGroups.rule.requiredRange",
     "modifierGroups.rule.perOption",
     "modifierGroups.appliesTo.none",
-    "modifierGroups.appliesTo.list",
+    "modifierGroups.appliesTo.oneItem",
+    "modifierGroups.appliesTo.items",
     "modifierGroups.appliesTo.more",
 ];
 
@@ -906,15 +910,13 @@ describe("i18n menuAdmin namespace: the Groups panel strings", () => {
     });
 
     it("interpolates the limits, the names and the error in both languages", () => {
-        expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "en", min: 1, max: 3 })).toBe("Required, choose 1 to 3");
-        expect(i18n.t("modifierGroups.appliesTo.more", { ns: "menuAdmin", lng: "en", names: "Pizzas, Wraps", n: 2 })).toBe(
-            "Applies to Pizzas, Wraps and 2 more"
-        );
+        expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "en", min: 1, max: 3 })).toBe("Must pick 1 to 3");
+        expect(i18n.t("modifierGroups.appliesTo.items", { ns: "menuAdmin", lng: "en", n: 2 })).toBe("2 items");
         expect(i18n.t("modifierGroups.loadFailed", { ns: "menuAdmin", lng: "en", error: "Request failed (HTTP 500)" })).toBe(
             "Could not load the groups: Request failed (HTTP 500)"
         );
         expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "ar", min: 1, max: 3 })).toMatch(/1.*3/);
-        expect(i18n.t("modifierGroups.appliesTo.more", { ns: "menuAdmin", lng: "ar", names: "Pizzas", n: 2 })).toContain("Pizzas");
+        expect(i18n.t("modifierGroups.appliesTo.more", { ns: "menuAdmin", lng: "ar", n: 2 })).toContain("2");
         expect(i18n.t("modifierGroups.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
     });
 
@@ -966,6 +968,9 @@ const MODIFIER_GROUPS_W3B_ENGLISH = {
         sheet: {
             addTitle: "Add group",
             editTitle: "Edit group",
+            rule: "Customer picks",
+            ruleRequired: "Must pick",
+            appliesTo: "Sold with",
             name: "Name",
             nameAr: "Name (Arabic)",
             loadFailed: "Could not load the group: {{error}}",
@@ -986,6 +991,9 @@ const MODIFIER_GROUPS_W3B_ENGLISH = {
 
 const MODIFIER_GROUPS_W3B_WORDING_FILES = [
     "components/modifier-groups/ModifierGroupSheet.tsx",
+    "components/modifier-groups/NameFields.tsx",
+    "components/modifier-groups/NamePencil.tsx",
+    "components/modifier-groups/DiscardSheet.tsx",
     "components/modifier-groups/GroupAppliesToField.tsx",
     "components/modifier-groups/GroupOptionList.tsx",
     "hooks/useModifierGroupForm.ts",
@@ -1038,6 +1046,8 @@ const MODIFIER_GROUPS_W4A_ENGLISH = {
         option: {
             addTitle: "Add option",
             editTitle: "Edit option",
+            bd: "BD",
+            someBranches: "Some branches",
             isNew: "Show a NEW badge",
             isDefault: "Selected by default",
             priceSingle: "Price",
@@ -1080,11 +1090,11 @@ describe("i18n menuAdmin namespace: the Option sheet strings", () => {
 const MODIFIER_GROUPS_W5A_ENGLISH = {
     modifierGroups: {
         itemSheet: {
-            offForItem: "Off for this item",
+            changed: "Changed",
             min: "At least",
             max: "At most",
-            resetAll: "Reset to the general rule",
-            customised: "Customised",
+            resetGroup: "Undo changes",
+            resetAll: "Undo all changes",
             validation: {
                 minAbove: "Enter a whole number, 0 or more.",
                 maxBelowMin: "The most cannot be below the least.",
@@ -1097,6 +1107,8 @@ const MODIFIER_GROUPS_W5A_ENGLISH = {
 const MODIFIER_GROUPS_W5A_WORDING_FILES = [
     "components/modifier-groups/ItemModifiersSheet.tsx",
     "components/modifier-groups/ItemGroupOverrideCard.tsx",
+    "components/modifier-groups/ItemGroupRow.tsx",
+    "components/modifier-groups/ChangedMark.tsx",
     "hooks/useItemModifiers.ts",
 ];
 
@@ -1177,7 +1189,6 @@ const MODIFIER_GROUPS_W5B_ENGLISH = {
             title: "Modifiers by item",
             search: "Search items",
             empty: "No items match.",
-            customised: "Customised",
             groupCount: "Groups: {{n}}",
         },
     },

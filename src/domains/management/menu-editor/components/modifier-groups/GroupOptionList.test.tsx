@@ -1,15 +1,16 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { createModifierOption, previewModifierOptionUpdate, updateModifierOption } from "../../../../../shared/api/modifierGroups";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
 import { MenuAdminApiError } from "../../types";
-import { makeModifierGroupSummary, makeModifierOption, onePrice, perSizePrices } from "../../modifierGroupFixtures.testutil";
+import { makeModifierGroupSummary, makeModifierOption, perSizePrices } from "../../modifierGroupFixtures.testutil";
 import type { ModifierOptionTO } from "../../modifierGroupTypes";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
-import { GroupOptionList, priceSummary } from "./GroupOptionList";
+import type { OptionInlineEdits } from "../../utils/optionInlineEdits";
+import { GroupOptionList } from "./GroupOptionList";
 
 jest.mock("../../../../../shared/api/modifierGroups");
 installPointerEvents();
@@ -38,18 +39,37 @@ interface Props {
     max?: number | null;
     onReorder?: (ids: number[]) => Promise<void>;
     onOptionSaved?: (option: ModifierOptionTO) => void;
+    reordering?: boolean;
+    edits?: OptionInlineEdits;
+    attempted?: boolean;
+    kind?: "CHOICE" | "SYSTEM";
 }
 
-function renderList({ options = [RANCH, BBQ, GARLIC, OLD], removeGroup = false, locked = false, disabled = false, max = null, onReorder, onOptionSaved }: Props = {}) {
+const onPrice = jest.fn<void, [number, string]>();
+const onAvailable = jest.fn<void, [number, boolean]>();
+
+function renderList({ options = [RANCH, BBQ, GARLIC, OLD], removeGroup = false, locked = false, disabled = false, max = null, onReorder, onOptionSaved, reordering = false, edits = {}, attempted = false, kind = "CHOICE" }: Props = {}) {
     const reorder = onReorder ?? jest.fn<Promise<void>, [number[]]>().mockResolvedValue(undefined);
     const saved = onOptionSaved ?? jest.fn<void, [ModifierOptionTO]>();
     const group = {
-        ...makeModifierGroupSummary({ id: 60, max, kind: removeGroup ? "REMOVE" : "CHOICE" }),
+        ...makeModifierGroupSummary({ id: 60, max, kind: removeGroup ? "REMOVE" : kind }),
         locked: { options: locked, rule: false, pricing: true, archive: false },
     };
     render(
         <MenuNoticeContext.Provider value={() => undefined}>
-            <GroupOptionList options={options} group={group} disabled={disabled} onReorder={reorder} onOptionSaved={saved} />
+            <GroupOptionList
+                options={options}
+                group={group}
+                disabled={disabled}
+                edits={edits}
+                attempted={attempted}
+                onPrice={onPrice}
+                onAvailable={onAvailable}
+                reordering={reordering}
+                onReorderDone={() => undefined}
+                onReorder={reorder}
+                onOptionSaved={saved}
+            />
         </MenuNoticeContext.Provider>
     );
     return reorder;
@@ -70,34 +90,106 @@ beforeEach(() => {
     mockBoxes(BOXES);
 });
 
-describe("priceSummary", () => {
-    it("words one price and a price per size", () => {
-        expect(priceSummary(onePrice(0.5))).toBe("0.500");
-        expect(priceSummary(perSizePrices({ S: 0.3, M: 0.4, L: 0.5 }))).toBe("S 0.300 · M 0.400 · L 0.500");
-    });
-});
-
 describe("GroupOptionList", () => {
-    it("lists live options in order, then archived ones, with handles on live rows only", () => {
+    it("lists live options in order, then archived ones, with no handles", () => {
         renderList();
 
         expect(order()).toEqual(["601", "602", "603", "609"]);
-        expect(handle(601)).toBeTruthy();
-        expect(screen.queryByTestId("modifier-group-option-handle-609")).toBeNull();
+        expect(screen.queryByTestId("modifier-group-option-handle-601")).toBeNull();
     });
 
-    it("shows the price, the Arabic name, the Default chip and the Archived chip", () => {
+    it("shows only the live rows with their handles, and no price or switch, while reordering", () => {
+        renderList({ reordering: true });
+
+        expect(order()).toEqual(["601", "602", "603"]);
+        expect(handle(601)).toBeTruthy();
+        expect(screen.queryByTestId("modifier-group-option-price-601")).toBeNull();
+        expect(screen.queryByTestId("modifier-group-option-switch-601")).toBeNull();
+        expect(screen.queryByTestId("modifier-group-add-option")).toBeNull();
+    });
+
+    it("types one price in the row, and reads the range of a price per size", () => {
         renderList();
 
-        expect(screen.getByTestId("modifier-group-option-price-602").textContent).toBe("S 0.300 · M 0.400 · L 0.500");
-        expect(screen.getByText("باربكيو").getAttribute("dir")).toBe("rtl");
+        expect(input("modifier-group-option-price-601").value).toBe("0.500");
+        expect(screen.getByTestId("modifier-group-option-range-602").textContent).toBe("0.300 – 0.500 BD");
+        expect(screen.queryByTestId("modifier-group-option-price-602")).toBeNull();
+
+        fireEvent.change(input("modifier-group-option-price-601"), { target: { value: "0.75" } });
+        expect(onPrice).toHaveBeenCalledWith(601, "0.75");
+    });
+
+    it("shows the edit that waits for Save, and why a price is refused", () => {
+        renderList({ edits: { 601: { price: "0.123", available: false }, 603: { price: "" } } });
+
+        expect(input("modifier-group-option-price-601").value).toBe("0.123");
+        expect(input("modifier-group-option-switch-601").checked).toBe(false);
+        expect(screen.getByTestId("modifier-group-option-price-error-601").textContent).toBe("Use at most 2 decimals.");
+        // An emptied price waits for Save.
+        expect(screen.queryByTestId("modifier-group-option-price-error-603")).toBeNull();
+    });
+
+    it("shows an emptied price as refused once Save was pressed", () => {
+        renderList({ edits: { 603: { price: "" } }, attempted: true });
+
+        expect(screen.getByTestId("modifier-group-option-price-error-603").textContent).toBe("Required.");
+    });
+
+    it("switches an option whose branches agree", () => {
+        renderList();
+
+        expect(input("modifier-group-option-switch-601").checked).toBe(true);
+        fireEvent.click(input("modifier-group-option-switch-601"));
+
+        expect(onAvailable).toHaveBeenCalledWith(601, false);
+    });
+
+    it("offers no switch where the branches differ: Some branches opens the option", () => {
+        const branches = [
+            { branchId: "branch-a", branchName: "Al Hidd", available: true },
+            { branchId: "branch-b", branchName: "Riffa", available: false },
+        ];
+        renderList({ options: [{ ...RANCH, branches }] });
+
+        expect(screen.queryByTestId("modifier-group-option-switch-601")).toBeNull();
+        const mark = screen.getByTestId("modifier-group-option-branches-601");
+        expect(mark.textContent).toBe("Some branches");
+        fireEvent.click(mark);
+
+        expect(input("menu-modifier-option-branch-branch-a").checked).toBe(true);
+        expect(input("menu-modifier-option-branch-branch-b").checked).toBe(false);
+    });
+
+    it("offers neither a price field nor a switch on an archived option or a built-in one", () => {
+        renderList();
+        expect(screen.queryByTestId("modifier-group-option-price-609")).toBeNull();
+        expect(screen.queryByTestId("modifier-group-option-switch-609")).toBeNull();
+        cleanup();
+
+        renderList({ kind: "SYSTEM", locked: true });
+        expect(screen.queryByTestId("modifier-group-option-price-601")).toBeNull();
+        expect(screen.queryByTestId("modifier-group-option-switch-601")).toBeNull();
+    });
+
+    it("opens the option sheet with the edits that wait for Save", () => {
+        renderList({ edits: { 601: { price: "0.75", available: false } } });
+
+        fireEvent.click(screen.getByTestId("modifier-group-option-open-601"));
+
+        expect(input("menu-modifier-option-price-single").value).toBe("0.75");
+        expect(input("menu-modifier-option-branches-all").checked).toBe(false);
+    });
+
+    it("shows the Default chip and the Archived chip", () => {
+        renderList();
+
         expect(screen.getByTestId("modifier-group-option-default-601").textContent).toBe("Default");
         expect(screen.queryByTestId("modifier-group-option-default-602")).toBeNull();
         expect(screen.getByTestId("modifier-group-option-archived-609").textContent).toBe("Archived");
     });
 
     it("sends exactly the live ids after a drag", async () => {
-        const reorder = renderList();
+        const reorder = renderList({ reordering: true });
 
         dragBy(handle(601), 25, 25 + PITCH);
 
@@ -106,12 +198,12 @@ describe("GroupOptionList", () => {
     });
 
     it("shows the refusal and puts the order back when the reorder is refused", async () => {
-        renderList({ onReorder: () => Promise.reject(new MenuAdminApiError(409, "STALE_LIST", "The list changed")) });
+        renderList({ reordering: true, onReorder: () => Promise.reject(new MenuAdminApiError(409, "STALE_LIST", "The list changed")) });
 
         dragBy(handle(601), 25, 25 + PITCH);
 
         expect((await screen.findByTestId("modifier-group-options-error")).textContent).toBe("The list changed");
-        await waitFor(() => expect(order()).toEqual(["601", "602", "603", "609"]));
+        await waitFor(() => expect(order()).toEqual(["601", "602", "603"]));
     });
 
     it("replaces the list with an explanation on a REMOVE group", async () => {
@@ -153,14 +245,15 @@ describe("GroupOptionList: the option sheet", () => {
         fireEvent.click(screen.getByTestId("modifier-group-option-open-602"));
 
         expect(screen.getByTestId("menu-modifier-option-sheet")).toBeTruthy();
-        expect(screen.getByText("Edit option")).toBeTruthy();
-        expect(input("menu-modifier-option-name").value).toBe("BBQ");
+        expect(within(screen.getByTestId("menu-modifier-option-sheet")).getByText("BBQ")).toBeTruthy();
+        expect(input("menu-modifier-option-price-M").value).toBe("0.4");
     });
 
     it("opens an archived option's row too, read-only", () => {
         renderList();
 
         fireEvent.click(screen.getByTestId("modifier-group-option-open-609"));
+        fireEvent.click(screen.getByTestId("menu-modifier-option-edit-name"));
 
         expect(input("menu-modifier-option-name").disabled).toBe(true);
         expect(screen.getByTestId("menu-modifier-option-restore")).toBeTruthy();
@@ -176,7 +269,7 @@ describe("GroupOptionList: the option sheet", () => {
     });
 
     it("hides Add option under locked.options, but a row still opens for its names", () => {
-        renderList({ locked: true });
+        renderList({ locked: true, kind: "SYSTEM" });
 
         expect(screen.queryByTestId("modifier-group-add-option")).toBeNull();
         fireEvent.click(screen.getByTestId("modifier-group-option-open-601"));
