@@ -1138,8 +1138,8 @@ export async function fetchDoughUsage(
 }
 
 /**
- * The Performance dashboard (Statistics -> Performance): headline metrics for the period and the
- * compare period, chain total and per branch. The compare dates are the ones the "Compare to"
+ * Per-channel sales for the period and the compare period. The Dashboard reads Delivery and Jahez
+ * from here, because get_statistics carries only Pick Up, Talabat and Keeta. The compare dates are the ones the "Compare to"
  * control resolves to, the same pair get_statistics is sent.
  */
 export async function fetchDashboardStats(

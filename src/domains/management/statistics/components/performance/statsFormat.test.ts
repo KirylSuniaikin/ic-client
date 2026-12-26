@@ -84,6 +84,9 @@ describe("formatStatRange", () => {
 });
 
 
+const NONE = {revenue: 0, orders: 0};
+const NO_CHANNELS = {pickUp: NONE, delivery: NONE, talabat: NONE, keeta: NONE};
+
 describe("rangeAverageOrderValue", () => {
     it("divides the three platforms' revenue by their combined order count", () => {
         const stats = rangeStats({
@@ -92,7 +95,7 @@ describe("rangeAverageOrderValue", () => {
             totalKeetaRevenue: 10, totalKeetaOrders: 1,
         });
 
-        const result = rangeAverageOrderValue(stats);
+        const result = rangeAverageOrderValue(stats, NO_CHANNELS);
 
         expect(result).toBe(18.75);
     });
@@ -100,7 +103,7 @@ describe("rangeAverageOrderValue", () => {
     it("returns null instead of dividing by zero when the range has no orders", () => {
         const stats = rangeStats({totalPickUpRevenue: 12});
 
-        const result = rangeAverageOrderValue(stats);
+        const result = rangeAverageOrderValue(stats, NO_CHANNELS);
 
         expect(result).toBeNull();
     });

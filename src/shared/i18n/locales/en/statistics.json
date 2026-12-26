@@ -1,7 +1,8 @@
 {
   "aov": {
     "title": "Average Order Value",
-    "label": "Pick Up + Talabat + Keeta"
+    "label": "Pick Up + Delivery + Talabat + Keeta",
+    "labelWithJahez": "Pick Up + Delivery + Talabat + Keeta + Jahez"
   },
   "items": {
     "title": "Items Sold",
