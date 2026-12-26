@@ -31,9 +31,6 @@ import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
 import {PerformanceTab} from "./tabs/PerformanceTab";
 import {DeliveryTab} from "./tabs/DeliveryTab";
 import {useStatistics} from "../hooks/useStatistics";
-import {useDashboard} from "../hooks/useDashboard";
-import {buildDashboardQuery} from "../utils/dashboardMath";
-import type {DashboardQuery} from "../types";
 import {DateRangePickerPopover} from "./performance/DateRangePickerPopover";
 import {formatStatDate, formatStatRange} from "./performance/statsFormat";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
@@ -90,6 +87,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         loading,
         globalStats,
         rangeStats,
+        retentionStats,
         sellStats,
         doughUsage,
         deliveryAvailability,
@@ -102,15 +100,10 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         setDateRange,
         compareSelection,
         setCompareSelection,
+        selectedDate,
+        setSelectedDate,
         refresh,
     } = useStatistics(multiScope.selected.map(b => b.id), canSeePerformance);
-
-    // The dates the dashboard was last asked for. Set on Refresh only, like the rest of this
-    // screen: the picker's own range moves on every click and must not refetch on each one.
-    const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(
-        () => buildDashboardQuery(dateRange[0], compareSelection));
-    const dashboard = useDashboard(multiScope.selected.map(b => b.id), dashboardQuery, canSeePerformance);
-    const reloadDashboard = dashboard.reload;
 
     // Business Stats is the consolidated company P&L, owner withdrawals included, and it has no
     // branch dimension to scope it by -- so there is no version of it a branch manager could see
@@ -320,9 +313,6 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                                     applyLabel="🔁 Refresh"
                                     onApply={() => {
                                         refresh();
-                                        setDashboardQuery(buildDashboardQuery(dateRange[0], compareSelection));
-                                        // Also reloads when the dates are unchanged: Refresh means "fetch again".
-                                        reloadDashboard();
                                         setDateRangeAnchorEl(null);
                                     }}
                                 />
@@ -370,10 +360,15 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                 }}>
                     {mode === "Performance" && (
                         <PerformanceTab
-                            dashboard={dashboard}
-                            selectedBranchCount={multiScope.selected.length}
                             rangeStats={rangeStats}
+                            globalStats={globalStats}
+                            retentionStats={retentionStats}
                             sellStats={sellStats}
+                            deliveryAvailability={deliveryAvailability}
+                            deliveryAvailabilityScope={availabilityScope}
+                            selectedDate={selectedDate}
+                            onSelectedDateChange={setSelectedDate}
+                            onRefresh={refresh}
                         />
                     )}
 

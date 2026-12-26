@@ -2,42 +2,28 @@ import React from "react";
 import {Box, Typography} from "@mui/material";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
-import {describeChange, type ChangeTone, type ChangeUnit} from "../../utils/dashboardMath";
 
 type Props = {
     current: number;
     previous: number;
-    /** How the change is expressed; defaults to a relative percentage. */
-    unit?: ChangeUnit;
-    /** False where a rise is bad news (prep time, no-courier share), so it is coloured red. */
-    higherIsBetter?: boolean;
 };
 
-const TONE_COLOR: Record<ChangeTone, string> = {
-    good: "success.main",
-    bad: "error.main",
-    neutral: "text.disabled",
-};
+// ▲/▼ delta vs the previous comparable period. Green up / red down; "new" when there
+// was no baseline (previous === 0). Renders nothing when both periods are empty.
+export function TrendChip({current, previous}: Props): JSX.Element | null {
+    if (previous === 0 && current === 0) return null;
 
-// ▲/▼ delta vs the previous comparable period. Green when better, red when worse; "new" when a
-// percentage has no baseline (previous === 0). Renders nothing when both periods are empty.
-export function TrendChip({current, previous, unit = "percent", higherIsBetter = true}: Props): JSX.Element | null {
-    const change = describeChange(current, previous, unit, higherIsBetter);
-    if (change === null) return null;
-
-    const down = change.direction === "down";
-    const word = change.direction === "flat" ? "no change" : change.direction;
+    const noBaseline = previous === 0;
+    const deltaPct = noBaseline ? 0 : ((current - previous) / Math.abs(previous)) * 100;
+    const up = current >= previous;
+    const color = current === previous ? "text.disabled" : up ? "success.main" : "error.main";
+    const label = noBaseline ? "new" : `${Math.abs(Math.round(deltaPct))}%`;
 
     return (
-        <Box
-            component="span"
-            aria-label={`${word} ${change.label}`}
-            data-tone={change.tone}
-            sx={{display: "inline-flex", alignItems: "center", color: TONE_COLOR[change.tone], lineHeight: 1}}
-        >
-            {down ? <ArrowDropDownIcon sx={{fontSize: 18}}/> : <ArrowDropUpIcon sx={{fontSize: 18}}/>}
+        <Box component="span" sx={{display: "inline-flex", alignItems: "center", color, lineHeight: 1}}>
+            {up ? <ArrowDropUpIcon sx={{fontSize: 18}}/> : <ArrowDropDownIcon sx={{fontSize: 18}}/>}
             <Typography component="span" variant="caption" sx={{fontWeight: 700, color: "inherit"}}>
-                {change.label}
+                {label}
             </Typography>
         </Box>
     );
