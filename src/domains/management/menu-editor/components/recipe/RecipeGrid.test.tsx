@@ -415,7 +415,7 @@ describe("RecipeGrid: the switches of a category whose customers see the ingredi
     it("says no hint about missing switches, since none are missing", async () => {
         await renderGrid();
 
-        expect(screen.queryByTestId("menu-recipe-flags-hint")).toBeNull();
+        expect(screen.queryByTestId("menu-recipe-info")).toBeNull();
     });
 });
 
@@ -430,8 +430,9 @@ describe("RecipeGrid: the categories whose customers never see removal options",
         expect(header.queryByText("Customer may remove")).toBeNull();
         expect(header.queryByText("Shown")).toBeNull();
         expect(screen.getByTestId("menu-recipe-header").textContent).toBe("IngredientOne size");
-        expect(screen.getAllByTestId("menu-recipe-flags-hint")).toHaveLength(1);
-        expect(screen.getByTestId("menu-recipe-flags-hint").textContent).toBe(
+        expect(screen.getAllByTestId("menu-recipe-info")).toHaveLength(1);
+        fireEvent.mouseOver(within(screen.getByTestId("menu-recipe-info")).getByRole("img", { name: "About Recipe" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
             "Customers add these in one tap and never see removal options, so there are no switches here."
         );
     });
@@ -440,7 +441,7 @@ describe("RecipeGrid: the categories whose customers never see removal options",
         await renderGrid({ category, sizeKeys: ["single"], initial: SIDES });
 
         expect(screen.queryAllByRole("switch")).toHaveLength(0);
-        expect(screen.getByTestId("menu-recipe-flags-hint")).toBeTruthy();
+        expect(screen.getByTestId("menu-recipe-info")).toBeTruthy();
     });
 
     it("still has the amount cells and the remove button", async () => {
@@ -454,14 +455,15 @@ describe("RecipeGrid: the categories whose customers never see removal options",
         await renderGrid({ category, sizeKeys: ["single"], initial: SIDES });
 
         expect(screen.getAllByRole("switch")).toHaveLength(2);
-        expect(screen.queryByTestId("menu-recipe-flags-hint")).toBeNull();
+        expect(screen.queryByTestId("menu-recipe-info")).toBeNull();
     });
 
     it("explains a custom category without removal in its own words, not the one-tap wording", async () => {
         await renderGrid({ category: "Bowls", sizeKeys: ["single"], initial: SIDES });
 
         expect(screen.queryAllByRole("switch")).toHaveLength(0);
-        expect(screen.getByTestId("menu-recipe-flags-hint").textContent).toBe(
+        fireEvent.mouseOver(within(screen.getByTestId("menu-recipe-info")).getByRole("img", { name: "About Recipe" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
             "Customers cannot remove ingredients from items in this category, so there are no switches here."
         );
     });

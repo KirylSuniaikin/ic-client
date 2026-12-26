@@ -5,6 +5,7 @@ import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import type { ItemModifiersTO, ResolvedGroupTO, ResolvedOptionTO } from "../../modifierGroupTypes";
 import { findOptionOverride, seedOptionPrices, updateGroupOverride, updateOptionOverride } from "../../utils/itemOverrideDraft";
 import type { GroupOverrideDraft, ItemGroupErrors, ItemModifiersDraft, OptionOverrideDraft } from "../../utils/itemOverrideDraft";
@@ -248,13 +249,11 @@ export function ItemGroupOverrideCard({
                 <Box sx={{ mt: 1, pl: 0.5, pr: 0.5, display: "grid", gap: 1.25, minWidth: 0 }}>
                     {!plain && (
                         <Box>
-                            <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 1.5 }}>
+                            <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) auto", gap: 1.5, alignItems: "center" }}>
                                 {limitField("min")}
                                 {limitField("max")}
+                                <InfoHint text={t("modifierGroups.itemSheet.inheritHint")} label={group.name} />
                             </Box>
-                            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.5 }}>
-                                {t("modifierGroups.itemSheet.inheritHint")}
-                            </Typography>
                         </Box>
                     )}
                     {group.options.length > 0 && <Box sx={{ display: "grid", gap: 0.75, minWidth: 0 }}>{group.options.map(optionRow)}</Box>}

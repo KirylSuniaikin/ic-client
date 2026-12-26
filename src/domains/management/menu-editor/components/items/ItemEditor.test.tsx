@@ -547,11 +547,12 @@ describe("ItemEditor: the basics of a new item", () => {
         ]);
     });
 
-    it("hides the removal switches of a custom category without removal, and says why in its own words", () => {
+    it("hides the removal switches of a custom category without removal, and says why in its own words", async () => {
         renderEditor({ initialCategory: "Bowls" });
 
         expect(screen.getByTestId("menu-item-price-single")).toBeTruthy();
-        expect(textOf("menu-recipe-flags-hint")).toBe(
+        fireEvent.mouseOver(within(screen.getByTestId("menu-recipe-info")).getByRole("img", { name: "About Recipe" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
             "Customers cannot remove ingredients from items in this category, so there are no switches here."
         );
     });
@@ -1157,10 +1158,11 @@ describe("ItemEditor: the photo", () => {
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
     });
 
-    it("shows the new hint under the photo", async () => {
+    it("shows the new hint beside the photo", async () => {
         renderEditor();
 
-        expect(textOf("menu-item-photo-hint")).toBe(
+        fireEvent.mouseOver(within(screen.getByTestId("menu-item-photo-hint")).getByRole("img", { name: "About Photo" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
             "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
         );
     });
@@ -1967,7 +1969,7 @@ describe("ItemEditor: the categories whose customers see no removal options", ()
         await renderLoaded(30);
 
         expect(recipeSwitches()).toHaveLength(0);
-        expect(screen.getAllByTestId("menu-recipe-flags-hint")).toHaveLength(1);
+        expect(screen.getAllByTestId("menu-recipe-info")).toHaveLength(1);
         expect(field("menu-recipe-amount-7-single").value).toBe("120");
         expect(screen.getByTestId("menu-recipe-remove-7")).toBeTruthy();
     });
@@ -2000,7 +2002,7 @@ describe("ItemEditor: the categories whose customers see no removal options", ()
     it("shows the switches again for a category that has them", async () => {
         await renderLoaded(10);
 
-        expect(screen.queryByTestId("menu-recipe-flags-hint")).toBeNull();
+        expect(screen.queryByTestId("menu-recipe-info")).toBeNull();
     });
 });
 

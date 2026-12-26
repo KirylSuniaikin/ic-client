@@ -114,10 +114,11 @@ describe("GroupOptionList", () => {
         await waitFor(() => expect(order()).toEqual(["601", "602", "603", "609"]));
     });
 
-    it("replaces the list with a note on a REMOVE group", () => {
+    it("replaces the list with an explanation on a REMOVE group", async () => {
         renderList({ options: [], removeGroup: true, locked: true });
 
-        expect(screen.getByTestId("modifier-group-options-remove-note").textContent).toContain("ingredients");
+        fireEvent.mouseOver(within(screen.getByTestId("modifier-group-options-remove-note")).getByRole("img", { name: "About Options" }));
+        expect((await screen.findByRole("tooltip")).textContent).toContain("ingredients");
         expect(screen.queryByTestId("modifier-group-options-empty")).toBeNull();
         expect(screen.queryByTestId("modifier-group-add-option")).toBeNull();
     });

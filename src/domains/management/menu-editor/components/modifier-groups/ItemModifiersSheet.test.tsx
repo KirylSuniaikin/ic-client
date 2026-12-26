@@ -164,7 +164,8 @@ describe("ItemModifiersSheet: loading", () => {
 
         expect(screen.getByTestId("item-modifiers-size-S")).toBeTruthy();
         expect(screen.getByTestId("item-modifiers-size-L")).toBeTruthy();
-        expect(screen.getByText(/at every size/)).toBeTruthy();
+        fireEvent.mouseOver(screen.getByRole("img", { name: "About Size shown" }));
+        expect((await screen.findByRole("tooltip")).textContent).toContain("at every size");
     });
 
     it("shows the groups of the size picked in the selector", async () => {

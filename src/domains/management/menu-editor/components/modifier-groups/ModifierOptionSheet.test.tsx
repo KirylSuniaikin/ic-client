@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import {
@@ -402,7 +402,8 @@ describe("ModifierOptionSheet: a SYSTEM option", () => {
         mockUpdate.mockResolvedValue({ ...THIN, name: "Thin crust" });
         const { onClose } = renderSheet({ option: THIN, context: DOUGH_CONTEXT, groupId: DOUGH.id });
 
-        expect(textOf("menu-modifier-option-readonly-note")).toBe("This is a built-in group: only its name, on/off, channels and where it applies can change.");
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifier-option-readonly-note")).getByRole("img", { name: "About Built-in" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe("This is a built-in group: only its name, on/off, channels and where it applies can change.");
         expect(input("menu-modifier-option-name").disabled).toBe(false);
         expect(input("menu-modifier-option-name-ar").disabled).toBe(false);
         expect(input("menu-modifier-option-price-single").disabled).toBe(true);
@@ -544,10 +545,11 @@ describe("ModifierOptionSheet: the recipe", () => {
 });
 
 describe("ModifierOptionSheet: the branch switches", () => {
-    it("shows only the hint on a new option", () => {
+    it("shows only the hint on a new option", async () => {
         renderSheet();
 
-        expect(screen.getByTestId("menu-modifier-option-branches-hint").textContent).toBe("A new option starts on at every branch.");
+        fireEvent.mouseOver(within(screen.getByTestId("menu-modifier-option-branches-hint")).getByRole("img", { name: "About Available at" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe("A new option starts on at every branch.");
         expect(screen.queryByTestId("menu-modifier-option-branches")).toBeNull();
     });
 

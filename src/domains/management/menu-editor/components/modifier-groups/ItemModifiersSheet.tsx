@@ -11,6 +11,7 @@ import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TE
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import { useMenuNotice } from "../../context/MenuNoticeContext";
 import { useDryRunConfirm } from "../../hooks/useDryRunConfirm";
 import { useItemModifiers } from "../../hooks/useItemModifiers";
@@ -310,17 +311,15 @@ function ItemForm({ data, item, onSaved, onDone }: FormProps): React.JSX.Element
                 </Alert>
             )}
 
-            <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }}>
-                {t("modifierGroups.itemSheet.sizesNote")}
-            </Typography>
             {data.sizes.length > 1 && (
-                <Box sx={{ mb: 1.5 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
                     <AdminSegmentedControl<SizeKey>
                         options={sizeOptions}
                         value={shownSize === undefined ? null : sizeKey(shownSize.size)}
                         onChange={setSizeValue}
                         ariaLabel={t("modifierGroups.itemSheet.sizesLabel")}
                     />
+                    <InfoHint text={t("modifierGroups.itemSheet.sizesNote")} label={t("modifierGroups.itemSheet.sizesLabel")} />
                 </Box>
             )}
 

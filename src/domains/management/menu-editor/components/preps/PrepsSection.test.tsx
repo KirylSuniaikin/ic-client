@@ -187,6 +187,28 @@ describe("PrepSheet create", () => {
         expect(screen.getByTestId("menu-prep-unit-fixed")).toBeTruthy();
     });
 
+    it("labels the units g, pcs and ml", async () => {
+        await openCreate();
+
+        expect(["GRAMS", "PIECES", "ML"].map(unit => screen.getByTestId(`menu-prep-unit-option-${unit}`).textContent)).toEqual(["g", "pcs", "ml"]);
+    });
+
+    it("keeps the explanations of a stored product behind icons, not under the fields", async () => {
+        mockCreate.mockResolvedValue({ ...STORED, id: 9, warnings: [] });
+        await openCreate();
+        fireEvent.change(input("menu-prep-name"), { target: { value: "Marinara" } });
+        fireEvent.change(input("menu-prep-yield"), { target: { value: "100" } });
+        await pickLine("Tomatoes");
+        commit("menu-prep-amount-p41", "10");
+        fireEvent.click(screen.getByTestId("menu-prep-save"));
+        const unitInfo = await screen.findByTestId("menu-prep-unit-fixed");
+
+        const text = screen.getByTestId("menu-prep-form").textContent;
+        for (const hint of ["cannot be changed", "How much one batch", "Customers may see", "from the last save"]) expect(text).not.toContain(hint);
+        fireEvent.mouseOver(within(unitInfo).getByRole("img", { name: "About Unit" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe("The unit cannot be changed after creation.");
+    });
+
     it("updates rather than creates on a second save", async () => {
         mockCreate.mockResolvedValue({ ...STORED, id: 9, warnings: [] });
         mockUpdate.mockResolvedValue({ ...STORED, id: 9, warnings: [] });
