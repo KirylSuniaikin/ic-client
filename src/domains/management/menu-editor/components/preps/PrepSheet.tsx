@@ -18,11 +18,12 @@ import {
 } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
+import InfoHint from "../../../statistics/components/business/InfoHint";
 import { useIngredientStore } from "../../context/IngredientStoreContext";
 import { useInventoryProducts } from "../../hooks/useInventoryProducts";
 import { usePrepForm } from "../../hooks/usePrepForm";
 import type { IngredientTO, IngredientUnit, PrepTO } from "../../types";
-import { costWarningLabelKey, unitLabelKey, unitNameKey } from "../../utils/menuLabels";
+import { costWarningLabelKey, unitLabelKey } from "../../utils/menuLabels";
 import { NAME_MAX_LENGTH, RECIPE_AMOUNT_DECIMALS } from "../../utils/menuRules";
 import type { LineError, PrepLineDraft } from "../../utils/prepDraft";
 import { SMALL_STANDARD_INPUT_CENTRED_SX } from "../menuFieldSx";
@@ -341,18 +342,26 @@ function PrepForm({ prepId, onSaved, onClose, closeGuard }: PrepFormProps): Reac
                 value={draft.name}
                 onChange={event => form.setName(event.target.value)}
                 error={nameText !== null}
-                helperText={nameText ?? (form.stored ? t("prep.renameWarning") : undefined)}
+                helperText={nameText ?? undefined}
                 fullWidth
                 InputLabelProps={{ shrink: true }}
+                InputProps={form.stored ? { endAdornment: <InfoHint text={t("prep.renameWarning")} label={t("prep.name")} /> } : undefined}
                 sx={{ mb: 2, ...ROUNDED_FIELD_SX }}
                 inputProps={{ "data-testid": "menu-prep-name" }}
             />
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 2 }}>
                 <Box>
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
-                        {t("prep.unit")}
-                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 0.5 }}>
+                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
+                            {t("prep.unit")}
+                        </Typography>
+                        {form.stored && (
+                            <Box sx={{ display: "flex" }} data-testid="menu-prep-unit-fixed">
+                                <InfoHint text={t("prep.unitFixed")} label={t("prep.unit")} />
+                            </Box>
+                        )}
+                    </Box>
                     <AdminSegmentedControl
                         ariaLabel={t("prep.unit")}
                         value={draft.unit}
@@ -360,23 +369,19 @@ function PrepForm({ prepId, onSaved, onClose, closeGuard }: PrepFormProps): Reac
                         disabled={form.stored}
                         options={MEASURE_UNITS.map(unit => ({
                             value: unit,
-                            label: t(unitNameKey(unit)),
+                            label: t(unitLabelKey(unit) ?? "units.GRAMS"),
                             testId: `menu-prep-unit-option-${unit}`,
                         }))}
                     />
-                    {form.stored && (
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.5 }} data-testid="menu-prep-unit-fixed">
-                            {t("prep.unitFixed")}
-                        </Typography>
-                    )}
                 </Box>
                 <TextField
                     label={t("prep.batchYield", { unit: unitName })}
                     value={draft.batchYield}
                     onChange={event => form.setBatchYield(event.target.value)}
                     error={yieldText !== null}
-                    helperText={yieldText ?? t("prep.batchYieldHint")}
+                    helperText={yieldText ?? undefined}
                     InputLabelProps={{ shrink: true }}
+                    InputProps={{ endAdornment: <InfoHint text={t("prep.batchYieldHint")} label={t("prep.batchYield", { unit: unitName })} /> }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ inputMode: "decimal", "data-testid": "menu-prep-yield" }}
                 />
@@ -466,12 +471,12 @@ function PrepForm({ prepId, onSaved, onClose, closeGuard }: PrepFormProps): Reac
                     data-testid="menu-prep-costs"
                     sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5, mb: 2, display: "grid", gap: 0.5 }}
                 >
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid="menu-prep-batch-cost">
-                        {t("prep.batchCost")}: {t("cost.unitCostNoUnit", { cost: formatBd(batchCost) })}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
-                        {t("prep.costNote")}
-                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                        <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid="menu-prep-batch-cost">
+                            {t("prep.batchCost")}: {t("cost.unitCostNoUnit", { cost: formatBd(batchCost) })}
+                        </Typography>
+                        <InfoHint text={t("prep.costNote")} label={t("prep.batchCost")} />
+                    </Box>
                     {form.warnings.length > 0 && (
                         <Alert severity="warning" sx={{ mt: 1 }} data-testid="menu-prep-warnings">
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
