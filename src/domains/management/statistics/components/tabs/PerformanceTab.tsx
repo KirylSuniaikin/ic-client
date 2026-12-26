@@ -7,7 +7,7 @@ import {GlobalStatsCard} from "../performance/GlobalStatsCard";
 import {DeliveryAvailabilityCard} from "../performance/DeliveryAvailabilityCard";
 import {countPercentage} from "../performance/statsFormat";
 import type {AvailabilityScope} from "../performance/DeliveryAvailabilityCard";
-import type {DeliveryAvailabilityStats, SellsByHourStat, StatsResponse} from "../../types";
+import type {ChannelTotals, DeliveryAvailabilityStats, SellsByHourStat, StatsResponse} from "../../types";
 
 // Decodes the raw customer counts into the labeled column shape the card renders. A third
 // "Unknown / No phone" column is appended only when there are any such orders, so ordinary days
@@ -48,6 +48,7 @@ type Props = {
     rangeStats: StatsResponse | null;
     globalStats: StatsResponse | null;
     retentionStats: StatsResponse | null;
+    channelTotals: ChannelTotals | null;
     sellStats: SellsByHourStat[];
     deliveryAvailability: DeliveryAvailabilityStats | null;
     /** Passed straight through: the card pins the branches and dates its figures were fetched for. */
@@ -61,6 +62,7 @@ export function PerformanceTab({
                                    rangeStats,
                                    globalStats,
                                    retentionStats,
+                                   channelTotals,
                                    sellStats,
                                    deliveryAvailability,
                                    deliveryAvailabilityScope,
@@ -78,6 +80,7 @@ export function PerformanceTab({
 
             <DateRangeStatsCard
                 stats={rangeStats}
+                channelTotals={channelTotals}
                 sellStats={sellStats}
             />
 

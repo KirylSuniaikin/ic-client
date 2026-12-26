@@ -2,7 +2,7 @@ import {describe, it, expect, jest} from "@jest/globals";
 import React from "react";
 import {render, screen} from "@testing-library/react";
 import {DateRangeStatsCard} from "./DateRangeStatsCard";
-import type {StatsResponse} from "../../types";
+import type {ChannelTotals, DashboardChannel, DashboardChannels, StatsResponse} from "../../types";
 // The AOV tile and the items heading resolve their copy through useTranslation("statistics").
 import "../../../../../shared/i18n";
 
@@ -40,6 +40,72 @@ const baseStats: StatsResponse = {
     averagePrepTimeSeconds: 300,
 };
 
+const NONE: DashboardChannel = {revenue: 0, orders: 0};
+
+function channels(overrides: Partial<DashboardChannels> = {}): DashboardChannels {
+    return {pickUp: NONE, delivery: NONE, talabat: NONE, keeta: NONE, jahez: NONE, ...overrides};
+}
+
+const NO_EXTRA_CHANNELS: ChannelTotals = {current: channels(), previous: channels()};
+
+function cardText(title: string): string {
+    return screen.getByText(title).closest(".MuiCard-root")?.textContent ?? "";
+}
+
+describe("DateRangeStatsCard Delivery and Jahez", () => {
+    function renderCard(channelTotals: ChannelTotals | null, stats: StatsResponse = baseStats): void {
+        render(<DateRangeStatsCard stats={stats} channelTotals={channelTotals} sellStats={[]}/>);
+    }
+
+    it("shows own Delivery revenue, orders and trend, and counts it in the average", () => {
+        renderCard({
+            current: channels({delivery: {revenue: 50.004, orders: 2}}),
+            previous: channels({delivery: {revenue: 25, orders: 1}}),
+        });
+
+        expect(cardText("Delivery")).toBe("DeliveryRevenue50BD100%Orders2");
+        // (150 + 50.004) BD over (8 + 2) orders.
+        expect(cardText("Average Order Value")).toContain("20.00");
+        expect(cardText("Average Order Value")).toContain("Pick Up + Delivery + Talabat + Keeta");
+    });
+
+    it("leaves Jahez out when neither period had Jahez orders", () => {
+        renderCard(NO_EXTRA_CHANNELS);
+
+        expect(screen.queryByText("Jahez")).toBeNull();
+    });
+
+    it("shows Jahez and counts it in the average when it had orders", () => {
+        renderCard({current: channels({jahez: {revenue: 30, orders: 2}}), previous: channels()});
+
+        expect(cardText("Jahez")).toContain("30");
+        expect(cardText("Average Order Value")).toContain("18.00");
+        expect(cardText("Average Order Value")).toContain("+ Jahez");
+    });
+
+    it("shows Jahez when only the compared period had orders", () => {
+        renderCard({current: channels(), previous: channels({jahez: {revenue: 30, orders: 2}})});
+
+        expect(cardText("Jahez")).toContain("100%");
+    });
+
+    it("shows dashes, never zeros, when the channel totals did not load", () => {
+        renderCard(null);
+
+        expect(cardText("Delivery")).toBe("DeliveryRevenue—Orders—");
+        expect(cardText("Average Order Value")).toContain("—");
+        expect(cardText("Pick Up")).toContain("100");
+    });
+
+    it("does not call a range with only Delivery orders empty", () => {
+        renderCard({current: channels({delivery: {revenue: 9, orders: 1}}), previous: channels()},
+            {...baseStats, totalPickUpOrderCount: 0, totalTalabatOrders: 0, totalKeetaOrders: 0});
+
+        expect(screen.queryByText("No orders in this range")).toBeNull();
+        expect(cardText("Delivery")).toContain("9");
+    });
+});
+
 describe("DateRangeStatsCard", () => {
     it("renders a single date in the trend caption when the previous period is one day", () => {
         const stats: StatsResponse = {
@@ -61,6 +127,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={stats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );
@@ -88,6 +155,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={stats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );
@@ -99,6 +167,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={baseStats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );
@@ -128,6 +197,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={stats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );
@@ -158,6 +228,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={stats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );
@@ -170,6 +241,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={baseStats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );
@@ -182,6 +254,7 @@ describe("DateRangeStatsCard", () => {
         render(
             <DateRangeStatsCard
                 stats={baseStats}
+                channelTotals={NO_EXTRA_CHANNELS}
                 sellStats={[]}
             />
         );

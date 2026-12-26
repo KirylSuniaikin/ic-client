@@ -8,6 +8,7 @@ jest.mock("../../../../shared/api/management");
 
 import {fetchStatistics} from "../../../../shared/api/public";
 import {
+    fetchDashboardStats,
     fetchDeliveryAvailabilityStats,
     fetchDeliveryEstimateAccuracy,
     fetchDeliveryHourlyStats,
@@ -16,6 +17,7 @@ import {
 } from "../../../../shared/api/management";
 import {useStatistics} from "./useStatistics";
 import type {
+    DashboardMetrics,
     DeliveryAvailabilityStats,
     DeliveryEstimateAccuracy,
     DeliverySkipReasonStats,
@@ -28,6 +30,7 @@ const mockFetchDeliveryAvailability = jest.mocked(fetchDeliveryAvailabilityStats
 const mockFetchDeliveryHourly = jest.mocked(fetchDeliveryHourlyStats);
 const mockFetchEstimateAccuracy = jest.mocked(fetchDeliveryEstimateAccuracy);
 const mockFetchSkipReasons = jest.mocked(fetchDeliverySkipReasonStats);
+const mockFetchDashboard = jest.mocked(fetchDashboardStats);
 const mockFetchDoughUsage = jest.mocked(fetchDoughUsage);
 
 const doughRows: DoughUsageTO[] = [
@@ -77,6 +80,15 @@ const emptyStats = {
     totalKeetaRevenue: 0,
     averagePrepTimeSeconds: null,
 } as unknown as StatsResponse;
+
+function metricsWithDelivery(revenue: number, orders: number): DashboardMetrics {
+    const none = {revenue: 0, orders: 0};
+    return {
+        revenue, orders, averageOrderValue: null, newCustomers: 0, returningCustomers: 0,
+        returningOrderShare: null, ordersPerCustomer: null, cameBackWithin30DaysShare: null, averagePrepSeconds: null,
+        channels: {pickUp: none, delivery: {revenue, orders}, talabat: none, keeta: none, jahez: none},
+    };
+}
 
 describe("useStatistics", () => {
     const originalTz = process.env.TZ;
@@ -583,6 +595,48 @@ describe("useStatistics", () => {
 
             expect(result.current.doughUsage).toEqual(doughRows);
             expect(result.current.globalStats).toBeNull();
+        });
+    });
+
+    describe("channel totals (Delivery and Jahez cards)", () => {
+        beforeEach(() => {
+            mockFetchDashboard.mockResolvedValue({
+                period: {startDate: "2026-07-10", finishDate: "2026-07-10"},
+                comparePeriod: {startDate: "2026-07-09", finishDate: "2026-07-09"},
+                total: metricsWithDelivery(50, 2),
+                previousTotal: metricsWithDelivery(25, 1),
+                branches: [],
+            });
+        });
+
+        it("asks for the same dates and branches as get_statistics", async () => {
+            const {result} = renderHook(() => useStatistics(["branch-1", "branch-2"], true));
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            const [start, finish, , branches, compare] = mockFetchStatistics.mock.calls[0];
+            expect(mockFetchDashboard).toHaveBeenCalledWith({
+                startDate: start, finishDate: finish,
+                compareStartDate: compare?.startDate, compareFinishDate: compare?.finishDate,
+            }, branches);
+            expect(result.current.channelTotals?.current.delivery).toEqual({revenue: 50, orders: 2});
+            expect(result.current.channelTotals?.previous.delivery).toEqual({revenue: 25, orders: 1});
+        });
+
+        it("keeps the rest of the statistics when only the channel totals fail", async () => {
+            mockFetchDashboard.mockRejectedValue(new Error("HTTP 500"));
+
+            const {result} = renderHook(() => useStatistics(["branch-1"], true));
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            expect(result.current.channelTotals).toBeNull();
+            expect(result.current.rangeStats).not.toBeNull();
+        });
+
+        it("is not requested for a role that cannot see the Dashboard", async () => {
+            const {result} = renderHook(() => useStatistics(["branch-1"], false));
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            expect(mockFetchDashboard).not.toHaveBeenCalled();
         });
     });
 });

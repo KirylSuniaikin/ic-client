@@ -1083,3 +1083,75 @@ export type BusinessExportSection =
     "OVERVIEW" | "PNL" | "KPI" | "CHANNELS" | "INVENTORY_COGS" | "EXPENSES" | "COST_CARDS" | "WRITE_OFFS" | "NOTES";
 
 export type ReportExportType = "SHIFTS" | "CONSUMPTION" | "PURCHASE" | "ACCOUNTING" | "BUSINESS_STATS" | "INVENTORY";
+
+// ---------------------------------------------------------------------------
+// Performance dashboard — mirrors backend GET /api/stats/dashboard.
+//
+// `total` and every branch carry the same Metrics shape for the period and the compare period, so
+// one set of helpers computes every ▲/▼ on the tab. A null is "cannot be computed" (no orders, no
+// prep times recorded) and must render as an em dash with a reason, never as a zero.
+// ---------------------------------------------------------------------------
+export type DashboardChannel = {
+    revenue: number;
+    orders: number;
+};
+
+export type DashboardChannels = {
+    pickUp: DashboardChannel;
+    delivery: DashboardChannel;
+    talabat: DashboardChannel;
+    keeta: DashboardChannel;
+    /** Absent from a backend that predates it: the two are deployed separately. */
+    jahez?: DashboardChannel;
+};
+
+export type DashboardMetrics = {
+    revenue: number;
+    orders: number;
+    averageOrderValue: number | null;
+    channels: DashboardChannels;
+    newCustomers: number;
+    returningCustomers: number;
+    /** 0..1 */
+    returningOrderShare: number | null;
+    ordersPerCustomer: number | null;
+    /** 0..1 */
+    cameBackWithin30DaysShare: number | null;
+    averagePrepSeconds: number | null;
+};
+
+/** `YYYY-MM-DD`, as sent. */
+export type DashboardPeriod = {
+    startDate: string;
+    finishDate: string;
+};
+
+export type DashboardBranch = {
+    branchId: string;
+    branchName: string;
+    current: DashboardMetrics;
+    previous: DashboardMetrics;
+};
+
+export type DashboardResponse = {
+    period: DashboardPeriod;
+    comparePeriod: DashboardPeriod;
+    total: DashboardMetrics;
+    previousTotal: DashboardMetrics;
+    /** In branch_number order. */
+    branches: DashboardBranch[];
+};
+
+/** Every channel's sales for the period and the compare period. */
+export type ChannelTotals = {
+    current: DashboardChannels;
+    previous: DashboardChannels;
+};
+
+/** What GET /api/stats/dashboard is asked for. All dates `YYYY-MM-DD`. */
+export type DashboardQuery = {
+    startDate: string;
+    finishDate: string;
+    compareStartDate: string;
+    compareFinishDate: string;
+};

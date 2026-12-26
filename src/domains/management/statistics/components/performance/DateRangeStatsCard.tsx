@@ -5,17 +5,18 @@ import {PlatformsStatisticsGrid} from "./PlatformsStatisticsGrid";
 import {TopProductsTable} from "../TopProductsTable";
 import {RevenueByHourTable} from "../RevenueByHourTable";
 import {StatEmptyState, StatSkeleton} from "./statPlaceholders";
-import {formatStatRange} from "./statsFormat";
-import type {SellsByHourStat, StatsResponse} from "../../types";
+import {formatStatRange, rangeOrderCount} from "./statsFormat";
+import type {ChannelTotals, SellsByHourStat, StatsResponse} from "../../types";
 
 type Props = {
     stats: StatsResponse | null;
+    channelTotals: ChannelTotals | null;
     sellStats: SellsByHourStat[];
 };
 
 // The date-range picker button + popover moved up into StatisticsComponent's sticky
 // filter row (MULTIBRANCH_SPEC.md Part 4) -- this card keeps only its stats rendering.
-export function DateRangeStatsCard({stats, sellStats}: Props): JSX.Element {
+export function DateRangeStatsCard({stats, channelTotals, sellStats}: Props): JSX.Element {
     const {t} = useTranslation("statistics");
 
     return (
@@ -27,7 +28,7 @@ export function DateRangeStatsCard({stats, sellStats}: Props): JSX.Element {
 
                 {stats == null ? (
                     <StatSkeleton lines={4}/>
-                ) : (stats.totalPickUpOrderCount + stats.totalTalabatOrders + stats.totalKeetaOrders) === 0 ? (
+                ) : rangeOrderCount(stats, channelTotals?.current) === 0 ? (
                     <StatEmptyState message="No orders in this range"/>
                 ) : (
                     <>
@@ -41,7 +42,7 @@ export function DateRangeStatsCard({stats, sellStats}: Props): JSX.Element {
                                         trend vs {formatStatRange(stats.previous.startDate, stats.previous.finishDate)}
                                     </Typography>
                                 )}
-                                <PlatformsStatisticsGrid stats={stats}/>
+                                <PlatformsStatisticsGrid stats={stats} channelTotals={channelTotals}/>
                                 <Box sx={{display: {xs: "block", md: "none"}, height: 24}}/>
                             </Grid>
 

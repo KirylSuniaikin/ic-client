@@ -49,7 +49,7 @@ import type {
     SalarySlipForm,
     StaffOption
 } from '../../domains/management/shift/types';
-import type { CourierProductivity, DeliveryAvailabilityStats, DoughUsageTO, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
+import type { CourierProductivity, DashboardQuery, DashboardResponse, DeliveryAvailabilityStats, DoughUsageTO, DeliveryEstimateAccuracy, DeliveryHourBucket, DeliveryQualityStats, DeliverySkipReasonStats, DeliveryZoneCellMeters, DeliveryZoneStats, LostDemandStats, LostDemandZoneStats, TimeToCourierStats, VatStatePayload } from '../../domains/management/statistics/types';
 import type { DeliveryZone, SaveDeliveryZone } from '../../domains/management/config/types';
 import type { BlackListCstmr } from '../../domains/management/blacklist/types';
 import type {
@@ -1134,6 +1134,25 @@ export async function fetchDoughUsage(
         { method: "GET", headers: { Accept: "application/json" } }
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+/**
+ * Per-channel sales for the period and the compare period. The Dashboard reads Delivery and Jahez
+ * from here, because get_statistics carries only Pick Up, Talabat and Keeta. The compare dates are the ones the "Compare to"
+ * control resolves to, the same pair get_statistics is sent.
+ */
+export async function fetchDashboardStats(
+    query: DashboardQuery,
+    joinedBranchIds: string
+): Promise<DashboardResponse> {
+    const res = await authFetch(
+        BASE_URL + `/stats/dashboard?start_date=${query.startDate}&finish_date=${query.finishDate}` +
+        `&branchId=${joinedBranchIds}` +
+        `&compare_start_date=${query.compareStartDate}&compare_finish_date=${query.compareFinishDate}`,
+        { method: "GET", headers: { Accept: "application/json" } }
+    );
+    if (!res.ok) throw new Error(`Failed to load the dashboard: HTTP ${res.status}`);
     return res.json();
 }
 

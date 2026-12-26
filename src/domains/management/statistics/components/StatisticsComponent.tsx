@@ -88,6 +88,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         globalStats,
         rangeStats,
         retentionStats,
+        channelTotals,
         sellStats,
         doughUsage,
         deliveryAvailability,
@@ -363,6 +364,7 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                             rangeStats={rangeStats}
                             globalStats={globalStats}
                             retentionStats={retentionStats}
+                            channelTotals={channelTotals}
                             sellStats={sellStats}
                             deliveryAvailability={deliveryAvailability}
                             deliveryAvailabilityScope={availabilityScope}
