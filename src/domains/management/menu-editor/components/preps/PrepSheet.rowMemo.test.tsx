@@ -58,7 +58,7 @@ beforeEach(() => {
 async function renderSheet(): Promise<void> {
     render(
         <IngredientStoreProvider>
-            <PrepSheet open mode="edit" prepId={5} onClose={() => undefined} onSaved={() => undefined} />
+            <PrepSheet open mode="edit" prepId={5} prepName="Marinara" onClose={() => undefined} onSaved={() => undefined} />
         </IngredientStoreProvider>
     );
     await screen.findByTestId("menu-prep-form");
@@ -84,6 +84,7 @@ describe("PrepSheet line memoization", () => {
     it("renders no line when the name or the yield is typed", async () => {
         await renderSheet();
 
+        fireEvent.click(screen.getByTestId("menu-prep-edit-name"));
         fireEvent.change(screen.getByTestId("menu-prep-name"), { target: { value: "Marinara 2" } });
         fireEvent.change(screen.getByTestId("menu-prep-yield"), { target: { value: "2000" } });
 

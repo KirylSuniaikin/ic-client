@@ -3,7 +3,7 @@ import React, { useEffect } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "../../../../../shared/i18n";
 
-import { CostPanel, CostStrip } from "./CostPanel";
+import { CostLine, CostPanel, CostProblems, CostStrip } from "./CostPanel";
 import { IngredientStoreProvider, useIngredientStore } from "../../context/IngredientStoreContext";
 import type { UseCostPreviewResult } from "../../hooks/useCostPreview";
 import { fetchIngredients } from "../../../../../shared/api/menuAdmin";
@@ -577,5 +577,82 @@ describe("CostStrip", () => {
         const strip = screen.getByTestId("menu-cost-strip");
         expect(strip.getAttribute("aria-busy")).toBe("false");
         expect(getComputedStyle(strip).opacity).toBe("1");
+    });
+});
+
+describe("CostLine", () => {
+    function renderLine(preview: UseCostPreviewResult, sizes: CostSize[] = PIZZA): void {
+        render(
+            <CostLine sizes={sizes} preview={preview}>
+                <button>Save</button>
+            </CostLine>
+        );
+    }
+
+    it("shows the cost of each size, a dash for one without, and the buttons beside it", () => {
+        renderLine(previewOf([entryOf("S"), entryOf("M", { totalCost: 1.2 })]));
+
+        expect(textOf("menu-cost-line")).toBe("Cost, BDS 0.900M 1.200L —");
+        expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+        expect(has("menu-cost-line-flag")).toBe(false);
+    });
+
+    it("leaves the size's name off a one-size item", () => {
+        renderLine(previewOf([entryOf("single", { totalCost: 0.4 })]), ONE_SIZE);
+
+        expect(textOf("menu-cost-line-single")).toBe("0.400");
+    });
+
+    it("opens the figures and lines of every size, and folds them again", () => {
+        renderLine(previewOf([entryOf("S", { margin: -0.4 })]));
+        expect(has("menu-cost-size-S")).toBe(false);
+
+        fireEvent.click(screen.getByTestId("menu-cost-line"));
+        expect(attributeOf("menu-cost-line", "aria-expanded")).toBe("true");
+        expect(attributeOf("menu-cost-S-margin", "data-negative")).toBe("true");
+        expect(textOf("menu-cost-size-L")).toContain("No ingredients in this size.");
+        fireEvent.click(screen.getByTestId("menu-cost-S-lines-toggle"));
+        expect(has("menu-cost-S-line-7")).toBe(true);
+
+        fireEvent.click(screen.getByTestId("menu-cost-line"));
+        expect(has("menu-cost-size-S")).toBe(false);
+    });
+
+    it("asks for ingredients when opened with nothing to cost", () => {
+        renderLine(NOTHING);
+
+        fireEvent.click(screen.getByTestId("menu-cost-line"));
+
+        expect(textOf("menu-cost-empty")).toBe("Add ingredients to see the cost.");
+    });
+
+    it.each([
+        ["an incomplete cost", previewOf([entryOf("S", { complete: false })])],
+        ["a warning", previewOf([entryOf("S", { warnings: [warning("UNIT_MISMATCH", 8)] })])],
+        ["a failure", { ...NOTHING, error: "Request failed (HTTP 500)" }],
+    ])("flags %s on the folded line", (_, preview) => {
+        renderLine(preview);
+
+        expect(has("menu-cost-line-flag")).toBe(true);
+    });
+
+    it("dims while the next figures are worked out, and says it is busy", () => {
+        renderLine(previewOf([entryOf("S")], { loading: true }));
+
+        expect(attributeOf("menu-cost-line", "aria-busy")).toBe("true");
+        expect(getComputedStyle(screen.getByTestId("menu-cost-line")).opacity).toBe("0.5");
+    });
+});
+
+describe("CostProblems", () => {
+    it("shows the failure and the warnings, and nothing while all is well", () => {
+        const failed = previewOf([entryOf("S", { warnings: [warning("UNIT_MISMATCH", 8)] })], { error: "Request failed (HTTP 502)" });
+        const view = render(<IngredientStoreProvider><CostProblems preview={failed} /></IngredientStoreProvider>);
+        expect(textOf("menu-cost-error")).toContain("HTTP 502");
+        expect(textOf("menu-cost-warning-0")).toBe("Unit mismatch");
+
+        view.rerender(<IngredientStoreProvider><CostProblems preview={previewOf([entryOf("S")])} /></IngredientStoreProvider>);
+        expect(has("menu-cost-error")).toBe(false);
+        expect(has("menu-cost-warnings")).toBe(false);
     });
 });

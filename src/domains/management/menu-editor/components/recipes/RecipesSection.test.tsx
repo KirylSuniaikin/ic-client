@@ -140,6 +140,24 @@ describe("RecipesSection: the list", () => {
         expect(screen.getByTestId("menu-recipe-item-14").textContent).not.toContain("No recipe yet");
     });
 
+    it("puts the items without a recipe first in their category and marks them, but not a combo, which never has one", async () => {
+        mockFetchItems.mockResolvedValue([...ITEMS, summary({ groupId: 11, name: "Margherita", nameAr: null, lineCount: 0 })]);
+        renderSection();
+        await screen.findByTestId("menu-recipe-item-10");
+
+        const rows = within(screen.getByTestId("menu-recipes-list")).getAllByRole("button");
+        expect(rows.map(row => row.getAttribute("data-testid"))).toEqual([
+            "menu-recipe-item-11",
+            "menu-recipe-item-10",
+            "menu-recipe-item-30",
+            "menu-recipe-item-14",
+        ]);
+        expect(screen.getAllByTestId(/-missing$/).map(mark => mark.getAttribute("data-testid"))).toEqual([
+            "menu-recipe-item-11-missing",
+            "menu-recipe-item-30-missing",
+        ]);
+    });
+
     it("searches both names and says when nothing matches", async () => {
         renderSection();
         await screen.findByTestId("menu-recipe-item-10");
@@ -174,7 +192,7 @@ describe("ItemRecipeEditor", () => {
         });
         await openItem();
 
-        expect(screen.getByRole("heading", { name: "Recipe: Pepperoni" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Pepperoni", level: 1 })).toBeTruthy();
         expect(mockFetchItem).toHaveBeenCalledWith(10);
         expect(amountInput(7, "S").value).toBe("90");
         expect(amountInput(7, "M").value).toBe("120");
@@ -206,6 +224,7 @@ describe("ItemRecipeEditor", () => {
     it("sends an empty recipe for every size when the last line is removed", async () => {
         await openItem();
 
+        fireEvent.click(screen.getByTestId("menu-recipe-more-7"));
         fireEvent.click(screen.getByTestId("menu-recipe-remove-7"));
         save();
 
@@ -294,7 +313,7 @@ describe("ItemRecipeEditor", () => {
         await openItem(14);
 
         expect(screen.getByTestId("menu-recipe-combo-note")).toBeTruthy();
-        expect(screen.getByTestId("menu-cost-no-recipe")).toBeTruthy();
+        expect(screen.queryByTestId("menu-cost-line")).toBeNull();
         expect(screen.queryByTestId("menu-recipe-submit")).toBeNull();
     });
 });

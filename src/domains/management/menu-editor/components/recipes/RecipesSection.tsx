@@ -1,13 +1,15 @@
 import * as React from "react";
 import { useMemo, useState } from "react";
 import { Alert, Box, Button, ButtonBase, CircularProgress, TextField, Typography } from "@mui/material";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import { useTranslation } from "react-i18next";
-import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { ADMIN_CARD_SX, ADMIN_CONTROL_HOVER, ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useMenuNotice } from "../../context/MenuNoticeContext";
 import { useRecipeItems } from "../../hooks/useRecipeItems";
 import type { RecipeItemSummaryTO, RecipeItemTO } from "../../types";
 import { categoryLabel } from "../items/categoryLabel";
-import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
+import { ROUNDED_SMALL_FIELD_SX, WARNING_TEXT } from "../menuFieldSx";
 import { ItemRecipeEditor } from "./ItemRecipeEditor";
 
 /** The editor's state. The item outlives `open`, so the editor keeps its content while it fades out. */
@@ -21,7 +23,11 @@ function matchesSearch(item: RecipeItemSummaryTO, query: string): boolean {
     return item.name.toLowerCase().includes(query) || (item.nameAr ?? "").toLowerCase().includes(query);
 }
 
-/** The categories in the order they first appear, which is menu order, each with its items. */
+function lacksRecipe(item: RecipeItemSummaryTO): boolean {
+    return item.hasRecipe && item.lineCount === 0;
+}
+
+/** The categories in the order they first appear, which is menu order, each with its items: those without a recipe first. */
 function byCategory(items: readonly RecipeItemSummaryTO[]): [string, RecipeItemSummaryTO[]][] {
     const groups = new Map<string, RecipeItemSummaryTO[]>();
     for (const item of items) {
@@ -29,7 +35,10 @@ function byCategory(items: readonly RecipeItemSummaryTO[]): [string, RecipeItemS
         if (known === undefined) groups.set(item.category, [item]);
         else known.push(item);
     }
-    return [...groups];
+    return [...groups].map(([category, rows]): [string, RecipeItemSummaryTO[]] => [
+        category,
+        [...rows.filter(lacksRecipe), ...rows.filter(item => !lacksRecipe(item))],
+    ]);
 }
 
 interface RecipeItemRowProps {
@@ -43,19 +52,40 @@ function RecipeItemRow({ item, onOpen }: RecipeItemRowProps): React.JSX.Element 
         <ButtonBase
             onClick={() => onOpen(item)}
             data-testid={`menu-recipe-item-${item.groupId}`}
-            sx={{ display: "block", width: "100%", textAlign: "start", p: 1.25, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3 }}
+            sx={{
+                display: "flex",
+                justifyContent: "flex-start",
+                gap: 1.25,
+                width: "100%",
+                minHeight: 56,
+                textAlign: "start",
+                px: 1.75,
+                py: 1,
+                borderTop: `1px solid ${ADMIN_HAIRLINE}`,
+                "&:hover": { bgcolor: ADMIN_CONTROL_HOVER },
+            }}
         >
-            <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, wordBreak: "break-word" }}>{item.name}</Typography>
-            {item.nameAr && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }}>
-                    <bdi>{item.nameAr}</bdi>
-                </Typography>
-            )}
-            {item.hasRecipe && (
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }}>
-                    {item.lineCount === 0 ? t("recipes.noRecipe") : t("recipes.lines", { total: item.lineCount })}
-                </Typography>
-            )}
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 700, lineHeight: 1.25, color: ADMIN_TEXT, overflowWrap: "anywhere" }}>{item.name}</Typography>
+                {item.nameAr && (
+                    <Typography sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED }}>
+                        <bdi>{item.nameAr}</bdi>
+                    </Typography>
+                )}
+                {item.hasRecipe && !lacksRecipe(item) && (
+                    <Typography sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED }}>{t("recipes.lines", { total: item.lineCount })}</Typography>
+                )}
+                {lacksRecipe(item) && (
+                    <Typography
+                        sx={{ display: "flex", alignItems: "center", gap: 0.5, fontSize: "0.8125rem", fontWeight: 700, color: WARNING_TEXT }}
+                        data-testid={`menu-recipe-item-${item.groupId}-missing`}
+                    >
+                        <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
+                        {t("recipes.noRecipe")}
+                    </Typography>
+                )}
+            </Box>
+            <ChevronRightRoundedIcon sx={{ color: ADMIN_TEXT_MUTED, transform: theme => (theme.direction === "rtl" ? "scaleX(-1)" : "none") }} />
         </ButtonBase>
     );
 }
@@ -110,18 +140,23 @@ export function RecipesSection(): React.JSX.Element {
                     {items.length === 0 ? t("recipes.empty") : t("recipes.noMatch")}
                 </Typography>
             )}
-            {groups.map(([category, rows]) => (
-                <Box key={category} sx={{ mb: 1.5 }}>
-                    <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.875rem", color: ADMIN_TEXT_MUTED, mb: 0.75 }}>
-                        {categoryLabel(category, key => t(key))}
-                    </Typography>
-                    <Box sx={{ display: "grid", gap: 1 }}>
-                        {rows.map(item => (
-                            <RecipeItemRow key={item.groupId} item={item} onOpen={openItem} />
-                        ))}
-                    </Box>
+            {groups.length > 0 && (
+                <Box sx={{ ...ADMIN_CARD_SX, p: 0, overflow: "hidden" }} data-testid="menu-recipes-list">
+                    {groups.map(([category, rows], index) => (
+                        <Box key={category} sx={index === 0 ? undefined : { borderTop: `1px solid ${ADMIN_HAIRLINE}` }}>
+                            <Typography
+                                component="h3"
+                                sx={{ px: 1.75, py: 0.75, fontWeight: 700, fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED, bgcolor: ADMIN_CONTROL_HOVER }}
+                            >
+                                {categoryLabel(category, key => t(key))}
+                            </Typography>
+                            {rows.map(item => (
+                                <RecipeItemRow key={item.groupId} item={item} onOpen={openItem} />
+                            ))}
+                        </Box>
+                    ))}
                 </Box>
-            ))}
+            )}
             <ItemRecipeEditor
                 open={editor.open}
                 groupId={editor.groupId}
