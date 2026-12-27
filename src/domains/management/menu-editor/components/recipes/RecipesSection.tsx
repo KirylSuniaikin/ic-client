@@ -72,9 +72,6 @@ function RecipeItemRow({ item, onOpen }: RecipeItemRowProps): React.JSX.Element 
                         <bdi>{item.nameAr}</bdi>
                     </Typography>
                 )}
-                {item.hasRecipe && !lacksRecipe(item) && (
-                    <Typography sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED }}>{t("recipes.lines", { total: item.lineCount })}</Typography>
-                )}
                 {lacksRecipe(item) && (
                     <Typography
                         sx={{ display: "flex", alignItems: "center", gap: 0.5, fontSize: "0.8125rem", fontWeight: 700, color: WARNING_TEXT }}
