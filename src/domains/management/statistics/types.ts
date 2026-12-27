@@ -1142,6 +1142,12 @@ export type DashboardResponse = {
     branches: DashboardBranch[];
 };
 
+/** Every channel's sales for the period and the compare period. */
+export type ChannelTotals = {
+    current: DashboardChannels;
+    previous: DashboardChannels;
+};
+
 /** What GET /api/stats/dashboard is asked for. All dates `YYYY-MM-DD`. */
 export type DashboardQuery = {
     startDate: string;

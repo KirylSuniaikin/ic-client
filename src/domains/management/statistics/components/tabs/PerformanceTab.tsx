@@ -1,126 +1,107 @@
 import React from "react";
-import {Alert, Box, Button, Grid, Typography} from "@mui/material";
-import CollapsibleCard from "../business/CollapsibleCard";
-import {TopProductsTable} from "../TopProductsTable";
-import {RevenueByHourTable} from "../RevenueByHourTable";
-import {StatSkeleton} from "../performance/statPlaceholders";
-import {formatStatRange} from "../performance/statsFormat";
-import {noCourierShare} from "../../utils/dashboardMath";
-import type {UseDashboard} from "../../hooks/useDashboard";
-import type {SellsByHourStat, StatsResponse} from "../../types";
-import {BranchesComparison} from "../dashboard/BranchesComparison";
-import {ChannelCards, CustomerTiles, HeadlineTiles, NoCourierByHourGrid} from "../dashboard/DashboardSections";
-import {SectionTitle, TEXT_SECONDARY, TileSkeleton} from "../dashboard/DashboardTile";
+import {Grid} from "@mui/material";
+import {CustomerStatCard, CustomerColumn} from "../CustomerStatCard";
+import {DateRangeStatsCard} from "../performance/DateRangeStatsCard";
+import {RetentionCheckCard} from "../performance/RetentionCheckCard";
+import {GlobalStatsCard} from "../performance/GlobalStatsCard";
+import {DeliveryAvailabilityCard} from "../performance/DeliveryAvailabilityCard";
+import {countPercentage} from "../performance/statsFormat";
+import type {AvailabilityScope} from "../performance/DeliveryAvailabilityCard";
+import type {ChannelTotals, DeliveryAvailabilityStats, SellsByHourStat, StatsResponse} from "../../types";
 
-const NO_OPEN_TIME = "No open time was observed in this period";
-const AVAILABILITY_FAILED = "Delivery availability did not load";
+// Decodes the raw customer counts into the labeled column shape the card renders. A third
+// "Unknown / No phone" column is appended only when there are any such orders, so ordinary days
+// -- where every order carries a phone -- keep the original two-column layout.
+function buildCustomerColumns(stats: StatsResponse): CustomerColumn[] {
+    const newOrders = stats.newCustomerOrderedCount;
+    const returningOrders = stats.oldCstmrOrderCount;
+    const unknownOrders = stats.unknownCustomerOrderCount;
+    // Share of all the card's orders, not just New + Returning -- unknownOrders is part of the
+    // same platform total, so it must be in the percentage denominator too.
+    const totalOrders = newOrders + returningOrders + unknownOrders;
+    const returningCustomers = stats.oldCustomerOrderedCount;
 
-type Props = {
-    dashboard: UseDashboard;
-    /** The branch table only makes sense when there is something to put side by side. */
-    selectedBranchCount: number;
-    /** get_statistics, still the source of the Details cards. */
-    rangeStats: StatsResponse | null;
-    sellStats: SellsByHourStat[];
-};
+    const share = (orders: number): string => String(Math.round(Number(countPercentage(totalOrders, orders))));
+    const ordersPerCustomer = returningCustomers
+        ? (returningOrders / returningCustomers).toFixed(1)
+        : "0.0";
 
-function SkeletonGrid({count, size}: {count: number; size: {xs: number; sm?: number; md: number}}): JSX.Element {
-    return (
-        <Grid container spacing={1.5}>
-            {Array.from({length: count}).map((_, index) => (
-                <Grid key={index} size={size}><TileSkeleton/></Grid>
-            ))}
-        </Grid>
-    );
+    const columns: CustomerColumn[] = [
+        {heading: "New", orders: newOrders, sharePct: share(newOrders)},
+        {
+            heading: "Returning",
+            orders: returningOrders,
+            sharePct: share(returningOrders),
+            customers: returningCustomers,
+            ordersPerCustomer,
+        },
+    ];
+
+    if (unknownOrders > 0) {
+        columns.push({heading: "Unknown / No phone", orders: unknownOrders, sharePct: share(unknownOrders)});
+    }
+
+    return columns;
 }
 
-export function PerformanceTab({dashboard, selectedBranchCount, rangeStats, sellStats}: Props): JSX.Element {
-    const {data, availability, loading, error, availabilityError, reload} = dashboard;
-    const missingAvailabilityReason = availabilityError === null ? NO_OPEN_TIME : AVAILABILITY_FAILED;
-    const showData = !loading && data !== null;
+type Props = {
+    rangeStats: StatsResponse | null;
+    globalStats: StatsResponse | null;
+    retentionStats: StatsResponse | null;
+    channelTotals: ChannelTotals | null;
+    sellStats: SellsByHourStat[];
+    deliveryAvailability: DeliveryAvailabilityStats | null;
+    /** Passed straight through: the card pins the branches and dates its figures were fetched for. */
+    deliveryAvailabilityScope: AvailabilityScope | null;
+    selectedDate: Date;
+    onSelectedDateChange: (date: Date) => void;
+    onRefresh: () => void;
+};
 
+export function PerformanceTab({
+                                   rangeStats,
+                                   globalStats,
+                                   retentionStats,
+                                   channelTotals,
+                                   sellStats,
+                                   deliveryAvailability,
+                                   deliveryAvailabilityScope,
+                                   selectedDate,
+                                   onSelectedDateChange,
+                                   onRefresh,
+                               }: Props): JSX.Element {
     return (
-        <Box data-testid="performance-dashboard">
-            {error !== null && (
-                <Alert
-                    severity="error"
-                    sx={{mb: 1.5}}
-                    action={<Button color="inherit" size="small" onClick={reload}>Retry</Button>}
-                >
-                    Couldn't load the dashboard: {error}
-                </Alert>
-            )}
-            {availabilityError !== null && (
-                <Alert severity="warning" sx={{mb: 1.5}}>
-                    No-courier figures are missing — delivery availability did not load: {availabilityError}
-                </Alert>
-            )}
+        <>
+            <CustomerStatCard
+                // Must name exactly the types the backend counts (StatsService.CUSTOMER_CARD_TYPES).
+                title="Customers · Pick Up + Delivery + Talabat + Keeta"
+                columns={rangeStats ? buildCustomerColumns(rangeStats) : null}
+            />
 
-            {showData && (
-                <Typography variant="caption" sx={{color: TEXT_SECONDARY, display: "block", mb: 1}}>
-                    {formatStatRange(data.period.startDate, data.period.finishDate)}
-                    {" · trend vs "}
-                    {formatStatRange(data.comparePeriod.startDate, data.comparePeriod.finishDate)}
-                </Typography>
-            )}
+            <DateRangeStatsCard
+                stats={rangeStats}
+                channelTotals={channelTotals}
+                sellStats={sellStats}
+            />
 
-            {loading && <SkeletonGrid count={6} size={{xs: 6, sm: 4, md: 2}}/>}
-            {showData && (
-                <HeadlineTiles
-                    total={data.total}
-                    previous={data.previousTotal}
-                    noCourier={{
-                        current: noCourierShare(availability.current),
-                        previous: noCourierShare(availability.previous),
-                        reason: availability.current === null ? missingAvailabilityReason : NO_OPEN_TIME,
-                    }}
-                />
-            )}
+            {/* Directly under the revenue card: the staffing question is about the same
+                period and the same branches, and a manager reading "Keeta took 40% of
+                orders" wants to know how much of that was our own delivery being shut. */}
+            <DeliveryAvailabilityCard stats={deliveryAvailability} scope={deliveryAvailabilityScope}/>
 
-            {selectedBranchCount >= 2 && (loading || (data !== null && data.branches.length > 0)) && (
-                <>
-                    <SectionTitle>Branches side by side</SectionTitle>
-                    {loading && <StatSkeleton lines={selectedBranchCount + 1}/>}
-                    {showData && (
-                        <BranchesComparison
-                            branches={data.branches}
-                            availabilityByBranch={availability.byBranch}
-                            noCourierReason={availabilityError === null ? NO_OPEN_TIME : AVAILABILITY_FAILED}
-                        />
-                    )}
-                </>
-            )}
-
-            {(loading || showData) && (
-                <>
-                    <SectionTitle>Channels</SectionTitle>
-                    {loading && <SkeletonGrid count={4} size={{xs: 12, sm: 6, md: 3}}/>}
-                    {showData && <ChannelCards total={data.total} previous={data.previousTotal}/>}
-
-                    <SectionTitle>Customers</SectionTitle>
-                    {loading && <SkeletonGrid count={4} size={{xs: 6, md: 3}}/>}
-                    {showData && <CustomerTiles total={data.total} previous={data.previousTotal}/>}
-                </>
-            )}
-
-            <SectionTitle>Details</SectionTitle>
-            <CollapsibleCard title="Items sold">
-                {rangeStats === null ? <StatSkeleton lines={4}/> : (
-                    <Box sx={{overflowX: "auto"}}>
-                        <TopProductsTable topProducts={rangeStats.topProducts}/>
-                    </Box>
-                )}
-            </CollapsibleCard>
-            <CollapsibleCard title="Revenue by hour">
-                <Box sx={{overflowX: "auto"}}>
-                    <RevenueByHourTable rawData={sellStats}/>
-                </Box>
-            </CollapsibleCard>
-            <CollapsibleCard title="No courier by hour">
-                {loading ? <StatSkeleton lines={4}/> : (
-                    <NoCourierByHourGrid stats={availability.current} missingReason={`${missingAvailabilityReason}.`}/>
-                )}
-            </CollapsibleCard>
-        </Box>
+            <Grid container spacing={2} sx={{mb: 2}}>
+                <Grid size={{xs: 12, md: 6}}>
+                    <RetentionCheckCard
+                        stats={retentionStats}
+                        selectedDate={selectedDate}
+                        onSelectedDateChange={onSelectedDateChange}
+                        onRefresh={onRefresh}
+                    />
+                </Grid>
+                <Grid size={{xs: 12, md: 6}}>
+                    <GlobalStatsCard stats={globalStats}/>
+                </Grid>
+            </Grid>
+        </>
     );
 }

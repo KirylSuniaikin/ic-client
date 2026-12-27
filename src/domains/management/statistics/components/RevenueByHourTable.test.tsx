@@ -5,7 +5,7 @@ import type {SellsByHourStat} from "../types";
 
 // jsdom's test environment lacks TextEncoder/TextDecoder, which @mui/x-data-grid's
 // hashing util needs at import time (see StatisticsComponent.test.tsx and
-// PerformanceTab.test.tsx, which mock this component out entirely for that reason).
+// DateRangeStatsCard.test.tsx, which mock this component out entirely for that reason).
 // A plain "import" of RevenueByHourTable would be hoisted by Babel's commonjs
 // transform ABOVE this polyfill regardless of source order, so both the polyfill and the
 // component-under-test are loaded via require() here to keep them running in the written order.
