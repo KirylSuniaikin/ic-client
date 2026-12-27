@@ -1,7 +1,7 @@
 import React from "react";
 import {Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography} from "@mui/material";
 import type {Kpi, KpiBlock} from "../../types";
-import {formatBd, growthOf, shortMonthLabel} from "./businessFormat";
+import {formatKpiValue, growthOf, shortMonthLabel} from "./businessFormat";
 import GrowthBadge from "./GrowthBadge";
 
 type Props = {
@@ -10,14 +10,6 @@ type Props = {
 
 // KPIs where a rise is the bad direction, so the growth line is not painted green for it.
 const LOWER_IS_BETTER = new Set(["foodCost", "primeCost", "primeCostPercent", "debtEquity"]);
-
-function formatValue(kpi: Kpi): string {
-    if (kpi.value === null) return "—";
-    if (kpi.unit === "%") return `${kpi.value.toFixed(2)}%`;
-    if (kpi.unit === "x") return `${kpi.value.toFixed(2)}x`;
-    if (kpi.unit === "BD") return `${formatBd(kpi.value)} BHD`;
-    return String(kpi.value);
-}
 
 /**
  * The KPIs as a table: one row per KPI, one column per month in the range, oldest to newest — the
@@ -87,7 +79,7 @@ export default function KpiBlockCard({blocks}: Props): React.JSX.Element {
                             </TableCell>
                             {blocks.map((block, index) => {
                                 const kpi = kpisByPeriod.get(block.period)?.get(row.key);
-                                const value = kpi ? formatValue(kpi) : "—";
+                                const value = kpi ? formatKpiValue(kpi) : "—";
                                 const missing = !kpi || kpi.value === null;
                                 // Previous month in the range, not the server's previousValue, so the
                                 // growth always compares the two figures printed side by side.
