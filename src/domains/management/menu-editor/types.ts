@@ -1,5 +1,6 @@
 // The owner's menu editor, field for field as /api/admin/menu answers it (MENU_EDITOR_CONTRACT.md).
 // Money is a JSON number; sizes are "S" | "M" | "L", and null is the single size of every non-Pizzas item.
+import type { ItemModifiersRequest } from "./modifierGroupTypes";
 import type { MeasureUnit } from "../../../shared/utils/unitFormat";
 import type { KeetaMenuIssueTO, KeetaSyncLogTO } from "../keeta/types";
 import type { CostSource } from "../statistics/types";
@@ -160,6 +161,8 @@ export interface ItemGroupSaveRequest {
     visibleBranchIds: string[];
     /** The web always sends a boolean; the server also accepts null ("unchanged") from older clients. */
     onKeeta: boolean;
+    /** Create only: the item's own modifier groups, saved with it. Left out: just what its category gives. */
+    modifiers?: ItemModifiersRequest;
 }
 export interface ItemOrderRequest {
     category: string;
@@ -378,6 +381,8 @@ export const MENU_ADMIN_ERROR_CODES = [
     "STALE_LIST",
     "PHOTO_HOSTING_OFF",
     "INVALID",
+    "BUILT_IN",
+    "TRANSLATE_FAILED",
 ] as const;
 export type MenuAdminErrorCode = (typeof MENU_ADMIN_ERROR_CODES)[number];
 
@@ -397,6 +402,80 @@ export class MenuAdminApiError extends Error {
 /** True only for a refusal of the editor's API that carries this code. */
 export function hasErrorCode(error: unknown, code: MenuAdminErrorCode): boolean {
     return error instanceof MenuAdminApiError && error.code === code;
+}
+
+// ---- Recipe editor (/api/recipes/**): MANAGER and up ----
+export interface RecipeItemSummaryTO {
+    groupId: number;
+    category: string;
+    name: string;
+    nameAr: string | null;
+    hasRecipe: boolean;
+    sizes: ItemSize[];
+    lineCount: number;
+}
+export interface RecipeItemSizeTO {
+    menuItemId: number;
+    size: ItemSize;
+    price: number;
+    keetaPrice: number | null;
+    recipe: RecipeLineTO[];
+}
+export interface RecipeItemTO {
+    groupId: number;
+    category: string;
+    name: string;
+    nameAr: string | null;
+    photo: string | null;
+    hasRecipe: boolean;
+    removableShown: boolean;
+    sizes: RecipeItemSizeTO[];
+}
+/**
+ * Names every live size once; `recipe: []` removes all of a size's lines. An item without a recipe sends no sizes.
+ * `photoId: null` with `clearPhoto: false` keeps the photo.
+ */
+export interface RecipeItemSaveRequest {
+    sizes: { menuItemId: number; recipe: RecipeLineRequest[] }[];
+    photoId: number | null;
+    clearPhoto: boolean;
+}
+
+export interface PrepSummaryTO {
+    id: number;
+    name: string;
+    unit: IngredientUnit;
+    batchYield: number | null;
+    lineCount: number;
+    unitCost: number;
+    /** A plain string, like IngredientTO.costSource. */
+    costSource: string;
+}
+/** Exactly one of `productId` and `componentId` is set. `amount` is in the ingredient's own unit. */
+export interface PrepLineTO {
+    productId: number | null;
+    componentId: number | null;
+    name: string;
+    unit: IngredientUnit | null;
+    amount: number;
+    lineCost: number;
+}
+export interface PrepTO extends PrepSummaryTO {
+    lines: PrepLineTO[];
+    batchCost: number;
+    warnings: WarningTO[];
+}
+export interface PrepLineRequest {
+    productId: number | null;
+    componentId: number | null;
+    amount: number;
+}
+/** `batchYield` is in the prep's unit, which cannot change after creation. */
+export interface PrepSaveRequest {
+    name: string;
+    unit: IngredientUnit;
+    batchYield: number;
+    lines: PrepLineRequest[];
 }
 
 // ---- Editor UI state, not part of the contract ----

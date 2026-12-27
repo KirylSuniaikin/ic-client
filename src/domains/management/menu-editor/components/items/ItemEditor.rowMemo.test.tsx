@@ -2,6 +2,7 @@ import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import "../../../../../shared/i18n";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 
 import { ItemEditor } from "./ItemEditor";
 import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
@@ -15,6 +16,11 @@ import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogF
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/keeta");
+jest.mock("../../../_shared/hooks/useModifierGroupsFeature");
+
+beforeEach(() => {
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
+});
 
 // Counting stand-in for the recipe's amount cell, as in RecipeGrid.rowMemo.test.tsx: the real cell renders exactly
 // when its row does, so a count that moves for a row nobody touched is a row that re-rendered. The grid's own test
@@ -176,6 +182,7 @@ describe("ItemEditor recipe row memoization", () => {
     it("renders only the row whose switch was turned", async () => {
         await openEditor();
 
+        fireEvent.click(screen.getByTestId("menu-recipe-more-8"));
         fireEvent.click(switchOf("menu-recipe-shown-8"));
 
         expect(switchOf("menu-recipe-shown-8").checked).toBe(false);

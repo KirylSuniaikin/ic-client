@@ -3,21 +3,22 @@ import { Alert, Box, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../_shared/components/AdminSwitch";
 import { ADMIN_TEXT_MUTED } from "../../_shared/components/adminStyles";
-import type { KeetaOptionGroupRows } from "../hooks/useModifierAvailability";
+import type { KeetaOptionGroupRows, OptionGroupRows } from "../hooks/useModifierAvailability";
 import type { ModifierRow } from "../modifierAvailabilityTypes";
 
 export interface ModifiersAvailabilitySectionProps {
-    extras: ModifierRow[];
-    drizzles: ModifierRow[];
+    optionGroups: OptionGroupRows[];
     keetaGroups: KeetaOptionGroupRows[];
+    branchName: string;
+    allBranches: boolean;
     loadError: string | null;
     disabled: boolean;
-    onToggleExtra(id: number): void;
-    onToggleDrizzle(id: number): void;
+    onAllBranchesChange(on: boolean): void;
+    onToggleOption(id: number): void;
     onToggleKeetaOption(id: number): void;
 }
 
-type RowKind = "extra" | "drizzle" | "keeta";
+type RowKind = "option" | "keeta";
 
 interface RowProps {
     kind: RowKind;
@@ -59,45 +60,54 @@ function SubHeading({ testId, children }: { testId: string; children: React.Reac
     );
 }
 
-/** The number of switch rows the section draws: extras, drizzles and Keeta-only options, never headings. */
-export function countModifierRows({ extras, drizzles, keetaGroups }: Pick<ModifiersAvailabilitySectionProps, "extras" | "drizzles" | "keetaGroups">): number {
-    return extras.length + drizzles.length + keetaGroups.reduce((total, group) => total + group.options.length, 0);
+/** The number of switch rows the section draws: group options and Keeta-only options, never headings. */
+export function countModifierRows({ optionGroups, keetaGroups }: Pick<ModifiersAvailabilitySectionProps, "optionGroups" | "keetaGroups">): number {
+    const count = (groups: { options: ModifierRow[] }[]): number => groups.reduce((total, group) => total + group.options.length, 0);
+    return count(optionGroups) + count(keetaGroups);
 }
 
 /** The staff Modifiers block under the item groups, drawn inside the "Modifiers" foldable card (which owns the title). It draws nothing until there is something to show. */
 export function ModifiersAvailabilitySection({
-    extras, drizzles, keetaGroups, loadError, disabled, onToggleExtra, onToggleDrizzle, onToggleKeetaOption,
+    optionGroups, keetaGroups, branchName, allBranches, loadError, disabled, onAllBranchesChange, onToggleOption, onToggleKeetaOption,
 }: ModifiersAvailabilitySectionProps): React.JSX.Element | null {
     const { t } = useTranslation("menuAdmin");
     const hasKeeta = keetaGroups.some(group => group.options.length > 0);
-    if (extras.length === 0 && drizzles.length === 0 && !hasKeeta && loadError === null) return null;
+    const shownGroups = optionGroups.filter(group => group.options.length > 0);
+    if (shownGroups.length === 0 && !hasKeeta && loadError === null) return null;
 
     return (
         <Box data-testid="modifier-availability-section">
-            <Typography variant="body2" data-testid="modifier-availability-note" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }}>
-                {t("modifierAvailability.allBranches")}
+            <Box
+                data-testid="modifier-all-branches-row"
+                sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1.5, borderBottom: "1px solid #eee", py: 1 }}
+            >
+                <Typography variant="body1" sx={{ fontWeight: 500, flex: 1, minWidth: 0, overflowWrap: "anywhere", textAlign: "start" }}>
+                    {t("modifierAvailability.allBranchesSwitch")}
+                </Typography>
+                <AdminSwitch
+                    checked={allBranches}
+                    disabled={disabled}
+                    onChange={() => onAllBranchesChange(!allBranches)}
+                    ariaLabel={t("modifierAvailability.allBranchesSwitch")}
+                    testId="modifier-all-branches-switch"
+                />
+            </Box>
+            <Typography variant="body2" data-testid="modifier-availability-note" sx={{ color: ADMIN_TEXT_MUTED, my: 1, overflowWrap: "anywhere" }}>
+                {allBranches ? t("modifierAvailability.allBranches") : t("modifierAvailability.appliesToBranch", { branch: branchName })}
             </Typography>
             {loadError !== null && (
                 <Alert severity="error" data-testid="modifier-availability-error" sx={{ overflowWrap: "anywhere" }}>
                     {loadError}
                 </Alert>
             )}
-            {extras.length > 0 && (
-                <>
-                    <SubHeading testId="modifier-subheading-extras">{t("modifierAvailability.extras")}</SubHeading>
-                    {extras.map(row => (
-                        <ModifierRowView key={row.key} kind="extra" row={row} disabled={disabled} onToggle={onToggleExtra} />
+            {shownGroups.map(group => (
+                <Box key={group.groupId}>
+                    <SubHeading testId={`modifier-option-group-${group.groupId}`}>{group.groupName}</SubHeading>
+                    {group.options.map(row => (
+                        <ModifierRowView key={row.key} kind="option" row={row} disabled={disabled} onToggle={onToggleOption} />
                     ))}
-                </>
-            )}
-            {drizzles.length > 0 && (
-                <>
-                    <SubHeading testId="modifier-subheading-drizzles">{t("modifierAvailability.drizzles")}</SubHeading>
-                    {drizzles.map(row => (
-                        <ModifierRowView key={row.key} kind="drizzle" row={row} disabled={disabled} onToggle={onToggleDrizzle} />
-                    ))}
-                </>
-            )}
+                </Box>
+            ))}
             {hasKeeta && (
                 <>
                     <SubHeading testId="modifier-subheading-keeta">{t("modifierAvailability.keetaOnly")}</SubHeading>

@@ -14,6 +14,9 @@ import {
     sortBySize,
 } from "./menuRules";
 import type { CategoryRule, MoneyError, NameError, SizeKey } from "./menuRules";
+import type { ItemModifiersRequest } from "../modifierGroupTypes";
+import { NO_NEW_ITEM_MODIFIERS, sameNewItemModifiers } from "./newItemModifiers";
+import type { NewItemModifiers } from "./newItemModifiers";
 import { UNCHANGED_PHOTO, photoRequestFields } from "./photoDraft";
 import type { PhotoDraft } from "./photoDraft";
 import {
@@ -52,6 +55,8 @@ export interface ItemDraft {
     sizes: SizeDraft[];
     recipe: RecipeDraft;
     visibleBranchIds: string[];
+    /** A new item only; a saved one edits its groups on their own sheet. */
+    modifiers: NewItemModifiers;
 }
 
 /** Thrown when a request is built from a draft that has not passed its error check: a bug in the caller, never the owner's mistake. */
@@ -84,6 +89,7 @@ export function emptyItemDraft(category: string, rule: CategoryRule): ItemDraft 
         sizes: sizesForNewItem(rule).map(emptySizeDraft),
         recipe: EMPTY_RECIPE,
         visibleBranchIds: [],
+        modifiers: NO_NEW_ITEM_MODIFIERS,
     };
 }
 
@@ -118,6 +124,7 @@ export function draftFromGroup(group: MenuItemGroupTO, rule: CategoryRule): Item
         sizes: sortBySize(withMissingPizzaSizes(rule, stored)),
         recipe: recipeFromSizes(group.sizes),
         visibleBranchIds: [...group.visibleBranchIds],
+        modifiers: NO_NEW_ITEM_MODIFIERS,
     };
 }
 
@@ -183,9 +190,10 @@ function requiredMoney(text: string, field: string): number {
 
 /**
  * Precondition: `itemErrors(draft, creating)` has no error. The recipe is sent per size, and a category without
- * a recipe (the combos) sends none. A new item carries the branches the owner switched on (none by default: it stays hidden).
+ * a recipe (the combos) sends none. A new item carries the branches the owner switched on (none by default: it stays hidden),
+ * and `modifiers` when it has groups of its own.
  */
-export function toSaveRequest(draft: ItemDraft, rule: CategoryRule): ItemGroupSaveRequest {
+export function toSaveRequest(draft: ItemDraft, rule: CategoryRule, modifiers: ItemModifiersRequest | null = null): ItemGroupSaveRequest {
     const { hasRecipe } = rule;
     return {
         category: draft.category,
@@ -205,6 +213,7 @@ export function toSaveRequest(draft: ItemDraft, rule: CategoryRule): ItemGroupSa
         // Sorted as strings, so the body never depends on the order the switches were clicked in.
         visibleBranchIds: [...draft.visibleBranchIds].sort(),
         onKeeta: draft.onKeeta,
+        ...(modifiers === null ? {} : { modifiers }),
     };
 }
 
@@ -280,6 +289,7 @@ export function isItemDirty(draft: ItemDraft, baseline: ItemDraft): boolean {
         samePhoto(draft.photo, baseline.photo) &&
         sameSizes(draft.sizes, baseline.sizes) &&
         sameRecipe(draft.recipe, baseline.recipe) &&
-        sameSet(draft.visibleBranchIds, baseline.visibleBranchIds)
+        sameSet(draft.visibleBranchIds, baseline.visibleBranchIds) &&
+        sameNewItemModifiers(draft.modifiers, baseline.modifiers)
     );
 }

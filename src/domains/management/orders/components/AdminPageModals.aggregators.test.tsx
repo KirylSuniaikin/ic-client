@@ -1,8 +1,15 @@
-import { jest, describe, it, expect } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { StaffRoles } from "../../../auth/types";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import { AdminPageModals } from "./AdminPageModals";
+
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
+
+beforeEach(() => {
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
+});
 
 // Only the Aggregators wiring is under test; every other surface AdminPageModals hosts has its own test file
 // and drags in a large tree, so each is stubbed. Stub names start with `mock` so babel-plugin-jest-hoist
@@ -15,8 +22,8 @@ function mockNothing(): null {
     return null;
 }
 
-function mockMenuEditorScreen({ onClose }: { onClose: () => void }): JSX.Element {
-    return <button data-testid="menu-editor-screen-stub" onClick={onClose}>stub</button>;
+function mockMenuEditorScreen({ onClose, role }: { onClose: () => void; role: string | null }): JSX.Element {
+    return <button data-testid="menu-editor-screen-stub" data-role={role} onClick={onClose}>stub</button>;
 }
 
 jest.mock("../../menu-editor/components/MenuEditorScreen", () => ({ MenuEditorScreen: mockMenuEditorScreen }));
@@ -125,7 +132,13 @@ describe("AdminPageModals Menu screen", () => {
         expect(screen.queryByTestId("menu-editor-screen-stub")).toBeNull();
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("mounts the screen for role %s, telling it the role", role => {
+        renderModals(false, role, undefined, true);
+
+        expect(screen.getByTestId("menu-editor-screen-stub").getAttribute("data-role")).toBe(role);
+    });
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
         "mounts nothing for role %s even when the flag is open",
         role => {
             renderModals(false, role, undefined, true);

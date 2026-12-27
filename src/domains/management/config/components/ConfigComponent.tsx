@@ -27,8 +27,13 @@ import {describeError} from "../../_shared/utils/requestText";
 import {useModifierAvailability} from "../hooks/useModifierAvailability";
 import type {ModifierNotice} from "../modifierAvailabilityTypes";
 import {ModifiersAvailabilitySection, countModifierRows} from "./ModifiersAvailabilitySection";
+import {useLegacyModifierAvailability} from "../hooks/useLegacyModifierAvailability";
+import {LegacyModifiersAvailabilitySection, countLegacyModifierRows} from "./LegacyModifiersAvailabilitySection";
+import {useModifierGroupsFeature} from "../../_shared/hooks/useModifierGroupsFeature";
 import {FoldableCard} from "../../_shared/components/FoldableCard";
 import {ModifierSaveNotices} from "./ModifierSaveNotices";
+import {ConfirmSheet} from "../../_shared/components/ConfirmSheet";
+import {useDryRunConfirm} from "../../menu-editor/hooks/useDryRunConfirm";
 
 interface ConfigComponentProps {
     isOpen: boolean;
@@ -73,12 +78,19 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
     const loadSequence = useRef(0);
     const {t} = useTranslation("menuAdmin");
     // Modifier state lives here, not in its section: the whole screen is swapped for the loading indicator
-    // on a branch switch, and staged modifier changes must survive that (the data is global).
-    const modifiers = useModifierAvailability();
+    // on a branch switch, and staged modifier changes must survive that (the hook reloads its rows by branch id).
+    // With modifier groups switched off the old hook serves instead; while the flag loads neither one asks for anything.
+    const feature = useModifierGroupsFeature();
+    const groupModifiers = useModifierAvailability(scopedBranch.id, feature.enabled);
+    const legacyModifiers = useLegacyModifierAvailability(!feature.loading && !feature.enabled);
+    const modifiers = feature.enabled ? groupModifiers : legacyModifiers;
+    const saveConfirm = useDryRunConfirm<boolean>();
     const [isSaving, setIsSaving] = useState(false);
     const [saveNotices, setSaveNotices] = useState<ModifierNotice[]>([]);
     // No count until the lists have loaded, and none after a failed load: a false "(0)" would read as "nothing to switch".
-    const modifierRowCount = modifiers.loaded && modifiers.loadError === null ? countModifierRows(modifiers) : undefined;
+    const modifierRowCount = !modifiers.loaded || modifiers.loadError !== null
+        ? undefined
+        : feature.enabled ? countModifierRows(groupModifiers) : countLegacyModifierRows(legacyModifiers);
     const isSaveDisabled = (changes.length === 0 && !inventoryDirty && !modifiers.dirty) || isSaving;
     const hasUnsavedChanges = changes.length > 0 || inventoryDirty || modifiers.dirty || zonesDirty;
     // "Schedule" and "Delivery" are only available to MANAGER and city-level roles. Delivery
@@ -288,32 +300,58 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
 
     // Items first, then the modifiers; the screen closes only when every step was clean. A failed item
     // save stops the modifiers so a half-applied Save is never reported as done.
+    const saveAll = async (): Promise<boolean> => {
+        const itemFailure = await saveItems();
+        if (itemFailure !== null) {
+            setSaveNotices([itemFailure]);
+            return false;
+        }
+        const result = await modifiers.save();
+        setSaveNotices(result.notices);
+        if (result.ok) onClose();
+        return result.ok;
+    };
+
+    // The dry run goes first and nothing, items included, is written until a warning is confirmed.
     const handleSave = async (): Promise<void> => {
         if (isSaving) return;
         setIsSaving(true);
         setSaveNotices([]);
         try {
-            const itemFailure = await saveItems();
-            if (itemFailure !== null) {
-                setSaveNotices([itemFailure]);
+            // The dry run exists only with modifier groups on.
+            if (!feature.enabled) {
+                await saveAll();
                 return;
             }
-            const result = await modifiers.save();
-            setSaveNotices(result.notices);
-            if (result.ok) onClose();
+            await saveConfirm.run(async () => ({warnings: await groupModifiers.preview()}), saveAll);
+            // A failed preview or a refused confirm writes nothing; a failed commit has already reported itself.
         } finally {
             setIsSaving(false);
         }
     };
 
+    useEffect(() => {
+        if (saveConfirm.error === null) return;
+        setSaveNotices([{
+            id: "preview",
+            severity: "error",
+            text: t("modifierAvailability.previewFailed", {error: saveConfirm.error}),
+        }]);
+    }, [saveConfirm.error, t]);
+
+    const handleToggleOption = (id: number): void => {
+        setSaveNotices([]);
+        groupModifiers.toggleOption(id);
+    };
+
     const handleToggleExtra = (id: number): void => {
         setSaveNotices([]);
-        modifiers.toggleExtra(id);
+        legacyModifiers.toggleExtra(id);
     };
 
     const handleToggleDrizzle = (id: number): void => {
         setSaveNotices([]);
-        modifiers.toggleDrizzle(id);
+        legacyModifiers.toggleDrizzle(id);
     };
 
     const handleToggleKeetaOption = (id: number): void => {
@@ -507,16 +545,32 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
 
                         <Box sx={{ mt: 2 }}>
                             <FoldableCard title={t("modifierAvailability.heading")} foldable defaultExpanded={false} count={modifierRowCount} testId="config-modifiers-fold">
-                                <ModifiersAvailabilitySection
-                                    extras={modifiers.extras}
-                                    drizzles={modifiers.drizzles}
-                                    keetaGroups={modifiers.keetaGroups}
-                                    loadError={modifiers.loadError}
-                                    disabled={isSaving}
-                                    onToggleExtra={handleToggleExtra}
-                                    onToggleDrizzle={handleToggleDrizzle}
-                                    onToggleKeetaOption={handleToggleKeetaOption}
-                                />
+                                {feature.loading ? (
+                                    <LoadingIndicator testId="config-modifiers-loading" />
+                                ) : feature.enabled ? (
+                                    <ModifiersAvailabilitySection
+                                        optionGroups={groupModifiers.optionGroups}
+                                        keetaGroups={groupModifiers.keetaGroups}
+                                        branchName={scopedBranch.branchName}
+                                        allBranches={groupModifiers.allBranches}
+                                        loadError={groupModifiers.loadError}
+                                        disabled={isSaving}
+                                        onAllBranchesChange={groupModifiers.setAllBranches}
+                                        onToggleOption={handleToggleOption}
+                                        onToggleKeetaOption={handleToggleKeetaOption}
+                                    />
+                                ) : (
+                                    <LegacyModifiersAvailabilitySection
+                                        extras={legacyModifiers.extras}
+                                        drizzles={legacyModifiers.drizzles}
+                                        keetaGroups={legacyModifiers.keetaGroups}
+                                        loadError={legacyModifiers.loadError}
+                                        disabled={isSaving}
+                                        onToggleExtra={handleToggleExtra}
+                                        onToggleDrizzle={handleToggleDrizzle}
+                                        onToggleKeetaOption={handleToggleKeetaOption}
+                                    />
+                                )}
                             </FoldableCard>
                         </Box>
                     </Box>
@@ -550,6 +604,19 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                     </Box>
                 </>
             )}
+
+            <ConfirmSheet
+                open={saveConfirm.open}
+                title={t("modifierAvailability.confirmTitle")}
+                message={saveConfirm.warnings.map(warning => warning.message).join(" ")}
+                confirmLabel={t("modifierAvailability.confirmSave")}
+                cancelLabel={t("modifierAvailability.confirmBack")}
+                busy={saveConfirm.busy}
+                error={null}
+                onConfirm={saveConfirm.confirm}
+                onCancel={saveConfirm.cancel}
+                testId="config-modifier-confirm"
+            />
 
             <Dialog
                 open={pendingBranch !== null}

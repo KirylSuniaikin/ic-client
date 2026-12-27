@@ -1,18 +1,23 @@
-// Assumed: the wide row layout starts at `lg` (the editor's left column is only 444-644 px wide from `md` up); the test ids of the switches and the bin are not named in the spec.
 import * as React from "react";
 import { memo, useEffect, useMemo, useState } from "react";
-import { Alert, Autocomplete, Box, Button, IconButton, TextField, Typography, createFilterOptions } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, ButtonBase, IconButton, Popover, TextField, Typography, createFilterOptions } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import { useTranslation } from "react-i18next";
 import { DecimalCellInput } from "../../../../../shared/components/DecimalCellInput";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
-import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
+import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
-import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
+import {
+    ADMIN_CARD_SX,
+    ADMIN_CONTROL_HOVER,
+    ADMIN_CONTROL_OFF,
+    ADMIN_HAIRLINE,
+    ADMIN_TEXT,
+    ADMIN_TEXT_MUTED,
+} from "../../../_shared/components/adminStyles";
 import { normalizeProductName } from "../../../_shared/utils/productName";
 import { useIngredientStore } from "../../context/IngredientStoreContext";
 import type { IngredientTO, ItemSize } from "../../types";
@@ -23,18 +28,23 @@ import { amountProblem } from "../../utils/recipeDraft";
 import type { RecipeDraft, RecipeRow, RecipeRowError } from "../../utils/recipeDraft";
 import { SMALL_STANDARD_INPUT_CENTRED_SX } from "../menuFieldSx";
 
+/** `card`: titled, one card among the item editor's others. `page`: the recipe screen, whose top bar is the title. */
+type RecipeGridVariant = "card" | "page";
+
 interface RecipeGridProps {
+    /** Default `card`. */
+    variant?: RecipeGridVariant;
     recipe: RecipeDraft;
     /** The size columns, in the order of the item's size rows. */
     sizeKeys: readonly SizeKey[];
-    rule: CategoryRule;
+    rule: Pick<CategoryRule, "hasRecipe" | "removableShown" | "builtIn">;
     errors: ReadonlyMap<number, RecipeRowError>;
     /** Save was pressed: from then on a row's problem shows. */
     showErrors: boolean;
     disabled: boolean;
     onAdd: (ingredient: IngredientTO) => void;
-    /** The owner typed a name no ingredient has and asked to create it. */
-    onCreate: (typedName: string) => void;
+    /** A name no ingredient has was typed and its creation asked for. Absent: the picker offers no creation. */
+    onCreate?: (typedName: string) => void;
     onRemove: (componentId: number) => void;
     onCommitAmount: (componentId: number, key: SizeKey, raw: string) => void;
     onShown: (componentId: number, shown: boolean) => void;
@@ -45,34 +55,55 @@ function itemSizeOf(key: SizeKey): ItemSize {
     return key === "single" ? null : key;
 }
 
-// From `lg` the rows line up in columns under one header. Below it (a phone, but also the narrow column of a
-// tablet) each row reflows into a small card: the name on top, the amounts in a row, the switches below. It is one
-// markup: the groups of cells are `display: contents` in the wide layout and flex rows in the narrow one.
-const WIDE = "lg";
+// Where the rows become table rows under one header. The editor's left column is only 444-644 px wide from `md` up, so
+// its card waits for `lg`; the recipe screen has the whole width.
+type WideFrom = "md" | "lg";
+const WIDE_FROM = { card: "lg", page: "md" } satisfies Record<RecipeGridVariant, WideFrom>;
 
-// The narrowest the wide layout gets is a pizza with its switches in the editor's left column (644 px of card): 110 for
-// the name, 90 for each of three amounts (the cell and its unit), 72 and 56 for the switches and 36 for the bin, with
-// the gaps between them.
-function columnsFor(sizeCount: number, showFlags: boolean): string {
-    return `minmax(110px, 1.4fr) repeat(${sizeCount}, minmax(90px, 1fr))${showFlags ? " 72px 56px" : ""} 36px`;
+const MORE_COLUMN = "40px";
+const SIDE_PADDING = 1.75;
+
+/** One amount fits beside the name at any width; several go under it until the layout is wide. */
+function isInline(sizeCount: number): boolean {
+    return sizeCount === 1;
 }
 
-/** A caption that exists only on the narrow layout and is painted by CSS, so the wide layout's header is the one text the DOM holds. */
-const NARROW_CAPTION_SX = {
-    display: { xs: "block", [WIDE]: "none" },
-    color: ADMIN_TEXT_MUTED,
-    fontSize: "0.75rem",
-    "&::before": { content: "attr(data-caption)" },
+function inlineColumns(): string {
+    return `minmax(0, 1fr) 120px ${MORE_COLUMN}`;
+}
+
+/** The name, an amount per size, the marks (where the category has them) and the "more" button. */
+function wideColumns(sizeCount: number, showFlags: boolean): string {
+    return `minmax(110px, 1fr) repeat(${sizeCount}, minmax(88px, 112px))${showFlags ? " 112px" : ""} ${MORE_COLUMN}`;
+}
+
+const AMOUNT_BOX_SX = {
+    display: "flex",
+    alignItems: "center",
+    gap: 0.5,
+    minWidth: 0,
+    height: 44,
+    px: 1.25,
+    boxSizing: "border-box",
+    border: `1px solid ${ADMIN_CONTROL_OFF}`,
+    borderRadius: 3,
+    bgcolor: "#fff",
+    cursor: "text",
+    "&:focus-within": { borderColor: BRAND_RED },
 } satisfies SxProps<Theme>;
 
-const AMOUNT_WIDTH = 64;
-const AMOUNT_INPUT_SX = { ...SMALL_STANDARD_INPUT_CENTRED_SX, "& input": { textAlign: "right" } } satisfies SxProps<Theme>;
-// DecimalCellInput spreads its `sx` into an object, so this is one plain object and not a list of styles.
-const INVALID_AMOUNT_INPUT_SX = {
+// The box around the cell draws the outline, so the cell's own underline goes. DecimalCellInput spreads its `sx` into
+// an object, so this is one plain object and not a list of styles.
+const AMOUNT_INPUT_SX = {
     ...SMALL_STANDARD_INPUT_CENTRED_SX,
-    "& input": { textAlign: "right", color: "error.main" },
-    "& .MuiInput-underline:before": { borderBottomColor: "error.main" },
-    "& .MuiInput-underline:after": { borderBottomColor: "error.main" },
+    flex: 1,
+    minWidth: 0,
+    "& input": { textAlign: "end", fontWeight: 700, fontVariantNumeric: "tabular-nums" },
+    "& .MuiInput-underline:before, & .MuiInput-underline:after": { display: "none" },
+} satisfies SxProps<Theme>;
+const INVALID_AMOUNT_INPUT_SX = {
+    ...AMOUNT_INPUT_SX,
+    "& input": { ...AMOUNT_INPUT_SX["& input"], color: "error.main" },
 } satisfies SxProps<Theme>;
 
 function sameKeys(first: readonly SizeKey[], second: readonly SizeKey[]): boolean {
@@ -89,6 +120,7 @@ interface RecipeRowViewProps {
     row: RecipeRow;
     sizeKeys: readonly SizeKey[];
     showFlags: boolean;
+    wideFrom: WideFrom;
     /** Set only while the row's problem is to be shown. */
     error: RecipeRowError | undefined;
     disabled: boolean;
@@ -104,6 +136,7 @@ function sameRowProps(previous: RecipeRowViewProps, next: RecipeRowViewProps): b
     return (
         previous.row === next.row &&
         previous.showFlags === next.showFlags &&
+        previous.wideFrom === next.wideFrom &&
         previous.disabled === next.disabled &&
         sameKeys(previous.sizeKeys, next.sizeKeys) &&
         sameError(previous.error, next.error) &&
@@ -114,7 +147,89 @@ function sameRowProps(previous: RecipeRowViewProps, next: RecipeRowViewProps): b
     );
 }
 
-function RecipeRowViewInner({ row, sizeKeys, showFlags, error, disabled, onCommitAmount, onShown, onRemovable, onRemove }: RecipeRowViewProps): React.JSX.Element {
+interface RecipeRowMenuProps extends Pick<RecipeRowViewProps, "row" | "showFlags" | "disabled" | "onShown" | "onRemovable" | "onRemove"> {
+    wideFrom: WideFrom;
+    /** The row's column of the wide layout. */
+    column: number;
+}
+
+/** The row's "⋯": what customers may do with the ingredient, and its removal. Holds its own state, so opening it renders no cell. */
+function RecipeRowMenu({ row, showFlags, disabled, wideFrom, column, onShown, onRemovable, onRemove }: RecipeRowMenuProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const label = t("recipe.moreLabel", { name: row.name });
+    return (
+        <>
+            <IconButton
+                onClick={event => setAnchor(event.currentTarget)}
+                aria-label={label}
+                aria-haspopup="dialog"
+                aria-expanded={anchor !== null}
+                data-testid={`menu-recipe-more-${row.componentId}`}
+                sx={{ width: 40, height: 40, gridColumn: { xs: "-2 / -1", [wideFrom]: column }, gridRow: 1, color: ADMIN_TEXT_MUTED }}
+            >
+                <MoreHorizRoundedIcon />
+            </IconButton>
+            <Popover
+                open={anchor !== null}
+                anchorEl={anchor}
+                onClose={() => setAnchor(null)}
+                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                transformOrigin={{ vertical: "top", horizontal: "right" }}
+                sx={{ zIndex: SHEET_Z_INDEX + 10 }}
+                slotProps={{
+                    paper: {
+                        role: "dialog",
+                        "aria-label": label,
+                        sx: { width: 280, borderRadius: 4, border: `1px solid ${ADMIN_HAIRLINE}`, py: 0.5, "& label": { border: 0 } },
+                    },
+                }}
+                data-testid={`menu-recipe-menu-${row.componentId}`}
+            >
+                {showFlags && (
+                    <>
+                        <AdminSwitchRow
+                            label={t("recipe.mayRemove")}
+                            ariaLabel={t("recipe.mayRemoveLabel", { name: row.name })}
+                            checked={row.deletable}
+                            // The server refuses a removable line that customers cannot see.
+                            disabled={disabled || !row.showToCustomer}
+                            onChange={checked => onRemovable(row.componentId, checked)}
+                            testId={`menu-recipe-removable-${row.componentId}`}
+                        />
+                        <AdminSwitchRow
+                            label={t("recipe.shown")}
+                            ariaLabel={t("recipe.shownLabel", { name: row.name })}
+                            checked={row.showToCustomer}
+                            disabled={disabled}
+                            onChange={checked => onShown(row.componentId, checked)}
+                            testId={`menu-recipe-shown-${row.componentId}`}
+                        />
+                    </>
+                )}
+                <ButtonBase
+                    onClick={() => onRemove(row.componentId)}
+                    disabled={disabled}
+                    data-testid={`menu-recipe-remove-${row.componentId}`}
+                    sx={{
+                        width: "100%",
+                        minHeight: 48,
+                        px: 2,
+                        justifyContent: "flex-start",
+                        fontWeight: 600,
+                        fontSize: "0.95rem",
+                        color: "error.main",
+                        "&.Mui-disabled": { opacity: 0.45 },
+                    }}
+                >
+                    {t("recipe.remove")}
+                </ButtonBase>
+            </Popover>
+        </>
+    );
+}
+
+function RecipeRowViewInner({ row, sizeKeys, showFlags, wideFrom, error, disabled, onCommitAmount, onShown, onRemovable, onRemove }: RecipeRowViewProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const unitKey = unitLabelKey(row.unit);
     const unitText = unitKey === null ? row.unit : t(unitKey);
@@ -129,121 +244,119 @@ function RecipeRowViewInner({ row, sizeKeys, showFlags, error, disabled, onCommi
         }
     }
 
+    // A hidden ingredient is never removable, so a row carries one mark at most.
+    let mark: string | null = null;
+    if (showFlags && !row.showToCustomer) mark = t("recipe.markHidden");
+    else if (showFlags && row.deletable) mark = t("recipe.markRemovable");
+    const inline = isInline(sizeKeys.length);
+
     return (
         <Box
             data-testid={`menu-recipe-row-${row.componentId}`}
             sx={{
                 display: "grid",
-                gridTemplateColumns: { xs: "minmax(0, 1fr) auto", [WIDE]: columnsFor(sizeKeys.length, showFlags) },
+                gridTemplateColumns: inline
+                    ? inlineColumns()
+                    : { xs: `minmax(0, 1fr) ${MORE_COLUMN}`, [wideFrom]: wideColumns(sizeKeys.length, showFlags) },
                 columnGap: 1,
-                rowGap: 1,
+                rowGap: 0.5,
                 alignItems: "center",
-                border: { xs: `1px solid ${ADMIN_HAIRLINE}`, [WIDE]: "none" },
-                borderBottom: { [WIDE]: `1px solid ${ADMIN_HAIRLINE}` },
-                borderRadius: { xs: 3, [WIDE]: 0 },
-                p: { xs: 1.25, [WIDE]: 0.5 },
+                px: SIDE_PADDING,
+                py: 1,
+                borderBottom: `1px solid ${ADMIN_HAIRLINE}`,
             }}
         >
-            <Box sx={{ minWidth: 0, gridColumn: { xs: 1, [WIDE]: "auto" }, gridRow: { xs: 1, [WIDE]: "auto" } }}>
-                <Typography sx={{ fontWeight: 600, color: ADMIN_TEXT, wordBreak: "break-word" }}>{row.name}</Typography>
-                {row.label !== null && row.label !== row.name && (
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", wordBreak: "break-word" }}>
-                        {row.label}
+            <Box
+                sx={{
+                    display: inline ? "flex" : { xs: "flex", [wideFrom]: "contents" },
+                    flexWrap: "wrap",
+                    alignItems: "baseline",
+                    columnGap: 0.75,
+                    minWidth: 0,
+                    gridColumn: 1,
+                    gridRow: 1,
+                }}
+            >
+                <Box sx={{ minWidth: 0, gridColumn: 1, gridRow: 1 }}>
+                    <Typography sx={{ fontWeight: 700, lineHeight: 1.25, color: ADMIN_TEXT, overflowWrap: "anywhere" }}>{row.name}</Typography>
+                    {row.label !== null && row.label !== row.name && (
+                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", overflowWrap: "anywhere" }}>
+                            {row.label}
+                        </Typography>
+                    )}
+                </Box>
+                {mark !== null && (
+                    <Typography
+                        component="span"
+                        data-testid={`menu-recipe-mark-${row.componentId}`}
+                        sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED, gridColumn: sizeKeys.length + 2, gridRow: 1 }}
+                    >
+                        {mark}
                     </Typography>
                 )}
             </Box>
 
             <Box
                 sx={{
-                    display: { xs: "flex", [WIDE]: "contents" },
-                    flexWrap: "wrap",
-                    gap: 2,
-                    gridColumn: { xs: "1 / -1" },
-                    gridRow: { xs: 2 },
+                    display: inline ? "contents" : { xs: "grid", [wideFrom]: "contents" },
+                    gridTemplateColumns: `repeat(${sizeKeys.length}, minmax(0, 1fr))`,
+                    gap: 1,
+                    gridColumn: "1 / -1",
+                    gridRow: 2,
                 }}
             >
-                {sizeKeys.map(key => {
+                {sizeKeys.map((key, index) => {
                     const sizeName = t(sizeLabelKey(itemSizeOf(key)));
                     const invalid = error !== undefined && (error.empty || error.invalid.includes(key));
                     return (
-                        <Box key={key} sx={{ display: "flex", flexDirection: { xs: "column", [WIDE]: "row" }, alignItems: { xs: "flex-start", [WIDE]: "baseline" }, gap: 0.25 }}>
-                            <Typography component="span" data-caption={sizeName} sx={NARROW_CAPTION_SX} />
-                            <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.5 }}>
-                                <DecimalCellInput
-                                    value={row.amounts[key] ?? ""}
-                                    onCommit={raw => onCommitAmount(row.componentId, key, raw)}
-                                    placeholder="—"
-                                    width={AMOUNT_WIDTH}
-                                    sx={invalid ? INVALID_AMOUNT_INPUT_SX : AMOUNT_INPUT_SX}
-                                    inputProps={{
-                                        "aria-label": t("recipe.amountLabel", { name: row.name, size: sizeName }),
-                                        "aria-invalid": invalid ? true : undefined,
-                                        disabled,
-                                        "data-testid": `menu-recipe-amount-${row.componentId}-${key}`,
-                                    }}
-                                />
-                                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
-                                    {unitText}
-                                </Typography>
-                            </Box>
+                        <Box
+                            key={key}
+                            // A label, so a tap on the unit or the box's edge lands in the figure.
+                            component="label"
+                            sx={{
+                                ...AMOUNT_BOX_SX,
+                                ...(invalid ? { borderColor: "error.main" } : {}),
+                                gridColumn: inline ? 2 : { xs: "auto", [wideFrom]: index + 2 },
+                                gridRow: inline ? 1 : { xs: "auto", [wideFrom]: 1 },
+                            }}
+                        >
+                            <DecimalCellInput
+                                value={row.amounts[key] ?? ""}
+                                onCommit={raw => onCommitAmount(row.componentId, key, raw)}
+                                placeholder="—"
+                                sx={invalid ? INVALID_AMOUNT_INPUT_SX : AMOUNT_INPUT_SX}
+                                inputProps={{
+                                    "aria-label": t("recipe.amountLabel", { name: row.name, size: sizeName }),
+                                    "aria-invalid": invalid ? true : undefined,
+                                    disabled,
+                                    "data-testid": `menu-recipe-amount-${row.componentId}-${key}`,
+                                }}
+                            />
+                            <Typography component="span" sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED }}>
+                                {unitText}
+                            </Typography>
                         </Box>
                     );
                 })}
             </Box>
 
-            {showFlags && (
-                <Box
-                    sx={{
-                        display: { xs: "flex", [WIDE]: "contents" },
-                        flexWrap: "wrap",
-                        columnGap: 3,
-                        gridColumn: { xs: "1 / -1" },
-                        gridRow: { xs: 3 },
-                    }}
-                >
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, justifySelf: { [WIDE]: "center" } }}>
-                        <Typography component="span" data-caption={t("recipe.mayRemove")} sx={NARROW_CAPTION_SX} />
-                        <AdminSwitch
-                            size="small"
-                            checked={row.deletable}
-                            // The server refuses a removable line that customers cannot see.
-                            disabled={disabled || !row.showToCustomer}
-                            onChange={checked => onRemovable(row.componentId, checked)}
-                            ariaLabel={t("recipe.mayRemoveLabel", { name: row.name })}
-                            testId={`menu-recipe-removable-${row.componentId}`}
-                        />
-                    </Box>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, justifySelf: { [WIDE]: "center" } }}>
-                        <Typography component="span" data-caption={t("recipe.shown")} sx={NARROW_CAPTION_SX} />
-                        <AdminSwitch
-                            size="small"
-                            checked={row.showToCustomer}
-                            disabled={disabled}
-                            onChange={checked => onShown(row.componentId, checked)}
-                            ariaLabel={t("recipe.shownLabel", { name: row.name })}
-                            testId={`menu-recipe-shown-${row.componentId}`}
-                        />
-                    </Box>
-                </Box>
-            )}
-
-            <IconButton
-                size="small"
-                onClick={() => onRemove(row.componentId)}
+            <RecipeRowMenu
+                row={row}
+                showFlags={showFlags}
                 disabled={disabled}
-                aria-label={t("recipe.removeLabel", { name: row.name })}
-                data-testid={`menu-recipe-remove-${row.componentId}`}
-                sx={{ gridColumn: { xs: 2, [WIDE]: "auto" }, gridRow: { xs: 1, [WIDE]: "auto" }, justifySelf: "end" }}
-            >
-                <DeleteOutlineRoundedIcon fontSize="small" />
-            </IconButton>
+                wideFrom={wideFrom}
+                column={inline ? 3 : sizeKeys.length + (showFlags ? 3 : 2)}
+                onShown={onShown}
+                onRemovable={onRemovable}
+                onRemove={onRemove}
+            />
 
             {problems.size > 0 && (
                 <Typography
                     variant="caption"
                     color="error"
                     data-testid={`menu-recipe-row-error-${row.componentId}`}
-                    sx={{ gridColumn: "1 / -1", gridRow: { xs: 4, [WIDE]: "auto" } }}
+                    sx={{ gridColumn: "1 / -1" }}
                 >
                     {[...problems].join(" ")}
                 </Typography>
@@ -264,6 +377,14 @@ function ingredientText(ingredient: IngredientTO): string {
     return ingredient.label !== null && ingredient.label !== ingredient.name ? `${ingredient.name} · ${ingredient.label}` : ingredient.name;
 }
 
+// The list's last row: it reads as "+ Add ingredient" and becomes the search box where it stands.
+const PICKER_FIELD_SX = {
+    "& .MuiInputBase-root": { minHeight: 56, px: SIDE_PADDING },
+    "& .MuiInput-underline:before, & .MuiInput-underline:after": { display: "none" },
+    "& input::placeholder": { color: BRAND_RED, fontWeight: 700, opacity: 1 },
+    "& input:disabled::placeholder": { color: ADMIN_TEXT_MUTED },
+} satisfies SxProps<Theme>;
+
 interface IngredientPickerProps {
     /** Every ingredient there is, so a typed name is only offered for creation when it is really new. */
     all: readonly IngredientTO[];
@@ -272,7 +393,7 @@ interface IngredientPickerProps {
     loading: boolean;
     disabled: boolean;
     onAdd: (ingredient: IngredientTO) => void;
-    onCreate: (typedName: string) => void;
+    onCreate?: (typedName: string) => void;
 }
 
 function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }: IngredientPickerProps): React.JSX.Element {
@@ -289,15 +410,16 @@ function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }
             inputValue={input}
             onInputChange={(_, next, reason) => setInput(reason === "input" ? next : "")}
             openOnFocus
+            forcePopupIcon={false}
             autoHighlight
             disabled={disabled}
             loading={loading}
-            noOptionsText={t("recipe.noOptions")}
+            noOptionsText={cleanName(input) === "" ? t("recipe.noOptions") : t("recipe.noMatch")}
             getOptionLabel={option => (option.kind === "create" ? t("recipe.create", { name: option.name }) : ingredientText(option.ingredient))}
             filterOptions={(candidates, state) => {
                 const matching = filterPickerOptions(candidates, state);
                 const typed = cleanName(state.inputValue);
-                if (typed === "") return matching;
+                if (onCreate === undefined || typed === "") return matching;
                 // Offered only when no ingredient has this name at all (as the server counts a duplicate), not merely when the
                 // fuzzy filter comes up empty: typing "mozzarella" must not offer a second Mozzarella.
                 const typedKey = normalizeProductName(typed);
@@ -313,7 +435,7 @@ function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }
                 // The sheet that opens returns focus to whatever held it, and with openOnFocus that would pop this list
                 // open again over the sheet as it closes.
                 if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-                onCreate(option.name);
+                onCreate?.(option.name);
             }}
             // A picker inside the full-screen editor renders its list in a popper that defaults to the editor's own level.
             slotProps={{ popper: { sx: { zIndex: SHEET_Z_INDEX + 10 } } }}
@@ -338,24 +460,32 @@ function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }
             renderInput={params => (
                 <TextField
                     {...params}
-                    size="small"
-                    placeholder={t("recipe.add")}
-                    sx={ROUNDED_FIELD_SX}
+                    variant="standard"
+                    placeholder={`+ ${t("recipe.add")}`}
+                    sx={PICKER_FIELD_SX}
                     inputProps={{ ...params.inputProps, "aria-label": t("recipe.add"), "data-testid": "menu-recipe-add" }}
                 />
             )}
-            sx={{ maxWidth: 420 }}
         />
     );
 }
 
+/** Why the rows of a category without removal have no customer switches; undefined for one that has them. */
+export function useRecipeFlagsInfo(rule: RecipeGridProps["rule"]): string | undefined {
+    const { t } = useTranslation("menuAdmin");
+    if (!rule.hasRecipe || rule.removableShown) return undefined;
+    // The built-in wording explains Sides, Sauces and Beverages (one-tap adds); a custom category is the owner's choice.
+    return rule.builtIn ? t("recipe.flagsHidden") : t("recipe.flagsHiddenCustom");
+}
+
 /**
- * The recipe of the item in the editor: one row per ingredient with an amount per size, and for the categories
- * whose customers can see them, the item's switches for whether customers may remove the ingredient and whether
- * they see it. An empty amount means that size does not use the ingredient. Keystrokes live in each amount cell
- * and reach the draft on blur, and the rows are memoized, so editing one never renders the others.
+ * The recipe of an item: one block per ingredient with an amount per size, and behind its "⋯" the item's switches for
+ * whether customers may remove the ingredient and whether they see it (for the categories whose customers can), and its
+ * removal. An empty amount means that size does not use the ingredient. Keystrokes live in each amount cell and reach
+ * the draft on blur, and the rows are memoized, so editing one never renders the others.
  */
 export function RecipeGrid({
+    variant = "card",
     recipe,
     sizeKeys,
     rule,
@@ -372,6 +502,7 @@ export function RecipeGrid({
     const { t } = useTranslation("menuAdmin");
     const store = useIngredientStore();
     const { ensureLoaded, ingredients } = store;
+    const flagsInfo = useRecipeFlagsInfo(rule);
 
     useEffect(() => {
         if (rule.hasRecipe) ensureLoaded();
@@ -383,73 +514,76 @@ export function RecipeGrid({
     }, [ingredients, recipe.rows]);
 
     if (!rule.hasRecipe) {
+        const note = (
+            <Alert severity="info" data-testid="menu-recipe-combo-note">
+                {t("recipe.comboNote")}
+            </Alert>
+        );
+        if (variant === "page") return <Box data-testid="menu-recipe">{note}</Box>;
         return (
             <FoldableCard title={t("recipe.title")} testId="menu-recipe">
-                <Alert severity="info" data-testid="menu-recipe-combo-note">
-                    {t("recipe.comboNote")}
-                </Alert>
+                {note}
             </FoldableCard>
         );
     }
 
     const showFlags = rule.removableShown;
-    return (
-        <FoldableCard title={t("recipe.title")} testId="menu-recipe">
-            {!showFlags && (
-                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 1 }} data-testid="menu-recipe-flags-hint">
-                    {/* The built-in wording explains Sides, Sauces and Beverages (one-tap adds); a custom category is the owner's choice. */}
-                    {rule.builtIn ? t("recipe.flagsHidden") : t("recipe.flagsHiddenCustom")}
-                </Typography>
-            )}
-
+    const wideFrom = WIDE_FROM[variant];
+    const inline = isInline(sizeKeys.length);
+    const list = (
+        <>
             <Box
                 data-testid="menu-recipe-header"
                 sx={{
-                    display: { xs: "none", [WIDE]: "grid" },
-                    gridTemplateColumns: columnsFor(sizeKeys.length, showFlags),
+                    position: "sticky",
+                    // Under ManagementTopBar, which is sticky in the same scroller.
+                    top: { xs: 56, sm: 64 },
+                    zIndex: 1,
+                    display: "grid",
+                    gridTemplateColumns: inline
+                        ? inlineColumns()
+                        : { xs: `repeat(${sizeKeys.length}, minmax(0, 1fr))`, [wideFrom]: wideColumns(sizeKeys.length, showFlags) },
                     columnGap: 1,
-                    alignItems: "end",
-                    p: 0.5,
+                    alignItems: "center",
+                    minHeight: 38,
+                    px: SIDE_PADDING,
+                    bgcolor: ADMIN_CONTROL_HOVER,
                     borderBottom: `1px solid ${ADMIN_HAIRLINE}`,
+                    ...(variant === "page" ? { borderRadius: "16px 16px 0 0" } : { borderTop: `1px solid ${ADMIN_HAIRLINE}` }),
                 }}
             >
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>{t("recipe.ingredient")}</Typography>
+                <Typography
+                    sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED, display: inline ? "block" : { xs: "none", [wideFrom]: "block" } }}
+                >
+                    {t("recipe.ingredient")}
+                </Typography>
                 {sizeKeys.map(key => (
-                    // As wide as the amount cell under it, so the label ends where the figures do.
-                    <Typography key={key} variant="caption" sx={{ color: ADMIN_TEXT_MUTED, width: AMOUNT_WIDTH, textAlign: "right" }}>
+                    <Typography key={key} sx={{ fontWeight: 700, color: ADMIN_TEXT, textAlign: "center" }}>
                         {t(sizeLabelKey(itemSizeOf(key)))}
                     </Typography>
                 ))}
-                {showFlags && (
-                    <>
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, textAlign: "center" }}>{t("recipe.mayRemove")}</Typography>
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, textAlign: "center" }}>{t("recipe.shown")}</Typography>
-                    </>
-                )}
-                <span />
             </Box>
 
-            <Box sx={{ display: "grid", gap: { xs: 1, [WIDE]: 0 }, mt: { xs: 0, [WIDE]: 0.5 }, mb: 1.5 }}>
-                {recipe.rows.map(row => (
-                    <RecipeRowView
-                        key={row.componentId}
-                        row={row}
-                        sizeKeys={sizeKeys}
-                        showFlags={showFlags}
-                        error={showErrors ? errors.get(row.componentId) : undefined}
-                        disabled={disabled}
-                        onCommitAmount={onCommitAmount}
-                        onShown={onShown}
-                        onRemovable={onRemovable}
-                        onRemove={onRemove}
-                    />
-                ))}
-            </Box>
+            {recipe.rows.map(row => (
+                <RecipeRowView
+                    key={row.componentId}
+                    row={row}
+                    sizeKeys={sizeKeys}
+                    showFlags={showFlags}
+                    wideFrom={wideFrom}
+                    error={showErrors ? errors.get(row.componentId) : undefined}
+                    disabled={disabled}
+                    onCommitAmount={onCommitAmount}
+                    onShown={onShown}
+                    onRemovable={onRemovable}
+                    onRemove={onRemove}
+                />
+            ))}
 
             {store.status === "error" && store.error !== null && (
                 <Alert
                     severity="error"
-                    sx={{ mb: 1.5 }}
+                    sx={{ m: 1.5, mb: 0 }}
                     data-testid="menu-recipe-ingredients-error"
                     action={
                         <Button color="inherit" size="small" onClick={() => void store.reload()} data-testid="menu-recipe-ingredients-retry">
@@ -468,6 +602,20 @@ export function RecipeGrid({
                 onAdd={onAdd}
                 onCreate={onCreate}
             />
+        </>
+    );
+
+    if (variant === "page") {
+        return (
+            <Box data-testid="menu-recipe" sx={{ ...ADMIN_CARD_SX, p: 0 }}>
+                {list}
+            </Box>
+        );
+    }
+    return (
+        <FoldableCard title={t("recipe.title")} info={flagsInfo} testId="menu-recipe">
+            {/* Edge to edge, so the card is the list's one container. */}
+            <Box sx={{ mx: -2, mb: -2 }}>{list}</Box>
         </FoldableCard>
     );
 }

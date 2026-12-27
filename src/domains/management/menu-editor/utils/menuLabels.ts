@@ -43,12 +43,7 @@ export function unitLabelKey(unit: string | null): string | null {
     return isIngredientUnit(unit) ? `units.${unit}` : null;
 }
 
-/** The unit spelled out ("Grams"). */
-export function unitNameKey(unit: IngredientUnit): string {
-    return `unitNames.${unit}`;
-}
-
-/** What a cost figure is per: "per kg" for grams, "per litre" for millilitres, "per piece" for pieces. */
+/** What a cost figure is per: "per kg" for grams, "per l" for millilitres, "per pc" for pieces. */
 export function costBasisKey(unit: IngredientUnit): string {
     return `costBasis.${unit}`;
 }

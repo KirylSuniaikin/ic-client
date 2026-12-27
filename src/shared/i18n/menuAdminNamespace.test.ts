@@ -16,7 +16,6 @@ import {
     costWarningLabelKey,
     sizeLabelKey,
     unitLabelKey,
-    unitNameKey,
 } from "../../domains/management/menu-editor/utils/menuLabels";
 import { KEETA_BLOCKING_CODES, KEETA_PHOTO_WARNING_CODES } from "../../domains/management/menu-editor/utils/aggregators";
 import { BUILT_IN_TRAITS, MENU_CATEGORIES } from "../../domains/management/menu-editor/utils/menuRules";
@@ -145,6 +144,22 @@ describe("i18n menuAdmin namespace registration", () => {
     });
 });
 
+const RECIPE_EDITOR_GROUPS = ["recipes", "itemRecipe", "preps", "prep"] as const;
+
+describe("i18n menuAdmin namespace: the recipe editor strings", () => {
+    it("titles the two new sections in both languages", () => {
+        expect(enMenuAdmin.sections).toMatchObject({ recipes: "Recipes", preps: "Prep products" });
+        expect(arMenuAdmin.sections).toMatchObject({ recipes: "الوصفات", preps: "المنتجات المحضّرة" });
+    });
+
+    it.each(RECIPE_EDITOR_GROUPS)("words every %s string in Arabic, not with a copy of the English", group => {
+        const keys = keyTree(enMenuAdmin[group], group);
+
+        expect(keys.length).toBeGreaterThan(0);
+        expect(keys.filter(key => !/[\u0600-\u06FF]/.test(String(i18n.getResource("ar", "menuAdmin", key))))).toEqual([]);
+    });
+});
+
 describe("i18n menuAdmin locale files", () => {
     // Later phases add keys by hand; one canonical layout keeps their diffs to the keys they touch.
     it.each(["en", "ar"])("stores the %s file as 2-space indented JSON that ends in one newline", language => {
@@ -210,8 +225,7 @@ const PHASE_B_ENGLISH = {
     },
     sizes: { S: "S", M: "M", L: "L", single: "One size" },
     units: { GRAMS: "g", ML: "ml", PIECES: "pcs" },
-    unitNames: { GRAMS: "Grams", ML: "Millilitres", PIECES: "Pieces" },
-    costBasis: { GRAMS: "per kg", ML: "per litre", PIECES: "per piece" },
+    costBasis: { GRAMS: "per kg", ML: "per l", PIECES: "per pc" },
     costSources: { BATCH: "Batch recipe", PRODUCT: "Inventory product", MANUAL: "Manual cost", MISSING: "No cost" },
     costWarnings: {
         COMPONENT_COST_MISSING: "No cost",
@@ -245,7 +259,7 @@ function nonNull(keys: Array<string | null>): string[] {
 // The built-in traits overlay is the only place a category label key lives; a custom category shows its own name.
 const CATEGORY_LABEL_KEYS = ["categories.all", ...MENU_CATEGORIES.map(category => BUILT_IN_TRAITS[category].labelKey)];
 const SIZE_LABEL_KEYS = SIZE_VALUES.map(sizeLabelKey);
-const UNIT_LABEL_KEYS = nonNull(MEASURE_UNITS.flatMap(unit => [unitLabelKey(unit), unitNameKey(unit), costBasisKey(unit)]));
+const UNIT_LABEL_KEYS = nonNull(MEASURE_UNITS.flatMap(unit => [unitLabelKey(unit), costBasisKey(unit)]));
 const COST_SOURCE_LABEL_KEYS = nonNull(COST_SOURCES.map(costSourceLabelKey));
 const WARNING_LABEL_KEYS = nonNull(COST_WARNING_CODES.map(costWarningLabelKey));
 
@@ -311,7 +325,6 @@ describe("i18n menuAdmin namespace: enum labels", () => {
             expect(Object.keys(bundle.categories).sort()).toEqual(CATEGORY_LABEL_KEYS.map(key => key.replace("categories.", "")).sort());
             expect(Object.keys(bundle.sizes).sort()).toEqual(SIZE_LABEL_KEYS.map(key => key.replace("sizes.", "")).sort());
             expect(Object.keys(bundle.units).sort()).toEqual([...MEASURE_UNITS].sort());
-            expect(Object.keys(bundle.unitNames).sort()).toEqual([...MEASURE_UNITS].sort());
             expect(Object.keys(bundle.costBasis).sort()).toEqual([...MEASURE_UNITS].sort());
             expect(Object.keys(bundle.costSources).sort()).toEqual([...COST_SOURCES].sort());
             expect(Object.keys(bundle.costWarnings).sort()).toEqual([...COST_WARNING_CODES].sort());
@@ -330,10 +343,13 @@ describe("i18n menuAdmin namespace: enum labels", () => {
 const PHASE_E_ENGLISH = {
     recipe: {
         mayRemove: "Customer may remove",
-        shown: "Shown",
+        shown: "Shown to customer",
         mayRemoveLabel: "Customer may remove {{name}}",
         shownLabel: "Show {{name}} to customers",
-        removeLabel: "Remove {{name}}",
+        moreLabel: "Options for {{name}}",
+        remove: "Remove ingredient",
+        markRemovable: "can be removed",
+        markHidden: "hidden",
         amountLabel: "{{name}}, {{size}}",
         add: "Add ingredient",
         create: "Create “{{name}}”…",
@@ -342,6 +358,7 @@ const PHASE_E_ENGLISH = {
         rowEmpty: "Enter an amount for at least one size, or remove the ingredient.",
     },
     cost: {
+        line: "Cost, BD",
         incomplete: "Incomplete",
         showLines: "Lines ({{total}})",
         unitCost: "{{cost}} BD per {{unit}}",
@@ -721,6 +738,7 @@ describe("i18n menuAdmin namespace: the Aggregators strings", () => {
 // sign-off). The day names come from keetaAdmin `days.*` through `tKeeta`, which the scan below does not match.
 const KEETA_TIME_W4_ENGLISH = {
     item: {
+        noKeetaProduct: "No Keeta product yet",
         keetaTime: {
             title: "Keeta selling time",
             hint: "When Keeta sells this item. Every size gets the same time; it reaches Keeta at the next Send.",
@@ -734,10 +752,10 @@ const KEETA_TIME_W4_ENGLISH = {
             summaryRanges: "Custom dates",
             editAria: "Edit Keeta selling time",
             notSold: "Not sold",
-            dateRanges: "Sold only in date ranges, set outside this screen:",
+            dateRanges: "Sold only in date ranges:",
             range: "{{start}} to {{end}}",
             openEnded: "From {{start}}",
-            rangesReplace: "Choose Same as working hours or Weekly hours to replace them.",
+            rangesReplace: "Set outside this screen. Choose Same as working hours or Weekly hours to replace them.",
             mixed: "The sizes have different selling times; this shows the first size's. Saving sets every size to the same time.",
             weeklyHint: "A day with no period is not sold. A period cannot pass midnight: split it in two. An end of 24:00 is sent as 23:59.",
             to: "to",
@@ -797,7 +815,7 @@ describe("i18n menuAdmin namespace: the Keeta selling time strings", () => {
 const PHOTO_W1_ENGLISH = {
     photo: {
         remove: "Delete photo",
-        hint: "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges.",
+        hint: "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size.",
         deleteConfirm: {
             title: "Delete photo?",
             message: "The photo is removed when you save. You can upload a new one any time.",
@@ -853,6 +871,418 @@ describe("the Send photo result strings", () => {
     it.each(KEETA_PHOTO_WARNING_CODES)("words the photo warning code %s under photoNotes in both languages", code => {
         for (const language of LANGUAGES) {
             expect(typeof labelOf(language, `aggregators.photoNotes.${code}`)).toBe("string");
+        }
+    });
+});
+
+// The English the Groups panel's tests assert, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W2_ENGLISH = {
+    modifiers: { tabs: { modifierGroups: "Groups" } },
+    modifierGroups: {
+        search: "Search group or item",
+        reorder: "Reorder",
+        done: "Done",
+        empty: "No groups yet.",
+        loadFailed: "Could not load the groups: {{error}}",
+        rule: {
+            optional: "Optional",
+            optionalUpTo: "Optional, up to {{max}}",
+            requiredChoose: "Must pick {{min}}",
+            requiredAtLeast: "Must pick {{min}} or more",
+            requiredRange: "Must pick {{min}} to {{max}}",
+            perOption: "up to {{n}} of each",
+        },
+        appliesTo: {
+            none: "Not attached to anything",
+            oneItem: "1 item",
+            items: "{{n}} items",
+            more: "{{n}} more",
+        },
+        chip: { keetaOnly: "Keeta only", off: "Off" },
+    },
+};
+
+const MODIFIER_GROUPS_W2_WORDING_FILES = [
+    "components/modifier-groups/ModifierGroupsPanel.tsx",
+    "components/modifier-groups/ModifierGroupRow.tsx",
+    "hooks/useModifierGroups.ts",
+];
+
+// Keys the text helper returns (never a plain t("…") call, so the file scan cannot see them).
+const MODIFIER_GROUPS_W2_BUILT_KEYS = [
+    "modifierGroups.rule.optional",
+    "modifierGroups.rule.optionalUpTo",
+    "modifierGroups.rule.requiredChoose",
+    "modifierGroups.rule.requiredAtLeast",
+    "modifierGroups.rule.requiredRange",
+    "modifierGroups.rule.perOption",
+    "modifierGroups.appliesTo.none",
+    "modifierGroups.appliesTo.oneItem",
+    "modifierGroups.appliesTo.items",
+    "modifierGroups.appliesTo.more",
+];
+
+describe("i18n menuAdmin namespace: the Groups panel strings", () => {
+    it("ships the English strings the Groups panel's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W2_ENGLISH);
+    });
+
+    it("interpolates the limits, the names and the error in both languages", () => {
+        expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "en", min: 1, max: 3 })).toBe("Must pick 1 to 3");
+        expect(i18n.t("modifierGroups.appliesTo.items", { ns: "menuAdmin", lng: "en", n: 2 })).toBe("2 items");
+        expect(i18n.t("modifierGroups.loadFailed", { ns: "menuAdmin", lng: "en", error: "Request failed (HTTP 500)" })).toBe(
+            "Could not load the groups: Request failed (HTTP 500)"
+        );
+        expect(i18n.t("modifierGroups.rule.requiredRange", { ns: "menuAdmin", lng: "ar", min: 1, max: 3 })).toMatch(/1.*3/);
+        expect(i18n.t("modifierGroups.appliesTo.more", { ns: "menuAdmin", lng: "ar", n: 2 })).toContain("2");
+        expect(i18n.t("modifierGroups.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W2_BUILT_KEYS)("words the helper's key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(MODIFIER_GROUPS_W2_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the Group sheet's first half asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W3A_ENGLISH = {
+    modifierGroups: { sheet: { translate: "Translate", translating: "Translating…" } },
+};
+
+const MODIFIER_GROUPS_W3A_WORDING_FILES = [
+    "components/modifier-groups/TranslateButton.tsx",
+    "hooks/useDryRunConfirm.ts",
+    "hooks/useModifierTargets.ts",
+];
+
+describe("i18n menuAdmin namespace: the Group sheet strings, part 1", () => {
+    it("ships the English strings the translate button's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W3A_ENGLISH);
+    });
+
+    it.each(MODIFIER_GROUPS_W3A_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the Group sheet asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W3B_ENGLISH = {
+    modifierGroups: {
+        sheet: {
+            addTitle: "Add group",
+            editTitle: "Edit group",
+            rule: "Customer picks",
+            ruleRequired: "Must pick",
+            appliesTo: "Sold with",
+            name: "Name",
+            nameAr: "Name (Arabic)",
+            loadFailed: "Could not load the group: {{error}}",
+            noLimit: "No limit",
+            pricingOne: "One price",
+            pricingPerSize: "Price per size",
+            addCategory: "Add category",
+            addItem: "Add item",
+            removeAttachment: "Remove {{name}}",
+            noOptions: "No options yet.",
+            defaultChip: "Default",
+            archiveMessage: "Archive “{{name}}”? It stops applying where it is attached. You can restore it later.",
+        },
+        warn: { title: "Save these changes?", confirm: "Save anyway", back: "Go back" },
+        validation: { sizeNeeded: "Keep at least one size." },
+    },
+};
+
+const MODIFIER_GROUPS_W3B_WORDING_FILES = [
+    "components/modifier-groups/ModifierGroupSheet.tsx",
+    "components/modifier-groups/NameFields.tsx",
+    "components/modifier-groups/NamePencil.tsx",
+    "components/modifier-groups/DiscardSheet.tsx",
+    "components/modifier-groups/GroupAppliesToField.tsx",
+    "components/modifier-groups/GroupOptionList.tsx",
+    "hooks/useModifierGroupForm.ts",
+];
+
+// Keys the sheet builds at run time (a template literal or a variable), which the file scan cannot see.
+const MODIFIER_GROUPS_W3B_BUILT_KEYS = [
+    "modifierGroups.locked.system",
+    "modifierGroups.locked.legacy",
+    "modifierGroups.locked.remove",
+    "modifierGroups.validation.minNeeded",
+    "modifierGroups.validation.maxBelowMin",
+    "modifierGroups.validation.maxBelowOne",
+    "modifierGroups.validation.perOptionBelowOne",
+    "modifierGroups.validation.perOptionAboveMax",
+    "modifierGroups.validation.sizeNeeded",
+];
+
+describe("i18n menuAdmin namespace: the Group sheet strings, part 2", () => {
+    it("ships the English strings the Group sheet's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W3B_ENGLISH);
+    });
+
+    it("interpolates the group name and the error in both languages", () => {
+        expect(i18n.t("modifierGroups.sheet.removeAttachment", { ns: "menuAdmin", lng: "en", name: "Drinks" })).toBe("Remove Drinks");
+        expect(i18n.t("modifierGroups.sheet.removeAttachment", { ns: "menuAdmin", lng: "ar", name: "Drinks" })).toContain("Drinks");
+        expect(i18n.t("modifierGroups.sheet.archiveMessage", { ns: "menuAdmin", lng: "ar", name: "Sauces" })).toContain("Sauces");
+        expect(i18n.t("modifierGroups.sheet.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W3B_BUILT_KEYS)("words the sheet's key %s in both languages", key => {
+        for (const language of LANGUAGES) {
+            expect(typeof labelOf(language, key)).toBe("string");
+        }
+    });
+
+    it.each(MODIFIER_GROUPS_W3B_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the Option sheet asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W4A_ENGLISH = {
+    modifierGroups: {
+        option: {
+            addTitle: "Add option",
+            editTitle: "Edit option",
+            bd: "BD",
+            someBranches: "Some branches",
+            isNew: "Show a NEW badge",
+            isDefault: "Selected by default",
+            priceSingle: "Price",
+            archiveMessage: "Archive “{{name}}”? It is no longer offered in its group. You can restore it later.",
+            validation: { sizeNeeded: "Offer at least one size.", defaultsAboveMax: "That would be more defaults than the group allows." },
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W4A_WORDING_FILES = [
+    "components/modifier-groups/ModifierOptionSheet.tsx",
+    "components/modifier-groups/OptionPriceFields.tsx",
+    "hooks/useModifierOptionForm.ts",
+];
+
+describe("i18n menuAdmin namespace: the Option sheet strings", () => {
+    it("ships the English strings the Option sheet's tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W4A_ENGLISH);
+    });
+
+    it("interpolates the option name and the size in both languages", () => {
+        expect(i18n.t("modifierGroups.option.archiveMessage", { ns: "menuAdmin", lng: "ar", name: "Ranch" })).toContain("Ranch");
+        expect(i18n.t("modifierGroups.option.restoreMessage", { ns: "menuAdmin", lng: "ar", name: "Ranch" })).toContain("Ranch");
+        expect(i18n.t("modifierGroups.option.priceLabel", { ns: "menuAdmin", lng: "en", size: "M" })).toBe("Our price, M");
+        expect(i18n.t("modifierGroups.option.keetaLabel", { ns: "menuAdmin", lng: "ar", size: "M" })).toContain("M");
+        expect(i18n.t("modifierGroups.option.offeredLabel", { ns: "menuAdmin", lng: "ar", size: "M" })).toContain("M");
+    });
+
+    it.each(MODIFIER_GROUPS_W4A_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the item modifiers sheet asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W5A_ENGLISH = {
+    modifierGroups: {
+        itemSheet: {
+            changed: "Changed",
+            min: "At least",
+            max: "At most",
+            resetGroup: "Undo changes",
+            resetAll: "Undo all changes",
+            validation: {
+                minAbove: "Enter a whole number, 0 or more.",
+                maxBelowMin: "The most cannot be below the least.",
+                maxBelowOne: "Enter a whole number, 1 or more.",
+            },
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W5A_WORDING_FILES = [
+    "components/modifier-groups/ItemModifiersSheet.tsx",
+    "components/modifier-groups/ItemGroupOverrideCard.tsx",
+    "components/modifier-groups/ItemGroupRow.tsx",
+    "components/modifier-groups/ChangedMark.tsx",
+    "hooks/useItemModifiers.ts",
+];
+
+describe("i18n menuAdmin namespace: the item modifiers sheet strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W5A_ENGLISH);
+    });
+
+    it("interpolates the option name and the load error in both languages", () => {
+        expect(i18n.t("modifierGroups.itemSheet.optionVisible", { ns: "menuAdmin", lng: "en", name: "Ranch" })).toBe("Offered for this item: Ranch");
+        expect(i18n.t("modifierGroups.itemSheet.optionVisible", { ns: "menuAdmin", lng: "ar", name: "Ranch" })).toContain("Ranch");
+        expect(i18n.t("modifierGroups.itemSheet.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W5A_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the Option sheet's recipe and branch parts assert, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W4B_ENGLISH = {
+    modifierGroups: {
+        option: {
+            recipe: "Recipe",
+            recipeAdd: "Add ingredient",
+            branches: "Available at",
+            branchesAll: "All branches",
+            branchesOnCreate: "A new option starts on at every branch.",
+            validation: {
+                recipeDuplicate: "This ingredient is already in the recipe.",
+                recipeAmount: "Enter an amount above 0, with up to {{decimals}} decimals.",
+                recipeSizeNeeded: "Enter an amount for every size.",
+            },
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W4B_WORDING_FILES = [
+    "components/modifier-groups/OptionRecipeField.tsx",
+    "components/modifier-groups/OptionBranchSwitches.tsx",
+    "components/modifier-groups/ModifierOptionSheet.tsx",
+    "hooks/useModifierOptionForm.ts",
+];
+
+describe("i18n menuAdmin namespace: the Option sheet's recipe and branch strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W4B_ENGLISH);
+    });
+
+    it("interpolates the names, the size and the decimals in both languages", () => {
+        expect(i18n.t("modifierGroups.option.recipeAmountLabel", { ns: "menuAdmin", lng: "en", name: "Cheese", size: "M" })).toBe("Cheese, amount for M");
+        expect(i18n.t("modifierGroups.option.recipeAmountLabel", { ns: "menuAdmin", lng: "ar", name: "Cheese", size: "M" })).toContain("Cheese");
+        expect(i18n.t("modifierGroups.option.recipeRemove", { ns: "menuAdmin", lng: "ar", name: "Cheese" })).toContain("Cheese");
+        expect(i18n.t("modifierGroups.option.validation.recipeAmount", { ns: "menuAdmin", lng: "ar", decimals: 4 })).toContain("4");
+        expect(i18n.t("modifierGroups.option.branchSaveFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W4B_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the Items picker and the item editor's entry assert, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_GROUPS_W5B_ENGLISH = {
+    modifierGroups: {
+        itemsPicker: {
+            button: "Items",
+            title: "Modifiers by item",
+            search: "Search items",
+            empty: "No items match.",
+            groupCount: "Groups: {{n}}",
+        },
+    },
+    item: {
+        modifiers: {
+            ourChannels: "Our channels",
+            editGroups: "Edit modifier groups",
+        },
+    },
+};
+
+const MODIFIER_GROUPS_W5B_WORDING_FILES = [
+    "components/modifier-groups/ItemsPicker.tsx",
+    "components/modifier-groups/ModifierGroupsPanel.tsx",
+    "components/items/ItemModifiersCard.tsx",
+];
+
+describe("i18n menuAdmin namespace: the Items picker and the item editor's entry strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_GROUPS_W5B_ENGLISH);
+    });
+
+    it("interpolates the group count and the load error in both languages", () => {
+        expect(i18n.t("modifierGroups.itemsPicker.groupCount", { ns: "menuAdmin", lng: "en", n: 5 })).toBe("Groups: 5");
+        expect(i18n.t("modifierGroups.itemsPicker.groupCount", { ns: "menuAdmin", lng: "ar", n: 5 })).toContain("5");
+        expect(i18n.t("modifierGroups.itemsPicker.loadFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_GROUPS_W5B_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file);
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
+        }
+    });
+});
+
+// The English the per-branch Config Modifiers block asserts, word for word (the Arabic waits for the owner's sign-off).
+const MODIFIER_AVAILABILITY_W7_ENGLISH = {
+    modifierAvailability: {
+        allBranches: "Applies to all branches",
+        appliesToBranch: "Applies to {{branch}}",
+        allBranchesSwitch: "All branches",
+        confirmTitle: "Save these changes?",
+        confirmSave: "Save anyway",
+        confirmBack: "Go back",
+        previewFailed: "Could not check the changes, nothing was saved: {{error}}",
+    },
+};
+
+const MODIFIER_AVAILABILITY_W7_WORDING_FILES = [
+    "../config/components/ModifiersAvailabilitySection.tsx",
+    "../config/components/ConfigComponent.tsx",
+    "../config/hooks/useModifierAvailability.ts",
+    "../config/components/LegacyModifiersAvailabilitySection.tsx",
+    "../config/hooks/useLegacyModifierAvailability.ts",
+];
+
+describe("i18n menuAdmin namespace: the per-branch Config Modifiers strings", () => {
+    it("ships the English strings the tests assert word for word", () => {
+        expect(enMenuAdmin).toMatchObject(MODIFIER_AVAILABILITY_W7_ENGLISH);
+    });
+
+    it("interpolates the branch and the error in both languages", () => {
+        expect(i18n.t("modifierAvailability.appliesToBranch", { ns: "menuAdmin", lng: "en", branch: "Al Hidd" })).toBe("Applies to Al Hidd");
+        expect(i18n.t("modifierAvailability.appliesToBranch", { ns: "menuAdmin", lng: "ar", branch: "Al Hidd" })).toContain("Al Hidd");
+        expect(i18n.t("modifierAvailability.previewFailed", { ns: "menuAdmin", lng: "ar", error: "boom" })).toContain("boom");
+    });
+
+    it.each(MODIFIER_AVAILABILITY_W7_WORDING_FILES)("finds in both languages every key %s names", file => {
+        const keys = keysNamedIn(file).filter(key => key.startsWith("modifierAvailability."));
+
+        expect(keys.length).toBeGreaterThan(0);
+        for (const language of LANGUAGES) {
+            expect(keys.filter(key => typeof labelOf(language, key) !== "string")).toEqual([]);
         }
     });
 });

@@ -20,3 +20,6 @@ export const SMALL_STANDARD_INPUT_CENTRED_SX = {
 
 /** The pill field for a size="small" TextField whose text sits in the middle of the pill: 40 px tall, as MUI documents. */
 export const ROUNDED_SMALL_FIELD_SX: SxProps<Theme> = { ...ROUNDED_FIELD_SX, ...SMALL_OUTLINED_INPUT_CENTRED_SX };
+
+/** Orange text of a record that lacks something, such as an item without a recipe. */
+export const WARNING_TEXT = "#b45309";

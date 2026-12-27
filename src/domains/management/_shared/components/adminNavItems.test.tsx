@@ -47,8 +47,8 @@ describe("buildAdminNavSections", () => {
     it.each([
         [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config", "Inventory"]],
         [StaffRoles.COOK, ["Shifts", "Spoilage"]],
-        [StaffRoles.MANAGER, MANAGER_ROWS],
-        [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board"]],
+        [StaffRoles.MANAGER, [...MANAGER_ROWS, "Menu"]],
+        [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board", "Menu"]],
         [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board", "Menu", "Channels"]],
         [StaffRoles.REVIEWER, ["Order History"]],
     ])("shows role %s exactly its matrix row set", (role, expected) => {
@@ -83,12 +83,12 @@ describe("buildAdminNavSections", () => {
 
     // The backend 403s a null role on /api/write-offs/**, so the row could only ever fail
     // (task-spec I2).
-    it("gives a null role the same set as MANAGER, minus Spoilage", () => {
+    it("gives a null role the same set as MANAGER, minus Spoilage and Menu", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
         expect(labelsOf(sections).sort()).toEqual(
-            managerLabels.filter(l => l !== "Spoilage").sort()
+            managerLabels.filter(l => l !== "Spoilage" && l !== "Menu").sort()
         );
     });
 
@@ -255,12 +255,12 @@ describe("buildAdminNavSections", () => {
             expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()))).not.toContain("Keeta");
         });
 
-        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Menu and Channels", () => {
+        it("leaves the OWNER's other rows exactly as a SUPER_MANAGER's, plus Channels", () => {
             const owner = labelsOf(buildAdminNavSections(StaffRoles.OWNER, makeHandlers()));
             const superManager = labelsOf(buildAdminNavSections(StaffRoles.SUPER_MANAGER, makeHandlers()));
 
             // Accounting is the OWNER's other extra row on this branch.
-            expect(owner.filter(label => label !== "Channels" && label !== "Menu" && label !== "Accounting").sort()).toEqual(superManager.sort());
+            expect(owner.filter(label => label !== "Channels" && label !== "Accounting").sort()).toEqual(superManager.sort());
         });
     });
 
@@ -283,7 +283,17 @@ describe("buildAdminNavSections", () => {
             expect(handlers.onMenuEditorOpen).toHaveBeenCalledTimes(1);
         });
 
-        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER, StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
+        it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("offers %s Menu, wired, and no Channels", role => {
+            const handlers = makeHandlers();
+            const items = buildAdminNavSections(role, handlers).flatMap(s => s.items);
+
+            items.find(i => i.label === "Menu")?.onClick();
+
+            expect(handlers.onMenuEditorOpen).toHaveBeenCalledTimes(1);
+            expect(items.map(i => i.label)).not.toContain("Channels");
+        });
+
+        it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])(
             "hides Menu from role %s",
             role => {
                 expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Menu");
@@ -348,5 +358,30 @@ describe("buildAdminNavSections", () => {
         purchase?.onClick();
 
         expect(handlers.onPurchaseOpen).toHaveBeenCalledTimes(1);
+    });
+});
+
+// Managers get Menu too; the screen itself limits them to their own sections.
+describe("buildAdminNavSections: the Menu row", () => {
+    const build = (role: StaffRoles | null) => buildAdminNavSections(role, makeHandlers(), "orders");
+
+    it.each([StaffRoles.OWNER, StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows Menu to role %s", role => {
+        const management = build(role).find(s => s.title === "Management");
+
+        expect(management?.items.map(item => item.label)).toContain("Menu");
+    });
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.COOK, StaffRoles.REVIEWER, null])("hides Menu from role %s", role => {
+        expect(labelsOf(build(role))).not.toContain("Menu");
+    });
+
+    it("puts Menu before Channels, after the other Management rows", () => {
+        const labels = build(StaffRoles.OWNER).find(s => s.title === "Management")?.items.map(item => item.label) ?? [];
+
+        expect(labels.slice(-2)).toEqual(["Menu", "Channels"]);
+    });
+
+    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows %s no Channels row", role => {
+        expect(labelsOf(build(role))).not.toContain("Channels");
     });
 });

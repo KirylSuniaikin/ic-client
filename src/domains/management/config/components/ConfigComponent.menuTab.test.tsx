@@ -10,6 +10,7 @@ import * as menuAdminApi from "../../../../shared/api/menuAdmin";
 import { fetchBaseAppInfo, updateAvailability } from "../../../../shared/api/public";
 import { getDoughInventory } from "../../../../shared/api/management";
 import { fetchStaffAddonAvailability, fetchStaffKeetaOptions } from "../../../../shared/api/staffModifiers";
+import { useModifierGroupsFeature } from "../../_shared/hooks/useModifierGroupsFeature";
 import { makeStaffAddons, makeStaffDrizzle, makeStaffExtra } from "../modifierAvailabilityFixtures.testutil";
 import { StaffRoles } from "../../../auth/types";
 import type { IBranch } from "../../inventory/types";
@@ -29,6 +30,7 @@ jest.mock("../../../../shared/api/public");
 jest.mock("../../../../shared/api/management");
 jest.mock("../../../../shared/api/staffModifiers");
 jest.mock("../../../../shared/api/menuAdmin");
+jest.mock("../../_shared/hooks/useModifierGroupsFeature");
 
 const mockFetchBaseAppInfo = jest.mocked(fetchBaseAppInfo);
 const mockGetDoughInventory = jest.mocked(getDoughInventory);
@@ -129,6 +131,7 @@ beforeEach(() => {
     window.localStorage.clear();
     mockFetchBaseAppInfo.mockResolvedValue(baseInfo(MENU));
     mockGetDoughInventory.mockResolvedValue(DOUGH);
+    jest.mocked(useModifierGroupsFeature).mockReturnValue({ loading: false, enabled: false });
     jest.mocked(fetchStaffAddonAvailability).mockResolvedValue({ extras: [], drizzles: [] });
     jest.mocked(fetchStaffKeetaOptions).mockResolvedValue([]);
     mockUpdateAvailability.mockResolvedValue("ok");

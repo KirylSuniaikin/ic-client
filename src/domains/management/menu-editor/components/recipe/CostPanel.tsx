@@ -1,7 +1,8 @@
 import * as React from "react";
-import { useMemo, useState } from "react";
-import { Alert, Box, Button, Chip, CircularProgress, Typography } from "@mui/material";
+import { useId, useMemo, useState } from "react";
+import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, Typography } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { ADMIN_HAIRLINE, ADMIN_PAGE_BG, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -12,6 +13,7 @@ import type { CostLineTO, CostPreviewSizeTO, CostWarningTO, ItemSize } from "../
 import { formatAmount, formatPercent, formatUnitCost, isNegative } from "../../utils/costFormat";
 import { costWarningLabelKey, linksToIngredient, sizeLabelKey, unitLabelKey } from "../../utils/menuLabels";
 import type { SizeKey } from "../../utils/menuRules";
+import { WARNING_TEXT } from "../menuFieldSx";
 import { CostSourceChip } from "../ingredients/IngredientSheet";
 
 /** A size of the item being edited: the key its figures are filed under and the size it stands for. */
@@ -25,7 +27,8 @@ interface CostPanelProps {
     /** The category has a recipe: a combo's cost comes from the items the customer picks, not from here. */
     hasRecipe: boolean;
     preview: UseCostPreviewResult;
-    onOpenIngredient: (componentId: number) => void;
+    /** Absent: warnings offer no way into an ingredient (a manager cannot edit them). */
+    onOpenIngredient?: (componentId: number) => void;
 }
 
 interface CostStripProps {
@@ -202,7 +205,7 @@ function SizeCost({ size, entry }: SizeCostProps): React.JSX.Element {
 
 interface CostWarningsProps {
     warnings: readonly CostWarningTO[];
-    onOpenIngredient: (componentId: number) => void;
+    onOpenIngredient?: (componentId: number) => void;
 }
 
 /** What the server could not cost properly. A fault of the ingredient itself offers to open its sheet. */
@@ -224,7 +227,7 @@ function CostWarnings({ warnings, onOpenIngredient }: CostWarningsProps): React.
                     // The server may repeat a message for another ingredient, so the position settles the key.
                     <Box key={`${index}-${warningId(warning)}`} data-testid={`menu-cost-warning-${index}`} sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1 }}>
                         <Typography variant="body2">{text}</Typography>
-                        {ingredient !== undefined && linksToIngredient(warning.code) && (
+                        {onOpenIngredient !== undefined && ingredient !== undefined && linksToIngredient(warning.code) && (
                             <Button
                                 size="small"
                                 color="inherit"
@@ -242,6 +245,30 @@ function CostWarnings({ warnings, onOpenIngredient }: CostWarningsProps): React.
     );
 }
 
+interface CostErrorProps {
+    preview: UseCostPreviewResult;
+}
+
+/** The cost could not be worked out, with a way to ask again; nothing while all is well. */
+function CostError({ preview }: CostErrorProps): React.JSX.Element | null {
+    const { t } = useTranslation("menuAdmin");
+    if (preview.error === null) return null;
+    return (
+        <Alert
+            severity="error"
+            sx={{ mb: 1.5 }}
+            data-testid="menu-cost-error"
+            action={
+                <Button color="inherit" size="small" onClick={preview.retry} data-testid="menu-cost-retry">
+                    {t("common.retry")}
+                </Button>
+            }
+        >
+            {t("cost.loadFailed", { error: preview.error })}
+        </Alert>
+    );
+}
+
 function entriesByKey(entries: readonly CostPreviewSizeTO[] | undefined): Map<string, CostPreviewSizeTO> {
     return new Map((entries ?? []).map((entry): [string, CostPreviewSizeTO] => [entry.key, entry]));
 }
@@ -252,7 +279,7 @@ function entriesByKey(entries: readonly CostPreviewSizeTO[] | undefined): Map<st
  */
 export function CostPanel({ sizes, hasRecipe, preview, onOpenIngredient }: CostPanelProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    const { result, loading, error, retry } = preview;
+    const { result, loading, error } = preview;
     const entries = useMemo(() => entriesByKey(result?.sizes), [result]);
     const warnings = useMemo(() => uniqueWarnings(result?.sizes ?? []), [result]);
 
@@ -268,20 +295,7 @@ export function CostPanel({ sizes, hasRecipe, preview, onOpenIngredient }: CostP
 
     return (
         <FoldableCard title={t("cost.title")} testId="menu-cost">
-            {error !== null && (
-                <Alert
-                    severity="error"
-                    sx={{ mb: 1.5 }}
-                    data-testid="menu-cost-error"
-                    action={
-                        <Button color="inherit" size="small" onClick={retry} data-testid="menu-cost-retry">
-                            {t("common.retry")}
-                        </Button>
-                    }
-                >
-                    {t("cost.loadFailed", { error })}
-                </Alert>
-            )}
+            <CostError preview={preview} />
             {result === null && loading && <CircularProgress size={22} data-testid="menu-cost-loading" />}
             {result === null && !loading && error === null && (
                 <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-cost-empty">
@@ -335,5 +349,118 @@ export function CostStrip({ sizes, preview }: CostStripProps): React.JSX.Element
                 </Typography>
             ))}
         </Box>
+    );
+}
+
+interface CostProblemsProps {
+    preview: UseCostPreviewResult;
+    onOpenIngredient?: (componentId: number) => void;
+}
+
+/** What stands in the way of a trustworthy cost, for the screens that fold the figures: it is never folded. */
+export function CostProblems({ preview, onOpenIngredient }: CostProblemsProps): React.JSX.Element {
+    const warnings = useMemo(() => uniqueWarnings(preview.result?.sizes ?? []), [preview.result]);
+    return (
+        <>
+            <CostError preview={preview} />
+            {warnings.length > 0 && <CostWarnings warnings={warnings} onOpenIngredient={onOpenIngredient} />}
+        </>
+    );
+}
+
+interface CostLineProps extends CostStripProps {
+    /** Beside the line: Save and what goes with it. They stay put while the detail opens above. */
+    children: React.ReactNode;
+}
+
+/**
+ * The cost of each size in one line beside the footer's buttons. Pressing it opens the full figures above the line: the
+ * margins, the food cost and the lines behind each size.
+ */
+export function CostLine({ sizes, preview, children }: CostLineProps): React.JSX.Element {
+    const { t } = useTranslation("menuAdmin");
+    const detailId = useId();
+    const [open, setOpen] = useState(false);
+    const { result, loading, error } = preview;
+    const entries = useMemo(() => entriesByKey(result?.sizes), [result]);
+    const flagged = error !== null || (result?.sizes ?? []).some(entry => !entry.summary.complete || entry.summary.warnings.length > 0);
+
+    return (
+        <>
+            {/* Always there, so the line's aria-controls resolves. */}
+            <Box id={detailId} hidden={!open} data-testid="menu-cost-details" sx={{ maxHeight: "50vh", overflowY: "auto", mb: 1 }}>
+                {open && result === null && (
+                    <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-cost-empty">
+                        {loading || error !== null ? t("common.none") : t("cost.empty")}
+                    </Typography>
+                )}
+                {open && result !== null && (
+                    <Box
+                        aria-busy={loading}
+                        sx={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                            alignItems: "start",
+                            gap: 1,
+                            opacity: loading ? 0.5 : 1,
+                            transition: "opacity 150ms",
+                        }}
+                    >
+                        {sizes.map(size => (
+                            <SizeCost key={size.key} size={size} entry={entries.get(size.key)} />
+                        ))}
+                    </Box>
+                )}
+            </Box>
+            <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "stretch", sm: "center" }, gap: 1 }}>
+                <ButtonBase
+                    onClick={() => setOpen(shown => !shown)}
+                    aria-expanded={open}
+                    aria-controls={detailId}
+                    aria-busy={loading}
+                    data-testid="menu-cost-line"
+                    sx={{
+                        flex: { sm: 1 },
+                        minWidth: 0,
+                        minHeight: 40,
+                        justifyContent: "flex-start",
+                        columnGap: { xs: 1, sm: 3 },
+                        borderRadius: 2,
+                        opacity: loading ? 0.5 : 1,
+                        transition: "opacity 150ms",
+                    }}
+                >
+                    <Typography component="span" sx={{ fontSize: "0.8125rem", color: ADMIN_TEXT_MUTED, whiteSpace: "nowrap" }}>
+                        {t("cost.line")}
+                    </Typography>
+                    <Box
+                        component="span"
+                        sx={{ display: "flex", flexWrap: "wrap", flexGrow: { xs: 1, sm: 0 }, justifyContent: "space-around", columnGap: { xs: 1, sm: 3 } }}
+                    >
+                        {sizes.map(size => {
+                            const summary = entries.get(size.key)?.summary;
+                            return (
+                                <Typography
+                                    key={size.key}
+                                    component="span"
+                                    data-testid={`menu-cost-line-${size.key}`}
+                                    sx={{ fontWeight: 700, fontSize: "0.9375rem", color: ADMIN_TEXT, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+                                >
+                                    {size.size !== null && (
+                                        <Box component="span" sx={{ fontWeight: 400, color: ADMIN_TEXT_MUTED }}>
+                                            {`${t(sizeLabelKey(size.size))} `}
+                                        </Box>
+                                    )}
+                                    {formatBd(summary?.totalCost)}
+                                </Typography>
+                            );
+                        })}
+                    </Box>
+                    {flagged && <WarningAmberRoundedIcon fontSize="small" titleAccess={t("cost.incomplete")} sx={{ color: WARNING_TEXT }} data-testid="menu-cost-line-flag" />}
+                    <ExpandMoreRoundedIcon fontSize="small" sx={{ color: ADMIN_TEXT_MUTED, transform: open ? "none" : "rotate(180deg)", transition: "transform 150ms" }} />
+                </ButtonBase>
+                {children}
+            </Box>
+        </>
     );
 }

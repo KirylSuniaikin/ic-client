@@ -22,6 +22,7 @@ import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS, formatBahrainStamp, isPeriodTime } fro
 import type { ScheduleDay } from "../../utils/keetaSellingTime";
 import { useManagementBranchScope } from "../../../_shared/context/ManagementBranchScope";
 import { ItemSwitchRow } from "./ItemSwitchRow";
+import { MenuHint } from "../MenuHint";
 import { ROUNDED_SMALL_FIELD_SX } from "../menuFieldSx";
 
 const TEST_ID = "menu-item-keeta-time";
@@ -73,20 +74,18 @@ function SellingTimeForm({ stored, itemName, save, onDone }: SellingTimeFormProp
             )}
 
             {stored !== null && stored.code === 2 && (
-                <Box sx={{ mb: 2 }}>
-                    <Box
-                        data-testid={`${TEST_ID}-ranges-current`}
-                        sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5, mb: 0.75, display: "grid", gap: 0.5 }}
-                    >
+                <Box
+                    data-testid={`${TEST_ID}-ranges-current`}
+                    sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5, mb: 2, display: "flex", alignItems: "flex-start", gap: 1 }}
+                >
+                    <Box sx={{ flexGrow: 1, minWidth: 0, display: "grid", gap: 0.5 }}>
                         <DateRangeLines ranges={stored.available} />
                     </Box>
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }}>
-                        {t("item.keetaTime.rangesReplace")}
-                    </Typography>
+                    <MenuHint text={t("item.keetaTime.rangesReplace")} label={t("item.keetaTime.summaryRanges")} testId={`${TEST_ID}-ranges-hint`} />
                 </Box>
             )}
 
-            <Box sx={{ mb: 2 }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
                 <AdminSegmentedControl<ChosenMode>
                     ariaLabel={t("item.keetaTime.title")}
                     value={mode === "ranges" ? null : mode}
@@ -97,18 +96,16 @@ function SellingTimeForm({ stored, itemName, save, onDone }: SellingTimeFormProp
                         { value: "weekly", label: t("item.keetaTime.weekly"), testId: `${TEST_ID}-mode-weekly` },
                     ]}
                 />
+                {mode === "weekly" && (
+                    <MenuHint text={t("item.keetaTime.weeklyHint")} label={t("item.keetaTime.weekly")} testId={`${TEST_ID}-weekly-hint`} />
+                )}
             </Box>
 
             {mode === "weekly" && (
-                <Box sx={{ mb: 2 }}>
-                    <Box data-testid={`${TEST_ID}-week`} sx={{ display: "grid", gap: 1, mb: 0.75 }}>
-                        {KEETA_WEEK_DAYS.map(day => (
-                            <WeekDay key={day} day={day} form={form} />
-                        ))}
-                    </Box>
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }}>
-                        {t("item.keetaTime.weeklyHint")}
-                    </Typography>
+                <Box data-testid={`${TEST_ID}-week`} sx={{ display: "grid", gap: 1, mb: 2 }}>
+                    {KEETA_WEEK_DAYS.map(day => (
+                        <WeekDay key={day} day={day} form={form} />
+                    ))}
                 </Box>
             )}
 

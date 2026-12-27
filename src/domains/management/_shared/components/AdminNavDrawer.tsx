@@ -2,7 +2,7 @@ import { Box, Divider, Drawer, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import LogoutIcon from "@mui/icons-material/Logout";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
-import { StaffRoles } from "../../../auth/types";
+import { StaffRoles, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import { ShiftButton } from "../../shift/components/ShiftButton";
 import { buildAdminNavSections } from "./adminNavItems";
@@ -46,6 +46,7 @@ export default function AdminNavDrawer({
     // Open/close and cash count are a MANAGER's own duty: the backend 403s every other role on
     // send_shift_event.
     const mayUseShiftButtons = role === StaffRoles.MANAGER;
+    // Only a manager's Menu row depends on the flag (the owner always has it). Asked when the drawer opens.
     const sections = buildAdminNavSections(role, handlers, activeTab);
 
     // Assumed: every row in the drawer — including the promoted Cash/Shift buttons — closes the

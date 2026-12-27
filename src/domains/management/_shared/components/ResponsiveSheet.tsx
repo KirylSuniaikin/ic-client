@@ -10,6 +10,9 @@ export const SHEET_Z_INDEX = 1350;
 // Every Select rendered inside a ResponsiveSheet must carry these.
 export const SHEET_MENU_PROPS = { sx: { zIndex: SHEET_Z_INDEX + 10 } } as const;
 
+/** SheetFooter cancels this padding, so the two must stay the same value. */
+export const SHEET_PHONE_BOTTOM_PADDING = "calc(24px + env(safe-area-inset-bottom))";
+
 export interface ResponsiveSheetProps {
     open: boolean;
     onClose: () => void;
@@ -17,6 +20,8 @@ export interface ResponsiveSheetProps {
     title?: string;
     /** Secondary line under the title, e.g. who the action targets. */
     subtitle?: React.ReactNode;
+    /** A small control right after the title, e.g. the pencil that opens the name for editing. */
+    titleAction?: React.ReactNode;
     /** Widest the desktop dialog may grow. Phones always take the full width. */
     maxWidth?: number;
     testId?: string;
@@ -37,6 +42,7 @@ export default function ResponsiveSheet({
     onClose,
     title,
     subtitle,
+    titleAction,
     maxWidth = 460,
     testId,
     children,
@@ -47,9 +53,14 @@ export default function ResponsiveSheet({
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, mb: title ? 2.5 : 0 }}>
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 {title && (
-                    <Typography sx={{ fontSize: "1.15rem", fontWeight: 700, lineHeight: 1.25, color: "#1f2430" }}>
-                        {title}
-                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
+                        <Typography
+                            sx={{ fontSize: "1.15rem", fontWeight: 700, lineHeight: 1.25, color: "#1f2430", minWidth: 0, overflowWrap: "anywhere" }}
+                        >
+                            {title}
+                        </Typography>
+                        {titleAction}
+                    </Box>
                 )}
                 {subtitle && (
                     <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25 }}>
@@ -75,7 +86,7 @@ export default function ResponsiveSheet({
                 px: 3,
                 pt: isMobile ? 1.5 : 2.5,
                 // Phones need the home-indicator inset; a dialog sits well clear of it.
-                pb: isMobile ? "calc(24px + env(safe-area-inset-bottom))" : 3,
+                pb: isMobile ? SHEET_PHONE_BOTTOM_PADDING : 3,
                 // Rounding every field from the shell keeps the popups consistent without each
                 // one repeating the same sx on every TextField and Select it happens to render.
                 "& .MuiOutlinedInput-root": { borderRadius: "12px" },

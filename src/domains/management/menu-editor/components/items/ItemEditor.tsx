@@ -5,6 +5,7 @@ import { Alert, Box, Button, CircularProgress, Dialog } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 import { ManagementTopBar } from "../../../_shared/components/ManagementTopBar";
 import {
     ADMIN_HAIRLINE,
@@ -33,7 +34,12 @@ import { RecipeGrid } from "../recipe/RecipeGrid";
 import { ItemBasicsCard } from "./ItemBasicsCard";
 import { ItemBranchesCard } from "./ItemBranchesCard";
 import { ItemChannelsCard } from "./ItemChannelsCard";
+import { ItemModifiersSheet } from "../modifier-groups/ItemModifiersSheet";
 import { ItemModifiersCard } from "./ItemModifiersCard";
+import { NewItemModifiers } from "./NewItemModifiers";
+import { useModifierGroups } from "../../hooks/useModifierGroups";
+import type { UseModifierGroupsResult } from "../../hooks/useModifierGroups";
+import { isComboCategory } from "../../utils/modifierGroupDraft";
 
 interface ItemEditorProps {
     open: boolean;
@@ -92,10 +98,13 @@ interface IngredientSheetState {
 function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose, closeGuard }: ItemEditorBodyProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     // Every successful write closes the editor through onSaved, so ItemsSection decides what happens next.
-    const form = useItemForm({ groupId, initialCategory, categories, onSaved });
+    const modifierGroups = useModifierGroups();
+    const form = useItemForm({ groupId, initialCategory, categories, modifierGroups: modifierGroups.groups, onSaved });
     const ingredientStore = useIngredientStore();
     const preview = useCostPreview(form.costRequest, ingredientStore.version);
     const [discarding, setDiscarding] = useState(false);
+    /** Counts the saves that left the editor open, so each one brings its message into view. */
+    const [refusals, setRefusals] = useState(0);
     const [ingredientSheet, setIngredientSheet] = useState<IngredientSheetState>({ open: false, ingredient: null, prefillName: undefined });
 
     const createIngredient = (typedName: string): void => {
@@ -169,6 +178,8 @@ function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose
                         form={form}
                         categories={categories}
                         preview={preview}
+                        modifierGroupList={modifierGroups}
+                        refusals={refusals}
                         onCreateIngredient={createIngredient}
                         onOpenIngredient={openIngredient}
                     />
@@ -196,7 +207,7 @@ function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose
                             <Button
                                 variant="contained"
                                 disableElevation
-                                onClick={() => void form.submit()}
+                                onClick={() => void form.submit().then(() => setRefusals(count => count + 1))}
                                 disabled={form.submitting}
                                 startIcon={form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
                                 sx={ADMIN_PRIMARY_BUTTON_SX}
@@ -263,6 +274,10 @@ interface ItemEditorFormProps {
     form: UseItemFormResult;
     categories: readonly CategoryTO[];
     preview: UseCostPreviewResult;
+    /** The live modifier groups, for a new item; read only once they are shown. */
+    modifierGroupList: UseModifierGroupsResult;
+    /** Goes up with every save that was refused. */
+    refusals: number;
     /** The owner asked to create the ingredient with this name, from the recipe's picker. */
     onCreateIngredient: (typedName: string) => void;
     /** The owner asked to open this ingredient, from one of the cost panel's warnings. */
@@ -270,11 +285,16 @@ interface ItemEditorFormProps {
 }
 
 /** What the editor shows once the group is read (or at once for a new item): its notices, then the two columns. */
-function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
+function ItemEditorForm({ form, categories, preview, modifierGroupList, refusals, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { group, draft, rule } = form;
     const locked = form.readOnly || form.submitting;
     const showFix = form.attempted && hasItemErrors(form.errors);
+    const notices = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        // Save is always in reach, its message is at the top: without this a refused Save looks like a dead button.
+        if (refusals > 0) notices.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }, [refusals]);
     const photo = itemPhotoPreview(draft.name, group?.photo ?? null, draft.photo);
     const canArchive = group !== null && !form.readOnly && group.archivable;
     // Keeta: the selling time also names the item's Keeta products (one per size), whose size names and choice
@@ -284,6 +304,8 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
     const keetaGroups = useKeetaGroupList();
     const keetaProductList = useKeetaProductList();
     const [linksSheet, setLinksSheet] = useState<{ open: boolean; product: KeetaProductTO | null }>({ open: false, product: null });
+    const [groupsSheetOpen, setGroupsSheetOpen] = useState(false);
+    const modifierGroups = useModifierGroupsFeature();
     const hasKeetaProducts = keetaProducts.products.length > 0;
     const { ensureLoaded: ensureGroupsLoaded } = keetaGroups;
     useEffect(() => {
@@ -299,16 +321,18 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
 
     return (
         <>
-            {form.submitError && (
-                <Alert severity="error" sx={{ mb: 2 }} data-testid="menu-item-error">
-                    {form.submitError}
-                </Alert>
-            )}
-            {showFix && (
-                <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-fix">
-                    {t("validation.fixFields")}
-                </Alert>
-            )}
+            <Box ref={notices}>
+                {form.submitError && (
+                    <Alert severity="error" sx={{ mb: 2 }} data-testid="menu-item-error">
+                        {form.submitError}
+                    </Alert>
+                )}
+                {showFix && (
+                    <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-fix">
+                        {t("validation.fixFields")}
+                    </Alert>
+                )}
+            </Box>
             {form.readOnly && (
                 <Alert severity="info" sx={{ mb: 2 }} data-testid="menu-item-archived-note">
                     {t("item.archivedNote")}
@@ -317,15 +341,6 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 360px" }, gap: 2, alignItems: "start" }}>
                 <Box data-testid="menu-item-column-left" sx={{ display: "grid", gap: 2, minWidth: 0 }}>
-                    <ItemBasicsCard form={form} categories={categories} />
-                    <ItemChannelsCard form={form} selling={selling} keetaProducts={keetaProducts} onEditKeetaProduct={editKeetaProduct} />
-                    <ItemModifiersCard
-                        group={group}
-                        keetaProducts={keetaProducts}
-                        groups={keetaGroups.groups}
-                        disabled={locked}
-                        onEdit={editKeetaProduct}
-                    />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField
                             preview={photo}
@@ -336,6 +351,27 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                             testId="menu-item-photo"
                         />
                     </FoldableCard>
+                    <ItemBasicsCard form={form} categories={categories} />
+                    <ItemChannelsCard form={form} selling={selling} keetaProducts={keetaProducts} onEditKeetaProduct={editKeetaProduct} />
+                    <ItemModifiersCard
+                        group={group}
+                        keetaProducts={keetaProducts}
+                        groups={keetaGroups.groups}
+                        disabled={locked}
+                        onEdit={editKeetaProduct}
+                        onEditGroups={modifierGroups.enabled && group !== null ? () => setGroupsSheetOpen(true) : undefined}
+                        newItemGroups={
+                            modifierGroups.enabled && group === null && !isComboCategory(draft.category) ? (
+                                <NewItemModifiers
+                                    list={modifierGroupList}
+                                    category={draft.category}
+                                    chosen={draft.modifiers}
+                                    disabled={locked}
+                                    onChange={form.changeModifiers}
+                                />
+                            ) : undefined
+                        }
+                    />
                     <RecipeGrid
                         recipe={draft.recipe}
                         sizeKeys={draft.sizes.map(row => row.key)}
@@ -402,6 +438,10 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                 groups={keetaGroups}
                 onClose={closeLinksSheet}
             />
+            {/* Mounted only while open, so the editor makes no modifier-group request until the owner asks. */}
+            {groupsSheetOpen && group !== null && (
+                <ItemModifiersSheet open itemGroupId={group.groupId} onClose={() => setGroupsSheetOpen(false)} />
+            )}
         </>
     );
 }

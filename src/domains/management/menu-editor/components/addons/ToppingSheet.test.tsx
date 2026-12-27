@@ -122,7 +122,7 @@ beforeEach(() => {
 });
 
 describe("ToppingSheet: a new drizzle", () => {
-    it("opens empty and not offered, and says new drizzles start that way (D1)", () => {
+    it("opens empty and not offered (D1)", () => {
         renderSheet();
 
         expect(textOf("menu-drizzle-sheet")).toContain("Add drizzle");
@@ -131,7 +131,6 @@ describe("ToppingSheet: a new drizzle", () => {
         expect(field("menu-drizzle-price").value).toBe("");
         expect(field("menu-drizzle-keeta").value).toBe("");
         expect(field("menu-drizzle-offered").checked).toBe(false);
-        expect(textOf("menu-drizzle-offered-hint")).toBe("Customers see it only while it is offered.");
     });
 
     it("has neither Archive nor Restore", () => {
@@ -147,14 +146,13 @@ describe("ToppingSheet: a new drizzle", () => {
         expect(screen.getByRole("switch", { name: "Offered to customers" })).toBe(field("menu-drizzle-offered"));
     });
 
-    it("types the Arabic name right to left, and has no rename warning at all", () => {
+    it("types the Arabic name right to left, and has no rename hint at all", () => {
         renderSheet(STORED);
 
         expect(field("menu-drizzle-name-ar").getAttribute("dir")).toBe("rtl");
         change("menu-drizzle-name", "Ranch Dressing");
 
-        expect(screen.queryByTestId("menu-drizzle-rename-warning")).toBeNull();
-        expect(textOf("menu-drizzle-sheet")).not.toContain("Past orders and receipts show the new name.");
+        expect(screen.queryByTestId("menu-drizzle-rename-hint")).toBeNull();
     });
 
     it("sends the exact request: the name cleaned, a comma read as the point, not offered", async () => {
@@ -258,7 +256,6 @@ describe("ToppingSheet: a stored drizzle", () => {
         expect(field("menu-drizzle-price").value).toBe("0.3");
         expect(field("menu-drizzle-keeta").value).toBe("0.35");
         expect(field("menu-drizzle-offered").checked).toBe(true);
-        expect(screen.queryByTestId("menu-drizzle-offered-hint")).toBeNull();
         expect(screen.getByTestId("menu-drizzle-archive")).toBeTruthy();
         expect(screen.queryByTestId("menu-drizzle-restore")).toBeNull();
     });

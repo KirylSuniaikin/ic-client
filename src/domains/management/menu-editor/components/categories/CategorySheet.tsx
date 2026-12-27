@@ -18,6 +18,7 @@ import type { UseMenuCategoriesResult } from "../../hooks/useMenuCategories";
 import type { CategorySizes, CategoryTO } from "../../types";
 import { shownError } from "../../utils/addonDraft";
 import { NAME_MAX_LENGTH } from "../../utils/menuRules";
+import { MenuHint } from "../MenuHint";
 
 interface CategorySheetProps {
     open: boolean;
@@ -82,6 +83,11 @@ function CategoryForm({ category, categories, onDone }: CategoryFormProps): Reac
                     helperText={nameText}
                     disabled={form.submitting}
                     InputLabelProps={{ shrink: true }}
+                    InputProps={{
+                        endAdornment: creating ? undefined : (
+                            <MenuHint text={t("category.renameWarning")} label={t("category.name")} testId="menu-category-rename-hint" />
+                        ),
+                    }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ "data-testid": "menu-category-name" }}
                 />
@@ -101,9 +107,12 @@ function CategoryForm({ category, categories, onDone }: CategoryFormProps): Reac
             {creating ? (
                 <Box sx={{ mb: 2 }}>
                     <Box sx={{ mb: 2 }}>
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
-                            {t("category.sizes")}
-                        </Typography>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 0.5 }}>
+                            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
+                                {t("category.sizes")}
+                            </Typography>
+                            <MenuHint text={t("category.fixedHint")} label={t("category.sizes")} testId="menu-category-fixed-hint" />
+                        </Box>
                         <AdminSegmentedControl
                             ariaLabel={t("category.sizes")}
                             value={draft.sizes}
@@ -124,25 +133,17 @@ function CategoryForm({ category, categories, onDone }: CategoryFormProps): Reac
                         onChange={next => form.setField("removableShown", next)}
                         testId="menu-category-removable"
                     />
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
-                        {t("category.fixedHint")}
-                    </Typography>
                 </Box>
             ) : (
-                <Box sx={{ mb: 2 }}>
-                    <Box
-                        data-testid="menu-category-fixed"
-                        sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5, mb: 0.75, display: "grid", gap: 0.5 }}
-                    >
-                        <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>
-                            {t("category.sizes")}: {sizesText(category.sizes)}
-                        </Typography>
-                        <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>
-                            {category.removableShown ? t("category.removableOn") : t("category.removableOff")}
-                        </Typography>
-                    </Box>
-                    <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }}>
-                        {t("category.renameWarning")}
+                <Box
+                    data-testid="menu-category-fixed"
+                    sx={{ border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5, mb: 2, display: "grid", gap: 0.5 }}
+                >
+                    <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>
+                        {t("category.sizes")}: {sizesText(category.sizes)}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>
+                        {category.removableShown ? t("category.removableOn") : t("category.removableOff")}
                     </Typography>
                 </Box>
             )}

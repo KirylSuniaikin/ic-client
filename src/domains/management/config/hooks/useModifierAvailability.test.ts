@@ -2,41 +2,59 @@ import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import "../../../../shared/i18n";
 import {
-    fetchStaffAddonAvailability,
     fetchStaffKeetaOptions,
-    saveStaffAddonAvailability,
+    fetchStaffOptionGroups,
+    previewStaffOptionAvailability,
+    saveStaffOptionAvailability,
     setStaffKeetaOptionEnabled,
 } from "../../../../shared/api/staffModifiers";
 import { KeetaApiError } from "../../keeta/types";
 import type { KeetaStatusChangeTO } from "../../keeta/types";
 import { makeShopPush, makeStatusChange } from "../../keeta/keetaCatalogFixtures.testutil";
 import {
-    makeStaffAddonResult,
-    makeStaffAddons,
-    makeStaffDrizzle,
-    makeStaffExtra,
     makeStaffKeetaGroups,
+    makeStaffOptionGroups,
+    makeStaffOptionResult,
 } from "../modifierAvailabilityFixtures.testutil";
+import type { StaffOptionGroupTO } from "../modifierAvailabilityTypes";
 import { useModifierAvailability } from "./useModifierAvailability";
 import type { ModifierAvailability } from "./useModifierAvailability";
 
 jest.mock("../../../../shared/api/staffModifiers");
 
-const mockAddons = jest.mocked(fetchStaffAddonAvailability);
+describe("useModifierAvailability: inactive", () => {
+    it("requests nothing while inactive", () => {
+        jest.resetAllMocks();
+
+        const { result } = renderHook(() => useModifierAvailability("branch-a", false));
+
+        expect(result.current.loaded).toBe(false);
+        expect(jest.mocked(fetchStaffOptionGroups)).not.toHaveBeenCalled();
+        expect(jest.mocked(fetchStaffKeetaOptions)).not.toHaveBeenCalled();
+    });
+});
+
+const BRANCH = "branch-1";
+const mockGroups = jest.mocked(fetchStaffOptionGroups);
 const mockOptions = jest.mocked(fetchStaffKeetaOptions);
-const mockSaveBatch = jest.mocked(saveStaffAddonAvailability);
+const mockSaveBatch = jest.mocked(saveStaffOptionAvailability);
+const mockPreview = jest.mocked(previewStaffOptionAvailability);
 const mockSetOption = jest.mocked(setStaffKeetaOptionEnabled);
 
 beforeEach(() => {
     jest.resetAllMocks();
-    mockAddons.mockResolvedValue(makeStaffAddons());
+    mockGroups.mockResolvedValue(makeStaffOptionGroups());
     mockOptions.mockResolvedValue(makeStaffKeetaGroups());
 });
 
 async function renderLoaded(): Promise<{ current: ModifierAvailability }> {
-    const { result } = renderHook(() => useModifierAvailability());
+    const { result } = renderHook(() => useModifierAvailability(BRANCH));
     await waitFor(() => expect(result.current.loaded).toBe(true));
     return result;
+}
+
+function optionNames(result: { current: ModifierAvailability }): string[][] {
+    return result.current.optionGroups.map(group => group.options.map(option => option.name));
 }
 
 async function saveNow(result: { current: ModifierAvailability }): Promise<{ ok: boolean; texts: string[] }> {
@@ -58,12 +76,13 @@ function optionRow(result: { current: ModifierAvailability }, id: number) {
 }
 
 describe("useModifierAvailability: loading", () => {
-    it("loads both lists in the server's order and groups the Keeta-only options", async () => {
+    it("loads the branch's groups and the Keeta-only list in the server's order", async () => {
         const result = await renderLoaded();
 
+        expect(mockGroups).toHaveBeenCalledWith(BRANCH);
         expect(result.current.loadError).toBeNull();
-        expect(result.current.extras.map(extra => extra.name)).toEqual(["Extra cheese", "Mushrooms"]);
-        expect(result.current.drizzles.map(drizzle => drizzle.name)).toEqual(["Ranch", "Garlic"]);
+        expect(result.current.optionGroups.map(group => group.groupName)).toEqual(["Extras", "Drizzles"]);
+        expect(optionNames(result)).toEqual([["Extra cheese", "Mushrooms"], ["Ranch"]]);
         expect(result.current.keetaGroups.map(group => [group.groupName, group.options.map(option => option.name)])).toEqual([
             ["Extras for Keeta", ["Cutlery", "Napkins"]],
             ["Sauces for Keeta", ["Hot sauce"]],
@@ -72,22 +91,72 @@ describe("useModifierAvailability: loading", () => {
     });
 
     it("keeps an off row off and unstaged", async () => {
-        mockAddons.mockResolvedValue(makeStaffAddons({ extras: [makeStaffExtra({ groupId: 3, name: "Olives", available: false })] }));
+        const olives: StaffOptionGroupTO[] = [{ groupId: 3, groupName: "Extras", options: [{ optionId: 33, name: "Olives", available: false }] }];
+        mockGroups.mockResolvedValue(olives);
 
         const result = await renderLoaded();
 
-        expect(result.current.extras[0]).toMatchObject({ enabled: false, originalEnabled: false });
+        expect(result.current.optionGroups[0].options[0]).toMatchObject({ enabled: false, originalEnabled: false });
         expect(result.current.dirty).toBe(false);
     });
 
-    it("sets loadError when a list cannot be read, and still shows the other", async () => {
-        mockAddons.mockRejectedValue(new KeetaApiError("Access Denied", 403));
+    it("sets loadError when the groups cannot be read, and still shows the Keeta-only list", async () => {
+        mockGroups.mockRejectedValue(new KeetaApiError("Access Denied", 403));
 
         const result = await renderLoaded();
 
         expect(result.current.loadError).toBe("Could not load the modifiers: Access Denied");
-        expect(result.current.extras).toEqual([]);
+        expect(result.current.optionGroups).toEqual([]);
         expect(result.current.keetaGroups).toHaveLength(2);
+    });
+
+    it("sets loadError when the Keeta-only list cannot be read, and keeps the rows already read", async () => {
+        mockOptions.mockRejectedValue(new KeetaApiError("Keeta down", 500));
+
+        const result = await renderLoaded();
+
+        expect(result.current.loadError).toBe("Could not load the modifiers: Keeta down");
+        expect(result.current.optionGroups).toHaveLength(2);
+    });
+
+    it("reads the groups again for a new branch and the Keeta-only list only once", async () => {
+        const { result, rerender } = renderHook(({ branch }) => useModifierAvailability(branch), { initialProps: { branch: "b1" } });
+        await waitFor(() => expect(result.current.loaded).toBe(true));
+        mockGroups.mockResolvedValue([{ groupId: 9, groupName: "Other branch", options: [{ optionId: 91, name: "Olives", available: true }] }]);
+
+        rerender({ branch: "b2" });
+        await waitFor(() => expect(result.current.optionGroups[0].groupName).toBe("Other branch"));
+
+        expect(mockGroups).toHaveBeenNthCalledWith(1, "b1");
+        expect(mockGroups).toHaveBeenNthCalledWith(2, "b2");
+        expect(mockOptions).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores the answer of a slower earlier read after the branch changed", async () => {
+        let releaseFirst: (groups: StaffOptionGroupTO[]) => void = () => undefined;
+        mockGroups.mockImplementationOnce(() => new Promise<StaffOptionGroupTO[]>(resolve => { releaseFirst = resolve; }));
+        const { result, rerender } = renderHook(({ branch }) => useModifierAvailability(branch), { initialProps: { branch: "b1" } });
+        mockGroups.mockResolvedValue([{ groupId: 9, groupName: "Second", options: [{ optionId: 91, name: "Olives", available: true }] }]);
+
+        rerender({ branch: "b2" });
+        await waitFor(() => expect(result.current.loaded).toBe(true));
+        await act(async () => {
+            releaseFirst(makeStaffOptionGroups());
+        });
+
+        expect(result.current.optionGroups.map(group => group.groupName)).toEqual(["Second"]);
+    });
+
+    it("turns the all-branches switch off when the branch changes", async () => {
+        const { result, rerender } = renderHook(({ branch }) => useModifierAvailability(branch), { initialProps: { branch: "b1" } });
+        await waitFor(() => expect(result.current.loaded).toBe(true));
+        act(() => result.current.setAllBranches(true));
+        expect(result.current.allBranches).toBe(true);
+
+        rerender({ branch: "b2" });
+        await waitFor(() => expect(result.current.loaded).toBe(true));
+
+        expect(result.current.allBranches).toBe(false);
     });
 });
 
@@ -95,17 +164,17 @@ describe("useModifierAvailability: staging", () => {
     it("stages a toggle and un-stages it when toggled back", async () => {
         const result = await renderLoaded();
 
-        act(() => result.current.toggleExtra(1));
-        expect(result.current.extras[0]).toMatchObject({ enabled: false, originalEnabled: true });
+        act(() => result.current.toggleOption(31));
+        expect(result.current.optionGroups[0].options[0]).toMatchObject({ enabled: false, originalEnabled: true });
         expect(result.current.dirty).toBe(true);
 
-        act(() => result.current.toggleExtra(1));
-        expect(result.current.extras[0].enabled).toBe(true);
+        act(() => result.current.toggleOption(31));
+        expect(result.current.optionGroups[0].options[0].enabled).toBe(true);
         expect(result.current.dirty).toBe(false);
     });
 
     it.each([
-        ["drizzle", (r: ModifierAvailability) => r.toggleDrizzle(11)],
+        ["option of another group", (r: ModifierAvailability) => r.toggleOption(41)],
         ["Keeta-only option", (r: ModifierAvailability) => r.toggleKeetaOption(201)],
     ])("makes a %s toggle dirty", async (_name, toggle) => {
         const result = await renderLoaded();
@@ -121,15 +190,25 @@ describe("useModifierAvailability: staging", () => {
         act(() => result.current.toggleKeetaOption(101));
         await saveNow(result);
         expect(result.current.notices).toHaveLength(1);
-        act(() => result.current.toggleExtra(2));
-        act(() => result.current.toggleDrizzle(12));
+        act(() => result.current.toggleOption(31));
+        act(() => result.current.toggleOption(41));
+        act(() => result.current.setAllBranches(true));
 
         act(() => result.current.discard());
 
         expect(result.current.dirty).toBe(false);
         expect(result.current.notices).toEqual([]);
-        expect(result.current.extras.every(extra => extra.enabled)).toBe(true);
-        expect(result.current.drizzles.every(drizzle => drizzle.enabled)).toBe(true);
+        expect(result.current.allBranches).toBe(false);
+        expect(result.current.optionGroups[0].options[0].enabled).toBe(true);
+        expect(result.current.optionGroups[1].options[0].enabled).toBe(true);
+    });
+
+    it("does not become dirty from the all-branches switch alone", async () => {
+        const result = await renderLoaded();
+
+        act(() => result.current.setAllBranches(true));
+
+        expect(result.current.dirty).toBe(false);
     });
 
     it("clears the notices on the next toggle", async () => {
@@ -138,13 +217,45 @@ describe("useModifierAvailability: staging", () => {
         act(() => result.current.toggleKeetaOption(101));
         await saveNow(result);
 
-        act(() => result.current.toggleExtra(1));
+        act(() => result.current.toggleOption(31));
 
         expect(result.current.notices).toEqual([]);
     });
 });
 
-describe("useModifierAvailability: save of extras and drizzles", () => {
+describe("useModifierAvailability: preview", () => {
+    it("makes no call and answers no warnings when nothing is staged", async () => {
+        const result = await renderLoaded();
+
+        const warnings = await result.current.preview();
+
+        expect(warnings).toEqual([]);
+        expect(mockPreview).not.toHaveBeenCalled();
+    });
+
+    it("sends the staged rows with the branch through the dry run and answers its warnings", async () => {
+        const warning = { code: "ITEMS_UNORDERABLE", message: "2 items would become unorderable." };
+        mockPreview.mockResolvedValue(makeStaffOptionResult({ warnings: [warning] }));
+        const result = await renderLoaded();
+        act(() => result.current.toggleOption(31));
+
+        const warnings = await result.current.preview();
+
+        expect(mockPreview).toHaveBeenCalledWith({ branchId: BRANCH, allBranches: false, options: [{ optionId: 31, available: false }] });
+        expect(warnings).toEqual([warning]);
+        expect(mockSaveBatch).not.toHaveBeenCalled();
+    });
+
+    it("propagates a failed dry run", async () => {
+        mockPreview.mockRejectedValue(new KeetaApiError("nope", 500));
+        const result = await renderLoaded();
+        act(() => result.current.toggleOption(31));
+
+        await expect(result.current.preview()).rejects.toThrow("nope");
+    });
+});
+
+describe("useModifierAvailability: save of group options", () => {
     it("sends nothing when nothing is staged", async () => {
         const result = await renderLoaded();
 
@@ -155,55 +266,54 @@ describe("useModifierAvailability: save of extras and drizzles", () => {
         expect(mockSetOption).not.toHaveBeenCalled();
     });
 
-    it("sends only the changed extras and drizzles in one batch and takes the answer as the new baseline", async () => {
-        mockSaveBatch.mockResolvedValue(makeStaffAddonResult({
-            extras: [makeStaffExtra({ groupId: 1, name: "Extra cheese", available: false }), makeStaffExtra({ groupId: 2, name: "Mushrooms" })],
-            drizzles: [makeStaffDrizzle({ id: 11, name: "Ranch" }), makeStaffDrizzle({ id: 12, name: "Garlic", available: false })],
-        }));
+    it("sends only the staged rows for the branch in one batch and takes the answer as the new baseline", async () => {
+        const after: StaffOptionGroupTO[] = [
+            { groupId: 3, groupName: "Extras", options: [{ optionId: 31, name: "Extra cheese", available: false }, { optionId: 32, name: "Mushrooms", available: false }] },
+            { groupId: 4, groupName: "Drizzles", options: [{ optionId: 41, name: "Ranch", available: true }] },
+        ];
+        mockSaveBatch.mockResolvedValue(makeStaffOptionResult({ groups: after }));
         const result = await renderLoaded();
-        act(() => result.current.toggleExtra(1));
-        act(() => result.current.toggleDrizzle(12));
+        act(() => result.current.toggleOption(31));
 
         const saved = await saveNow(result);
 
         expect(mockSaveBatch).toHaveBeenCalledTimes(1);
-        expect(mockSaveBatch).toHaveBeenCalledWith({
-            extras: [{ groupId: 1, available: false }],
-            drizzles: [{ id: 12, available: false }],
-        });
+        expect(mockSaveBatch).toHaveBeenCalledWith({ branchId: BRANCH, allBranches: false, options: [{ optionId: 31, available: false }] });
         expect(saved.ok).toBe(true);
         expect(result.current.dirty).toBe(false);
-        expect(result.current.extras[0]).toMatchObject({ enabled: false, originalEnabled: false });
+        expect(result.current.optionGroups[0].options[0]).toMatchObject({ enabled: false, originalEnabled: false });
         expect(result.current.saving).toBe(false);
     });
 
-    it("sends an empty list for the kind that did not change", async () => {
-        mockSaveBatch.mockResolvedValue(makeStaffAddonResult());
+    it("sends allBranches true when the switch is on, then turns it off after a clean save", async () => {
+        mockSaveBatch.mockResolvedValue(makeStaffOptionResult());
         const result = await renderLoaded();
-        act(() => result.current.toggleDrizzle(11));
+        act(() => result.current.toggleOption(41));
+        act(() => result.current.setAllBranches(true));
 
         await saveNow(result);
 
-        expect(mockSaveBatch).toHaveBeenCalledWith({ extras: [], drizzles: [{ id: 11, available: false }] });
+        expect(mockSaveBatch).toHaveBeenCalledWith({ branchId: BRANCH, allBranches: true, options: [{ optionId: 41, available: false }] });
+        expect(result.current.allBranches).toBe(false);
     });
 
     it("keeps the staging, adds an error notice and sends no Keeta-only call when the batch fails", async () => {
-        mockSaveBatch.mockRejectedValue(new KeetaApiError("The extra 1 was not found", 404));
+        mockSaveBatch.mockRejectedValue(new KeetaApiError("The option 31 was not found", 404));
         const result = await renderLoaded();
-        act(() => result.current.toggleExtra(1));
+        act(() => result.current.toggleOption(31));
         act(() => result.current.toggleKeetaOption(101));
 
         const saved = await saveNow(result);
 
-        expect(saved).toEqual({ ok: false, texts: ["Could not save the modifiers: The extra 1 was not found"] });
+        expect(saved).toEqual({ ok: false, texts: ["Could not save the modifiers: The option 31 was not found"] });
         expect(result.current.notices).toMatchObject([{ severity: "error" }]);
         expect(result.current.dirty).toBe(true);
-        expect(result.current.extras[0].enabled).toBe(false);
+        expect(result.current.optionGroups[0].options[0].enabled).toBe(false);
         expect(mockSetOption).not.toHaveBeenCalled();
     });
 
     it("turns each requiredGroups entry into a warning naming the products", async () => {
-        mockSaveBatch.mockResolvedValue(makeStaffAddonResult({
+        mockSaveBatch.mockResolvedValue(makeStaffOptionResult({
             requiredGroups: [{
                 groupId: 9,
                 groupCode: "size",
@@ -212,7 +322,7 @@ describe("useModifierAvailability: save of extras and drizzles", () => {
             }],
         }));
         const result = await renderLoaded();
-        act(() => result.current.toggleExtra(1));
+        act(() => result.current.toggleOption(31));
 
         const saved = await saveNow(result);
 
@@ -221,6 +331,20 @@ describe("useModifierAvailability: save of extras and drizzles", () => {
             "This is the last option on sale in a required group, so these products go sold out on Keeta: Margherita, p2.",
         ]);
         expect(result.current.notices).toMatchObject([{ severity: "warning" }]);
+    });
+
+    it("adds a notice for a post-write warning the dry run did not show, and none for one it did", async () => {
+        const shown = { code: "ITEMS_UNORDERABLE", message: "Already shown." };
+        const late = { code: "OTHER", message: "A new one." };
+        mockPreview.mockResolvedValue(makeStaffOptionResult({ warnings: [shown] }));
+        mockSaveBatch.mockResolvedValue(makeStaffOptionResult({ warnings: [shown, late] }));
+        const result = await renderLoaded();
+        act(() => result.current.toggleOption(31));
+        await result.current.preview();
+
+        const saved = await saveNow(result);
+
+        expect(saved.texts).toEqual(["A new one."]);
     });
 });
 
@@ -338,11 +462,11 @@ describe("useModifierAvailability: save of Keeta-only options", () => {
     });
 
     it("runs the batch before the Keeta-only calls", async () => {
-        mockSaveBatch.mockResolvedValue(makeStaffAddonResult());
+        mockSaveBatch.mockResolvedValue(makeStaffOptionResult());
         mockSetOption.mockResolvedValue(answer({ outcome: "PUSHED" }));
         const result = await renderLoaded();
         act(() => result.current.toggleKeetaOption(101));
-        act(() => result.current.toggleExtra(1));
+        act(() => result.current.toggleOption(31));
 
         await saveNow(result);
 

@@ -235,11 +235,13 @@ describe("PhotoUploadField: what it shows", () => {
         expect(removeButton().textContent).toBe("Drop the photo");
     });
 
-    it("shows the hint after the caption when the labels have one", () => {
+    it("keeps the hint behind an info icon after the caption", async () => {
         renderField();
 
         const hint = screen.getByTestId("photo-hint");
-        expect(hint.textContent).toBe("JPEG, PNG or WebP");
+        expect(screen.queryByText("JPEG, PNG or WebP")).toBeNull();
+        fireEvent.mouseOver(within(hint).getByRole("img"));
+        expect((await screen.findByRole("tooltip")).textContent).toBe("JPEG, PNG or WebP");
         expect(screen.getByTestId("photo-source").compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -300,13 +302,13 @@ describe("PhotoUploadField: what it shows", () => {
 });
 
 describe("PhotoUploadField: look", () => {
-    it("draws the thumbnail 96 by 72 px, covering its box, inside a hairline border", () => {
+    it("draws the whole picture in a 112 px square, inside a hairline border", () => {
         renderField({ previewUrl: UPLOADED_PREVIEW });
 
         const rule = generatedRule(thumbElement());
-        expect(rule.getPropertyValue("width")).toBe("96px");
-        expect(rule.getPropertyValue("height")).toBe("72px");
-        expect(rule.getPropertyValue("object-fit")).toBe("cover");
+        expect(rule.getPropertyValue("width")).toBe("112px");
+        expect(rule.getPropertyValue("height")).toBe("112px");
+        expect(rule.getPropertyValue("object-fit")).toBe("contain");
         expect(rule.getPropertyValue("border")).toBe(`1px solid ${ADMIN_HAIRLINE}`);
     });
 
@@ -314,17 +316,16 @@ describe("PhotoUploadField: look", () => {
         renderField();
 
         const rule = generatedRule(screen.getByTestId("photo-placeholder"));
-        expect(rule.getPropertyValue("width")).toBe("96px");
-        expect(rule.getPropertyValue("height")).toBe("72px");
+        expect(rule.getPropertyValue("width")).toBe("112px");
+        expect(rule.getPropertyValue("height")).toBe("112px");
         expect(rule.getPropertyValue("border")).toBe(`1px dashed ${ADMIN_HAIRLINE}`);
         expect(rule.getPropertyValue("color")).toBe(ADMIN_TEXT_MUTED);
     });
 
-    it("draws the caption in the admin text colour and the hint in the muted one", () => {
+    it("draws the caption in the admin text colour", () => {
         renderField();
 
         expect(generatedRule(screen.getByTestId("photo-source")).getPropertyValue("color")).toBe(ADMIN_TEXT);
-        expect(generatedRule(screen.getByTestId("photo-hint")).getPropertyValue("color")).toBe(ADMIN_TEXT_MUTED);
     });
 
     it("draws both buttons as pills, Upload outlined and Remove in the error colour", () => {

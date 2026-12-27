@@ -7,6 +7,7 @@ import { KeetaFact, KeetaFactGrid } from "../../../keeta/components/KeetaCard";
 import { KeetaOutcomeNotice } from "../../../keeta/components/KeetaOutcomeNotice";
 import { formatStamp } from "../../../keeta/utils/keetaFormat";
 import type { KeetaLiveMenuCountsTO, KeetaLiveMenuDiffTO, KeetaLiveMenuTO } from "../../types";
+import { MenuHint } from "../MenuHint";
 import { liveMenuIsSame, liveProductsByCategory, menuIssueLines } from "../../utils/aggregators";
 
 interface KeetaLiveMenuSheetProps {
@@ -78,10 +79,13 @@ function LiveBody({ report }: { report: KeetaLiveMenuTO }): React.JSX.Element {
 
     return (
         <>
-            <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, mb: 1.5 }} data-testid="menu-live-fetched-at">
-                {t("aggregators.live.fetchedAt", { at: formatStamp(report.fetchedAt) ?? t("common.none") })}
-            </Typography>
-            <Box sx={{ mb: 1 }} data-testid="menu-live-counts">
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 1.5 }}>
+                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-live-fetched-at">
+                    {t("aggregators.live.fetchedAt", { at: formatStamp(report.fetchedAt) ?? t("common.none") })}
+                </Typography>
+                <MenuHint text={t("aggregators.live.followNote")} label={t("aggregators.live.liveMenu")} testId="menu-live-follow-hint" />
+            </Box>
+            <Box sx={{ mb: 2 }} data-testid="menu-live-counts">
                 <KeetaFactGrid>
                     {COUNT_KEYS.map(key => (
                         <KeetaFact key={key} label={t(`aggregators.live.counts.${key}`)} testId={`menu-live-count-${key}`}>
@@ -90,9 +94,6 @@ function LiveBody({ report }: { report: KeetaLiveMenuTO }): React.JSX.Element {
                     ))}
                 </KeetaFactGrid>
             </Box>
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 2 }}>
-                {t("aggregators.live.followNote")}
-            </Typography>
             {liveMenuIsSame(diff) ? (
                 <Alert severity="success" sx={{ mb: 2 }} data-testid="menu-live-same">
                     {t("aggregators.live.same")}

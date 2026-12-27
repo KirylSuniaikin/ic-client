@@ -13,6 +13,7 @@ import type { UseKeetaSellingTimeResult } from "../../hooks/useKeetaSellingTime"
 import type { MenuItemGroupTO } from "../../types";
 import { KEETA_DAY_KEYS, KEETA_WEEK_DAYS } from "../../utils/keetaSellingTime";
 import { DateRangeLines, KeetaSellingTimeSheet } from "./KeetaSellingTimeSheet";
+import { NoKeetaProduct } from "./NoKeetaProduct";
 
 const TEST_ID = "menu-item-keeta-time";
 
@@ -112,11 +113,7 @@ function summaryLine(value: KeetaAvailableTimeTO | null, t: TFunction<"menuAdmin
 
 function NoProductHint(): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
-    return (
-        <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid={`${TEST_ID}-no-product`}>
-            {t("item.keetaTime.noProduct")}
-        </Typography>
-    );
+    return <NoKeetaProduct hint={t("item.keetaTime.noProduct")} testId={`${TEST_ID}-no-product`} />;
 }
 
 function CardBody({ group, selling }: { group: MenuItemGroupTO | null; selling: UseKeetaSellingTimeResult }): React.JSX.Element {

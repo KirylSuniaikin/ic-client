@@ -1,8 +1,7 @@
 import * as React from "react";
-import { Box, Chip, Typography } from "@mui/material";
+import { Box, Chip } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
-import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useManagementBranchScope } from "../../../_shared/context/ManagementBranchScope";
 import type { UseItemFormResult } from "../../hooks/useItemForm";
 import type { BranchVisibilityTO, SizeDetailTO } from "../../types";
@@ -39,7 +38,7 @@ export function ItemBranchesCard({ form }: { form: UseItemFormResult }): React.J
     };
 
     return (
-        <FoldableCard title={t("item.branches")} testId="menu-item-branches">
+        <FoldableCard title={t("item.branches")} info={group === null ? t("item.hiddenUntilOn") : undefined} testId="menu-item-branches">
             <Box sx={{ display: "grid", gap: 1 }}>
                 {group === null
                     ? scope.branches.map(branch => (
@@ -78,11 +77,6 @@ export function ItemBranchesCard({ form }: { form: UseItemFormResult }): React.J
                         );
                     })}
             </Box>
-            {group === null && (
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }} data-testid="menu-item-branches-hidden">
-                    {t("item.hiddenUntilOn")}
-                </Typography>
-            )}
         </FoldableCard>
     );
 }

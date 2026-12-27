@@ -126,6 +126,11 @@ function commitAmount(componentId: number, key: SizeKey, text: string): void {
     fireEvent.blur(cell);
 }
 
+/** Opens a row's "⋯", where its switches and its removal are. */
+function openMenu(componentId: number): void {
+    fireEvent.click(screen.getByTestId(`menu-recipe-more-${componentId}`));
+}
+
 beforeEach(() => {
     for (const id of Object.keys(mockCellRenders)) delete mockCellRenders[id];
     mockFetchIngredients.mockResolvedValue([BASIL, MOZZARELLA, OLIVES, PEPPERONI]);
@@ -146,6 +151,7 @@ describe("RecipeGrid row memoization", () => {
     it("renders only the row whose switch was turned", async () => {
         await renderHarness(recipeOfThree());
 
+        openMenu(10);
         fireEvent.click(screen.getByTestId("menu-recipe-shown-10"));
 
         expect(renders(10)).toBeGreaterThan(0);
@@ -156,11 +162,21 @@ describe("RecipeGrid row memoization", () => {
     it("renders only the row whose Customer may remove switch was turned", async () => {
         await renderHarness(recipeOfThree());
 
+        openMenu(7);
         fireEvent.click(screen.getByTestId("menu-recipe-removable-7"));
 
         expect(renders(7)).toBeGreaterThan(0);
         expect(renders(8)).toBe(0);
         expect(renders(10)).toBe(0);
+    });
+
+    it("renders no row's cells, its own included, when a row's menu opens", async () => {
+        await renderHarness(recipeOfThree());
+
+        openMenu(7);
+
+        expect(screen.getByTestId("menu-recipe-menu-7")).toBeTruthy();
+        expect(renders(7) + renders(8) + renders(10)).toBe(0);
     });
 
     it("renders the rows that were already there no more when an ingredient is added", async () => {
@@ -179,6 +195,7 @@ describe("RecipeGrid row memoization", () => {
     it("renders the rows that stay no more when one is removed", async () => {
         await renderHarness(recipeOfThree());
 
+        openMenu(8);
         fireEvent.click(screen.getByTestId("menu-recipe-remove-8"));
 
         expect(screen.queryByTestId("menu-recipe-row-8")).toBeNull();

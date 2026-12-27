@@ -37,9 +37,9 @@ import {
     costSourceLabelKey,
     costWarningLabelKey,
     unitLabelKey,
-    unitNameKey,
 } from "../../utils/menuLabels";
 import { MANUAL_COST_DECIMALS, NAME_MAX_LENGTH } from "../../utils/menuRules";
+import { MenuHint } from "../MenuHint";
 
 interface IngredientSheetProps {
     open: boolean;
@@ -188,14 +188,14 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                 helperText={nameText ?? undefined}
                 fullWidth
                 InputLabelProps={{ shrink: true }}
-                sx={{ mb: form.renamed ? 1 : 2, ...ROUNDED_FIELD_SX }}
+                InputProps={{
+                    endAdornment: form.renamed ? (
+                        <MenuHint text={t("ingredient.renameWarning")} label={t("ingredient.name")} testId="menu-ingredient-rename-hint" />
+                    ) : undefined,
+                }}
+                sx={{ mb: 2, ...ROUNDED_FIELD_SX }}
                 inputProps={{ "data-testid": "menu-ingredient-name" }}
             />
-            {form.renamed && (
-                <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-ingredient-rename-warning">
-                    {t("ingredient.renameWarning")}
-                </Alert>
-            )}
 
             <Box sx={{ mb: 2 }}>
                 <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 }}>
@@ -207,7 +207,7 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                     onChange={unit => form.setField("unit", unit)}
                     options={MEASURE_UNITS.map(unit => ({
                         value: unit,
-                        label: t(unitNameKey(unit)),
+                        label: unitText(unit),
                         testId: `menu-ingredient-unit-option-${unit}`,
                     }))}
                 />
@@ -218,8 +218,12 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                     label={t("ingredient.label")}
                     value={draft.label}
                     onChange={event => form.setField("label", event.target.value)}
-                    helperText={t("ingredient.labelHint")}
                     InputLabelProps={{ shrink: true }}
+                    InputProps={{
+                        endAdornment: (
+                            <MenuHint text={t("ingredient.labelHint")} label={t("ingredient.label")} testId="menu-ingredient-label-hint" />
+                        ),
+                    }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ "data-testid": "menu-ingredient-label" }}
                 />
@@ -323,8 +327,8 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                 {mismatch && mismatchedUnit !== null && (
                     <Alert severity="warning" sx={{ mt: 1 }} data-testid="menu-ingredient-unit-mismatch">
                         {t("ingredient.unitMismatch", {
-                            productUnit: t(unitNameKey(mismatchedUnit)),
-                            unit: t(unitNameKey(draft.unit)),
+                            productUnit: unitText(mismatchedUnit),
+                            unit: unitText(draft.unit),
                         })}
                     </Alert>
                 )}
@@ -358,16 +362,16 @@ function IngredientForm({ ingredient, prefillName, onSaved, onDone }: Ingredient
                         <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid="menu-ingredient-fact-cost">
                             {t("ingredients.unitCost", { cost: formatUnitCost(ingredient.unitCost), unit: unitText(ingredient.unit) })}
                         </Typography>
-                        <CostSourceChip source={ingredient.costSource} testId="menu-ingredient-fact-source" />
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                            <CostSourceChip source={ingredient.costSource} testId="menu-ingredient-fact-source" />
+                            {ingredient.batch && (
+                                <MenuHint text={t("ingredient.batchNote")} label={t("costSources.BATCH")} testId="menu-ingredient-batch-hint" />
+                            )}
+                        </Box>
                         <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="menu-ingredient-fact-used">
                             {t("ingredients.usedIn", { total: ingredient.usedByLines })}
                         </Typography>
                     </Box>
-                    {ingredient.batch && (
-                        <Alert severity="info" data-testid="menu-ingredient-batch-note">
-                            {t("ingredient.batchNote")}
-                        </Alert>
-                    )}
                     {ingredient.warnings.length > 0 && (
                         <Alert severity="warning" data-testid="menu-ingredient-warnings">
                             {ingredient.warnings.map((warning, index) => {

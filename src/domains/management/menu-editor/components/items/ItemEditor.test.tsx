@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import "../../../../../shared/i18n";
 
 import { ItemEditor } from "./ItemEditor";
+import { ItemModifiersSheet } from "../modifier-groups/ItemModifiersSheet";
+import { useModifierGroupsFeature } from "../../../_shared/hooks/useModifierGroupsFeature";
 import type { ItemWriteKind } from "../../hooks/useItemForm";
 import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
 import { MenuNoticeProvider } from "../../context/MenuNoticeContext";
@@ -24,6 +26,8 @@ import {
 import { fetchProducts } from "../../../../../shared/api/management";
 import { fetchKeetaGroups, fetchKeetaItemAvailableTime, fetchKeetaProduct } from "../../../../../shared/api/keeta";
 import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { createModifierGroup, fetchModifierGroups, fetchModifierTargets } from "../../../../../shared/api/modifierGroups";
+import { CONVERTED_GROUPS, makeModifierGroup, makeModifierGroupSummary, makeModifierTargets } from "../../modifierGroupFixtures.testutil";
 import { MenuAdminApiError } from "../../types";
 import type { CostPreviewRequest, IngredientRequest, IngredientTO, ItemGroupSaveRequest, MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
@@ -41,12 +45,19 @@ import {
     makeRecipeLine,
     makeSizeDetail,
 } from "../../menuEditorFixtures.testutil";
+import { hintTextOf } from "../menuHint.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 // The ingredient sheet, opened from the recipe, reads the inventory products.
 jest.mock("../../../../../shared/api/management");
 // The Keeta selling time card reads its value when an existing item opens.
 jest.mock("../../../../../shared/api/keeta");
+// The sheet has its own tests; here only the entry is checked.
+jest.mock("../../../../../shared/api/modifierGroups");
+jest.mock("../modifier-groups/ItemModifiersSheet");
+jest.mock("../../../_shared/hooks/useModifierGroupsFeature");
+
+const mockFeature = jest.mocked(useModifierGroupsFeature);
 
 const mockFetchItem = jest.mocked(fetchMenuItem);
 const mockCreate = jest.mocked(createMenuItem);
@@ -258,6 +269,16 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 const GROUPS = [PEPPERONI, LOCKED, ARCHIVED, COMBO, SIDES, WRAP];
 
 beforeEach(() => {
+    mockFeature.mockReturnValue({ loading: false, enabled: false });
+    jest.mocked(ItemModifiersSheet).mockImplementation(({ open, itemGroupId, onClose }) =>
+        open ? (
+            <div data-testid="stub-item-modifier-groups" data-item={itemGroupId}>
+                <button type="button" data-testid="stub-item-modifier-groups-close" onClick={onClose} />
+            </div>
+        ) : (
+            <></>
+        ),
+    );
     window.localStorage.clear();
     mockFetchItem.mockImplementation(async groupId => GROUPS.find(group => group.groupId === groupId) ?? PEPPERONI);
     mockCreate.mockResolvedValue(CREATED);
@@ -293,7 +314,7 @@ describe("ItemEditor: the shell", () => {
         expect(mockFetchItem).not.toHaveBeenCalled();
     });
 
-    it("puts Basics, Channels & prices, Modifiers, Photo and Recipe in the left column, and Cost and Branches in the right", () => {
+    it("puts Photo, Basics, Channels & prices, Modifiers and Recipe in the left column, and Cost and Branches in the right", () => {
         renderEditor();
 
         const left = screen.getByTestId("menu-item-column-left");
@@ -311,10 +332,10 @@ describe("ItemEditor: the shell", () => {
         renderEditor();
 
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
+            "Photo",
             "Basics",
             "Channels & prices",
             "Modifiers",
-            "Photo",
             "Recipe",
             "Cost",
             "Branches",
@@ -343,10 +364,10 @@ describe("ItemEditor: the shell", () => {
         await renderLoaded(10);
 
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
+            "Photo",
             "Basics",
             "Channels & prices",
             "Modifiers",
-            "Photo",
             "Recipe",
             "Cost",
             "Branches",
@@ -530,11 +551,12 @@ describe("ItemEditor: the basics of a new item", () => {
         ]);
     });
 
-    it("hides the removal switches of a custom category without removal, and says why in its own words", () => {
+    it("hides the removal switches of a custom category without removal, and says why in its own words", async () => {
         renderEditor({ initialCategory: "Bowls" });
 
         expect(screen.getByTestId("menu-item-price-single")).toBeTruthy();
-        expect(textOf("menu-recipe-flags-hint")).toBe(
+        fireEvent.mouseOver(within(screen.getByTestId("menu-recipe-info")).getByRole("img", { name: "About Recipe" }));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
             "Customers cannot remove ingredients from items in this category, so there are no switches here."
         );
     });
@@ -587,45 +609,45 @@ describe("ItemEditor: the name of a stored item", () => {
         expect(screen.getByTestId("menu-item-price-M")).toBeTruthy();
     });
 
-    it("is editable, with no warning, until it is changed", async () => {
+    it("is editable, with no rename hint, until it is changed", async () => {
         await renderLoaded(10);
 
         expect(field("menu-item-name").disabled).toBe(false);
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-item-rename-hint")).toBeNull();
     });
 
-    it("warns, once the stored name is changed, that past orders, receipts, reports and the built-in photo follow", async () => {
+    it("explains, once the stored name is changed, that past orders, receipts, reports and the built-in photo follow", async () => {
         await renderLoaded(10);
 
         change("menu-item-name", "Pepperoni Deluxe");
 
-        expect(textOf("menu-item-rename-warning")).toBe(
+        expect(await hintTextOf("menu-item-rename-hint")).toBe(
             "Renaming also renames this item on past orders, receipts and reports, and the built-in photo is matched by name."
         );
     });
 
-    it("takes the warning away when the name is typed back", async () => {
+    it("takes the rename hint away when the name is typed back", async () => {
         await renderLoaded(10);
         change("menu-item-name", "Pepperoni Deluxe");
 
         change("menu-item-name", "Pepperoni");
 
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-item-rename-hint")).toBeNull();
     });
 
-    it("never warns about the name of an item being created", () => {
+    it("never explains a rename for an item being created", () => {
         renderEditor();
 
         change("menu-item-name", "Anything at all");
 
-        expect(screen.queryByTestId("menu-item-rename-warning")).toBeNull();
+        expect(screen.queryByTestId("menu-item-rename-hint")).toBeNull();
     });
 
-    it("is disabled, with the reason beneath it, when the apps recognise the item by it", async () => {
+    it("is disabled, with the reason behind an icon, when the apps recognise the item by it", async () => {
         await renderLoaded(12);
 
         expect(field("menu-item-name").disabled).toBe(true);
-        expect(helperTextOf("menu-item-name")).toBe("This name is fixed: the apps recognise the item by it.");
+        expect(await hintTextOf("menu-item-name-locked-hint")).toBe("This name is fixed: the apps recognise the item by it.");
         expect(field("menu-item-name-ar").disabled).toBe(false);
     });
 
@@ -766,7 +788,7 @@ describe("ItemEditor: validation on Save", () => {
 });
 
 describe("ItemEditor: creating an item", () => {
-    it("shows every branch of the owner's scope as a live switch, starting off", () => {
+    it("shows every branch of the owner's scope as a live switch, starting off", async () => {
         renderEditor();
 
         for (const id of ["branch-a", "branch-b"]) {
@@ -776,7 +798,7 @@ describe("ItemEditor: creating an item", () => {
         }
         expect(screen.getByRole("switch", { name: "On the menu at Al Hidd" })).toBeTruthy();
         expect(screen.getByRole("switch", { name: "On the menu at Riffa" })).toBeTruthy();
-        expect(textOf("menu-item-branches-hidden")).toBe("Stays hidden until you switch it on");
+        expect(await hintTextOf("menu-item-branches-info")).toBe("Stays hidden until you switch it on");
     });
 
     it("sends the branches switched on, sorted, with the create", async () => {
@@ -904,11 +926,16 @@ describe("ItemEditor: creating an item", () => {
 });
 
 describe("ItemEditor: the Keeta switch", () => {
-    it("is on for a new item and explains what off means", () => {
+    it("is on for a new item and explains what off means", async () => {
         renderEditor();
 
         expect(switchOf("menu-item-on-keeta").checked).toBe(true);
-        expect(screen.getByText("Off: left out of the Keeta menu at the next push. Our website, app and POS still sell it.")).toBeTruthy();
+        expect(await hintTextOf("menu-item-on-keeta-hint")).toBe(
+            "Off: left out of the Keeta menu at the next push. Our website, app and POS still sell it."
+        );
+        // Opening the explanation must not flip the switch beside it.
+        fireEvent.click(within(screen.getByTestId("menu-item-on-keeta-hint")).getByRole("img"));
+        expect(switchOf("menu-item-on-keeta").checked).toBe(true);
     });
 
     it("sends false to the update when it is turned off", async () => {
@@ -1140,11 +1167,12 @@ describe("ItemEditor: the photo", () => {
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
     });
 
-    it("shows the new hint under the photo", async () => {
+    it("keeps the hint behind the info icon of the photo", async () => {
         renderEditor();
 
-        expect(textOf("menu-item-photo-hint")).toBe(
-            "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
+        fireEvent.mouseOver(within(screen.getByTestId("menu-item-photo-hint")).getByRole("img"));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
+            "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size."
         );
     });
 
@@ -1194,7 +1222,7 @@ describe("ItemEditor: branches", () => {
             true,
         ]);
         expect(screen.getByRole("switch", { name: "On the menu at Riffa" })).toBe(switchOf("menu-item-branch-b2"));
-        expect(screen.queryByTestId("menu-item-branches-hidden")).toBeNull();
+        expect(screen.queryByTestId("menu-item-branches-info")).toBeNull();
     });
 
     it("says what each branch's stock makes of it", async () => {
@@ -1628,8 +1656,14 @@ async function addToRecipe(entry: string): Promise<void> {
     fireEvent.blur(field("menu-recipe-add"));
 }
 
-function recipeSwitches(): HTMLElement[] {
-    return within(screen.getByTestId("menu-recipe")).queryAllByRole("switch");
+/** Opens the "⋯" of a recipe row, where its switches and its removal are. */
+function openRecipeMenu(componentId: number): void {
+    click(`menu-recipe-more-${componentId}`);
+}
+
+/** The switches of the row whose menu is open. */
+function recipeSwitches(componentId: number): HTMLElement[] {
+    return within(screen.getByTestId(`menu-recipe-menu-${componentId}`)).queryAllByRole("switch");
 }
 
 /** The cost request of the stored Pepperoni pizza, as the item stands when it opens. */
@@ -1649,7 +1683,8 @@ describe("ItemEditor: the recipe of a stored item", () => {
         expect(screen.getByTestId("menu-recipe-row-8")).toBeTruthy();
         expect(field("menu-recipe-amount-7-S").value).toBe("90");
         expect(field("menu-recipe-amount-8-L").value).toBe("75");
-        expect(recipeSwitches()).toHaveLength(4);
+        openRecipeMenu(7);
+        expect(recipeSwitches(7)).toHaveLength(2);
     });
 
     it("reads the ingredient list once it opens", async () => {
@@ -1697,7 +1732,8 @@ describe("ItemEditor: the recipe of a stored item", () => {
     it("sends a removed ingredient in no size", async () => {
         await renderLoaded(10);
 
-        fireEvent.click(screen.getByRole("button", { name: "Remove Pepperoni" }));
+        openRecipeMenu(8);
+        click("menu-recipe-remove-8");
         click("menu-item-submit");
 
         await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
@@ -1707,7 +1743,9 @@ describe("ItemEditor: the recipe of a stored item", () => {
     it("sends the flags the owner set, hiding an ingredient also making it unremovable, on every size", async () => {
         await renderLoaded(10);
 
+        openRecipeMenu(7);
         click("menu-recipe-removable-7");
+        openRecipeMenu(8);
         click("menu-recipe-shown-8");
         click("menu-item-submit");
 
@@ -1733,6 +1771,7 @@ describe("ItemEditor: the recipe of a stored item", () => {
 
         expect(field("menu-recipe-amount-7-S").disabled).toBe(true);
         expect(field("menu-recipe-add").disabled).toBe(true);
+        openRecipeMenu(7);
         expect(screen.getByTestId("menu-recipe-remove-7").hasAttribute("disabled")).toBe(true);
         expect(switchOf("menu-recipe-shown-7").disabled).toBe(true);
     });
@@ -1746,8 +1785,10 @@ describe("ItemEditor: the recipe of a stored item", () => {
 
         expect(field("menu-recipe-amount-7-S").disabled).toBe(true);
         expect(field("menu-recipe-add").disabled).toBe(true);
+        openRecipeMenu(7);
         expect(screen.getByTestId("menu-recipe-remove-7").hasAttribute("disabled")).toBe(true);
         expect(switchOf("menu-recipe-shown-7").disabled).toBe(true);
+        openRecipeMenu(8);
         expect(switchOf("menu-recipe-removable-8").disabled).toBe(true);
         await act(async () => {
             pending.resolve(makeGroup());
@@ -1827,9 +1868,11 @@ describe("ItemEditor: the recipe of a new item", () => {
         renderEditor();
         await addToRecipe("Olives · Black olives");
 
+        openRecipeMenu(9);
         expect(switchOf("menu-recipe-shown-9").checked).toBe(true);
         expect(switchOf("menu-recipe-removable-9").checked).toBe(true);
         await addToRecipe("Mozzarella");
+        openRecipeMenu(7);
         expect(switchOf("menu-recipe-removable-7").checked).toBe(false);
     });
 
@@ -1879,6 +1922,7 @@ describe("ItemEditor: the recipe of a new item", () => {
         click("menu-item-submit");
         await screen.findByTestId("menu-recipe-row-error-7");
 
+        openRecipeMenu(7);
         click("menu-recipe-remove-7");
 
         expect(screen.queryByTestId("menu-recipe-row-7")).toBeNull();
@@ -1949,8 +1993,9 @@ describe("ItemEditor: the categories whose customers see no removal options", ()
     it("shows no switch for a Sides item, and says why once", async () => {
         await renderLoaded(30);
 
-        expect(recipeSwitches()).toHaveLength(0);
-        expect(screen.getAllByTestId("menu-recipe-flags-hint")).toHaveLength(1);
+        openRecipeMenu(7);
+        expect(recipeSwitches(7)).toHaveLength(0);
+        expect(screen.getAllByTestId("menu-recipe-info")).toHaveLength(1);
         expect(field("menu-recipe-amount-7-single").value).toBe("120");
         expect(screen.getByTestId("menu-recipe-remove-7")).toBeTruthy();
     });
@@ -1983,7 +2028,7 @@ describe("ItemEditor: the categories whose customers see no removal options", ()
     it("shows the switches again for a category that has them", async () => {
         await renderLoaded(10);
 
-        expect(screen.queryByTestId("menu-recipe-flags-hint")).toBeNull();
+        expect(screen.queryByTestId("menu-recipe-info")).toBeNull();
     });
 });
 
@@ -2229,6 +2274,7 @@ describe("ItemEditor: the live cost", () => {
         expect(mockPreview).toHaveBeenCalledTimes(1);
         await screen.findByTestId("menu-cost-single-total");
 
+        openRecipeMenu(7);
         click("menu-recipe-remove-7");
         await pass(2000);
 
@@ -2384,5 +2430,153 @@ describe("ItemEditor: a warning in the cost", () => {
         await waitFor(() => expect(screen.queryByTestId("menu-ingredient-sheet")).toBeNull());
         expect(mockUpdateIngredient).not.toHaveBeenCalled();
         expect(screen.getAllByTestId(/^menu-recipe-row-\d+$/)).toHaveLength(2);
+    });
+});
+
+describe("ItemEditor: modifier groups switched off", () => {
+    it("has no Our channels row and no sheet, only the Keeta part", async () => {
+        await renderLoaded(10);
+
+        expect(screen.getByTestId("menu-item-modifiers")).toBeTruthy();
+        expect(screen.queryByTestId("menu-item-modifiers-ours")).toBeNull();
+        expect(screen.queryByTestId("menu-item-modifiers-edit-groups")).toBeNull();
+        expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
+        expect(jest.mocked(ItemModifiersSheet)).not.toHaveBeenCalled();
+    });
+
+    it("has no Our channels row while the flag is loading", async () => {
+        mockFeature.mockReturnValue({ loading: true, enabled: false });
+
+        await renderLoaded(10);
+
+        expect(screen.getByTestId("menu-item-modifiers")).toBeTruthy();
+        expect(screen.queryByTestId("menu-item-modifiers-ours")).toBeNull();
+    });
+});
+
+describe("ItemEditor: modifier groups sheet", () => {
+    beforeEach(() => {
+        mockFeature.mockReturnValue({ loading: false, enabled: true });
+    });
+
+    it("opens the sheet for the item's group from Edit modifier groups, and closing returns to the editor", async () => {
+        await renderLoaded(10);
+        expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
+
+        click("menu-item-modifiers-edit-groups");
+
+        expect(screen.getByTestId("stub-item-modifier-groups").getAttribute("data-item")).toBe("10");
+        click("stub-item-modifier-groups-close");
+        await waitFor(() => expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull());
+        expect(screen.getByTestId("menu-item-name")).toBeTruthy();
+    });
+
+    it("chooses a new item's groups on the page itself, and never mounts the sheet", async () => {
+        renderEditor();
+
+        expect(await screen.findByTestId("new-item-modifiers")).toBeTruthy();
+        expect(screen.queryByTestId("menu-item-modifiers-edit-groups")).toBeNull();
+        expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
+    });
+});
+
+describe("ItemEditor: the modifier groups of a new item", () => {
+    const SAUCES = makeModifierGroupSummary({ id: 60, name: "Sauces", priority: 60, attachments: [] });
+
+    beforeEach(() => {
+        mockFeature.mockReturnValue({ loading: false, enabled: true });
+        jest.mocked(fetchModifierGroups).mockResolvedValue([...CONVERTED_GROUPS, SAUCES]);
+        jest.mocked(fetchModifierTargets).mockResolvedValue(makeModifierTargets());
+    });
+
+    async function pickSauces(): Promise<void> {
+        click("new-item-add-group");
+        fireEvent.click(await screen.findByRole("option", { name: "Sauces" }));
+        await screen.findByTestId("new-item-group-60");
+    }
+
+    it("creates the item with a picked group and without a switched-off one, in one request", async () => {
+        renderEditor();
+        fillNewPizza();
+        fireEvent.click(await screen.findByTestId("new-item-group-switch-4"));
+        await pickSauces();
+
+        click("menu-item-submit");
+        await expectClosed();
+
+        expect(mockCreate.mock.calls[0][0].modifiers).toEqual({
+            overrides: [{ groupId: 4, hidden: true, priority: null, min: null, max: null, options: [] }],
+            itemGroupIds: [60],
+        });
+    });
+
+    it("says nothing about modifiers when nothing was changed, or a picked group was taken off again", async () => {
+        renderEditor();
+        fillNewPizza();
+        await screen.findByTestId("new-item-group-4");
+        await pickSauces();
+        click("new-item-group-remove-60");
+
+        click("menu-item-submit");
+        await expectClosed();
+
+        expect("modifiers" in mockCreate.mock.calls[0][0]).toBe(false);
+    });
+
+    it("adds a group made on the page to the item, which stays as it was typed", async () => {
+        jest.mocked(createModifierGroup).mockResolvedValue(makeModifierGroup({ id: 77, name: "Dips", attachments: [], options: [] }));
+        renderEditor();
+        fillNewPizza();
+        await screen.findByTestId("new-item-group-4");
+
+        click("new-item-new-group");
+        await screen.findByTestId("menu-modifier-group-rule");
+        change("menu-modifier-group-name", "Dips");
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("new-item-group-77")).textContent).toContain("Dips");
+        click("menu-item-submit");
+        await expectClosed();
+        expect(mockCreate.mock.calls[0][0].modifiers).toEqual({ overrides: [], itemGroupIds: [77] });
+        expect(mockCreate.mock.calls[0][0].name).toBe("Truffle Pizza");
+    });
+
+    it("shows a failed read with Retry", async () => {
+        jest.mocked(fetchModifierGroups).mockRejectedValueOnce(new MenuAdminApiError(500, null, "Server is down"));
+        renderEditor();
+
+        expect((await screen.findByTestId("new-item-modifiers-error")).textContent).toContain("Server is down");
+        click("new-item-modifiers-retry");
+
+        expect(await screen.findByTestId("new-item-group-4")).toBeTruthy();
+        expect(screen.queryByTestId("new-item-modifiers-error")).toBeNull();
+    });
+});
+
+describe("ItemEditor: a refused save", () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrolled = jest.fn<void, [string]>();
+
+    beforeEach(() => {
+        scrolled.mockClear();
+        Element.prototype.scrollIntoView = function (this: Element): void {
+            scrolled(this.textContent ?? "");
+        };
+    });
+    afterEach(() => {
+        Element.prototype.scrollIntoView = original;
+    });
+
+    it("brings the message into view on every press, for a missing field and for a server refusal", async () => {
+        renderEditor();
+        click("menu-item-submit");
+        await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+        expect(scrolled.mock.calls[0][0]).toBe("Fix the highlighted fields first.");
+
+        fillNewPizza();
+        mockCreate.mockRejectedValueOnce(new MenuAdminApiError(500, null, "Server is down"));
+        click("menu-item-submit");
+        await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
+        expect(scrolled.mock.calls[1][0]).toContain("Server is down");
     });
 });

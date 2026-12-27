@@ -36,6 +36,7 @@ import {
     updateMenuItem,
     updateTopping,
     uploadMenuPhoto,
+    uploadRecipePhoto,
 } from "./menuAdmin";
 import { MENU_ADMIN_ERROR_CODES, MenuAdminApiError, hasErrorCode } from "../../domains/management/menu-editor/types";
 import type {
@@ -79,6 +80,7 @@ jest.mock("./client");
 
 const mockAuthFetch = jest.mocked(authFetch);
 const BASE = `${BASE_URL}/admin/menu`;
+const RECIPES_BASE = `${BASE_URL}/recipes`;
 
 beforeEach(() => {
     mockAuthFetch.mockReset();
@@ -166,6 +168,8 @@ interface Endpoint {
     run: () => Promise<unknown>;
     method: "GET" | "POST" | "PUT" | "DELETE";
     path: string;
+    /** The admin menu's base unless the call is shared with the recipe editor. */
+    base?: string;
     /** The JSON the call must send; absent when it sends no body. */
     body?: unknown;
     answer: unknown;
@@ -209,8 +213,8 @@ const ENDPOINTS: Endpoint[] = [
         body: { category: "Pizzas", groupIds: [11, 10] },
         answer: [SUMMARY],
     },
-    { name: "previewMenuCost", run: () => previewMenuCost(COST_REQUEST), method: "POST", path: "/cost-preview", body: COST_REQUEST, answer: makeCostPreview() },
-    { name: "fetchIngredients", run: () => fetchIngredients(), method: "GET", path: "/ingredients", answer: [INGREDIENT] },
+    { name: "previewMenuCost", run: () => previewMenuCost(COST_REQUEST), method: "POST", base: RECIPES_BASE, path: "/cost-preview",body: COST_REQUEST, answer: makeCostPreview() },
+    { name: "fetchIngredients", run: () => fetchIngredients(), method: "GET", base: RECIPES_BASE, path: "/ingredients", answer: [INGREDIENT] },
     { name: "createIngredient", run: () => createIngredient(INGREDIENT_REQUEST), method: "POST", path: "/ingredients", body: INGREDIENT_REQUEST, answer: INGREDIENT },
     { name: "updateIngredient", run: () => updateIngredient(7, INGREDIENT_REQUEST), method: "PUT", path: "/ingredients/7", body: INGREDIENT_REQUEST, answer: INGREDIENT },
     { name: "fetchExtra", run: () => fetchExtra(20), method: "GET", path: "/extras/20", answer: EXTRA },
@@ -236,7 +240,7 @@ describe("menuAdmin api: methods, URLs, headers and bodies", () => {
 
         const result = await endpoint.run();
 
-        expect(calledUrl()).toBe(`${BASE}${endpoint.path}`);
+        expect(calledUrl()).toBe(`${endpoint.base ?? BASE}${endpoint.path}`);
         expect(calledInit().method).toBe(endpoint.method);
         expect(result).toEqual(endpoint.answer);
         // GETs keep authFetch's default retry and writes get none: both are its defaults, never overridden here.
@@ -327,6 +331,18 @@ describe("menuAdmin api: methods, URLs, headers and bodies", () => {
         if (!(body instanceof FormData)) throw new Error("the upload body is not form data");
         expect(body.get("file")).toBeInstanceOf(File);
         // The browser writes the multipart boundary itself, so a Content-Type of ours would break the upload.
+        expect(calledInit().headers).toBeUndefined();
+        expect(result).toEqual(photo);
+    });
+
+    it("uploads a manager's photo to the recipes path", async () => {
+        const photo = makeMenuPhoto();
+        mockAuthFetch.mockResolvedValueOnce(json(photo));
+
+        const result = await uploadRecipePhoto(new File(["bytes"], "pizza.jpg", { type: "image/jpeg" }));
+
+        expect(calledUrl()).toBe(`${BASE_URL}/recipes/photos`);
+        expect(calledInit().method).toBe("POST");
         expect(calledInit().headers).toBeUndefined();
         expect(result).toEqual(photo);
     });
@@ -735,7 +751,7 @@ describe("menuAdmin api: fetchAggregators refusals", () => {
 });
 
 describe("hasErrorCode", () => {
-    it("names the eight codes the contract lists", () => {
+    it("names the ten codes the contract lists", () => {
         expect([...MENU_ADMIN_ERROR_CODES]).toEqual([
             "NAME_TAKEN",
             "NAME_LOCKED",
@@ -745,6 +761,8 @@ describe("hasErrorCode", () => {
             "STALE_LIST",
             "PHOTO_HOSTING_OFF",
             "INVALID",
+            "BUILT_IN",
+            "TRANSLATE_FAILED",
         ]);
     });
 
