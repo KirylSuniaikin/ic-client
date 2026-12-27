@@ -36,6 +36,10 @@ import { ItemBranchesCard } from "./ItemBranchesCard";
 import { ItemChannelsCard } from "./ItemChannelsCard";
 import { ItemModifiersSheet } from "../modifier-groups/ItemModifiersSheet";
 import { ItemModifiersCard } from "./ItemModifiersCard";
+import { NewItemModifiers } from "./NewItemModifiers";
+import { useModifierGroups } from "../../hooks/useModifierGroups";
+import type { UseModifierGroupsResult } from "../../hooks/useModifierGroups";
+import { isComboCategory } from "../../utils/modifierGroupDraft";
 
 interface ItemEditorProps {
     open: boolean;
@@ -94,7 +98,8 @@ interface IngredientSheetState {
 function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose, closeGuard }: ItemEditorBodyProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     // Every successful write closes the editor through onSaved, so ItemsSection decides what happens next.
-    const form = useItemForm({ groupId, initialCategory, categories, onSaved });
+    const modifierGroups = useModifierGroups();
+    const form = useItemForm({ groupId, initialCategory, categories, modifierGroups: modifierGroups.groups, onSaved });
     const ingredientStore = useIngredientStore();
     const preview = useCostPreview(form.costRequest, ingredientStore.version);
     const [discarding, setDiscarding] = useState(false);
@@ -171,6 +176,7 @@ function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose
                         form={form}
                         categories={categories}
                         preview={preview}
+                        modifierGroupList={modifierGroups}
                         onCreateIngredient={createIngredient}
                         onOpenIngredient={openIngredient}
                     />
@@ -265,6 +271,8 @@ interface ItemEditorFormProps {
     form: UseItemFormResult;
     categories: readonly CategoryTO[];
     preview: UseCostPreviewResult;
+    /** The live modifier groups, for a new item; read only once they are shown. */
+    modifierGroupList: UseModifierGroupsResult;
     /** The owner asked to create the ingredient with this name, from the recipe's picker. */
     onCreateIngredient: (typedName: string) => void;
     /** The owner asked to open this ingredient, from one of the cost panel's warnings. */
@@ -272,7 +280,7 @@ interface ItemEditorFormProps {
 }
 
 /** What the editor shows once the group is read (or at once for a new item): its notices, then the two columns. */
-function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
+function ItemEditorForm({ form, categories, preview, modifierGroupList, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { group, draft, rule } = form;
     const locked = form.readOnly || form.submitting;
@@ -329,8 +337,18 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                         groups={keetaGroups.groups}
                         disabled={locked}
                         onEdit={editKeetaProduct}
-                        onEditGroups={modifierGroups.enabled ? () => setGroupsSheetOpen(true) : undefined}
-                        canEditGroups={group !== null}
+                        onEditGroups={modifierGroups.enabled && group !== null ? () => setGroupsSheetOpen(true) : undefined}
+                        newItemGroups={
+                            modifierGroups.enabled && group === null && !isComboCategory(draft.category) ? (
+                                <NewItemModifiers
+                                    list={modifierGroupList}
+                                    category={draft.category}
+                                    chosen={draft.modifiers}
+                                    disabled={locked}
+                                    onChange={form.changeModifiers}
+                                />
+                            ) : undefined
+                        }
                     />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField

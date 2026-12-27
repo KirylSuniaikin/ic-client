@@ -42,6 +42,8 @@ interface GroupOptionListProps {
     onReorder: (ids: number[]) => Promise<void>;
     /** The option sheet wrote an option (create, update, archive or restore). */
     onOptionSaved: (option: ModifierOptionTO) => void;
+    /** Opens on a new option at once: the group was just made for it. */
+    startAdding?: boolean;
 }
 
 interface OptionSheetState {
@@ -53,7 +55,7 @@ interface OptionSheetState {
 // Outside the component so the sortable list gets the same function on every render.
 const getOptionId = (option: ModifierOptionTO): number => option.id;
 
-const LAST_ROW_BUTTON_SX = { ...ADMIN_PILL_BUTTON_SX, minHeight: 40, px: 1 } as const;
+export const LAST_ROW_BUTTON_SX = { ...ADMIN_PILL_BUTTON_SX, minHeight: 40, px: 1 } as const;
 
 const PRICE_FIELD_SX = {
     ...SMALL_OUTLINED_INPUT_CENTRED_SX,
@@ -76,11 +78,12 @@ export function GroupOptionList({
     onReorderDone,
     onReorder,
     onOptionSaved,
+    startAdding = false,
 }: GroupOptionListProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const locked = group.locked.options;
     const [actionError, setActionError] = useState<string | null>(null);
-    const [sheet, setSheet] = useState<OptionSheetState>({ open: false, optionId: null });
+    const [sheet, setSheet] = useState<OptionSheetState>({ open: startAdding, optionId: null });
     const sheetOption = sheet.optionId === null ? null : options.find(option => option.id === sheet.optionId) ?? null;
     const otherDefaults = options.filter(option => !option.archived && option.isDefault && option.id !== sheet.optionId).length;
     const context = useMemo<OptionGroupContext>(

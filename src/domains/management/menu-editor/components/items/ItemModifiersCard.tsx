@@ -21,8 +21,8 @@ interface ItemModifiersCardProps {
     onEdit: (product: KeetaProductTO) => void;
     /** Opens the item's modifier-group sheet (our channels). Absent while modifier groups are switched off: no row for it then. */
     onEditGroups?: () => void;
-    /** False for an item not saved yet: there is no group to override. */
-    canEditGroups: boolean;
+    /** An item not saved yet: its groups are chosen right here, in place of the row that opens the sheet. */
+    newItemGroups?: React.ReactNode;
 }
 
 /**
@@ -36,7 +36,7 @@ export function ItemModifiersCard({
     disabled,
     onEdit,
     onEditGroups,
-    canEditGroups,
+    newItemGroups,
 }: ItemModifiersCardProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { status, products } = keetaProducts;
@@ -44,6 +44,7 @@ export function ItemModifiersCard({
 
     return (
         <FoldableCard title={t("item.modifiers.title")} info={t("item.modifiers.hint")} testId="menu-item-modifiers">
+            {newItemGroups}
             {(onEditGroups !== undefined || products.length > 0) && (
                 <Box sx={{ ...ROW_LIST_SX, "&:not(:last-child)": { mb: 1.5 } }}>
                     {onEditGroups && (
@@ -52,22 +53,16 @@ export function ItemModifiersCard({
                             sx={{ px: 1.75, py: 1.25, display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}
                         >
                             <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, flexGrow: 1, minWidth: 0 }}>{t("item.modifiers.ourChannels")}</Typography>
-                            {canEditGroups ? (
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    onClick={onEditGroups}
-                                    disabled={disabled}
-                                    sx={ADMIN_PILL_BUTTON_SX}
-                                    data-testid="menu-item-modifiers-edit-groups"
-                                >
-                                    {t("item.modifiers.editGroups")}
-                                </Button>
-                            ) : (
-                                <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED, width: "100%" }} data-testid="menu-item-modifiers-save-first">
-                                    {t("item.modifiers.saveFirst")}
-                                </Typography>
-                            )}
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                onClick={onEditGroups}
+                                disabled={disabled}
+                                sx={ADMIN_PILL_BUTTON_SX}
+                                data-testid="menu-item-modifiers-edit-groups"
+                            >
+                                {t("item.modifiers.editGroups")}
+                            </Button>
                         </Box>
                     )}
                     {products.map(product => {
