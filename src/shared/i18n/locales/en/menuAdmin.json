@@ -153,7 +153,7 @@
     "replace": "Replace photo",
     "remove": "Delete photo",
     "alt": "Photo",
-    "hint": "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges.",
+    "hint": "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size.",
     "source": {
       "uploaded": "Uploaded photo",
       "builtIn": "Built-in photo, matched by name",
@@ -515,7 +515,7 @@
     "loadFailed": "Could not load the recipe: {{error}}",
     "save": "Save",
     "discardTitle": "Discard changes?",
-    "discardMessage": "Your edits to this recipe are not saved."
+    "discardMessage": "Your edits to this item are not saved."
   },
   "preps": {
     "newProduct": "New product",

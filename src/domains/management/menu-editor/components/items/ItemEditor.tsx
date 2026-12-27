@@ -317,15 +317,6 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 360px" }, gap: 2, alignItems: "start" }}>
                 <Box data-testid="menu-item-column-left" sx={{ display: "grid", gap: 2, minWidth: 0 }}>
-                    <ItemBasicsCard form={form} categories={categories} />
-                    <ItemChannelsCard form={form} selling={selling} keetaProducts={keetaProducts} onEditKeetaProduct={editKeetaProduct} />
-                    <ItemModifiersCard
-                        group={group}
-                        keetaProducts={keetaProducts}
-                        groups={keetaGroups.groups}
-                        disabled={locked}
-                        onEdit={editKeetaProduct}
-                    />
                     <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
                         <MenuPhotoField
                             preview={photo}
@@ -336,6 +327,15 @@ function ItemEditorForm({ form, categories, preview, onCreateIngredient, onOpenI
                             testId="menu-item-photo"
                         />
                     </FoldableCard>
+                    <ItemBasicsCard form={form} categories={categories} />
+                    <ItemChannelsCard form={form} selling={selling} keetaProducts={keetaProducts} onEditKeetaProduct={editKeetaProduct} />
+                    <ItemModifiersCard
+                        group={group}
+                        keetaProducts={keetaProducts}
+                        groups={keetaGroups.groups}
+                        disabled={locked}
+                        onEdit={editKeetaProduct}
+                    />
                     <RecipeGrid
                         recipe={draft.recipe}
                         sizeKeys={draft.sizes.map(row => row.key)}

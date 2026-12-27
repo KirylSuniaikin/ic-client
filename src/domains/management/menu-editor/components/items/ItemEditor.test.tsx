@@ -293,7 +293,7 @@ describe("ItemEditor: the shell", () => {
         expect(mockFetchItem).not.toHaveBeenCalled();
     });
 
-    it("puts Basics, Channels & prices, Modifiers, Photo and Recipe in the left column, and Cost and Branches in the right", () => {
+    it("puts Photo, Basics, Channels & prices, Modifiers and Recipe in the left column, and Cost and Branches in the right", () => {
         renderEditor();
 
         const left = screen.getByTestId("menu-item-column-left");
@@ -311,10 +311,10 @@ describe("ItemEditor: the shell", () => {
         renderEditor();
 
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
+            "Photo",
             "Basics",
             "Channels & prices",
             "Modifiers",
-            "Photo",
             "Recipe",
             "Cost",
             "Branches",
@@ -343,10 +343,10 @@ describe("ItemEditor: the shell", () => {
         await renderLoaded(10);
 
         expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual([
+            "Photo",
             "Basics",
             "Channels & prices",
             "Modifiers",
-            "Photo",
             "Recipe",
             "Cost",
             "Branches",
@@ -1141,11 +1141,12 @@ describe("ItemEditor: the photo", () => {
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: null, clearPhoto: true });
     });
 
-    it("shows the new hint under the photo", async () => {
+    it("keeps the hint behind the info icon of the photo", async () => {
         renderEditor();
 
-        expect(textOf("menu-item-photo-hint")).toBe(
-            "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
+        fireEvent.mouseOver(within(screen.getByTestId("menu-item-photo-hint")).getByRole("img"));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
+            "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size."
         );
     });
 

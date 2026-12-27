@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { uploadRecipePhoto } from "../../../../shared/api/menuAdmin";
 import { fetchRecipeItem, saveRecipeItem } from "../../../../shared/api/recipes";
 import { describeError } from "../../_shared/utils/requestText";
-import type { CostPreviewRequest, CostPreviewSizeRequest, IngredientTO, ItemSize, RecipeItemTO } from "../types";
+import type { CostPreviewRequest, CostPreviewSizeRequest, IngredientTO, ItemSize, MenuPhotoTO, RecipeItemTO } from "../types";
 import { sizeKey, sortBySize } from "../utils/menuRules";
 import type { SizeKey } from "../utils/menuRules";
+import { CLEARED_PHOTO, UNCHANGED_PHOTO, photoRequestFields, uploadedPhoto } from "../utils/photoDraft";
+import type { PhotoDraft } from "../utils/photoDraft";
 import {
     EMPTY_RECIPE,
     addRecipeRow,
@@ -29,6 +32,10 @@ export interface UseItemRecipeResult {
     sizes: { key: SizeKey; size: ItemSize }[];
     recipe: RecipeDraft;
     errors: ReadonlyMap<number, RecipeRowError>;
+    photo: PhotoDraft;
+    /** Rejects with the server's refusal, which the photo field shows; the draft photo stays as it was. */
+    uploadPhoto: (file: File) => Promise<MenuPhotoTO>;
+    removePhoto: () => void;
     /** Save was pressed: from then on a row's problem shows. */
     attempted: boolean;
     dirty: boolean;
@@ -45,7 +52,7 @@ export interface UseItemRecipeResult {
     costRequest: CostPreviewRequest | null;
 }
 
-/** One item's recipe being edited: only recipe lines can change, and only they are sent. */
+/** One item's recipe and photo being edited: nothing else of the item can change or is sent. */
 export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) => void): UseItemRecipeResult {
     const { t } = useTranslation("menuAdmin");
     // Through refs, so the actions below always see the latest callback and message.
@@ -59,6 +66,7 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
     const [loadAttempt, setLoadAttempt] = useState(0);
     const [recipe, setRecipe] = useState<RecipeDraft>(EMPTY_RECIPE);
     const [baseline, setBaseline] = useState<RecipeDraft>(EMPTY_RECIPE);
+    const [photo, setPhoto] = useState<PhotoDraft>(UNCHANGED_PHOTO);
     const [attempted, setAttempted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
@@ -98,7 +106,8 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
     const stored = useMemo(() => sortBySize(item?.sizes ?? []), [item]);
     const sizes = useMemo(() => stored.map(row => ({ key: sizeKey(row.size), size: row.size })), [stored]);
     const errors = useMemo(() => recipeErrors(recipe, sizes.map(row => row.key)), [recipe, sizes]);
-    const dirty = useMemo(() => !sameRecipe(recipe, baseline), [recipe, baseline]);
+    const photoChanged = photo.photoId !== null || (photo.clear && (item?.photo ?? null) !== null);
+    const dirty = useMemo(() => photoChanged || !sameRecipe(recipe, baseline), [photoChanged, recipe, baseline]);
 
     const costRequest = useMemo((): CostPreviewRequest | null => {
         if (item === null || !item.hasRecipe) return null;
@@ -126,8 +135,15 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
         []
     );
 
+    const uploadPhoto = useCallback(async (file: File): Promise<MenuPhotoTO> => {
+        const uploaded = await uploadRecipePhoto(file);
+        if (mounted.current) setPhoto(uploadedPhoto(uploaded));
+        return uploaded;
+    }, []);
+    const removePhoto = useCallback((): void => setPhoto(CLEARED_PHOTO), []);
+
     const submit = async (): Promise<void> => {
-        if (submitting || item === null || !item.hasRecipe) return;
+        if (submitting || item === null) return;
         setAttempted(true);
         if (errors.size > 0) return;
         setSubmitting(true);
@@ -135,7 +151,10 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
         let saved: RecipeItemTO;
         try {
             saved = await saveRecipeItem(groupId, {
-                sizes: stored.map(row => ({ menuItemId: row.menuItemId, recipe: recipeLinesFor(recipe, sizeKey(row.size)) })),
+                sizes: item.hasRecipe
+                    ? stored.map(row => ({ menuItemId: row.menuItemId, recipe: recipeLinesFor(recipe, sizeKey(row.size)) }))
+                    : [],
+                ...photoRequestFields(photo),
             });
         } catch (failure) {
             if (!mounted.current) return;
@@ -154,6 +173,9 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
         sizes,
         recipe,
         errors,
+        photo,
+        uploadPhoto,
+        removePhoto,
         attempted,
         dirty,
         submitting,

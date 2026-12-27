@@ -1,6 +1,6 @@
 import { jest, describe, it, expect } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../../../shared/i18n";
 
 import { MenuPhotoField } from "./MenuPhotoField";
@@ -70,11 +70,12 @@ describe("MenuPhotoField: what it says about the photo", () => {
         expect(screen.getByTestId("photo-upload").textContent).toBe("Replace photo");
     });
 
-    it("tells the owner the formats, the size limit and what Keeta wants", () => {
+    it("tells the formats, the size limit and that every photo gets the same size", async () => {
         mount("none");
 
-        expect(screen.getByTestId("photo-hint").textContent).toBe(
-            "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges."
+        fireEvent.mouseOver(within(screen.getByTestId("photo-hint")).getByRole("img"));
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
+            "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size."
         );
     });
 });

@@ -11,6 +11,8 @@ const BASE = `${BASE_URL}/recipes`;
 
 const ITEM_REQUEST: RecipeItemSaveRequest = {
     sizes: [{ menuItemId: 101, recipe: [{ componentId: 7, amount: 120, deletable: false, showToCustomer: true }] }],
+    photoId: null,
+    clearPhoto: false,
 };
 const PREP_REQUEST: PrepSaveRequest = {
     name: "Marinara",

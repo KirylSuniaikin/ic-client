@@ -23,7 +23,7 @@ export function fetchRecipeItem(groupId: number): Promise<RecipeItemTO> {
     return requestJson<RecipeItemTO>(`${BASE}/items/${groupId}`, { method: "GET" });
 }
 
-/** Writes recipe lines only. 409 ARCHIVED, 422 INVALID. */
+/** Writes the recipe lines and the photo, nothing else of the item. 409 ARCHIVED, 422 INVALID. */
 export function saveRecipeItem(groupId: number, request: RecipeItemSaveRequest): Promise<RecipeItemTO> {
     return requestJson<RecipeItemTO>(`${BASE}/items/${groupId}`, jsonBody("PUT", request));
 }

@@ -817,7 +817,7 @@ describe("i18n menuAdmin namespace: the Keeta selling time strings", () => {
 const PHOTO_W1_ENGLISH = {
     photo: {
         remove: "Delete photo",
-        hint: "JPEG, PNG or WebP, up to 2 MB. Keeta wants at least 600 × 450. Keeta shows photos in 4:3; we'll add white edges.",
+        hint: "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size.",
         deleteConfirm: {
             title: "Delete photo?",
             message: "The photo is removed when you save. You can upload a new one any time.",

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
+import InfoHint from "../../statistics/components/business/InfoHint";
 import { describeError } from "../utils/requestText";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "./adminStyles";
 
@@ -14,7 +15,7 @@ export interface PhotoUploadFieldLabels {
     remove: string;
     /** The thumbnail's alt text. */
     alt: string;
-    /** Small print under the source caption. */
+    /** What the ⓘ beside the source caption says. */
     hint?: string;
     /** Shown for a failure that carries no message of its own. */
     requestFailed: string;
@@ -94,24 +95,24 @@ export function PhotoUploadField({
                         src={previewUrl}
                         alt={labels.alt}
                         data-testid={`${testId}-thumb`}
-                        sx={{ width: 96, height: 72, objectFit: "cover", borderRadius: 2, border: `1px solid ${ADMIN_HAIRLINE}` }}
+                        sx={{ width: 112, height: 112, objectFit: "contain", bgcolor: "#fff", borderRadius: 2, border: `1px solid ${ADMIN_HAIRLINE}` }}
                     />
                 ) : (
                     <Box
                         data-testid={`${testId}-placeholder`}
-                        sx={{ width: 96, height: 72, borderRadius: 2, border: `1px dashed ${ADMIN_HAIRLINE}`, display: "grid", placeItems: "center", color: ADMIN_TEXT_MUTED }}
+                        sx={{ width: 112, height: 112, borderRadius: 2, border: `1px dashed ${ADMIN_HAIRLINE}`, display: "grid", placeItems: "center", color: ADMIN_TEXT_MUTED }}
                     >
                         <ImageRoundedIcon />
                     </Box>
                 )}
-                <Box sx={{ minWidth: 0 }}>
+                <Box sx={{ minWidth: 0, display: "flex", alignItems: "center", gap: 0.5 }}>
                     <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid={`${testId}-source`}>
                         {sourceCaption}
                     </Typography>
                     {labels.hint && (
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block" }} data-testid={`${testId}-hint`}>
-                            {labels.hint}
-                        </Typography>
+                        <Box component="span" sx={{ display: "inline-flex" }} data-testid={`${testId}-hint`}>
+                            <InfoHint text={labels.hint} label={labels.alt} />
+                        </Box>
                     )}
                 </Box>
             </Box>

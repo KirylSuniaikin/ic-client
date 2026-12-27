@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { ManagementTopBar } from "../../../_shared/components/ManagementTopBar";
 import {
+    ADMIN_CARD_SX,
     ADMIN_HAIRLINE,
     ADMIN_PAGE_BG,
     ADMIN_PILL_BUTTON_SX,
@@ -16,6 +17,8 @@ import { useCostPreview } from "../../hooks/useCostPreview";
 import { useItemRecipe } from "../../hooks/useItemRecipe";
 import type { RecipeItemTO } from "../../types";
 import { builtInLabelKey } from "../../utils/menuRules";
+import { hasStoredPhoto, itemPhotoPreview } from "../../utils/photoDraft";
+import { MenuPhotoField } from "../MenuPhotoField";
 import { CostLine, CostProblems } from "../recipe/CostPanel";
 import { RecipeGrid, useRecipeFlagsInfo } from "../recipe/RecipeGrid";
 
@@ -30,7 +33,7 @@ interface ItemRecipeEditorProps {
 }
 
 /**
- * The full-screen editor of one item's recipe: the grid and the cost, nothing else of the item. Closing with
+ * The full-screen editor of one item's photo and recipe: nothing else of the item. Closing with
  * unsaved changes asks first, whether through Back, Cancel or Escape.
  */
 export function ItemRecipeEditor({ open, groupId, name, onSaved, onClose }: ItemRecipeEditorProps): React.JSX.Element {
@@ -101,6 +104,30 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
     };
     const flagsInfo = useRecipeFlagsInfo(rule);
     const title = item?.name ?? name;
+    const buttons = (
+        <>
+            <Button
+                onClick={() => requestClose()}
+                disabled={form.submitting}
+                // A phone has Back in the top bar; the footer's width goes to Save.
+                sx={{ ...ADMIN_PILL_BUTTON_SX, display: { xs: "none", sm: "inline-flex" } }}
+                data-testid="menu-recipe-cancel"
+            >
+                {t("common.cancel")}
+            </Button>
+            <Button
+                variant="contained"
+                disableElevation
+                onClick={() => void form.submit()}
+                disabled={form.submitting}
+                startIcon={form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
+                sx={{ ...ADMIN_PRIMARY_BUTTON_SX, minHeight: 44, flex: { xs: 1, sm: "none" } }}
+                data-testid="menu-recipe-submit"
+            >
+                {t("itemRecipe.save")}
+            </Button>
+        </>
+    );
 
     return (
         <>
@@ -158,6 +185,15 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
                                 {t("validation.fixFields")}
                             </Alert>
                         )}
+                        <Box sx={{ ...ADMIN_CARD_SX, mb: 2 }}>
+                            <MenuPhotoField
+                                preview={itemPhotoPreview(item.name, item.photo, form.photo)}
+                                onUpload={form.uploadPhoto}
+                                onRemove={hasStoredPhoto(item.photo, form.photo) ? form.removePhoto : undefined}
+                                disabled={form.submitting}
+                                testId="menu-recipe-photo"
+                            />
+                        </Box>
                         <RecipeGrid
                             variant="page"
                             recipe={form.recipe}
@@ -181,7 +217,7 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
                 )}
             </Box>
 
-            {hasRecipe && (
+            {item !== null && (
                 <Box
                     sx={{
                         position: "sticky",
@@ -196,28 +232,13 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
                     data-testid="menu-recipe-footer"
                 >
                     <Box sx={{ maxWidth: 852, mx: "auto" }}>
-                        <CostLine sizes={form.sizes} preview={preview}>
-                            <Button
-                                onClick={() => requestClose()}
-                                disabled={form.submitting}
-                                // A phone has Back in the top bar; the footer's width goes to Save.
-                                sx={{ ...ADMIN_PILL_BUTTON_SX, display: { xs: "none", sm: "inline-flex" } }}
-                                data-testid="menu-recipe-cancel"
-                            >
-                                {t("common.cancel")}
-                            </Button>
-                            <Button
-                                variant="contained"
-                                disableElevation
-                                onClick={() => void form.submit()}
-                                disabled={form.submitting}
-                                startIcon={form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
-                                sx={{ ...ADMIN_PRIMARY_BUTTON_SX, minHeight: 44 }}
-                                data-testid="menu-recipe-submit"
-                            >
-                                {t("itemRecipe.save")}
-                            </Button>
-                        </CostLine>
+                        {hasRecipe ? (
+                            <CostLine sizes={form.sizes} preview={preview}>
+                                {buttons}
+                            </CostLine>
+                        ) : (
+                            <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>{buttons}</Box>
+                        )}
                     </Box>
                 </Box>
             )}

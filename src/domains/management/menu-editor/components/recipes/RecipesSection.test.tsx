@@ -59,6 +59,7 @@ const PEPPERONI: RecipeItemTO = {
     category: "Pizzas",
     name: "Pepperoni",
     nameAr: "بيبروني",
+    photo: null,
     hasRecipe: true,
     removableShown: true,
     sizes: [
@@ -72,6 +73,7 @@ const COMBO: RecipeItemTO = {
     category: "Combo Deals",
     name: "Pizza Combo",
     nameAr: null,
+    photo: null,
     hasRecipe: false,
     removableShown: false,
     sizes: [{ menuItemId: 141, size: null, price: 6, keetaPrice: null, recipe: [] }],
@@ -215,6 +217,8 @@ describe("ItemRecipeEditor", () => {
                     ],
                 },
             ],
+            photoId: null,
+            clearPhoto: false,
         });
         await waitFor(() => expect(screen.queryByTestId("menu-recipe-editor")).toBeNull());
         expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Pepperoni", warnings: [] });
@@ -229,7 +233,7 @@ describe("ItemRecipeEditor", () => {
         save();
 
         await waitFor(() =>
-            expect(mockSave).toHaveBeenCalledWith(10, { sizes: [{ menuItemId: 101, recipe: [] }, { menuItemId: 102, recipe: [] }] })
+            expect(mockSave).toHaveBeenCalledWith(10, { sizes: [{ menuItemId: 101, recipe: [] }, { menuItemId: 102, recipe: [] }], photoId: null, clearPhoto: false })
         );
         await waitFor(() => expect(screen.getByTestId("menu-recipe-item-10").textContent).toContain("No recipe yet"));
     });
@@ -310,11 +314,11 @@ describe("ItemRecipeEditor", () => {
         expect(mockSave).not.toHaveBeenCalled();
     });
 
-    it("shows the no-recipe state for a category without one, with nothing to save", async () => {
+    it("shows the no-recipe state for a category without one, with a Save for its photo and no cost", async () => {
         await openItem(14);
 
         expect(screen.getByTestId("menu-recipe-combo-note")).toBeTruthy();
         expect(screen.queryByTestId("menu-cost-line")).toBeNull();
-        expect(screen.queryByTestId("menu-recipe-submit")).toBeNull();
+        expect(screen.getByTestId("menu-recipe-submit")).toBeTruthy();
     });
 });
