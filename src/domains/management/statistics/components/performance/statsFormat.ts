@@ -1,4 +1,4 @@
-import type {DashboardChannels, PreviousPeriod, StatsResponse} from "../../types";
+import type {PreviousPeriod, StatsResponse} from "../../types";
 
 // The platform totals the date-range card's AOV is built from; StatsResponse and the comparison
 // PreviousPeriod both carry them under the same names.
@@ -42,21 +42,14 @@ export function formatPrepTime(seconds: number | null): string {
     return `${minutes}m ${remainingSeconds}s`;
 }
 
-// Every order behind the date-range card: the Pick Up, Talabat and Keeta tiles plus the Delivery and
-// Jahez ones, which come from a second response.
-export function rangeOrderCount(stats: PlatformTotals, channels?: DashboardChannels): number {
-    return stats.totalPickUpOrderCount + stats.totalTalabatOrders + stats.totalKeetaOrders
-        + (channels?.delivery.orders ?? 0) + (channels?.jahez?.orders ?? 0);
-}
-
-// Average order value over the date-range card's own order set, so it always reconciles with the
-// tiles printed beside it. null when the range has no orders (never divides by zero).
+// Average order value over the date-range card's own order set: the Pick Up + Talabat + Keeta
+// revenue tiles divided by the same three order-count tiles, so it always reconciles with the
+// numbers printed beside it. null when the range has no orders (never divides by zero).
 // Applied to the comparison period's totals too, so the AOV trend compares like with like.
-export function rangeAverageOrderValue(stats: PlatformTotals, channels: DashboardChannels): number | null {
-    const orders = rangeOrderCount(stats, channels);
+export function rangeAverageOrderValue(stats: PlatformTotals): number | null {
+    const orders = stats.totalPickUpOrderCount + stats.totalTalabatOrders + stats.totalKeetaOrders;
     if (!orders) return null;
-    const revenue = stats.totalPickUpRevenue + stats.totalTalabatRevenue + stats.totalKeetaRevenue
-        + channels.delivery.revenue + (channels.jahez?.revenue ?? 0);
+    const revenue = stats.totalPickUpRevenue + stats.totalTalabatRevenue + stats.totalKeetaRevenue;
     return revenue / orders;
 }
 
