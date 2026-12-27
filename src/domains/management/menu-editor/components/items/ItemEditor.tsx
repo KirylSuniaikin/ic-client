@@ -103,6 +103,8 @@ function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose
     const ingredientStore = useIngredientStore();
     const preview = useCostPreview(form.costRequest, ingredientStore.version);
     const [discarding, setDiscarding] = useState(false);
+    /** Counts the saves that left the editor open, so each one brings its message into view. */
+    const [refusals, setRefusals] = useState(0);
     const [ingredientSheet, setIngredientSheet] = useState<IngredientSheetState>({ open: false, ingredient: null, prefillName: undefined });
 
     const createIngredient = (typedName: string): void => {
@@ -177,6 +179,7 @@ function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose
                         categories={categories}
                         preview={preview}
                         modifierGroupList={modifierGroups}
+                        refusals={refusals}
                         onCreateIngredient={createIngredient}
                         onOpenIngredient={openIngredient}
                     />
@@ -204,7 +207,7 @@ function ItemEditorBody({ groupId, initialCategory, categories, onSaved, onClose
                             <Button
                                 variant="contained"
                                 disableElevation
-                                onClick={() => void form.submit()}
+                                onClick={() => void form.submit().then(() => setRefusals(count => count + 1))}
                                 disabled={form.submitting}
                                 startIcon={form.submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
                                 sx={ADMIN_PRIMARY_BUTTON_SX}
@@ -273,6 +276,8 @@ interface ItemEditorFormProps {
     preview: UseCostPreviewResult;
     /** The live modifier groups, for a new item; read only once they are shown. */
     modifierGroupList: UseModifierGroupsResult;
+    /** Goes up with every save that was refused. */
+    refusals: number;
     /** The owner asked to create the ingredient with this name, from the recipe's picker. */
     onCreateIngredient: (typedName: string) => void;
     /** The owner asked to open this ingredient, from one of the cost panel's warnings. */
@@ -280,11 +285,16 @@ interface ItemEditorFormProps {
 }
 
 /** What the editor shows once the group is read (or at once for a new item): its notices, then the two columns. */
-function ItemEditorForm({ form, categories, preview, modifierGroupList, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
+function ItemEditorForm({ form, categories, preview, modifierGroupList, refusals, onCreateIngredient, onOpenIngredient }: ItemEditorFormProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const { group, draft, rule } = form;
     const locked = form.readOnly || form.submitting;
     const showFix = form.attempted && hasItemErrors(form.errors);
+    const notices = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        // Save is always in reach, its message is at the top: without this a refused Save looks like a dead button.
+        if (refusals > 0) notices.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }, [refusals]);
     const photo = itemPhotoPreview(draft.name, group?.photo ?? null, draft.photo);
     const canArchive = group !== null && !form.readOnly && group.archivable;
     // Keeta: the selling time also names the item's Keeta products (one per size), whose size names and choice
@@ -311,16 +321,18 @@ function ItemEditorForm({ form, categories, preview, modifierGroupList, onCreate
 
     return (
         <>
-            {form.submitError && (
-                <Alert severity="error" sx={{ mb: 2 }} data-testid="menu-item-error">
-                    {form.submitError}
-                </Alert>
-            )}
-            {showFix && (
-                <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-fix">
-                    {t("validation.fixFields")}
-                </Alert>
-            )}
+            <Box ref={notices}>
+                {form.submitError && (
+                    <Alert severity="error" sx={{ mb: 2 }} data-testid="menu-item-error">
+                        {form.submitError}
+                    </Alert>
+                )}
+                {showFix && (
+                    <Alert severity="warning" sx={{ mb: 2 }} data-testid="menu-item-fix">
+                        {t("validation.fixFields")}
+                    </Alert>
+                )}
+            </Box>
             {form.readOnly && (
                 <Alert severity="info" sx={{ mb: 2 }} data-testid="menu-item-archived-note">
                     {t("item.archivedNote")}

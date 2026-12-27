@@ -2552,3 +2552,31 @@ describe("ItemEditor: the modifier groups of a new item", () => {
         expect(screen.queryByTestId("new-item-modifiers-error")).toBeNull();
     });
 });
+
+describe("ItemEditor: a refused save", () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrolled = jest.fn<void, [string]>();
+
+    beforeEach(() => {
+        scrolled.mockClear();
+        Element.prototype.scrollIntoView = function (this: Element): void {
+            scrolled(this.textContent ?? "");
+        };
+    });
+    afterEach(() => {
+        Element.prototype.scrollIntoView = original;
+    });
+
+    it("brings the message into view on every press, for a missing field and for a server refusal", async () => {
+        renderEditor();
+        click("menu-item-submit");
+        await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+        expect(scrolled.mock.calls[0][0]).toBe("Fix the highlighted fields first.");
+
+        fillNewPizza();
+        mockCreate.mockRejectedValueOnce(new MenuAdminApiError(500, null, "Server is down"));
+        click("menu-item-submit");
+        await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
+        expect(scrolled.mock.calls[1][0]).toContain("Server is down");
+    });
+});
