@@ -135,7 +135,7 @@ describe("RecipesSection: the list", () => {
 
         await screen.findByTestId("menu-recipe-item-10");
         expect(screen.getAllByRole("heading", { level: 3 }).map(heading => heading.textContent)).toEqual(["Pizzas", "Sides", "Combo Deals"]);
-        expect(screen.getByTestId("menu-recipe-item-10").textContent).toContain("Lines: 2");
+        expect(screen.getByTestId("menu-recipe-item-10").textContent).toBe("Pepperoniبيبروني");
         expect(screen.getByTestId("menu-recipe-item-30").textContent).toContain("No recipe yet");
         expect(screen.getByTestId("menu-recipe-item-14").textContent).not.toContain("No recipe yet");
     });
@@ -218,10 +218,10 @@ describe("ItemRecipeEditor", () => {
         });
         await waitFor(() => expect(screen.queryByTestId("menu-recipe-editor")).toBeNull());
         expect(notify).toHaveBeenCalledWith({ kind: "saved", name: "Pepperoni", warnings: [] });
-        expect(screen.getByTestId("menu-recipe-item-10").textContent).toContain("Lines: 4");
     });
 
-    it("sends an empty recipe for every size when the last line is removed", async () => {
+    it("sends an empty recipe for every size when the last line is removed, and the list then marks the item", async () => {
+        mockSave.mockResolvedValue({ ...PEPPERONI, sizes: PEPPERONI.sizes.map(size => ({ ...size, recipe: [] })) });
         await openItem();
 
         fireEvent.click(screen.getByTestId("menu-recipe-more-7"));
@@ -231,6 +231,7 @@ describe("ItemRecipeEditor", () => {
         await waitFor(() =>
             expect(mockSave).toHaveBeenCalledWith(10, { sizes: [{ menuItemId: 101, recipe: [] }, { menuItemId: 102, recipe: [] }] })
         );
+        await waitFor(() => expect(screen.getByTestId("menu-recipe-item-10").textContent).toContain("No recipe yet"));
     });
 
     it("costs the recipe with the stored prices, with no way into an ingredient", async () => {

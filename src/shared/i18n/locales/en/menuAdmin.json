@@ -682,8 +682,7 @@
     "empty": "No items here.",
     "noMatch": "No item matches your search.",
     "loadFailed": "Could not load the items: {{error}}",
-    "noRecipe": "No recipe yet",
-    "lines": "Lines: {{total}}"
+    "noRecipe": "No recipe yet"
   },
   "itemRecipe": {
     "loadFailed": "Could not load the recipe: {{error}}",
