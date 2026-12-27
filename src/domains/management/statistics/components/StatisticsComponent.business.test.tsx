@@ -11,7 +11,7 @@ import type {BranchMonthsResponse, BusinessStatsResponse} from "../types";
 
 // The Analytics tab's wiring (still "Business" inside): nothing loads until the tab is opened; one
 // switcher on the date row picks a figure for the branch table or a report card; the full report
-// loads only for a pick that reads it. The cards have their own suites.
+// loads only for a pick that reads it, Overview (what the tab opens on) included. The cards have their own suites.
 jest.mock("./business/BusinessTab", () => ({
     __esModule: true,
     default: ({view, loading}: {view?: string; loading: boolean}) =>
@@ -69,11 +69,18 @@ const CARD_PILLS: [string, string][] = [
 
 // A card that is not a BusinessTab view: it reads get_statistics, so it never wakes the report.
 const ALL_TIME_PILL = "All-time stats";
-const ALL_PILLS = [...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name), ALL_TIME_PILL];
+const ALL_PILLS = ["Overview", ...TABLE_PILLS, ...CARD_PILLS.map(([name]) => name), ALL_TIME_PILL];
 
 async function renderAnalytics(role: StaffRoles = StaffRoles.OWNER): Promise<void> {
     render(<StatisticsComponent onClose={jest.fn()} branchId="a" role={role}/>);
     await userEvent.click(screen.getByRole("tab", {name: "Analytics"}));
+}
+
+/** The tab on its branch table: Overview is what it opens on, so Revenue has to be picked. */
+async function renderBranchTable(): Promise<void> {
+    await renderAnalytics();
+    await userEvent.click(pill("Revenue"));
+    await screen.findByTestId("overview-row-hidd");
 }
 
 function pill(name: string): HTMLElement {
@@ -117,10 +124,14 @@ describe("StatisticsComponent — Analytics tab", () => {
         expect(mockDismissals).not.toHaveBeenCalled();
     });
 
-    it("opens on Revenue for the last six months, with one switcher on the date row and no second tab row", async () => {
+    it("opens on Overview for the last six months, with one switcher on the date row and no second tab row", async () => {
         await renderAnalytics();
 
-        await screen.findByTestId("overview-row-hidd");
+        await waitFor(() => expect(screen.getByTestId("business-tab").getAttribute("data-loading")).toBe("false"));
+        expect(screen.getByTestId("business-tab").getAttribute("data-view")).toBe("overview");
+        expect(screen.queryByTestId("business-overview")).toBeNull();
+        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
+        expect(mockBusinessStats).toHaveBeenCalledWith(fiveBack, thisMonth);
         expect(mockBranchMonths).toHaveBeenCalledTimes(1);
         expect(mockBranchMonths).toHaveBeenCalledWith(fiveBack, thisMonth);
         expect(screen.getAllByRole("tablist")).toHaveLength(1);
@@ -129,21 +140,22 @@ describe("StatisticsComponent — Analytics tab", () => {
         const group = screen.getByRole("group", {name: "What to show"});
         expect(within(group).getAllByRole("button").map(b => b.getAttribute("aria-label")))
             .toEqual(ALL_PILLS);
-        expect(pill("Revenue").getAttribute("aria-pressed")).toBe("true");
+        expect(pill("Overview").getAttribute("aria-pressed")).toBe("true");
         // On the same row as the month range, to its right.
         const dateButton = screen.getByRole("button", {name: /—/});
         expect(dateButton.parentElement).toBe(group.parentElement);
         expect(dateButton.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("shows the branch table for Revenue, with no card under it", async () => {
+        await renderBranchTable();
 
         expect(screen.getByRole("table", {name: "Revenue, BHD"})).toBeTruthy();
         expect(screen.queryByTestId("business-tab")).toBeNull();
-        expect(mockBusinessStats).not.toHaveBeenCalled();
-        expect(mockDismissals).not.toHaveBeenCalled();
     });
 
-    it("answers orders and avg order from the branch table alone, without the full report", async () => {
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+    it("answers orders and avg order from the branch table alone, without fetching anything more", async () => {
+        await renderBranchTable();
 
         await userEvent.click(pill("Orders"));
         expect(screen.getByRole("table", {name: "Orders"})).toBeTruthy();
@@ -152,12 +164,12 @@ describe("StatisticsComponent — Analytics tab", () => {
         expect(screen.getByRole("table", {name: "Avg order, BHD"})).toBeTruthy();
 
         expect(screen.queryByTestId("business-tab")).toBeNull();
-        expect(mockBusinessStats).not.toHaveBeenCalled();
+        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
+        expect(mockBranchMonths).toHaveBeenCalledTimes(1);
     });
 
-    it("shows the Spoilage card under the spoilage table, loading the report for it", async () => {
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+    it("shows the Spoilage card under the spoilage table", async () => {
+        await renderBranchTable();
 
         await userEvent.click(pill("Spoilage"));
 
@@ -167,8 +179,7 @@ describe("StatisticsComponent — Analytics tab", () => {
     });
 
     it("shows the Food cost card under the food cost table", async () => {
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+        await renderBranchTable();
 
         await userEvent.click(pill("Food cost %"));
 
@@ -178,8 +189,7 @@ describe("StatisticsComponent — Analytics tab", () => {
     });
 
     it("answers net profit from the report as one Whole business row, with no card under it", async () => {
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+        await renderBranchTable();
 
         await userEvent.click(pill("Net profit"));
 
@@ -189,16 +199,15 @@ describe("StatisticsComponent — Analytics tab", () => {
         expect(screen.queryByTestId("business-tab")).toBeNull();
     });
 
-    it("shows the all-time stats card without fetching the monthly report", async () => {
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+    it("shows the all-time stats card without fetching the monthly report again", async () => {
+        await renderBranchTable();
 
         await userEvent.click(pill(ALL_TIME_PILL));
 
         expect(await screen.findByText("Global Stats")).toBeTruthy();
         expect(screen.queryByTestId("business-tab")).toBeNull();
         expect(screen.queryByTestId("business-overview")).toBeNull();
-        expect(mockBusinessStats).not.toHaveBeenCalled();
+        expect(mockBusinessStats).toHaveBeenCalledTimes(1);
     });
 
     it("offers the multi-select branch picker for the all-time card only", async () => {
@@ -208,6 +217,7 @@ describe("StatisticsComponent — Analytics tab", () => {
             </ManagementBranchScopeProvider>
         );
         await userEvent.click(screen.getByRole("tab", {name: "Analytics"}));
+        await userEvent.click(pill("Revenue"));
         await screen.findByTestId("overview-row-hidd");
 
         // The branch table has a row per branch already: a picker would only hide rows by default.
@@ -222,8 +232,7 @@ describe("StatisticsComponent — Analytics tab", () => {
     });
 
     it("shows each report card full width in place of the table, fetching the report once", async () => {
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+        await renderBranchTable();
 
         for (const [name, view] of CARD_PILLS) {
             await userEvent.click(pill(name));
@@ -251,10 +260,6 @@ describe("StatisticsComponent — Analytics tab", () => {
 
     it("shows the report's notices above the view once the report and the hidden list have loaded", async () => {
         await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
-        expect(screen.queryByText(/could not be costed/)).toBeNull();
-
-        await userEvent.click(pill("KPI"));
 
         expect(await screen.findByText(/60 write-off lines/)).toBeTruthy();
         expect(mockDismissals).toHaveBeenCalledTimes(1);
@@ -279,8 +284,7 @@ describe("StatisticsComponent — Analytics tab", () => {
     it("downloads the selected range as one Excel workbook", async () => {
         const blob = new Blob(["PK"]);
         jest.mocked(downloadBusinessSheet).mockResolvedValue({blob, filename: "server-name.xlsx"});
-        await renderAnalytics();
-        await screen.findByTestId("overview-row-hidd");
+        await renderBranchTable();
 
         await userEvent.click(screen.getByRole("button", {name: "Download Analytics as Excel"}));
 
@@ -306,11 +310,10 @@ describe("StatisticsComponent — Analytics tab", () => {
 
         it("folds the switcher into one dark dropdown beside the dates, with two labelled groups", async () => {
             await renderAnalytics();
-            await screen.findByTestId("overview-row-hidd");
 
             expect(screen.queryByRole("group", {name: "What to show"})).toBeNull();
-            const trigger = screen.getByRole("button", {name: /^Showing Revenue/});
-            expect(trigger.textContent).toBe("Revenue");
+            const trigger = screen.getByRole("button", {name: /^Showing Overview/});
+            expect(trigger.textContent).toBe("Overview");
             expect(getComputedStyle(trigger).height).toBe("44px");
             expect(trigger.parentElement).toBe(screen.getByRole("button", {name: /—/}).parentElement);
 
@@ -321,7 +324,7 @@ describe("StatisticsComponent — Analytics tab", () => {
             const items = within(menu).getAllByRole("menuitemradio");
             expect(items.map(i => i.textContent))
                 .toEqual(ALL_PILLS);
-            expect(items.filter(i => i.getAttribute("aria-checked") === "true").map(i => i.textContent)).toEqual(["Revenue"]);
+            expect(items.filter(i => i.getAttribute("aria-checked") === "true").map(i => i.textContent)).toEqual(["Overview"]);
             items.forEach(i => expect(getComputedStyle(i).minHeight).toBe("44px"));
 
             await userEvent.click(within(menu).getByRole("menuitemradio", {name: "Profit & loss"}));
@@ -334,15 +337,14 @@ describe("StatisticsComponent — Analytics tab", () => {
 
         it("ticks the current pick when the menu reopens", async () => {
             await renderAnalytics();
-            await screen.findByTestId("overview-row-hidd");
 
-            await userEvent.click(screen.getByRole("button", {name: /^Showing Revenue/}));
+            await userEvent.click(screen.getByRole("button", {name: /^Showing Overview/}));
             await userEvent.click(screen.getByRole("menuitemradio", {name: "Orders"}));
             await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
             await userEvent.click(screen.getByRole("button", {name: /^Showing Orders/}));
 
             expect(screen.getByRole("menuitemradio", {name: "Orders"}).getAttribute("aria-checked")).toBe("true");
-            expect(screen.getByRole("menuitemradio", {name: "Revenue"}).getAttribute("aria-checked")).toBe("false");
+            expect(screen.getByRole("menuitemradio", {name: "Overview"}).getAttribute("aria-checked")).toBe("false");
         });
     });
 });
