@@ -426,13 +426,19 @@ export interface RecipeItemTO {
     category: string;
     name: string;
     nameAr: string | null;
+    photo: string | null;
     hasRecipe: boolean;
     removableShown: boolean;
     sizes: RecipeItemSizeTO[];
 }
-/** Names every live size once; `recipe: []` removes all of a size's lines. */
+/**
+ * Names every live size once; `recipe: []` removes all of a size's lines. An item without a recipe sends no sizes.
+ * `photoId: null` with `clearPhoto: false` keeps the photo.
+ */
 export interface RecipeItemSaveRequest {
     sizes: { menuItemId: number; recipe: RecipeLineRequest[] }[];
+    photoId: number | null;
+    clearPhoto: boolean;
 }
 
 export interface PrepSummaryTO {

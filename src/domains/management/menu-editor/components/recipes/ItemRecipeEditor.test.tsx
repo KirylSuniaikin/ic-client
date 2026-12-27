@@ -7,12 +7,12 @@ import { RecipesSection } from "./RecipesSection";
 import { IngredientStoreProvider } from "../../context/IngredientStoreContext";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
 import type { MenuNotice } from "../../context/MenuNoticeContext";
-import { fetchIngredients, previewMenuCost } from "../../../../../shared/api/menuAdmin";
+import { fetchIngredients, previewMenuCost, uploadRecipePhoto } from "../../../../../shared/api/menuAdmin";
 import { fetchRecipeItem, fetchRecipeItems, saveRecipeItem } from "../../../../../shared/api/recipes";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { MenuAdminApiError } from "../../types";
 import type { RecipeItemSummaryTO, RecipeItemTO } from "../../types";
-import { makeCostPreview, makeIngredient, makeRecipeLine } from "../../menuEditorFixtures.testutil";
+import { makeCostPreview, makeIngredient, makeMenuPhoto, makeRecipeLine } from "../../menuEditorFixtures.testutil";
 
 jest.mock("../../../../../shared/api/menuAdmin");
 jest.mock("../../../../../shared/api/recipes");
@@ -22,6 +22,7 @@ const mockFetchItem = jest.mocked(fetchRecipeItem);
 const mockSave = jest.mocked(saveRecipeItem);
 const mockFetchIngredients = jest.mocked(fetchIngredients);
 const mockPreview = jest.mocked(previewMenuCost);
+const mockUploadPhoto = jest.mocked(uploadRecipePhoto);
 
 const PHONE = 360;
 const DESKTOP = 1280;
@@ -59,6 +60,7 @@ const PEPPERONI: RecipeItemTO = {
     category: "Pizzas",
     name: "Pepperoni",
     nameAr: null,
+    photo: null,
     hasRecipe: true,
     removableShown: true,
     sizes: [
@@ -73,6 +75,7 @@ const FRIES: RecipeItemTO = {
     category: "Sides",
     name: "Fries",
     nameAr: null,
+    photo: null,
     hasRecipe: true,
     removableShown: false,
     sizes: [{ menuItemId: 301, size: null, price: 1.2, keetaPrice: null, recipe: [] }],
@@ -83,6 +86,7 @@ const COMBO: RecipeItemTO = {
     category: "Combo Deals",
     name: "Pizza Combo",
     nameAr: null,
+    photo: null,
     hasRecipe: false,
     removableShown: false,
     sizes: [{ menuItemId: 141, size: null, price: 6, keetaPrice: null, recipe: [] }],
@@ -175,6 +179,8 @@ describe("ItemRecipeEditor: the save payload", () => {
                 { menuItemId: 102, recipe: [{ componentId: 7, amount: 120, deletable: true, showToCustomer: true }] },
                 { menuItemId: 103, recipe: [] },
             ],
+            photoId: null,
+            clearPhoto: false,
         });
     });
 
@@ -200,6 +206,8 @@ describe("ItemRecipeEditor: the save payload", () => {
         await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
         expect(mockSave).toHaveBeenCalledWith(30, {
             sizes: [{ menuItemId: 301, recipe: [{ componentId: 9, amount: 2.5, deletable: false, showToCustomer: true }] }],
+            photoId: null,
+            clearPhoto: false,
         });
     });
 
@@ -211,6 +219,71 @@ describe("ItemRecipeEditor: the save payload", () => {
 
         expect(screen.getByTestId("menu-recipe-row-error-9")).toBeTruthy();
         expect(mockSave).not.toHaveBeenCalled();
+    });
+});
+
+describe("ItemRecipeEditor: the photo", () => {
+    const uploaded = makeMenuPhoto({ id: 77, url: "https://api.example.com/api/public/menu-photos/77.jpg" });
+
+    function choosePhoto(): void {
+        fireEvent.change(screen.getByTestId("menu-recipe-photo-input"), {
+            target: { files: [new File(["bytes"], "new.jpg", { type: "image/jpeg" })] },
+        });
+    }
+
+    async function uploadNewPhoto(): Promise<void> {
+        mockUploadPhoto.mockResolvedValue(uploaded);
+        choosePhoto();
+        await waitFor(() => expect(screen.getByTestId("menu-recipe-photo-thumb").getAttribute("src")).toBe(uploaded.url));
+    }
+
+    it("stands above the recipe", async () => {
+        await openItem();
+
+        const photo = screen.getByTestId("menu-recipe-photo");
+        expect(photo.compareDocumentPosition(screen.getByTestId("menu-recipe")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("is saved together with the recipe", async () => {
+        await openItem();
+        await uploadNewPhoto();
+
+        fireEvent.click(screen.getByTestId("menu-recipe-submit"));
+
+        await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+        expect(mockSave.mock.calls[0][1]).toMatchObject({ photoId: 77, clearPhoto: false });
+        expect(mockSave.mock.calls[0][1].sizes).toHaveLength(3);
+    });
+
+    it("is saved alone for an item without a recipe", async () => {
+        await openItem(14);
+        await uploadNewPhoto();
+
+        fireEvent.click(screen.getByTestId("menu-recipe-submit"));
+
+        await waitFor(() => expect(mockSave).toHaveBeenCalledWith(14, { sizes: [], photoId: 77, clearPhoto: false }));
+        await editorClosed();
+    });
+
+    it("asks before a new photo is thrown away", async () => {
+        await openItem(14);
+        await uploadNewPhoto();
+
+        pressEscape();
+
+        expect(await screen.findByTestId("menu-recipe-discard-sheet")).toBeTruthy();
+        expect(mockSave).not.toHaveBeenCalled();
+    });
+
+    it("keeps the page and shows the reason when the upload is refused", async () => {
+        await openItem();
+        const before = screen.getByTestId("menu-recipe-photo-thumb").getAttribute("src");
+        mockUploadPhoto.mockRejectedValue(new Error("The photo could not be read"));
+
+        choosePhoto();
+
+        await waitFor(() => expect(screen.getByTestId("menu-recipe-photo").textContent).toContain("The photo could not be read"));
+        expect(screen.getByTestId("menu-recipe-photo-thumb").getAttribute("src")).toBe(before);
     });
 });
 
@@ -408,7 +481,7 @@ describe("ItemRecipeEditor: layout", () => {
         await editorClosed();
         fireEvent.click(screen.getByTestId("menu-recipe-item-10"));
         await screen.findByTestId("menu-recipe");
-        expect(screen.queryByRole("img", { name: /^About/ })).toBeNull();
+        expect(screen.queryByRole("img", { name: "About Pepperoni" })).toBeNull();
     });
 
     it.each([PHONE, DESKTOP])("opens the ingredient list above the full-screen editor at %i px", async width => {

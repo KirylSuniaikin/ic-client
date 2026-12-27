@@ -15,7 +15,7 @@ export interface PhotoUploadFieldLabels {
     remove: string;
     /** The thumbnail's alt text. */
     alt: string;
-    /** Behind an ⓘ beside the source caption. */
+    /** What the ⓘ beside the source caption says. */
     hint?: string;
     /** Shown for a failure that carries no message of its own. */
     requestFailed: string;
@@ -95,27 +95,25 @@ export function PhotoUploadField({
                         src={previewUrl}
                         alt={labels.alt}
                         data-testid={`${testId}-thumb`}
-                        sx={{ width: 96, height: 72, objectFit: "cover", borderRadius: 2, border: `1px solid ${ADMIN_HAIRLINE}` }}
+                        sx={{ width: 112, height: 112, objectFit: "contain", bgcolor: "#fff", borderRadius: 2, border: `1px solid ${ADMIN_HAIRLINE}` }}
                     />
                 ) : (
                     <Box
                         data-testid={`${testId}-placeholder`}
-                        sx={{ width: 96, height: 72, borderRadius: 2, border: `1px dashed ${ADMIN_HAIRLINE}`, display: "grid", placeItems: "center", color: ADMIN_TEXT_MUTED }}
+                        sx={{ width: 112, height: 112, borderRadius: 2, border: `1px dashed ${ADMIN_HAIRLINE}`, display: "grid", placeItems: "center", color: ADMIN_TEXT_MUTED }}
                     >
                         <ImageRoundedIcon />
                     </Box>
                 )}
-                <Box sx={{ minWidth: 0 }}>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                        <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid={`${testId}-source`}>
-                            {sourceCaption}
-                        </Typography>
-                        {labels.hint && (
-                            <Box sx={{ display: "flex" }} data-testid={`${testId}-hint`}>
-                                <InfoHint text={labels.hint} label={labels.alt} />
-                            </Box>
-                        )}
-                    </Box>
+                <Box sx={{ minWidth: 0, display: "flex", alignItems: "center", gap: 0.5 }}>
+                    <Typography variant="body2" sx={{ color: ADMIN_TEXT, fontWeight: 600 }} data-testid={`${testId}-source`}>
+                        {sourceCaption}
+                    </Typography>
+                    {labels.hint && (
+                        <Box component="span" sx={{ display: "inline-flex" }} data-testid={`${testId}-hint`}>
+                            <InfoHint text={labels.hint} label={labels.alt} />
+                        </Box>
+                    )}
                 </Box>
             </Box>
 

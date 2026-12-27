@@ -341,6 +341,16 @@ function ItemEditorForm({ form, categories, preview, modifierGroupList, refusals
 
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 360px" }, gap: 2, alignItems: "start" }}>
                 <Box data-testid="menu-item-column-left" sx={{ display: "grid", gap: 2, minWidth: 0 }}>
+                    <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
+                        <MenuPhotoField
+                            preview={photo}
+                            onUpload={form.uploadPhoto}
+                            // S6: offered whenever a photo is stored, even one the built-in photo hides, since Keeta is sent it.
+                            onRemove={hasStoredPhoto(group?.photo ?? null, draft.photo) ? form.removePhoto : undefined}
+                            disabled={locked}
+                            testId="menu-item-photo"
+                        />
+                    </FoldableCard>
                     <ItemBasicsCard form={form} categories={categories} />
                     <ItemChannelsCard form={form} selling={selling} keetaProducts={keetaProducts} onEditKeetaProduct={editKeetaProduct} />
                     <ItemModifiersCard
@@ -362,16 +372,6 @@ function ItemEditorForm({ form, categories, preview, modifierGroupList, refusals
                             ) : undefined
                         }
                     />
-                    <FoldableCard title={t("item.photo")} testId="menu-item-photo-card">
-                        <MenuPhotoField
-                            preview={photo}
-                            onUpload={form.uploadPhoto}
-                            // S6: offered whenever a photo is stored, even one the built-in photo hides, since Keeta is sent it.
-                            onRemove={hasStoredPhoto(group?.photo ?? null, draft.photo) ? form.removePhoto : undefined}
-                            disabled={locked}
-                            testId="menu-item-photo"
-                        />
-                    </FoldableCard>
                     <RecipeGrid
                         recipe={draft.recipe}
                         sizeKeys={draft.sizes.map(row => row.key)}

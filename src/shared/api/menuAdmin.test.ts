@@ -36,6 +36,7 @@ import {
     updateMenuItem,
     updateTopping,
     uploadMenuPhoto,
+    uploadRecipePhoto,
 } from "./menuAdmin";
 import { MENU_ADMIN_ERROR_CODES, MenuAdminApiError, hasErrorCode } from "../../domains/management/menu-editor/types";
 import type {
@@ -330,6 +331,18 @@ describe("menuAdmin api: methods, URLs, headers and bodies", () => {
         if (!(body instanceof FormData)) throw new Error("the upload body is not form data");
         expect(body.get("file")).toBeInstanceOf(File);
         // The browser writes the multipart boundary itself, so a Content-Type of ours would break the upload.
+        expect(calledInit().headers).toBeUndefined();
+        expect(result).toEqual(photo);
+    });
+
+    it("uploads a manager's photo to the recipes path", async () => {
+        const photo = makeMenuPhoto();
+        mockAuthFetch.mockResolvedValueOnce(json(photo));
+
+        const result = await uploadRecipePhoto(new File(["bytes"], "pizza.jpg", { type: "image/jpeg" }));
+
+        expect(calledUrl()).toBe(`${BASE_URL}/recipes/photos`);
+        expect(calledInit().method).toBe("POST");
         expect(calledInit().headers).toBeUndefined();
         expect(result).toEqual(photo);
     });

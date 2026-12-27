@@ -267,11 +267,20 @@ export function reorderToppings(ids: number[]): Promise<ToppingTO[]> {
 
 // ---- Photos ----
 
-/** JPEG, PNG or WebP up to the server's limit; de-duplicated by content. 400/415 for a refused file, 409 PHOTO_HOSTING_OFF. */
+/** JPEG, PNG or WebP up to the server's limit; stored as an 800×800 square and de-duplicated by content. 400/415 for a refused file, 409 PHOTO_HOSTING_OFF. */
 export function uploadMenuPhoto(file: File): Promise<MenuPhotoTO> {
+    return postPhoto(`${BASE}/photos`, file);
+}
+
+/** The same upload for a manager, whom /admin/menu refuses. */
+export function uploadRecipePhoto(file: File): Promise<MenuPhotoTO> {
+    return postPhoto(`${RECIPES_BASE}/photos`, file);
+}
+
+function postPhoto(url: string, file: File): Promise<MenuPhotoTO> {
     const formData = new FormData();
     formData.append("file", file);
-    return requestJson<MenuPhotoTO>(`${BASE}/photos`, {
+    return requestJson<MenuPhotoTO>(url, {
         method: "POST",
         // No Content-Type header: the browser must generate the multipart boundary from the FormData.
         body: formData,
