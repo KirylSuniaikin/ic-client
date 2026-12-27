@@ -17,6 +17,7 @@ import { KeetaApiError } from "../../types";
 import type { KeetaGroupDetailTO, KeetaGroupSummaryTO } from "../../types";
 import { makeGroup } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeOption } from "../../keetaGroupFixtures.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -119,7 +120,7 @@ describe("GroupSheet: editing", () => {
     it("sends a blank name of a seeded group as null, so it falls back to its standard wording, and closes", async () => {
         mockUpdateGroup.mockResolvedValue(DETAILS[3]);
         const { onClose } = await openSheet(EXTRAS);
-        expect(screen.getByText("Empty keeps the standard wording for this group.")).toBeTruthy();
+        expect(await hintTextOf("keeta-group-name-hint")).toBe("Empty keeps the standard wording for this group.");
 
         type("keeta-group-name", "");
         fireEvent.click(screen.getByTestId("keeta-group-save"));
@@ -182,7 +183,7 @@ describe("GroupSheet: what a seeded group cannot do (K3)", () => {
         await openSheet(EXTRAS);
 
         expect(screen.queryByTestId("keeta-group-delete")).toBeNull();
-        expect(screen.getByTestId("keeta-group-locked").textContent).toBe(
+        expect(await hintTextOf("keeta-group-locked")).toBe(
             "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed."
         );
     });
@@ -241,7 +242,7 @@ describe("GroupSheet: the options", () => {
     it("locks the order of an ingredient-removal group (K5): no handles, and says why", async () => {
         await openSheet(REMOVE);
 
-        expect(screen.getByTestId("keeta-options-reorder-locked").textContent).toBe(
+        expect(await hintTextOf("keeta-options-reorder-locked")).toBe(
             "The order of ingredient-removal options follows the menu editor."
         );
         expect(screen.queryByTestId("keeta-option-70-handle")).toBeNull();

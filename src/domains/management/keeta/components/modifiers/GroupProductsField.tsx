@@ -5,6 +5,7 @@ import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -49,15 +50,15 @@ export function GroupProductsField({ group, products, links, disabled }: GroupPr
 
     return (
         <Box sx={BOX_SX} data-testid="keeta-group-products">
-            <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.95rem", color: ADMIN_TEXT }}>
-                {t("modifiers.groupProducts.title")}{" "}
-                <Box component="span" sx={{ color: ADMIN_TEXT_MUTED }}>
-                    ({links.linkedIds.length})
-                </Box>
-            </Typography>
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }}>
-                {t("modifiers.groupProducts.hint")}
-            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1.5 }}>
+                <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.95rem", color: ADMIN_TEXT }}>
+                    {t("modifiers.groupProducts.title")}{" "}
+                    <Box component="span" sx={{ color: ADMIN_TEXT_MUTED }}>
+                        ({links.linkedIds.length})
+                    </Box>
+                </Typography>
+                <MenuHint text={t("modifiers.groupProducts.hint")} label={t("modifiers.groupProducts.title")} testId="keeta-group-products-hint" />
+            </Box>
 
             {(links.status === "loading" || productsLoading) && links.status !== "error" && products.status !== "error" && (
                 <CircularProgress size={22} data-testid="keeta-group-products-loading" />

@@ -20,6 +20,7 @@ import { KeetaApiError } from "../../types";
 import type { KeetaGroupDetailTO, KeetaGroupSummaryTO, KeetaOptionTO } from "../../types";
 import { makeGroup } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeOption } from "../../keetaGroupFixtures.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -235,9 +236,9 @@ describe("OptionSheet: what the follower owns (K5)", () => {
         expect(screen.queryByTestId("keeta-option-price")).toBeNull();
         const locked = screen.getByTestId("keeta-option-price-locked");
         expect(locked.textContent).toContain("0.500");
-        expect(sheet().textContent).toContain("Follows the menu editor's Keeta price.");
+        expect(await hintTextOf("keeta-option-price-locked-hint")).toBe("Follows the menu editor's Keeta price.");
         expect(screen.getByTestId("keeta-option-made-from").textContent).toBe("Made from: Extra. This cannot be changed.");
-        expect(sheet().textContent).toContain("Empty keeps the wording taken from the item the option is made from.");
+        expect(await hintTextOf("keeta-option-name-hint")).toBe("Empty keeps the wording taken from the item the option is made from.");
 
         type("keeta-option-name", "Mushroom");
         fireEvent.click(screen.getByTestId("keeta-option-save"));

@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useCallback } from "react";
-import { Alert, Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import type { KeetaGroupSummaryTO } from "../../types";
 import { isNestedLinkLocked } from "../../utils/modifierLinks";
 import { GroupLinkPicker } from "./GroupLinkPicker";
@@ -28,9 +28,9 @@ export function NestedGroupsField({ groups, optionGroup, linkedIds, onChange, bl
     return (
         <Box>
             {blocked && (
-                <Alert severity="info" sx={{ mb: 1.5 }} data-testid="keeta-option-groups-blocked">
-                    {t("modifiers.option.nestedBlocked")}
-                </Alert>
+                <Box sx={{ mb: 1 }}>
+                    <MenuHint text={t("modifiers.option.nestedBlocked")} label={t("modifiers.option.nestedTitle")} testId="keeta-option-groups-blocked" />
+                </Box>
             )}
             <GroupLinkPicker
                 groups={groups}
@@ -41,10 +41,6 @@ export function NestedGroupsField({ groups, optionGroup, linkedIds, onChange, bl
                 disabled={disabled || blocked}
                 testId="keeta-option-groups"
             />
-            {/* Below the picker, as CategorySheet places its hints, so it never reads as part of the section title. */}
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
-                {t("modifiers.option.nestedHint")}
-            </Typography>
         </Box>
     );
 }

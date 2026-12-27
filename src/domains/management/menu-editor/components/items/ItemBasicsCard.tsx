@@ -122,6 +122,15 @@ export function ItemBasicsCard({ form, categories }: ItemBasicsCardProps): React
                 onChange={checked => form.setField("bestSeller", checked)}
                 testId="menu-item-best-seller"
             />
+            <Box sx={{ mt: 1 }}>
+                <ItemSwitchRow
+                    label={t("items.isNew")}
+                    checked={draft.isNew}
+                    disabled={locked}
+                    onChange={checked => form.setField("isNew", checked)}
+                    testId="menu-item-is-new"
+                />
+            </Box>
         </FoldableCard>
     );
 }

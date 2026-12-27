@@ -7,6 +7,7 @@ import { GroupLinkPicker } from "./GroupLinkPicker";
 import type { KeetaGroupSummaryTO } from "../../types";
 import { makeGroup } from "../../keetaCatalogFixtures.testutil";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 installPointerEvents();
 
@@ -150,7 +151,7 @@ describe("GroupLinkPicker: the linked list", () => {
 });
 
 describe("GroupLinkPicker: locked links (K2)", () => {
-    it("shows a lock chip and no remove on a locked link, and the reason once under the list", () => {
+    it("shows a lock chip and no remove on a locked link, and the reason once under the list", async () => {
         renderPicker({ linkedIds: [21, 22, 23], isLocked: SEEDED_LOCKED });
 
         expect(screen.getByTestId("keeta-product-groups-locked-22").textContent).toBe("Built from your menu");
@@ -160,7 +161,7 @@ describe("GroupLinkPicker: locked links (K2)", () => {
         expect(screen.queryByTestId("keeta-product-groups-locked-21")).toBeNull();
         expect(removeOf(21)).toBeTruthy();
         expect(screen.getAllByTestId("keeta-product-groups-lock-hint")).toHaveLength(1);
-        expect(screen.getByTestId("keeta-product-groups-lock-hint").textContent).toBe("Built from your menu — follows the menu editor.");
+        expect(await hintTextOf("keeta-product-groups-lock-hint")).toBe("Built from your menu — follows the menu editor.");
     });
 
     it("still moves a locked link", () => {

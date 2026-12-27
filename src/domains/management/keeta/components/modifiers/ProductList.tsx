@@ -126,9 +126,6 @@ export function ProductList({ products, groups }: { products: UseKeetaProductLis
             {statuses !== null && <KeetaStatusesAlert store={statuses} />}
             {noRows && (status === "idle" || status === "loading") && <CircularProgress size={22} data-testid="keeta-products-loading" />}
 
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }} data-testid="keeta-products-hint">
-                {t("modifiers.products.hint")}
-            </Typography>
 
             {noRows && status === "ready" && (
                 <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="keeta-products-empty">

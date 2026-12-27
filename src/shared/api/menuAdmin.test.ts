@@ -127,6 +127,7 @@ const ITEM_REQUEST: ItemGroupSaveRequest = {
     description: null,
     descriptionAr: null,
     bestSeller: false,
+    isNew: false,
     photoId: null,
     clearPhoto: false,
     sizes: [{ menuItemId: null, size: null, price: 1.8, keetaPrice: 1.9, recipe: [{ componentId: 7, amount: 120, deletable: false, showToCustomer: true }] }],

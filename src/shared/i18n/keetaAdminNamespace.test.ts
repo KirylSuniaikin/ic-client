@@ -321,7 +321,6 @@ const MODIFIERS_W2_ENGLISH = {
         roles: { CUSTOM: "Custom", REMOVE: "Remove ingredients" },
         groups: {
             title: "Choice groups",
-            hint: "The option lists a product can offer, such as extras or a sauce choice. Open a group to edit its options and limits.",
             loadFailed: "Could not load the choice groups: {{error}}",
             empty: "No choice group yet.",
             custom: "Your groups",
@@ -376,7 +375,6 @@ const MODIFIERS_W3_ENGLISH = {
     modifiers: {
         products: {
             title: "Products",
-            hint: "Pick a Keeta product to choose which groups it offers, and in which order.",
             loadFailed: "Could not load the Keeta products: {{error}}",
             empty: "No Keeta product yet.",
             uncategorised: "No category",

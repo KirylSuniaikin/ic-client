@@ -20,6 +20,7 @@ import { KeetaApiError } from "../../types";
 import type { KeetaGroupDetailTO } from "../../types";
 import { makeGroup } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeOption, makeUsage } from "../../keetaGroupFixtures.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -90,9 +91,6 @@ describe("GroupList: the list", () => {
         expect(screen.getByTestId("keeta-groups-custom-heading").textContent).toBe("Your groups");
         expect(screen.getByTestId("keeta-groups-seeded-heading").textContent).toBe("Built from your menu");
         expect(rowIds()).toEqual(["keeta-group-row-41", "keeta-group-row-9", "keeta-group-row-3", "keeta-group-row-7"]);
-        expect(screen.getByTestId("keeta-groups-hint").textContent).toBe(
-            "The option lists a product can offer, such as extras or a sauce choice. Open a group to edit its options and limits."
-        );
     });
 
     it("shows a group's names, rules and counts as chips", async () => {
@@ -195,7 +193,7 @@ describe("GroupList: creating a group", () => {
         mockCreateGroup.mockResolvedValue(CREATED);
         await fillNewGroup();
         expect(screen.getByTestId("keeta-group-sheet").textContent).toContain("Add choice group");
-        expect(screen.getByTestId("keeta-options-save-first").textContent).toBe("Save the group first, then add its options.");
+        expect(await hintTextOf("keeta-options-save-first")).toBe("Save the group first, then add its options.");
         expect(screen.getByTestId("keeta-group-save").textContent).toBe("Create");
 
         fireEvent.click(screen.getByTestId("keeta-group-save"));
@@ -231,7 +229,7 @@ describe("GroupList: creating a group", () => {
         render(<Harness />);
         await screen.findByTestId("keeta-group-row-41");
         fireEvent.click(screen.getByTestId("keeta-group-add"));
-        expect(screen.getByTestId("keeta-group-sheet").textContent).toContain(
+        expect(await hintTextOf("keeta-group-min-hint")).toBe(
             "A minimum of 1 or more makes the group required: the customer must choose. 0 makes it optional."
         );
         type("keeta-group-name", "Dips");

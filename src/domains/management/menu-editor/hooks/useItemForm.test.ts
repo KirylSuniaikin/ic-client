@@ -317,6 +317,7 @@ describe("useItemForm: a new item", () => {
             description: null,
             descriptionAr: null,
             bestSeller: true,
+            isNew: false,
             photoId: null,
             clearPhoto: false,
             sizes: [
@@ -483,6 +484,7 @@ describe("useItemForm: a stored item", () => {
             description: "Beef pepperoni and mozzarella",
             descriptionAr: null,
             bestSeller: true,
+            isNew: false,
             photoId: null,
             clearPhoto: false,
             sizes: [

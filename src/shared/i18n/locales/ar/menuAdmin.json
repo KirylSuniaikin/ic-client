@@ -222,6 +222,7 @@
     "onSomeBranches": "في {{visible}} من {{total}} فروع",
     "onAllBranches": "في كل الفروع",
     "bestSeller": "الأكثر مبيعًا",
+    "isNew": "جديد",
     "costIncomplete": "التكلفة غير مكتملة",
     "notOnKeeta": "ليس على كيتا"
   },

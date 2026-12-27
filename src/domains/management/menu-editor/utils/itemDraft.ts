@@ -49,6 +49,7 @@ export interface ItemDraft {
     description: string;
     descriptionAr: string;
     bestSeller: boolean;
+    isNew: boolean;
     /** False leaves the item out of the Keeta menu at the next push. */
     onKeeta: boolean;
     photo: PhotoDraft;
@@ -84,6 +85,7 @@ export function emptyItemDraft(category: string, rule: CategoryRule): ItemDraft 
         description: "",
         descriptionAr: "",
         bestSeller: false,
+        isNew: false,
         onKeeta: true,
         photo: UNCHANGED_PHOTO,
         sizes: sizesForNewItem(rule).map(emptySizeDraft),
@@ -119,6 +121,7 @@ export function draftFromGroup(group: MenuItemGroupTO, rule: CategoryRule): Item
         description: group.description ?? "",
         descriptionAr: group.descriptionAr ?? "",
         bestSeller: group.bestSeller,
+        isNew: group.isNew,
         onKeeta: group.onKeeta,
         photo: UNCHANGED_PHOTO,
         sizes: sortBySize(withMissingPizzaSizes(rule, stored)),
@@ -202,6 +205,7 @@ export function toSaveRequest(draft: ItemDraft, rule: CategoryRule, modifiers: I
         description: blankToNull(draft.description),
         descriptionAr: blankToNull(draft.descriptionAr),
         bestSeller: draft.bestSeller,
+        isNew: draft.isNew,
         ...photoRequestFields(draft.photo),
         sizes: draft.sizes.map(row => ({
             menuItemId: row.menuItemId,
@@ -285,6 +289,7 @@ export function isItemDirty(draft: ItemDraft, baseline: ItemDraft): boolean {
         sameText(draft.description, baseline.description) &&
         sameText(draft.descriptionAr, baseline.descriptionAr) &&
         draft.bestSeller === baseline.bestSeller &&
+        draft.isNew === baseline.isNew &&
         draft.onKeeta === baseline.onKeeta &&
         samePhoto(draft.photo, baseline.photo) &&
         sameSizes(draft.sizes, baseline.sizes) &&

@@ -45,6 +45,7 @@ function toSummary(group: MenuItemGroupTO): MenuItemGroupSummaryTO {
         nameAr: group.nameAr,
         photo: group.photo,
         bestSeller: group.bestSeller,
+        isNew: group.isNew,
         position: group.position,
         archived: group.archived,
         nameLocked: group.nameLocked,

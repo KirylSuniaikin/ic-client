@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Alert, Box, MenuItem, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -47,13 +48,10 @@ export function RelatedProductField({
 
     return (
         <Box data-testid="keeta-option-related">
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1 }}>
-                {t("modifiers.option.relatedHint")}
-            </Typography>
             {locked && (
-                <Alert severity="info" sx={{ mb: 1.5 }} data-testid="keeta-option-related-blocked">
-                    {t("modifiers.option.relatedBlocked")}
-                </Alert>
+                <Box sx={{ mb: 1 }}>
+                    <MenuHint text={t("modifiers.option.relatedBlocked")} label={t("modifiers.option.relatedProduct")} testId="keeta-option-related-blocked" />
+                </Box>
             )}
             {loadError !== null && (
                 <Alert severity="error" sx={{ mb: 1.5 }} data-testid="keeta-option-related-error">

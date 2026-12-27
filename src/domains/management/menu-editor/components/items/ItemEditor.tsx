@@ -382,6 +382,7 @@ function ItemEditorForm({ form, categories, preview, modifierGroupList, refusals
                         onAdd={form.addIngredient}
                         onCreate={onCreateIngredient}
                         onRemove={form.removeIngredient}
+                        onReorder={form.reorderIngredients}
                         onCommitAmount={form.commitAmount}
                         onShown={form.setShown}
                         onRemovable={form.setRemovable}

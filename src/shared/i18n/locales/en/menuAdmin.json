@@ -222,6 +222,7 @@
     "onSomeBranches": "On {{visible}} of {{total}} branches",
     "onAllBranches": "On all branches",
     "bestSeller": "Best seller",
+    "isNew": "New",
     "costIncomplete": "Cost incomplete",
     "notOnKeeta": "Not on Keeta"
   },

@@ -830,6 +830,7 @@ describe("ItemEditor: creating an item", () => {
             description: null,
             descriptionAr: null,
             bestSeller: true,
+            isNew: false,
             photoId: 41,
             clearPhoto: false,
             sizes: [
@@ -971,6 +972,7 @@ describe("ItemEditor: saving a stored item", () => {
             description: "Garlic butter and mozzarella",
             descriptionAr: null,
             bestSeller: false,
+            isNew: false,
             photoId: null,
             clearPhoto: false,
             sizes: [
@@ -1833,6 +1835,7 @@ describe("ItemEditor: the recipe of a new item", () => {
             description: null,
             descriptionAr: null,
             bestSeller: false,
+            isNew: false,
             photoId: null,
             clearPhoto: false,
             sizes: [
@@ -2036,7 +2039,7 @@ describe("ItemEditor: a combo", () => {
     it("shows the note instead of a recipe, with no picker, and no cost to show", async () => {
         await renderLoaded(14);
 
-        expect(textOf("menu-recipe-combo-note")).toBe("Combo deals have no recipe: their cost comes from the items the customer picks.");
+        expect(await hintTextOf("menu-recipe-info")).toBe("Combo deals have no recipe: their cost comes from the items the customer picks.");
         expect(screen.queryByTestId("menu-recipe-add")).toBeNull();
         expect(textOf("menu-cost-no-recipe")).toBe("No recipe, so no cost to show.");
         expect(screen.queryByTestId("menu-cost-strip")).toBeNull();

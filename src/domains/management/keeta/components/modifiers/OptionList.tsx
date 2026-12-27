@@ -5,6 +5,7 @@ import AccountTreeRoundedIcon from "@mui/icons-material/AccountTreeRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { useTranslation } from "react-i18next";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
@@ -79,9 +80,12 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
     return (
         <Box data-testid="keeta-option-list">
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
-                <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.95rem", color: ADMIN_TEXT, flexGrow: 1 }}>
-                    {t("modifiers.options.title")}
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexGrow: 1 }}>
+                    <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.95rem", color: ADMIN_TEXT }}>
+                        {t("modifiers.options.title")}
+                    </Typography>
+                    {orderLocked && <MenuHint text={t("modifiers.options.reorderLocked")} label={t("modifiers.options.title")} testId="keeta-options-reorder-locked" />}
+                </Box>
                 <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => onOpen(null)} sx={ADMIN_PILL_BUTTON_SX} data-testid="keeta-option-add">
                     {t("modifiers.options.add")}
                 </Button>
@@ -96,11 +100,6 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
                 <Alert severity="warning" sx={{ mb: 1.5 }} data-testid="keeta-options-required-sold-out">
                     {t("modifiers.options.requiredSoldOut")}
                 </Alert>
-            )}
-            {orderLocked && (
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1 }} data-testid="keeta-options-reorder-locked">
-                    {t("modifiers.options.reorderLocked")}
-                </Typography>
             )}
             {detail.options.length === 0 && (
                 <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="keeta-options-empty">

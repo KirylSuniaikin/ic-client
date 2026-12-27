@@ -111,6 +111,9 @@ export function ItemRow({ group, showCategory, scopeBranchCount, rowRef, handle,
                         {group.bestSeller && (
                             <Chip size="small" color="primary" label={t("items.bestSeller")} data-testid={`menu-item-bestseller-${group.groupId}`} />
                         )}
+                        {group.isNew && (
+                            <Chip size="small" color="primary" label={t("items.isNew")} data-testid={`menu-item-new-${group.groupId}`} />
+                        )}
                         {group.archived && (
                             <Chip size="small" variant="outlined" label={t("common.archived")} data-testid={`menu-item-archived-${group.groupId}`} />
                         )}

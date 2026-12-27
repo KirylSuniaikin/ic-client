@@ -11,6 +11,7 @@ import type {
 } from "../types";
 import { RECIPE_AMOUNT_DECIMALS, parseDecimalText, sizeKey, sortBySize } from "./menuRules";
 import type { DecimalProblem, SizeKey } from "./menuRules";
+import { orderByIds } from "../../_shared/utils/listOrder";
 
 export interface RecipeRow {
     componentId: number;
@@ -199,6 +200,12 @@ export function removeRecipeRow(recipe: RecipeDraft, componentId: number): Recip
     return recipe.rows.some(row => row.componentId === componentId)
         ? { rows: recipe.rows.filter(row => row.componentId !== componentId) }
         : recipe;
+}
+
+/** Puts the rows in the order of these ids; ids that do not name exactly the rows change nothing. */
+export function moveRecipeRows(recipe: RecipeDraft, componentIds: readonly number[]): RecipeDraft {
+    const rows = orderByIds(recipe.rows, componentIds, row => row.componentId);
+    return rows === null || rows.every((row, index) => row === recipe.rows[index]) ? recipe : { rows };
 }
 
 /** Stores the trimmed text; an empty text takes the size out of the ingredient's use. */

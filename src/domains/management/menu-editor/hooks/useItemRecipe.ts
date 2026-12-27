@@ -15,7 +15,7 @@ import {
     recipeErrors,
     recipeFromSizes,
     recipeLinesFor,
-    removeRecipeRow,
+    moveRecipeRows, removeRecipeRow,
     sameRecipe,
     setRecipeAmount,
     setRecipeRemovable,
@@ -45,6 +45,7 @@ export interface UseItemRecipeResult {
     submit: () => Promise<void>;
     addIngredient: (ingredient: IngredientTO) => void;
     removeIngredient: (componentId: number) => void;
+    reorderIngredients: (componentIds: readonly number[]) => void;
     commitAmount: (componentId: number, key: SizeKey, raw: string) => void;
     setShown: (componentId: number, shown: boolean) => void;
     setRemovable: (componentId: number, removable: boolean) => void;
@@ -122,6 +123,7 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
 
     const addIngredient = useCallback((ingredient: IngredientTO): void => setRecipe(prev => addRecipeRow(prev, ingredient)), []);
     const removeIngredient = useCallback((componentId: number): void => setRecipe(prev => removeRecipeRow(prev, componentId)), []);
+    const reorderIngredients = useCallback((componentIds: readonly number[]): void => setRecipe(prev => moveRecipeRows(prev, componentIds)), []);
     const commitAmount = useCallback(
         (componentId: number, key: SizeKey, raw: string): void => setRecipe(prev => setRecipeAmount(prev, componentId, key, raw)),
         []
@@ -183,6 +185,7 @@ export function useItemRecipe(groupId: number, onSaved: (saved: RecipeItemTO) =>
         submit,
         addIngredient,
         removeIngredient,
+        reorderIngredients,
         commitAmount,
         setShown,
         setRemovable,

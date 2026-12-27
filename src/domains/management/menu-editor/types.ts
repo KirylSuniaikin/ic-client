@@ -112,6 +112,8 @@ export interface MenuItemGroupSummaryTO {
     nameAr: string | null;
     photo: string | null;
     bestSeller: boolean;
+    /** Shows the NEW badge on the customer menu. */
+    isNew: boolean;
     position: number;
     archived: boolean;
     nameLocked: boolean;
@@ -155,6 +157,8 @@ export interface ItemGroupSaveRequest {
     description: string | null;
     descriptionAr: string | null;
     bestSeller: boolean;
+    /** Shows the NEW badge on the customer menu. */
+    isNew: boolean;
     photoId: number | null;
     clearPhoto: boolean;
     sizes: SizeSaveRequest[];
