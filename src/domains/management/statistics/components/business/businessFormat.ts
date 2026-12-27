@@ -1,4 +1,4 @@
-import type { ChannelField, ExpenseBlock, KpiTag, PnlClass } from "../../types";
+import type { ChannelField, ExpenseBlock, Kpi, KpiTag, PnlClass } from "../../types";
 import type { WriteOffReasonGroup } from "../../../writeoffs/types";
 import { normalizeDecimal } from "../../../../../shared/utils/decimalUtils";
 import { PreResponseNetworkError } from "../../../../../shared/api/client";
@@ -19,6 +19,13 @@ export function shortMonthLabel(period: string): string {
         .toLocaleDateString("en-US", { month: "short", year: "2-digit" });
 }
 
+/** "2026-09" → "September 2026". */
+export function longMonthLabel(period: string): string {
+    const [year, month] = period.split("-");
+    return new Date(Number(year), Number(month) - 1, 1)
+        .toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
 /** How an editable channel cell is named in an error, so the owner knows which figure was refused. */
 export const CHANNEL_FIELD_LABELS: Record<ChannelField, string> = {
     orders: "orders",
@@ -33,6 +40,15 @@ export const CHANNEL_FIELD_LABELS: Record<ChannelField, string> = {
 export function formatBd(value: number | null | undefined): string {
     if (value === null || value === undefined || Number.isNaN(value)) return "—";
     return value.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
+
+/** A KPI with its unit; an em dash, never a zero, when it could not be computed. */
+export function formatKpiValue(kpi: Kpi): string {
+    if (kpi.value === null) return "—";
+    if (kpi.unit === "%") return `${kpi.value.toFixed(2)}%`;
+    if (kpi.unit === "x") return `${kpi.value.toFixed(2)}x`;
+    if (kpi.unit === "BD") return `${formatBd(kpi.value)} BHD`;
+    return String(kpi.value);
 }
 
 /**
