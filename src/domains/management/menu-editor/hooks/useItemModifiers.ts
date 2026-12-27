@@ -22,6 +22,8 @@ export interface UseItemModifiersResult {
     lastGroupsFailure: () => string | null;
     /** Reads the groups once; resolves with them, or null when the read failed (`groupsError` says why). */
     ensureGroups: () => Promise<ModifierGroupSummaryTO[] | null>;
+    /** Reads the groups again, after one was made; the old list stays meanwhile. */
+    reloadGroups: () => Promise<ModifierGroupSummaryTO[] | null>;
 }
 
 /**
@@ -106,10 +108,15 @@ export function useItemModifiers(itemGroupId: number): UseItemModifiersResult {
         return read;
     }, []);
 
+    const reloadGroups = useCallback((): Promise<ModifierGroupSummaryTO[] | null> => {
+        groupsRead.current = null;
+        return ensureGroups();
+    }, [ensureGroups]);
+
     const lastGroupsFailure = useCallback((): string | null => groupsFailure.current, []);
 
     return useMemo(
-        () => ({ status, error, data, reload: load, preview, save, groups, groupsError, lastGroupsFailure, ensureGroups }),
-        [status, error, data, load, preview, save, groups, groupsError, lastGroupsFailure, ensureGroups]
+        () => ({ status, error, data, reload: load, preview, save, groups, groupsError, lastGroupsFailure, ensureGroups, reloadGroups }),
+        [status, error, data, load, preview, save, groups, groupsError, lastGroupsFailure, ensureGroups, reloadGroups]
     );
 }

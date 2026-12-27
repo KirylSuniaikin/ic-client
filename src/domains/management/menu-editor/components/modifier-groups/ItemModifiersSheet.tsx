@@ -1,16 +1,15 @@
 import * as React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, IconButton, Typography } from "@mui/material";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
 import type { AdminSegmentOption } from "../../../_shared/components/AdminSegmentedControl";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import { DragHandle } from "../../../_shared/components/DragHandle";
-import ResponsiveSheet, { SHEET_MENU_PROPS } from "../../../_shared/components/ResponsiveSheet";
+import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import { SheetFooter } from "../../../_shared/components/SheetFooter";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
-import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import InfoHint from "../../../statistics/components/business/InfoHint";
@@ -41,11 +40,13 @@ import type { GroupOverrideDraft, ItemModifiersDraft } from "../../utils/itemOve
 import { sizeLabelKey } from "../../utils/menuLabels";
 import { sizeKey } from "../../utils/menuRules";
 import type { SizeKey } from "../../utils/menuRules";
+import { AddGroupField } from "./AddGroupField";
 import { DiscardSheet } from "./DiscardSheet";
 import { ItemGroupOverrideCard } from "./ItemGroupOverrideCard";
 import type { InheritedRule } from "./ItemGroupOverrideCard";
 import { ItemGroupRow } from "./ItemGroupRow";
 import { ROW_LIST_SX } from "./itemRowStyles";
+import { ModifierGroupSheet } from "./ModifierGroupSheet";
 
 /** What the item's list ends in: opens the group picker, starts or ends the reorder mode. */
 const TEXT_BUTTON_SX = { ...ADMIN_PILL_BUTTON_SX, minHeight: 40, px: 1 } as const;
@@ -144,6 +145,7 @@ function ItemForm({ data, item, onSaved, onDone, closeGuard }: FormProps): React
     const [openId, setOpenId] = useState<number | null>(null);
     const [reorderMode, setReorderMode] = useState(false);
     const [adding, setAdding] = useState(false);
+    const [creating, setCreating] = useState(false);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const backRef = useRef<HTMLButtonElement | null>(null);
     /** Where the list was left for a group's changes: its scroll position and that group. */
@@ -207,6 +209,13 @@ function ItemForm({ data, item, onSaved, onDone, closeGuard }: FormProps): React
     }, [shownSize, draft, storedOverrides, generalById, categoryGroupIds]);
 
     const pending = draft.itemGroupIds.filter(id => !everyResolvedId.has(id));
+
+    // Every write of the new group's sheet lands here: the create, and then each option added to it.
+    const adoptNewGroup = async (saved: ModifierGroupSummaryTO): Promise<void> => {
+        const list = await item.reloadGroups();
+        const fromCategory = categoryIdsOf(list).has(saved.id);
+        setDraft(prev => (saved.archived ? removeItemGroup(prev, saved.id, false) : fromCategory ? prev : addItemGroup(prev, saved.id)));
+    };
 
     const removeGroup = async (groupId: number): Promise<void> => {
         setActionError(null);
@@ -489,48 +498,28 @@ function ItemForm({ data, item, onSaved, onDone, closeGuard }: FormProps): React
                             );
                         })}
                         {adding ? (
-                            // Leaving the field folds it back into its row, unless it has a failed read to show.
-                            <Box sx={{ p: 1 }} onBlur={() => item.groupsError === null && setAdding(false)}>
-                                <Autocomplete<ModifierGroupSummaryTO, false, false, false>
-                                    options={candidates}
-                                    value={null}
-                                    openOnFocus
-                                    blurOnSelect
-                                    autoHighlight
-                                    disabled={confirm.busy}
-                                    loading={summaries === null && item.groupsError === null}
-                                    noOptionsText={t("modifierGroups.itemSheet.noMoreGroups")}
-                                    onOpen={() => void ensureGroups()}
-                                    getOptionLabel={group => group.name}
-                                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                                    onChange={(_, group) => {
-                                        if (group === null) return;
-                                        setDraft(prev => addItemGroup(prev, group.id));
-                                        setAdding(false);
-                                    }}
-                                    // A picker opened inside a sheet renders its list in a popper that defaults to BEHIND the sheet.
-                                    slotProps={{ popper: { sx: SHEET_MENU_PROPS.sx } }}
-                                    renderInput={params => (
-                                        <TextField
-                                            {...params}
-                                            autoFocus
-                                            placeholder={t("modifierGroups.itemSheet.addGroup")}
-                                            error={item.groupsError !== null}
-                                            helperText={item.groupsError ?? undefined}
-                                            sx={{ ...ROUNDED_FIELD_SX, minWidth: 0 }}
-                                            inputProps={{ ...params.inputProps, "aria-label": t("modifierGroups.itemSheet.addGroup"), "data-testid": "item-modifiers-add-group" }}
-                                        />
-                                    )}
-                                />
-                            </Box>
+                            <AddGroupField
+                                options={candidates}
+                                loading={summaries === null && item.groupsError === null}
+                                error={item.groupsError}
+                                disabled={confirm.busy}
+                                onOpen={() => void ensureGroups()}
+                                onPick={group => setDraft(prev => addItemGroup(prev, group.id))}
+                                onClose={() => setAdding(false)}
+                            />
                         ) : (
                             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, minHeight: 56, px: 0.75 }}>
                                 {reorderMode ? (
                                     <span />
                                 ) : (
-                                    <Button onClick={() => setAdding(true)} disabled={confirm.busy} sx={TEXT_BUTTON_SX} data-testid="item-modifiers-add-group-open">
-                                        {`+ ${t("modifierGroups.itemSheet.addGroup")}`}
-                                    </Button>
+                                    <Box sx={{ display: "flex", flexWrap: "wrap", minWidth: 0 }}>
+                                        <Button onClick={() => setAdding(true)} disabled={confirm.busy} sx={TEXT_BUTTON_SX} data-testid="item-modifiers-add-group-open">
+                                            {`+ ${t("modifierGroups.itemSheet.addGroup")}`}
+                                        </Button>
+                                        <Button onClick={() => setCreating(true)} disabled={confirm.busy} sx={TEXT_BUTTON_SX} data-testid="item-modifiers-new-group">
+                                            {`+ ${t("modifierGroups.itemSheet.newGroup")}`}
+                                        </Button>
+                                    </Box>
                                 )}
                                 {(reorderMode || shownGroups.length > 1) && (
                                     <Button onClick={() => setReorderMode(on => !on)} disabled={confirm.busy} sx={TEXT_BUTTON_SX} data-testid="item-modifiers-reorder">
@@ -606,6 +595,7 @@ function ItemForm({ data, item, onSaved, onDone, closeGuard }: FormProps): React
                 onCancel={() => setConfirmingReset(false)}
                 testId="item-modifiers-reset-sheet"
             />
+            <ModifierGroupSheet open={creating} groupId={null} list={{ patch: saved => void adoptNewGroup(saved) }} onClose={() => setCreating(false)} />
             <DiscardSheet open={discarding} onDiscard={onDone} onKeep={() => setDiscarding(false)} testId="item-modifiers-discard-sheet" />
         </Box>
     );

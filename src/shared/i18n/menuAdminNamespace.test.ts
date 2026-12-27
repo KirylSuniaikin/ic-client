@@ -1196,7 +1196,6 @@ const MODIFIER_GROUPS_W5B_ENGLISH = {
         modifiers: {
             ourChannels: "Our channels",
             editGroups: "Edit modifier groups",
-            saveFirst: "Save the item first, then its modifier groups can be edited.",
         },
     },
 };

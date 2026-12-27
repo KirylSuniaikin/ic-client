@@ -82,6 +82,8 @@ export interface UseModifierGroupFormResult {
     /** NAME_TAKEN, for the name field. */
     nameServerError: string | null;
     submit: () => Promise<void>;
+    /** A new group only: creates it and keeps the sheet open, so its options can be added. True once it is created. */
+    createAndStay: () => Promise<boolean>;
     /** The warning confirm of an update. */
     warnConfirm: DryRunConfirmState<GroupSaveResult>;
     /** The second question, only when the saved rule makes a switch hurt in a way the first one could not know. */
@@ -151,8 +153,10 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
     requestFailed.current = t("common.requestFailed");
     const { t: tKeeta } = useTranslation("keetaAdmin");
     const notify = useMenuNotice();
-    const creating = groupId === null;
     const [group, setGroup] = useState<ModifierGroupTO | null>(null);
+    // Creating a group to add its options turns this same sheet into the editor of the group it made.
+    const creating = groupId === null && group === null;
+    const storedId = groupId ?? group?.id ?? null;
     const [status, setStatus] = useState<LoadStatus>(creating ? "ready" : "loading");
     const [loadError, setLoadError] = useState<string | null>(null);
     const [draft, setDraft] = useState<GroupDraft>(emptyGroupDraft);
@@ -285,18 +289,18 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
 
     const reorderOptions = useCallback(
         async (ids: number[]): Promise<void> => {
-            if (groupId === null || reordering.current) return;
+            if (storedId === null || reordering.current) return;
             reordering.current = true;
             setReorderPending(true);
             try {
-                const live = await reorderModifierOptions(groupId, ids);
+                const live = await reorderModifierOptions(storedId, ids);
                 if (mounted.current) setOptions(prev => liveFirst([...live, ...prev.filter(option => option.archived)]));
             } catch (problem) {
                 // Another screen changed the options since the group was read: show what is really there. Only the
                 // options are taken, so the owner's unsaved edits survive and the list keeps its refusal on screen.
                 if (hasErrorCode(problem, "STALE_LIST")) {
                     try {
-                        const fresh = await fetchModifierGroup(groupId);
+                        const fresh = await fetchModifierGroup(storedId);
                         if (mounted.current) setOptions(liveFirst(fresh.options));
                     } catch (readProblem) {
                         // The refusal below is the one to show; a failed re-read leaves the list as it is.
@@ -309,7 +313,7 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
                 if (mounted.current) setReorderPending(false);
             }
         },
-        [groupId]
+        [storedId]
     );
 
     // The option sheet's write: the list and the panel's count follow it without a second read.
@@ -423,25 +427,50 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
         return written.group !== null || written.options.length > 0 ? written : null;
     };
 
-    const submit = async (): Promise<void> => {
-        if (submitting || reordering.current || readOnly || status !== "ready") return;
+    /** Checks the form and marks it as being saved; false when there is a mistake to show. */
+    const beginSave = (): boolean => {
+        if (submitting || reordering.current || readOnly || status !== "ready") return false;
         setAttempted(true);
-        if (hasGroupErrors(errors) || optionErrors) return;
+        if (hasGroupErrors(errors) || optionErrors) return false;
         setSubmitting(true);
         setError(null);
         setNameServerError(null);
         failure.current = null;
+        return true;
+    };
+
+    /** Null when the server refused it, which the sheet then shows. */
+    const createGroup = async (): Promise<ModifierGroupTO | null> => {
+        try {
+            return await createModifierGroup(toGroupRequest(draft, "CHOICE"));
+        } catch (problem) {
+            if (!mounted.current) return null;
+            showFailure(problem);
+            setSubmitting(false);
+            return null;
+        }
+    };
+
+    const createAndStay = async (): Promise<boolean> => {
+        if (group !== null || !beginSave()) return false;
+        const created = await createGroup();
+        if (created === null) return false;
+        list.patch(summaryOf(created));
+        if (!mounted.current) return false;
+        setGroup(created);
+        setOptions(liveFirst(created.options));
+        setDraft(draftFromGroup(created));
+        matchedTargets.current = null;
+        setAttempted(false);
+        setSubmitting(false);
+        return true;
+    };
+
+    const submit = async (): Promise<void> => {
+        if (!beginSave()) return;
         if (group === null) {
-            let created: ModifierGroupTO;
-            try {
-                created = await createModifierGroup(toGroupRequest(draft, "CHOICE"));
-            } catch (problem) {
-                if (!mounted.current) return;
-                showFailure(problem);
-                setSubmitting(false);
-                return;
-            }
-            finish(created, "created");
+            const created = await createGroup();
+            if (created !== null) finish(created, "created");
             return;
         }
         const result = await saveChanges(group);
@@ -543,6 +572,7 @@ export function useModifierGroupForm({ groupId, list, targets, onDone }: GroupFo
         error,
         nameServerError,
         submit,
+        createAndStay,
         warnConfirm,
         switchConfirm,
         confirming,

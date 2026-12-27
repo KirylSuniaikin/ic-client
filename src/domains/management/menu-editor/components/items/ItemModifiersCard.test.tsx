@@ -1,6 +1,6 @@
 import { jest, describe, it, expect } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { makeGroup as makeKeetaGroup, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
@@ -24,7 +24,6 @@ function renderCard(overrides: Partial<React.ComponentProps<typeof ItemModifiers
             disabled={false}
             onEdit={onEdit}
             onEditGroups={onEditGroups}
-            canEditGroups
             {...overrides}
         />,
     );
@@ -49,18 +48,17 @@ describe("ItemModifiersCard: the entry for our channels", () => {
         expect(ours.compareDocumentPosition(keeta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("replaces the button with the save-first line for an item that is not saved", () => {
-        renderCard({ group: null, canEditGroups: false });
+    it("shows what a new item is given to choose its groups with, in place of the button", () => {
+        renderCard({ group: null, onEditGroups: undefined, newItemGroups: <div data-testid="stub-new-groups" /> });
 
         expect(screen.queryByTestId("menu-item-modifiers-edit-groups")).toBeNull();
-        expect(screen.getByTestId("menu-item-modifiers-save-first").textContent).toBe("Save the item first, then its modifier groups can be edited.");
+        expect(within(screen.getByTestId("menu-item-modifiers")).getByTestId("stub-new-groups")).toBeTruthy();
     });
 
     it("has no row at all without onEditGroups, which is how modifier groups switched off reads", () => {
         renderCard({ onEditGroups: undefined });
 
         expect(screen.queryByTestId("menu-item-modifiers-ours")).toBeNull();
-        expect(screen.queryByTestId("menu-item-modifiers-save-first")).toBeNull();
         expect(screen.getByTestId("menu-item-modifiers-no-product")).toBeTruthy();
     });
 

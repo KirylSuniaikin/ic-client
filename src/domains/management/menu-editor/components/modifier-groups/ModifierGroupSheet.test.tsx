@@ -216,6 +216,33 @@ describe("ModifierGroupSheet: a new group", () => {
         expect((await screen.findByTestId("menu-modifier-group-error")).textContent).toBe(`Refused: ${code}`);
         expect(input("menu-modifier-group-name").value).toBe("Toppings");
     });
+
+    it("creates the group from Add option, stays open and opens a new option of it", async () => {
+        const created = makeModifierGroup({ id: 77, name: "Dips", attachments: [], options: [] });
+        mockCreate.mockResolvedValue(created);
+        const { onClose, patch } = renderSheet(null);
+        await loaded();
+        typeInto("menu-modifier-group-name", "Dips");
+
+        click("menu-modifier-group-first-option");
+
+        expect(await screen.findByTestId("menu-modifier-option-name")).toBeTruthy();
+        expect(mockCreate).toHaveBeenCalledTimes(1);
+        expect(patch.mock.calls[0][0].id).toBe(77);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("menu-modifier-group-first-option")).toBeNull();
+        expect(screen.getByTestId("modifier-group-add-option")).toBeTruthy();
+    });
+
+    it("creates nothing from Add option while the name is missing", async () => {
+        renderSheet(null);
+        await loaded();
+
+        click("menu-modifier-group-first-option");
+
+        expect(mockCreate).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("menu-modifier-option-name")).toBeNull();
+    });
 });
 
 describe("ModifierGroupSheet: translating", () => {

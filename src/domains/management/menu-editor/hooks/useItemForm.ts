@@ -25,6 +25,10 @@ import {
     withCategory,
 } from "../utils/itemDraft";
 import type { ItemDraft, ItemDraftErrors } from "../utils/itemDraft";
+import { isComboCategory } from "../utils/modifierGroupDraft";
+import { toNewItemModifiersRequest } from "../utils/newItemModifiers";
+import type { NewItemModifiers } from "../utils/newItemModifiers";
+import type { ModifierGroupSummaryTO } from "../modifierGroupTypes";
 import { ruleFor } from "../utils/menuRules";
 import type { CategoryRule, SizeKey } from "../utils/menuRules";
 import { CLEARED_PHOTO, uploadedPhoto } from "../utils/photoDraft";
@@ -55,6 +59,8 @@ export interface UseItemFormResult {
     setCategory: (category: string) => void;
     setSizeField: (key: SizeKey, field: "price" | "keetaPrice", value: string) => void;
     toggleBranch: (branchId: string, on: boolean) => void;
+    /** A new item's own modifier groups. */
+    changeModifiers: (change: (chosen: NewItemModifiers) => NewItemModifiers) => void;
     /** Rejects with the server's refusal, which the photo field shows; the draft photo stays as it was. */
     uploadPhoto: (file: File) => Promise<MenuPhotoTO>;
     removePhoto: () => void;
@@ -97,6 +103,8 @@ interface ItemFormOptions {
     initialCategory: string;
     /** The live categories (GET /categories): every rule the form applies comes from them. */
     categories: readonly CategoryTO[];
+    /** The live modifier groups, which a new item's choice is read against; empty while they are switched off or unread. */
+    modifierGroups?: readonly ModifierGroupSummaryTO[];
     /** Called after every successful write, with the server's answer; the editor closes on it. */
     onSaved: (group: MenuItemGroupTO, kind: ItemWriteKind) => void;
 }
@@ -105,7 +113,7 @@ interface ItemFormOptions {
  * The item editor's state and operations. Validation runs on Save (D3): a click with errors sends nothing. Every successful write (a create, a save, an archive, a restore)
  * raises a notice and hands the answer to `onSaved`, and the editor closes on it.
  */
-export function useItemForm({ groupId, initialCategory, categories, onSaved }: ItemFormOptions): UseItemFormResult {
+export function useItemForm({ groupId, initialCategory, categories, modifierGroups = [], onSaved }: ItemFormOptions): UseItemFormResult {
     const { t } = useTranslation("menuAdmin");
     // Through refs, so the actions below always call the latest callbacks and message without being rebuilt.
     const requestFailed = useRef(t("common.requestFailed"));
@@ -216,6 +224,10 @@ export function useItemForm({ groupId, initialCategory, categories, onSaved }: I
         });
     }, []);
 
+    const changeModifiers = useCallback((change: (chosen: NewItemModifiers) => NewItemModifiers): void => {
+        setDraft(prev => ({ ...prev, modifiers: change(prev.modifiers) }));
+    }, []);
+
     const uploadPhoto = useCallback(async (file: File): Promise<MenuPhotoTO> => {
         const uploaded = await uploadMenuPhoto(file);
         if (mounted.current) setDraft(prev => ({ ...prev, photo: uploadedPhoto(uploaded) }));
@@ -278,8 +290,12 @@ export function useItemForm({ groupId, initialCategory, categories, onSaved }: I
         const kind: ItemWriteKind = group === null ? "created" : "updated";
         let saved: MenuItemGroupTO;
         try {
-            const request = toSaveRequest(draft, rule);
-            saved = group === null ? await createMenuItem(request) : await updateMenuItem(group.groupId, request);
+            if (group === null) {
+                const modifiers = isComboCategory(draft.category) ? null : toNewItemModifiersRequest(draft.modifiers, modifierGroups, draft.category);
+                saved = await createMenuItem(toSaveRequest(draft, rule, modifiers));
+            } else {
+                saved = await updateMenuItem(group.groupId, toSaveRequest(draft, rule));
+            }
         } catch (failure) {
             if (!mounted.current) return;
             if (hasErrorCode(failure, "NAME_TAKEN")) setNameServerError(describeError(failure, requestFailed.current));
@@ -327,6 +343,7 @@ export function useItemForm({ groupId, initialCategory, categories, onSaved }: I
         setCategory,
         setSizeField,
         toggleBranch,
+        changeModifiers,
         uploadPhoto,
         removePhoto,
         errors,

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Alert, Box, Button, CircularProgress, IconButton, Menu, MenuItem, TextField, Typography } from "@mui/material";
+import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
@@ -28,7 +29,7 @@ import { SMALL_OUTLINED_INPUT_CENTRED_SX } from "../menuFieldSx";
 import { BuiltInMark } from "./BuiltInMark";
 import { DiscardSheet } from "./DiscardSheet";
 import { GroupAppliesToField } from "./GroupAppliesToField";
-import { GroupOptionList } from "./GroupOptionList";
+import { GroupOptionList, LAST_ROW_BUTTON_SX } from "./GroupOptionList";
 import { NameFields } from "./NameFields";
 import { NamePencil } from "./NamePencil";
 import { SheetRow } from "./SheetRow";
@@ -183,6 +184,8 @@ function GroupForm({ groupId, list, sheet, onDone }: GroupFormProps): React.JSX.
     const [editor, setEditor] = useState<"soldWith" | "soldOn" | null>(null);
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const [reordering, setReordering] = useState(false);
+    /** The group was made here by Add option, so its list opens on a new option. */
+    const [madeForOption, setMadeForOption] = useState(false);
     const [discarding, setDiscarding] = useState(false);
     const { start, setTitle, closeGuard } = sheet;
     const creating = form.creating;
@@ -275,7 +278,24 @@ function GroupForm({ groupId, list, sheet, onDone }: GroupFormProps): React.JSX.
                             onReorderDone={() => setReordering(false)}
                             onReorder={form.reorderOptions}
                             onOptionSaved={form.adoptOption}
+                            startAdding={madeForOption}
                         />
+                    )}
+                    {creating && (
+                        <Box sx={{ ...ROW_LIST_SX, px: 0.75, py: 1 }}>
+                            <Button
+                                startIcon={<AddRoundedIcon />}
+                                onClick={() => {
+                                    setMadeForOption(true);
+                                    void form.createAndStay();
+                                }}
+                                disabled={busy}
+                                sx={LAST_ROW_BUTTON_SX}
+                                data-testid="menu-modifier-group-first-option"
+                            >
+                                {t("modifierGroups.sheet.addOption")}
+                            </Button>
+                        </Box>
                     )}
 
                     {creating && (

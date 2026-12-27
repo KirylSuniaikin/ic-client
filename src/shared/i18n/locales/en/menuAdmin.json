@@ -313,8 +313,7 @@
       "keetaOnly": "Keeta only",
       "noProduct": "Choice groups can be set once the item has a Keeta product, which is made from the saved item.",
       "ourChannels": "Our channels",
-      "editGroups": "Edit modifier groups",
-      "saveFirst": "Save the item first, then its modifier groups can be edited."
+      "editGroups": "Edit modifier groups"
     }
   },
   "recipe": {
@@ -619,6 +618,7 @@
       "optionDefault": "Selected by default",
       "priceOverride": "Different price for this item",
       "addGroup": "Add group",
+      "newGroup": "New group",
       "removeGroup": "Remove from this item",
       "resetGroup": "Undo changes",
       "resetAll": "Undo all changes",

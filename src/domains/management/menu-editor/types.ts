@@ -1,5 +1,6 @@
 // The owner's menu editor, field for field as /api/admin/menu answers it (MENU_EDITOR_CONTRACT.md).
 // Money is a JSON number; sizes are "S" | "M" | "L", and null is the single size of every non-Pizzas item.
+import type { ItemModifiersRequest } from "./modifierGroupTypes";
 import type { MeasureUnit } from "../../../shared/utils/unitFormat";
 import type { KeetaMenuIssueTO, KeetaSyncLogTO } from "../keeta/types";
 import type { CostSource } from "../statistics/types";
@@ -160,6 +161,8 @@ export interface ItemGroupSaveRequest {
     visibleBranchIds: string[];
     /** The web always sends a boolean; the server also accepts null ("unchanged") from older clients. */
     onKeeta: boolean;
+    /** Create only: the item's own modifier groups, saved with it. Left out: just what its category gives. */
+    modifiers?: ItemModifiersRequest;
 }
 export interface ItemOrderRequest {
     category: string;

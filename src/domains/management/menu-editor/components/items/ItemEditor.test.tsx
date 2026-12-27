@@ -26,6 +26,8 @@ import {
 import { fetchProducts } from "../../../../../shared/api/management";
 import { fetchKeetaGroups, fetchKeetaItemAvailableTime, fetchKeetaProduct } from "../../../../../shared/api/keeta";
 import { makeItemAvailableTime, makeProduct } from "../../../keeta/keetaCatalogFixtures.testutil";
+import { createModifierGroup, fetchModifierGroups, fetchModifierTargets } from "../../../../../shared/api/modifierGroups";
+import { CONVERTED_GROUPS, makeModifierGroup, makeModifierGroupSummary, makeModifierTargets } from "../../modifierGroupFixtures.testutil";
 import { MenuAdminApiError } from "../../types";
 import type { CostPreviewRequest, IngredientRequest, IngredientTO, ItemGroupSaveRequest, MenuItemGroupTO } from "../../types";
 import type { IBranch } from "../../../inventory/types";
@@ -50,6 +52,7 @@ jest.mock("../../../../../shared/api/management");
 // The Keeta selling time card reads its value when an existing item opens.
 jest.mock("../../../../../shared/api/keeta");
 // The sheet has its own tests; here only the entry is checked.
+jest.mock("../../../../../shared/api/modifierGroups");
 jest.mock("../modifier-groups/ItemModifiersSheet");
 jest.mock("../../../_shared/hooks/useModifierGroupsFeature");
 
@@ -2443,11 +2446,84 @@ describe("ItemEditor: modifier groups sheet", () => {
         expect(screen.getByTestId("menu-item-name")).toBeTruthy();
     });
 
-    it("shows the save-first line instead of the button for a new item, and never mounts the sheet", () => {
+    it("chooses a new item's groups on the page itself, and never mounts the sheet", async () => {
         renderEditor();
 
+        expect(await screen.findByTestId("new-item-modifiers")).toBeTruthy();
         expect(screen.queryByTestId("menu-item-modifiers-edit-groups")).toBeNull();
-        expect(screen.getByTestId("menu-item-modifiers-save-first").textContent).toBe("Save the item first, then its modifier groups can be edited.");
         expect(screen.queryByTestId("stub-item-modifier-groups")).toBeNull();
+    });
+});
+
+describe("ItemEditor: the modifier groups of a new item", () => {
+    const SAUCES = makeModifierGroupSummary({ id: 60, name: "Sauces", priority: 60, attachments: [] });
+
+    beforeEach(() => {
+        mockFeature.mockReturnValue({ loading: false, enabled: true });
+        jest.mocked(fetchModifierGroups).mockResolvedValue([...CONVERTED_GROUPS, SAUCES]);
+        jest.mocked(fetchModifierTargets).mockResolvedValue(makeModifierTargets());
+    });
+
+    async function pickSauces(): Promise<void> {
+        click("new-item-add-group");
+        fireEvent.click(await screen.findByRole("option", { name: "Sauces" }));
+        await screen.findByTestId("new-item-group-60");
+    }
+
+    it("creates the item with a picked group and without a switched-off one, in one request", async () => {
+        renderEditor();
+        fillNewPizza();
+        fireEvent.click(await screen.findByTestId("new-item-group-switch-4"));
+        await pickSauces();
+
+        click("menu-item-submit");
+        await expectClosed();
+
+        expect(mockCreate.mock.calls[0][0].modifiers).toEqual({
+            overrides: [{ groupId: 4, hidden: true, priority: null, min: null, max: null, options: [] }],
+            itemGroupIds: [60],
+        });
+    });
+
+    it("says nothing about modifiers when nothing was changed, or a picked group was taken off again", async () => {
+        renderEditor();
+        fillNewPizza();
+        await screen.findByTestId("new-item-group-4");
+        await pickSauces();
+        click("new-item-group-remove-60");
+
+        click("menu-item-submit");
+        await expectClosed();
+
+        expect("modifiers" in mockCreate.mock.calls[0][0]).toBe(false);
+    });
+
+    it("adds a group made on the page to the item, which stays as it was typed", async () => {
+        jest.mocked(createModifierGroup).mockResolvedValue(makeModifierGroup({ id: 77, name: "Dips", attachments: [], options: [] }));
+        renderEditor();
+        fillNewPizza();
+        await screen.findByTestId("new-item-group-4");
+
+        click("new-item-new-group");
+        await screen.findByTestId("menu-modifier-group-rule");
+        change("menu-modifier-group-name", "Dips");
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("new-item-group-77")).textContent).toContain("Dips");
+        click("menu-item-submit");
+        await expectClosed();
+        expect(mockCreate.mock.calls[0][0].modifiers).toEqual({ overrides: [], itemGroupIds: [77] });
+        expect(mockCreate.mock.calls[0][0].name).toBe("Truffle Pizza");
+    });
+
+    it("shows a failed read with Retry", async () => {
+        jest.mocked(fetchModifierGroups).mockRejectedValueOnce(new MenuAdminApiError(500, null, "Server is down"));
+        renderEditor();
+
+        expect((await screen.findByTestId("new-item-modifiers-error")).textContent).toContain("Server is down");
+        click("new-item-modifiers-retry");
+
+        expect(await screen.findByTestId("new-item-group-4")).toBeTruthy();
+        expect(screen.queryByTestId("new-item-modifiers-error")).toBeNull();
     });
 });

@@ -3,7 +3,14 @@ import React, { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
-import { fetchItemModifiers, fetchModifierGroups, previewItemModifiersUpdate, updateItemModifiers } from "../../../../../shared/api/modifierGroups";
+import {
+    createModifierGroup,
+    fetchItemModifiers,
+    fetchModifierGroups,
+    fetchModifierTargets,
+    previewItemModifiersUpdate,
+    updateItemModifiers,
+} from "../../../../../shared/api/modifierGroups";
 import { clearMatchMedia, stubViewportWidth } from "../../../../../shared/hooks/stubMatchMedia.testutil";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { MenuNoticeContext } from "../../context/MenuNoticeContext";
@@ -14,7 +21,9 @@ import {
     makeItemModifiers,
     makeItemOverride,
     makeItemsUnorderableWarning,
+    makeModifierGroup,
     makeModifierGroupSummary,
+    makeModifierTargets,
     makeResolvedGroup,
     makeResolvedOption,
 } from "../../modifierGroupFixtures.testutil";
@@ -746,6 +755,26 @@ describe("ItemModifiersSheet: item-only groups", () => {
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(lastRequest().itemGroupIds).toEqual([60]);
         expect(mockGroups).toHaveBeenCalledTimes(1);
+    });
+
+    it("makes a new group without leaving the item and adds it to the item", async () => {
+        const { onClose } = renderSheet();
+        await ready();
+        const dips = makeModifierGroup({ id: 77, name: "Dips", attachments: [], options: [] });
+        jest.mocked(createModifierGroup).mockResolvedValue(dips);
+        jest.mocked(fetchModifierTargets).mockResolvedValue(makeModifierTargets());
+        mockGroups.mockResolvedValue([...CONVERTED_GROUPS, makeModifierGroupSummary({ id: 77, name: "Dips", attachments: [] })]);
+
+        click("item-modifiers-new-group");
+        fireEvent.change(await screen.findByTestId("menu-modifier-group-name"), { target: { value: "Dips" } });
+        click("menu-modifier-group-save");
+
+        expect((await screen.findByTestId("item-group-77")).textContent).toContain("Dips");
+        expect(onClose).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.queryByTestId("menu-modifier-group-name")).toBeNull());
+        click("item-modifiers-save");
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(lastRequest().itemGroupIds).toEqual([77]);
     });
 
     it("removes an item-only group again", async () => {
