@@ -5,19 +5,20 @@ import MonthlyExpensesPivotCard from "./MonthlyExpensesPivotCard";
 import InventoryCogsCard from "./InventoryCogsCard";
 import ChannelPerformanceCard from "./ChannelPerformanceCard";
 import KpiBlockCard from "./KpiBlockCard";
+import KpiOverviewCard from "./KpiOverviewCard";
 import ProfitAndLossCard from "./ProfitAndLossCard";
 import CollapsibleCard from "./CollapsibleCard";
 import WriteOffsCard from "./WriteOffsCard";
 import {useBusinessCategories} from "../../hooks/useBusinessCategories";
 import type {CategoryClassificationPatch} from "../../hooks/useBusinessCategories";
-import {formatBd, isLedgerIncomeBlock} from "./businessFormat";
+import {formatBd, isLedgerIncomeBlock, longMonthLabel} from "./businessFormat";
 import {StatSkeleton} from "../performance/statPlaceholders";
 import {BRAND_RED} from "../../../../../shared/utils/theme";
 import ErrorSnackbar from "../../../../../shared/components/ErrorSnackbar";
 import type {BusinessStatsResponse, ChannelField} from "../../types";
 
 /** One section of the report, shown on its own in the Analytics tab. */
-export type BusinessView = "keyMetrics" | "channels" | "pnl" | "expenses" | "foodCost" | "spoilage";
+export type BusinessView = "overview" | "keyMetrics" | "channels" | "pnl" | "expenses" | "foodCost" | "spoilage";
 
 type Props = {
     /**
@@ -36,6 +37,9 @@ type Props = {
     onDismissChannelSaveError: () => void;
 };
 
+/** Behind the ⓘ of both KPI views: the newest month's blocks (Overview) and the month table (KPI). */
+const KPI_INFO = "Every metric is business-wide, all branches summed. A metric showing an em dash is missing an input rather than reading zero — hover it for the reason. Margins divide by net revenue (gross revenue less app fees); food cost, COGS and labour divide by gross revenue. Food cost is the actual COGS from the profit statement (stock movement less staff meals, comps and in-kind spoilage entries); the recipe-card figure beside it is what the recipes predict, and the gap is spoilage plus the unexplained variance. Without a stock count food cost and prime cost show an em dash rather than an estimate. Direct orders are pick-up and our own delivery. Trading days are the days with a shift opening or any order, counted rather than assumed. Prime cost is the actual COGS plus labour (staff meals included once, in labour), and its percentage divides by gross revenue.";
+
 /**
  * The owner's business-level monthly report.
  *
@@ -48,10 +52,7 @@ type Props = {
  */
 
 function monthLabel(period: string | undefined): string {
-    if (!period) return "";
-    const [y, m] = period.split("-");
-    return new Date(Number(y), Number(m) - 1, 1)
-        .toLocaleDateString("en-US", {month: "long", year: "numeric"});
+    return period ? longMonthLabel(period) : "";
 }
 
 export default function BusinessTab({
@@ -126,8 +127,15 @@ export default function BusinessTab({
                     {/* The report's notices are shown once by the Analytics tab, above whichever
                         view is picked, where each can be hidden for all owners (BusinessNotices). */}
 
+                    {/* Not in the full list: the KPI table below already has the newest month. */}
+                    {view === "overview" && <CollapsibleCard title="📊 Overview" defaultExpanded
+                                     info={KPI_INFO}
+                                     summary={monthLabel(data.months[data.months.length - 1])}>
+                        <KpiOverviewCard blocks={data.kpi}/>
+                    </CollapsibleCard>}
+
                     {shows("keyMetrics") && <CollapsibleCard title="📊 KPI" defaultExpanded
-                                     info="Every metric is business-wide, all branches summed. A metric showing an em dash is missing an input rather than reading zero — hover it for the reason. Margins divide by net revenue (gross revenue less app fees); food cost, COGS and labour divide by gross revenue. Food cost is the actual COGS from the profit statement (stock movement less staff meals, comps and in-kind spoilage entries); the recipe-card figure beside it is what the recipes predict, and the gap is spoilage plus the unexplained variance. Without a stock count food cost and prime cost show an em dash rather than an estimate. Direct orders are pick-up and our own delivery. Trading days are the days with a shift opening or any order, counted rather than assumed. Prime cost is the actual COGS plus labour (staff meals included once, in labour), and its percentage divides by gross revenue."
+                                     info={KPI_INFO}
                                      summary={monthLabel(data.months[data.months.length - 1])}>
                         <KpiBlockCard blocks={data.kpi}/>
                     </CollapsibleCard>}

@@ -131,10 +131,10 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
 
     // The Analytics tab (internally still "Business") loads nothing until it is first opened, and its
     // branch table comes from its own small endpoint. The full report (pivot, profit statement, stock
-    // reconciliation for every month of the range) waits until a pick reads it: a report card, a
-    // figure only the profit statement has, or a figure with a card under the table. Once loaded,
-    // each stays loaded.
-    const [analyticsPick, setAnalyticsPick] = useState<AnalyticsPick>("revenue");
+    // reconciliation for every month of the range) loads for a pick that reads it: Overview, which the
+    // tab opens on, a report card, a figure only the profit statement has, or a figure with a card
+    // under the table. Once loaded, each stays loaded.
+    const [analyticsPick, setAnalyticsPick] = useState<AnalyticsPick>("overview");
     const [businessOpened, setBusinessOpened] = useState<boolean>(false);
     const [reportWanted, setReportWanted] = useState<boolean>(false);
     const onBusiness = mode === "Business" && canSeeBusiness;

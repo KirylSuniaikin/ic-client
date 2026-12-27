@@ -6,12 +6,14 @@ import {OVERVIEW_METRICS} from "../../utils/branchMonthsMath";
 import type {OverviewMetric} from "../../utils/branchMonthsMath";
 
 /** A report card shown full width in place of the branch table. */
-export type AnalyticsCard = "keyMetrics" | "pnl" | "expenses" | "channels" | "allTime";
+export type AnalyticsCard = "overview" | "keyMetrics" | "pnl" | "expenses" | "channels" | "allTime";
 /** What the Analytics tab shows: one figure across the branch table, or one report card. */
 export type AnalyticsPick = OverviewMetric | AnalyticsCard;
 
 type Option = {value: AnalyticsPick; label: string; menuLabel: string};
 
+// First, in no group: the newest month at a glance, and what the tab opens on.
+const OVERVIEW_OPTION: Option = {value: "overview", label: "Overview", menuLabel: "Overview"};
 const TABLE_OPTIONS: Option[] = OVERVIEW_METRICS.map(m => ({value: m.key, label: m.label, menuLabel: m.label}));
 const CARD_OPTIONS: Option[] = [
     {value: "keyMetrics", label: "KPI", menuLabel: "KPI"},
@@ -22,11 +24,11 @@ const CARD_OPTIONS: Option[] = [
 ];
 
 export function isCardPick(pick: AnalyticsPick): pick is AnalyticsCard {
-    return CARD_OPTIONS.some(o => o.value === pick);
+    return [OVERVIEW_OPTION, ...CARD_OPTIONS].some(o => o.value === pick);
 }
 
 function labelOf(pick: AnalyticsPick): string {
-    return [...TABLE_OPTIONS, ...CARD_OPTIONS].find(o => o.value === pick)?.menuLabel ?? "";
+    return [OVERVIEW_OPTION, ...TABLE_OPTIONS, ...CARD_OPTIONS].find(o => o.value === pick)?.menuLabel ?? "";
 }
 
 type Props = {
@@ -55,8 +57,8 @@ function Pill({option, on, onPick}: {option: Option; on: boolean; onPick: () => 
 
 /**
  * The Analytics tab's one switcher, on the date picker's row. On a tablet or desktop it is a row of
- * pills in two groups (the branch table's figures, then the report cards); on a phone, where there
- * is no room beside the dates, it folds into a dropdown with the same two groups.
+ * pills: Overview, then two groups (the branch table's figures, the report cards); on a phone, where there
+ * is no room beside the dates, it folds into a dropdown in the same order.
  */
 export default function AnalyticsSwitcher({value, onChange}: Props): React.JSX.Element {
     const theme = useTheme();
@@ -126,6 +128,8 @@ export default function AnalyticsSwitcher({value, onChange}: Props): React.JSX.E
                         list: {"aria-label": "What to show"},
                     }}
                 >
+                    {item(OVERVIEW_OPTION)}
+                    <Divider/>
                     {subheader("By branch")}
                     {TABLE_OPTIONS.map(item)}
                     <Divider/>
@@ -136,6 +140,8 @@ export default function AnalyticsSwitcher({value, onChange}: Props): React.JSX.E
         );
     }
 
+    const divider = <Box component="span" aria-hidden sx={{width: "1px", height: 22, backgroundColor: "#d6d3d1", mx: 1}}/>;
+
     return (
         <Box
             role="group"
@@ -145,8 +151,10 @@ export default function AnalyticsSwitcher({value, onChange}: Props): React.JSX.E
                 border: "1px solid #d6d3d1", borderRadius: "20px", backgroundColor: "#fff",
             }}
         >
+            <Pill option={OVERVIEW_OPTION} on={value === "overview"} onPick={() => onChange("overview")}/>
+            {divider}
             {TABLE_OPTIONS.map(o => <Pill key={o.value} option={o} on={o.value === value} onPick={() => onChange(o.value)}/>)}
-            <Box component="span" aria-hidden sx={{width: "1px", height: 22, backgroundColor: "#d6d3d1", mx: 1}}/>
+            {divider}
             {CARD_OPTIONS.map(o => <Pill key={o.value} option={o} on={o.value === value} onPick={() => onChange(o.value)}/>)}
         </Box>
     );
