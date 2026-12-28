@@ -17,6 +17,7 @@ import DeliverySwitch from "./DeliverySwitch";
 import DoughWidgetSwitch from "./DoughWidgetSwitch";
 import StationsSwitch from "./StationsSwitch";
 import DeliveryZonesSection from "./DeliveryZonesSection";
+import BranchPhotosSection from "./BranchPhotosSection";
 import PenaltiesView from "./PenaltiesView";
 import PayrollView from "./PayrollView";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
@@ -59,7 +60,7 @@ type MenuGroup = {
 
 type DoughAvailability = Record<string, boolean>;
 
-type ConfigTab = "Menu" | "Schedule" | "Delivery" | "Penalties" | "Payroll";
+type ConfigTab = "Menu" | "Schedule" | "Delivery" | "Photos" | "Penalties" | "Payroll";
 
 function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponentProps): JSX.Element {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(selectedBranch);
@@ -433,6 +434,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             { value: "Menu", label: "Menu" },
                             { value: "Schedule", label: "Schedule" },
                             { value: "Delivery", label: "Delivery" },
+                            { value: "Photos", label: "Photos" },
                             { value: "Penalties", label: "Penalties", visible: hasCityAccess(role) },
                             { value: "Payroll", label: "Payroll", visible: role === StaffRoles.OWNER },
                         ]}
@@ -487,6 +489,21 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                         branchRadiusKm={scopedBranch.deliveryRadiusKm ?? null}
                         onDirtyChange={setZonesDirty}
                     />
+                </Box>
+            ) : activeTab === "Photos" ? (
+                <Box
+                    sx={{
+                        flex: 1,
+                        overflowY: "auto",
+                        p: 2,
+                        pb: 4,
+                        "&::-webkit-scrollbar": { display: "none" }
+                    }}
+                >
+                    {/* The photos customers see for this branch. Its own tab for the same reason
+                        Delivery has one: it is not a question about hours or couriers. The roles
+                        are the ones the tab strip is shown to, which is what the backend allows. */}
+                    <BranchPhotosSection branchId={scopedBranch.id} />
                 </Box>
             ) : activeTab === "Penalties" ? (
                 <Box

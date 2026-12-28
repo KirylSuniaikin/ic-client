@@ -1789,6 +1789,67 @@ export async function putStationsEnabled(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Branch photos (/api/branches/{branchId}/photos): the pictures customers see for a branch. The
+// files live in the media storage; the backend keeps their order. A 4xx reason is written for people
+// and is shown as it is; a 5xx message is an exception's own text and is replaced.
+// ---------------------------------------------------------------------------------------------
+
+/** Mirrors BranchPhotoTO: `url` is the photo's address on the media CDN. */
+export type BranchPhotoTO = {
+    id: number;
+    url: string;
+};
+
+async function branchPhotoRequestError(res: Response): Promise<Error> {
+    if (res.status >= 500) return new Error("the server had a problem — try again in a minute");
+    if (res.status === 403) return new Error("you don't have permission to change this branch's photos");
+    return new Error((await readServerErrorMessage(res)) ?? `the server refused it (error ${res.status})`);
+}
+
+function branchPhotosUrl(branchId: string): string {
+    return BASE_URL + `/branches/${encodeURIComponent(branchId)}/photos`;
+}
+
+export async function fetchBranchPhotos(branchId: string): Promise<BranchPhotoTO[]> {
+    const res = await authFetch(branchPhotosUrl(branchId), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw await branchPhotoRequestError(res);
+    return res.json();
+}
+
+/** Adds the photo after the branch's last one. Not retried: a repeat would add it twice. */
+export async function uploadBranchPhoto(branchId: string, file: Blob): Promise<BranchPhotoTO> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await authFetch(branchPhotosUrl(branchId), {
+        method: "POST",
+        // No Content-Type header: the browser must generate the multipart/form-data boundary
+        // itself from the FormData body.
+        body: formData,
+    });
+    if (!res.ok) throw await branchPhotoRequestError(res);
+    return res.json();
+}
+
+export async function deleteBranchPhoto(branchId: string, photoId: number): Promise<void> {
+    const res = await authFetch(branchPhotosUrl(branchId) + `/${photoId}`, { method: "DELETE" });
+    if (!res.ok) throw await branchPhotoRequestError(res);
+}
+
+/** `photoIds` must list every photo of the branch once, in the order to show them. */
+export async function reorderBranchPhotos(branchId: string, photoIds: number[]): Promise<BranchPhotoTO[]> {
+    const res = await authFetch(branchPhotosUrl(branchId) + "/order", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ photoIds }),
+    });
+    if (!res.ok) throw await branchPhotoRequestError(res);
+    return res.json();
+}
+
+// ---------------------------------------------------------------------------------------------
 // Staff discipline (/api/discipline/**). Server 400/403/404/409 reasons are human text and are
 // shown as they are; a 5xx message is an exception's own text and is replaced.
 // ---------------------------------------------------------------------------------------------
