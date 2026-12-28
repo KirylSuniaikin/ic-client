@@ -34,6 +34,7 @@ import {
 import { extrasCost, isFreePrice, toppingsCost } from "../../utils/pricing";
 import { newFirst } from "../../utils/newFirst";
 import { NewBadge } from "../NewBadge";
+import { mediaUrl } from "../../../../shared/config/media";
 
 
 const brandRed = "#E44B4C";
@@ -575,7 +576,7 @@ function PizzaPopup({
                         }}
                     >
                         {!hidePhoto && <img
-                            src="/crust.png"
+                            src={mediaUrl("/crust.png")}
                             alt="CRUST"
                             style={{
                                 maxWidth: "100%",
@@ -626,7 +627,7 @@ function PizzaPopup({
                         }}
                     >
                         {!hidePhoto && <img
-                            src="/cherry.png"
+                            src={mediaUrl("/cherry.png")}
                             alt="CRUST"
                             style={{
                                 maxWidth: "100%",

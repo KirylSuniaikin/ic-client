@@ -16,6 +16,7 @@ import {
 } from "../../../shared/utils/orderStages";
 import { useCourierTracking } from "../hooks/useCourierTracking";
 import type { OrderStatusData } from "../types";
+import { mediaUrl } from "../../../shared/config/media";
 
 // cast is needed because JSON modules are typed as `unknown` per global.d.ts
 const kitchenAnim = kitchenPhaseAnimation as object;
@@ -89,7 +90,7 @@ export function OrderStatusContent({ order, remainingSeconds }: OrderStatusConte
             )}
             {status === "Oven" && (
                 <Box sx={{ mt: 1 }}>
-                    <Box component="video" src="/videos/oven-status.mp4" autoPlay muted loop playsInline sx={{ width: 260, height: 260 }} />
+                    <Box component="video" src={mediaUrl("/videos/oven-status.mp4")} autoPlay muted loop playsInline sx={{ width: 260, height: 260 }} />
                 </Box>
             )}
             {riding && (
