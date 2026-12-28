@@ -53,6 +53,8 @@ interface AdminTopbarProps {
     onWriteOffsOpen: () => void;
     onMenuEditorOpen: () => void;
     onAggregatorsOpen: () => void;
+    /** Opens Learn; a shell that does not offer it leaves this out and the row is not built. */
+    onLearnOpen?: () => void;
     /** Courier dispatcher panel (DELIVERY_SPEC.md §4). */
     onCourierDispatcherOpen: () => void;
     activeTab: AdminTabKey;
@@ -90,6 +92,7 @@ export default function AdminTopbar({
                                         onWriteOffsOpen,
                                         onMenuEditorOpen,
                                         onAggregatorsOpen,
+                                        onLearnOpen,
                                         onCourierDispatcherOpen,
                                         activeTab,
                                         onSwitchSurface,
@@ -313,6 +316,7 @@ export default function AdminTopbar({
                         onWriteOffsOpen,
                         onMenuEditorOpen,
                         onAggregatorsOpen,
+                        onLearnOpen,
                         onCourierDispatcherOpen,
                         onSwitchSurface,
                         onBlacklistopen,

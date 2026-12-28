@@ -11,6 +11,7 @@ import TeamCard from "../../team/components/TeamCard";
 import SpoilageCard from "./SpoilageCard";
 import ShiftHoursCard from "./ShiftHoursCard";
 import LatestSalarySlipCard from "./LatestSalarySlipCard";
+import LearnCard from "./LearnCard";
 
 export type PersonalHomeProps = {
     branch: IBranch;
@@ -28,9 +29,9 @@ export type PersonalHomeProps = {
 // Screen 6 of the approved mockup, laid out as columns. Each column stretches to the tallest one
 // and its cards share the height, so the bottoms line up and a missing card (no violations, no
 // slip) leaves no gap. Below md the columns stack, which keeps the phone order
-// score → violations → team → spoilage → shift → slip.
-export const MANAGER_COLUMNS = "score,violations|team|spoilage,shift,slip";
-export const COOK_COLUMNS = "score,violations|spoilage,shift,slip";
+// score → violations → learn → team → spoilage → shift → slip.
+export const MANAGER_COLUMNS = "score,violations,learn|team|spoilage,shift,slip";
+export const COOK_COLUMNS = "score,violations,learn|spoilage,shift,slip";
 
 const COLUMN_SX = { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 } as const;
 
@@ -111,6 +112,9 @@ const PersonalHome: React.FC<PersonalHomeProps> = ({ branch, role, userId, usern
                                 <ViolationsSummaryCard record={record} onOpen={openDetails} />
                             </Box>
                         )}
+                        <Box data-area="learn" sx={areaSx}>
+                            <LearnCard />
+                        </Box>
                     </Box>
                     {showTeam && (
                         <Box sx={COLUMN_SX}>
