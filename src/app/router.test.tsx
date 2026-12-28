@@ -207,7 +207,7 @@ describe("AppRouter", () => {
             try {
                 renderPrivacyAt(path);
 
-                expect(selectedTabName()).toBe("IC Kitchen and IC Crew (staff)");
+                expect(selectedTabName()).toBe("IC Workstation and IC Crew (staff)");
                 expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(path.endsWith("delete-data") ? 1 : 0);
             } finally {
                 Element.prototype.scrollIntoView = originalScrollIntoView;

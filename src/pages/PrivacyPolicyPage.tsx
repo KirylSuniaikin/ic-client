@@ -51,11 +51,11 @@ const POLICY_TABS: Record<PrivacyPolicyTab, PolicyTabDefinition> = {
         seoDescription: "How the Astra Courier app used by IC Pizza's delivery riders collects, uses and protects rider data, including background location and delivery photos.",
     },
     staff: {
-        label: 'IC Kitchen and IC Crew (staff)',
+        label: 'IC Workstation and IC Crew (staff)',
         path: '/privacy/staff',
-        heading: 'IC Kitchen and IC Crew Privacy Policy',
-        seoTitle: 'IC Kitchen and IC Crew Privacy Policy | IC Pizza',
-        seoDescription: 'How the IC Kitchen and IC Crew apps used by IC Pizza staff handle, use and protect staff data.',
+        heading: 'IC Workstation and IC Crew Privacy Policy',
+        seoTitle: 'IC Workstation and IC Crew Privacy Policy | IC Pizza',
+        seoDescription: 'How the IC Workstation and IC Crew apps used by IC Pizza staff handle, use and protect staff data.',
     },
 };
 
@@ -589,12 +589,12 @@ function StaffAppsPolicy(): JSX.Element {
             <Divider sx={{my: 3}}/>
 
             <P>
-                This policy explains what personal data the IC Kitchen and IC Crew apps handle about
+                This policy explains what personal data the IC Workstation and IC Crew apps handle about
                 the people who work at IC Pizza, why we need it, who can see it, how long we keep it,
                 and how you can ask us for a copy or have it deleted.
             </P>
             <P>
-                <strong>IC Kitchen</strong> runs on the restaurant&apos;s tablets and is signed in
+                <strong>IC Workstation</strong> runs on the restaurant&apos;s tablets and is signed in
                 with a shared workstation account. <strong>IC Crew</strong> runs on a staff
                 member&apos;s own phone and is signed in with their personal account. Accounts are
                 created by us; neither app has a sign-up. If you order food from IC Pizza, the IC
@@ -645,7 +645,7 @@ function StaffAppsPolicy(): JSX.Element {
                     </Bullet>
                 </Box>
                 <P>
-                    IC Kitchen uses Bluetooth only to print orders on the restaurant&apos;s receipt
+                    IC Workstation uses Bluetooth only to print orders on the restaurant&apos;s receipt
                     printer. Neither app collects your location, and neither contains advertising or
                     analytics about staff.
                 </P>
@@ -710,7 +710,7 @@ function StaffAppsPolicy(): JSX.Element {
                 <Box component="ul" sx={{pl: 3, mt: 0}}>
                     <Bullet>
                         You can withdraw the Bluetooth permission in the tablet&apos;s settings.
-                        Without it IC Kitchen still works but cannot print.
+                        Without it IC Workstation still works but cannot print.
                     </Bullet>
                     <Bullet>
                         You can ask us for a copy of your data or ask us to correct it — write to{' '}

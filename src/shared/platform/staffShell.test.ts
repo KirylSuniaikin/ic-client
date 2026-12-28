@@ -25,7 +25,7 @@ describe("getStaffShell", () => {
         ["website", false, "ic-pizza.com", null],
         ["Crew's address opened in a browser", false, "crew.ic-pizza.com", null],
         ["legacy live-URL APK", true, "ic-pizza.com", null],
-        ["IC Kitchen", true, "kitchen.ic-pizza.com", "kitchen"],
+        ["IC Workstation", true, "kitchen.ic-pizza.com", "kitchen"],
         ["IC Crew", true, "crew.ic-pizza.com", "crew"],
     ])("%s", (_name, native, hostname, expected) => {
         setShell(native as boolean, hostname as string);

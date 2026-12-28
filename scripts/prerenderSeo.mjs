@@ -289,16 +289,16 @@ async function main() {
     await writeRoute(template, '/privacy/delivery/delete-data', 'privacy/delivery/delete-data/index.html', courierDeleteDataTags);
 
     const staffPrivacyTags = renderHeadTags({
-        title: 'IC Kitchen and IC Crew Privacy Policy | IC Pizza',
-        description: 'How the IC Kitchen and IC Crew apps used by IC Pizza staff handle, use and protect staff data.',
+        title: 'IC Workstation and IC Crew Privacy Policy | IC Pizza',
+        description: 'How the IC Workstation and IC Crew apps used by IC Pizza staff handle, use and protect staff data.',
         urlPath: '/privacy/staff',
         jsonLd: [],
     });
     await writeRoute(template, '/privacy/staff', 'privacy/staff/index.html', staffPrivacyTags);
 
     const staffDeleteDataTags = renderHeadTags({
-        title: 'Delete your IC Kitchen or IC Crew data | IC Pizza',
-        description: 'How a staff member asks for their IC Kitchen or IC Crew account and data to be deleted, what is deleted and what is kept.',
+        title: 'Delete your IC Workstation or IC Crew data | IC Pizza',
+        description: 'How a staff member asks for their IC Workstation or IC Crew account and data to be deleted, what is deleted and what is kept.',
         urlPath: '/privacy/staff/delete-data',
         jsonLd: [],
     });

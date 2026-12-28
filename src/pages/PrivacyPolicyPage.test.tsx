@@ -283,13 +283,13 @@ describe("PrivacyPolicyPage", () => {
         });
     });
 
-    describe("IC Kitchen and IC Crew tab", () => {
+    describe("IC Workstation and IC Crew tab", () => {
         it("shows the staff policy with its own heading, date, URL and tab selected", () => {
             renderPolicy("staff", "/privacy/staff");
 
-            expect(screen.getByRole("heading", { level: 1, name: "IC Kitchen and IC Crew Privacy Policy" })).toBeTruthy();
+            expect(screen.getByRole("heading", { level: 1, name: "IC Workstation and IC Crew Privacy Policy" })).toBeTruthy();
             expect(screen.getByText("Effective date: 21 December 2026")).toBeTruthy();
-            const tab = screen.getByRole("tab", { name: "IC Kitchen and IC Crew (staff)" });
+            const tab = screen.getByRole("tab", { name: "IC Workstation and IC Crew (staff)" });
             expect(tab.getAttribute("aria-selected")).toBe("true");
             expect(tab.getAttribute("href")).toBe("/privacy/staff");
             expect(screen.queryByText(/Astra Courier app collects/)).toBeNull();
