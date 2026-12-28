@@ -12,7 +12,7 @@ import type { IBranch } from "../../management/inventory/types";
 
 jest.mock("../../../shared/api/public");
 
-// The real config ships empty, so every test says what this branch's showcase is. The `mock`
+// The showcase is built from the branch's own photos; every test says what it is instead. The `mock`
 // prefix is what lets the hoisted factory close over it (as BranchMapView.test.tsx does).
 let mockShowcase: BranchShowcaseView | null = null;
 jest.mock("../utils/branchShowcase", () => ({ getBranchShowcase: () => mockShowcase }));
@@ -32,7 +32,7 @@ function baseInfo(): BaseAppInfoResponse {
 }
 
 function photos(count: number): BranchShowcaseView["photos"] {
-    return Array.from({ length: count }, (_, index) => ({ src: `/branchImages/1/0${index + 1}.webp`, alt: null }));
+    return Array.from({ length: count }, (_, index) => ({ src: `https://media.test/ic-pizza/branches/1/0${index + 1}.webp`, alt: null }));
 }
 
 function renderContent(props: Partial<React.ComponentProps<typeof BranchDetailsContent>> = {}) {

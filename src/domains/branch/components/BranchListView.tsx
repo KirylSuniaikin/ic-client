@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -13,6 +13,34 @@ import type { IBranch } from "../../management/inventory/types";
 
 /** Shared with the picker's floating CTA so the two never drift apart. */
 export const BRAND_RED = "#E44B4C";
+
+/**
+ * The branch's thumbnail: its cover photo, or the storefront icon when it has none. The photo comes
+ * from the media CDN, so one that fails to load falls back to the icon instead of a broken image.
+ */
+function BranchCover({ src }: { src: string | null }): JSX.Element {
+    const [failed, setFailed] = useState(false);
+
+    return (
+        <Box sx={{ width: 56, height: 56, borderRadius: "12px", overflow: "hidden", flexShrink: 0 }}>
+            {src !== null && !failed ? (
+                // alt="" because the branch name follows right next to it.
+                <Box
+                    component="img"
+                    src={src}
+                    alt=""
+                    onError={() => setFailed(true)}
+                    sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                />
+            ) : (
+                <Box sx={{ width: "100%", height: "100%", bgcolor: "#FCE9E9", display: "flex",
+                           alignItems: "center", justifyContent: "center" }}>
+                    <StorefrontRoundedIcon data-testid="branch-cover-icon" sx={{ fontSize: 26, color: BRAND_RED }} />
+                </Box>
+            )}
+        </Box>
+    );
+}
 
 export interface BranchListViewProps {
     branches: IBranch[];
@@ -111,22 +139,8 @@ export function BranchListView({
                                 "&.Mui-focusVisible": { outline: `2px solid ${BRAND_RED}`, outlineOffset: 2 },
                             }}
                         >
-                            <Box sx={{ width: 56, height: 56, borderRadius: "12px", overflow: "hidden", flexShrink: 0 }}>
-                                {cover !== null ? (
-                                    // alt="" because the branch name follows right next to it.
-                                    <Box
-                                        component="img"
-                                        src={cover.src}
-                                        alt=""
-                                        sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                                    />
-                                ) : (
-                                    <Box sx={{ width: "100%", height: "100%", bgcolor: "#FCE9E9", display: "flex",
-                                               alignItems: "center", justifyContent: "center" }}>
-                                        <StorefrontRoundedIcon sx={{ fontSize: 26, color: BRAND_RED }} />
-                                    </Box>
-                                )}
-                            </Box>
+                            {/* Keyed by the photo, so a new cover gets a fresh chance to load. */}
+                            <BranchCover key={cover?.src ?? "none"} src={cover?.src ?? null} />
 
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography noWrap sx={{ fontWeight: 700, color: "#3b352c", fontSize: 16 }}>
