@@ -85,14 +85,17 @@ describe("AdminNavDrawer", () => {
         expect(screen.queryByText("Open Shift")).toBeNull();
     });
 
-    it("shows the promoted Cash/Shift buttons for a MANAGER when the props are supplied", () => {
-        renderDrawer(StaffRoles.MANAGER, makeHandlers());
+    it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER])(
+        "shows the promoted Cash/Shift buttons for role %s when the props are supplied",
+        role => {
+            renderDrawer(role, makeHandlers());
 
-        expect(screen.getByText("Open Cash")).toBeTruthy();
-        expect(screen.getByText("Open Shift")).toBeTruthy();
-    });
+            expect(screen.getByText("Open Cash")).toBeTruthy();
+            expect(screen.getByText("Open Shift")).toBeTruthy();
+        }
+    );
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, null])(
+    it.each([StaffRoles.OWNER, StaffRoles.COOK, null])(
         "hides the promoted Cash/Shift buttons for role %s even when the props are supplied",
         role => {
             renderDrawer(role, makeHandlers());
