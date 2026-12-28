@@ -391,7 +391,8 @@ function PizzaPopup({
                     <Box sx={{
                         width: "100%",
                         height: {
-                            xs: 460,
+                            // Phones: short enough that the add-ons row shows above the Add bar without scrolling.
+                            xs: 280,
                             sm: 500,
                             md: 480,
                             lg: 460,
