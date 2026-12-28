@@ -285,7 +285,15 @@ describe("AdminTopbar — role-based menu items", () => {
         });
     });
 
-    it.each([StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER])(
+    it("renders the Open Cash / Open Shift buttons in the drawer for role SUPER_MANAGER", () => {
+        renderTopbar(StaffRoles.SUPER_MANAGER);
+        openMenu();
+
+        expect(screen.getByText("Open Cash")).toBeTruthy();
+        expect(screen.getByText("Open Shift")).toBeTruthy();
+    });
+
+    it.each([StaffRoles.OWNER, StaffRoles.COOK, StaffRoles.REVIEWER])(
         "renders no Open Cash / Open Shift buttons in the drawer for role %s",
         role => {
             renderTopbar(role);

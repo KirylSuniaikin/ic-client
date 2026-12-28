@@ -54,6 +54,44 @@ describe("BranchListView", () => {
         expect(screen.getByText("Karlin")).toBeTruthy();
     });
 
+    describe("the branch thumbnail", () => {
+        const COVER = "https://media.test/ic-pizza/branches/1/01-storefront.webp";
+        const SECOND = "https://media.test/ic-pizza/branches/1/02-oven.webp";
+
+        function thumbnailOf(branchId: string): { image: HTMLImageElement | null; icon: Element | null } {
+            const row = screen.getByTestId(`branch-option-${branchId}`);
+            return { image: row.querySelector("img"), icon: row.querySelector('[data-testid="branch-cover-icon"]') };
+        }
+
+        it("is the first photo the backend sent for the branch", () => {
+            renderList({ branches: [branch({ photos: [COVER, SECOND] })] });
+
+            const { image, icon } = thumbnailOf("b1");
+            expect(image?.getAttribute("src")).toBe(COVER);
+            expect(icon).toBeNull();
+        });
+
+        it("is the storefront icon for a branch without photos", () => {
+            renderList({ branches: [branch({ photos: [] }), branch({ id: "b2", branchName: "Karlin" })] });
+
+            expect(thumbnailOf("b1").image).toBeNull();
+            expect(thumbnailOf("b1").icon).not.toBeNull();
+            expect(thumbnailOf("b2").image).toBeNull();
+            expect(thumbnailOf("b2").icon).not.toBeNull();
+        });
+
+        it("falls back to the storefront icon when the photo fails to load", () => {
+            renderList({ branches: [branch({ photos: [COVER] })] });
+
+            const loading = thumbnailOf("b1").image;
+            if (loading === null) throw new Error("the cover photo was not rendered");
+            fireEvent.error(loading);
+
+            expect(thumbnailOf("b1").image).toBeNull();
+            expect(thumbnailOf("b1").icon).not.toBeNull();
+        });
+    });
+
     it("shows no distance text for a branch whose distance is null", () => {
         renderList({
             distances: { b1: 3.4, b2: null },

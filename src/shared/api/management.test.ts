@@ -7,6 +7,10 @@ jest.mock("./client");
 
 import { authFetch } from "./client";
 import {
+    fetchBranchPhotos,
+    uploadBranchPhoto,
+    deleteBranchPhoto,
+    reorderBranchPhotos,
     fetchCurrentPrepPlan,
     generatePrepPlan,
     fetchAllBranches,
@@ -189,6 +193,84 @@ describe("fetchAccessibleBranches", () => {
         mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
         await expect(fetchAccessibleBranches(false)).rejects.toThrow();
+    });
+});
+
+// ── branch photos ─────────────────────────────────────────────────────────────
+
+describe("branch photos", () => {
+    const PHOTO = { id: 7, url: "https://media.test/ic-pizza/branches/1/a.webp" };
+
+    function jsonResponse(body: unknown, status = 200): Response {
+        return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    }
+
+    it("lists the photos of the branch", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse([PHOTO]));
+
+        const photos = await fetchBranchPhotos("b-1");
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toMatch(/\/branches\/b-1\/photos$/);
+        expect(init.method).toBe("GET");
+        expect(photos).toEqual([PHOTO]);
+    });
+
+    it("uploads the file as multipart form data without a fixed content type", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse(PHOTO));
+        const file = new Blob(["x"], { type: "image/jpeg" });
+
+        const added = await uploadBranchPhoto("b-1", file);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toMatch(/\/branches\/b-1\/photos$/);
+        expect(init.method).toBe("POST");
+        expect(init.headers).toBeUndefined();
+        expect(init.body).toBeInstanceOf(FormData);
+        // The body was just asserted to be the FormData this call built.
+        expect((init.body as FormData).get("file")).toBeInstanceOf(Blob);
+        expect(added).toEqual(PHOTO);
+    });
+
+    it("deletes one photo of the branch", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+        await deleteBranchPhoto("b-1", 7);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toMatch(/\/branches\/b-1\/photos\/7$/);
+        expect(init.method).toBe("DELETE");
+    });
+
+    it("sends the whole new order", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse([PHOTO]));
+
+        await reorderBranchPhotos("b-1", [7, 3]);
+
+        const [url, init] = mockAuthFetch.mock.calls[0] as [string, RequestInit];
+        expect(url).toMatch(/\/branches\/b-1\/photos\/order$/);
+        expect(init.method).toBe("PUT");
+        expect(init.body).toBe(JSON.stringify({ photoIds: [7, 3] }));
+    });
+
+    it("throws the server's own reason for a refusal", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "A branch can have at most 10 photos; delete one first" }, 409));
+
+        await expect(uploadBranchPhoto("b-1", new Blob(["x"]))).rejects.toThrow(
+            "A branch can have at most 10 photos; delete one first");
+    });
+
+    it("replaces a server error's text with one for staff", async () => {
+        mockAuthFetch.mockResolvedValueOnce(jsonResponse({ message: "NullPointerException" }, 500));
+
+        await expect(fetchBranchPhotos("b-1")).rejects.toThrow("the server had a problem — try again in a minute");
+    });
+
+    it("names the missing permission on a 403", async () => {
+        mockAuthFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+
+        await expect(deleteBranchPhoto("b-1", 7)).rejects.toThrow(
+            "you don't have permission to change this branch's photos");
     });
 });
 

@@ -34,6 +34,7 @@ import {
 import { extrasCost, isFreePrice, toppingsCost } from "../../utils/pricing";
 import { newFirst } from "../../utils/newFirst";
 import { NewBadge } from "../NewBadge";
+import { mediaUrl } from "../../../../shared/config/media";
 
 
 const brandRed = "#E44B4C";
@@ -391,7 +392,8 @@ function PizzaPopup({
                     <Box sx={{
                         width: "100%",
                         height: {
-                            xs: 460,
+                            // Phones: short enough that the add-ons row shows above the Add bar without scrolling.
+                            xs: 280,
                             sm: 500,
                             md: 480,
                             lg: 460,
@@ -529,16 +531,19 @@ function PizzaPopup({
                     onToggle={handleToggleComponent}
                 />
 
-                <TextField
-                    label={t("pizzaPopup.addNote")}
-                    fullWidth
-                    multiline
-                    rows={2}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    sx={{mb: 3}}
-                    InputProps={{sx: {borderRadius: 4}}}
-                />
+                {/* Margherita is priced below other pizzas: a free-text note was used to order pricier halves. */}
+                {item.name !== "Margherita" && (
+                    <TextField
+                        label={t("pizzaPopup.addNote")}
+                        fullWidth
+                        multiline
+                        rows={2}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        sx={{mb: 3}}
+                        InputProps={{sx: {borderRadius: 4}}}
+                    />
+                )}
 
                 <Typography variant="subtitle1" sx={{fontWeight: "bold", mb: 1, px: 0.2}}>
                     {t("pizzaPopup.customize")}
@@ -571,7 +576,7 @@ function PizzaPopup({
                         }}
                     >
                         {!hidePhoto && <img
-                            src="/crust.png"
+                            src={mediaUrl("/crust.png")}
                             alt="CRUST"
                             style={{
                                 maxWidth: "100%",
@@ -622,7 +627,7 @@ function PizzaPopup({
                         }}
                     >
                         {!hidePhoto && <img
-                            src="/cherry.png"
+                            src={mediaUrl("/cherry.png")}
                             alt="CRUST"
                             style={{
                                 maxWidth: "100%",

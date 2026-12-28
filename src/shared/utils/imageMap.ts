@@ -1,6 +1,8 @@
 import type { Order, OrderItem, ComboItemTO } from '../../domains/order/types';
+import { mediaUrl } from "../config/media";
 
-export const imageMap: Record<string, string> = {
+// Paths inside the media storage (see shared/config/media.ts); the files are no longer in this repository.
+const imagePaths: Record<string, string> = {
   "Pepperoni": "/menuImages/Pepperoni-Pizza.webp",
   "Marinara Sauce": "/menuImages/Marinara-Sauce.webp",
   "Spicy Sauce": "/menuImages/Spicy-Sauce.webp",
@@ -35,6 +37,10 @@ export const imageMap: Record<string, string> = {
   "Pepperoni Baguette Pizza": "/menuImages/Pepperoni-Baguette.webp",
   "Smoked Turkey & Mushroom Baguette Pizza": "/menuImages/Smoked-Turkey-Mushroom-Baguette-Pizza.webp",
 };
+
+export const imageMap: Record<string, string> = Object.fromEntries(
+    Object.entries(imagePaths).map(([name, path]) => [name, mediaUrl(path)]),
+);
 
 // KEEP IN SYNC with the backend route and ic-pizza-mobile/utils/imageMap.ts.
 export const OWN_MENU_PHOTO_PATH = "/api/public/menu-photos/";

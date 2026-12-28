@@ -9,6 +9,7 @@ import BranchScheduleHeader from "../domains/schedule/components/BranchScheduleH
 import { useScrolledAboveViewport } from "../shared/hooks/useScrolledAboveViewport";
 import type { IBranch } from "../domains/management/inventory/types";
 import type { WorkingHoursSchedule } from "../shared/api/management";
+import { mediaUrl } from "../shared/config/media";
 
 interface HeroSectionProps {
     isKiosk: boolean;
@@ -43,7 +44,7 @@ export default function HeroSection({ isKiosk, branches, workingHours, hideTopBa
                 the video's first frame. */}
             <Box
                 component="video"
-                src={isKiosk ? "/videos/header_vid_2.mp4" : "/videos/header-vid.mp4"}
+                src={mediaUrl(isKiosk ? "/videos/header_vid_2.mp4" : "/videos/header-vid.mp4")}
                 autoPlay muted loop playsInline preload="metadata"
                 aria-hidden="true"
                 disablePictureInPicture

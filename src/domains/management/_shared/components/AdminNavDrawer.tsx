@@ -43,9 +43,9 @@ export default function AdminNavDrawer({
                                             handlers,
                                             activeTab,
                                         }: AdminNavDrawerProps): JSX.Element {
-    // Open/close and cash count are a MANAGER's own duty: the backend 403s every other role on
-    // send_shift_event.
-    const mayUseShiftButtons = role === StaffRoles.MANAGER;
+    // Open/close and cash count: a MANAGER for their own branch, a SUPER_MANAGER for the branch
+    // chosen in the switcher. The backend 403s every other role on send_shift_event.
+    const mayUseShiftButtons = role === StaffRoles.MANAGER || role === StaffRoles.SUPER_MANAGER;
     // Only a manager's Menu row depends on the flag (the owner always has it). Asked when the drawer opens.
     const sections = buildAdminNavSections(role, handlers, activeTab);
 

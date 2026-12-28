@@ -28,7 +28,7 @@ import type {
     VendorTO
 } from "../../../domains/management/purchases/types";
 import type {
-    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, MySalarySlipTO, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload, ReportExportDownload
+    WorkingHoursResponse, WorkingHoursRequest, SalarySlipDownload, MySalarySlipTO, DeliveryEnabledResponse, DoughWidgetEnabledResponse, StationsEnabledResponse, PdfDownload, ReportExportDownload, BranchPhotoTO
 } from '../management';
 import type {
     CancelViolationRequest,
@@ -129,6 +129,12 @@ export const putWorkingHours = jest.fn<Promise<WorkingHoursResponse>, [WorkingHo
 export const putDeliveryEnabled = jest.fn<Promise<DeliveryEnabledResponse>, [string, boolean]>();
 export const putDoughWidgetEnabled = jest.fn<Promise<DoughWidgetEnabledResponse>, [string, boolean]>();
 export const putStationsEnabled = jest.fn<Promise<StationsEnabledResponse>, [string, boolean]>();
+
+// Branch photos (Config -> Photos tab).
+export const fetchBranchPhotos = jest.fn<Promise<BranchPhotoTO[]>, [string]>();
+export const uploadBranchPhoto = jest.fn<Promise<BranchPhotoTO>, [string, Blob]>();
+export const deleteBranchPhoto = jest.fn<Promise<void>, [string, number]>();
+export const reorderBranchPhotos = jest.fn<Promise<BranchPhotoTO[]>, [string, number[]]>();
 
 // Purchase/Inventory popups (Phase 2 — decimal-placeholder component tests).
 export const fetchProducts = jest.fn<Promise<ProductTO[]>, []>();
