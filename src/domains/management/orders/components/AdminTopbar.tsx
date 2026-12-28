@@ -9,8 +9,6 @@ import {
     Select,
     SelectChangeEvent,
     Typography,
-    useMediaQuery,
-    useTheme,
 } from "@mui/material";
 import {useState} from "react";
 import type {ReactNode} from "react";
@@ -21,7 +19,6 @@ import MyProfileDrawer from "../../discipline/components/MyProfileDrawer";
 import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorComponent";
 import AdminNavDrawer from "../../_shared/components/AdminNavDrawer";
 import {ADMIN_TOPBAR_CONTROL_FONT_WEIGHT, ADMIN_TOPBAR_CONTROL_RADIUS} from "../../_shared/components/adminStyles";
-import {KeetaStorePills, canSeeKeetaStorePill} from "../../keeta/store/KeetaStorePills";
 import {StaffRoles, hasCityAccess} from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from '../../../auth/types';
 import type { WorkloadLevel } from '../../../order/types';
@@ -103,10 +100,6 @@ export default function AdminTopbar({
                                     }: AdminTopbarProps): JSX.Element {
     const [navOpen, setNavOpen] = useState<boolean>(false);
     const [profileOpen, setProfileOpen] = useState<boolean>(false);
-    const theme = useTheme();
-    const isMdUp = useMediaQuery(theme.breakpoints.up("md"));
-    // Null on a phone or for a role that may not read the shop list: no pill, no list call, no subscription.
-    const keetaBranchId = isMdUp && canSeeKeetaStorePill(role) ? branchId : null;
 
     const colorRed = '#E44B4C';
 
@@ -240,7 +233,6 @@ export default function AdminTopbar({
             <Box sx={{display: "flex", gap: 1, alignItems: "center"}}>
 
                 {stationSelector}
-                <KeetaStorePills branchId={keetaBranchId}/>
 
                 {hasCityAccess(role) && !onBoard && (
                     <BranchSelectorComponent

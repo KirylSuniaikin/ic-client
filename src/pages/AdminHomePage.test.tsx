@@ -787,7 +787,7 @@ describe("AdminHomePage Keeta Open-API orders", () => {
         expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
     });
 
-    // Keeta's open/closed state moved to a pill in the top bar (KeetaStorePills).
+    // Keeta's open/closed state is shown only in Channels → Keeta.
     it("puts no Keeta store banner above the orders", () => {
         renderAdminHomePage(StaffRoles.COOK);
 
