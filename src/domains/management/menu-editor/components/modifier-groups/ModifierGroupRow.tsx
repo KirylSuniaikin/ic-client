@@ -4,17 +4,21 @@ import { useTranslation } from "react-i18next";
 import type { ModifierGroupSummaryTO } from "../../modifierGroupTypes";
 import { describePerOption, describeRule, modifierGroupChips, soldWithText } from "../../utils/modifierGroupText";
 import { SheetRow } from "./SheetRow";
+import { SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
+import type { SortableRowProps } from "../../../_shared/hooks/useSortableList";
 
 interface ModifierGroupRowProps {
     group: ModifierGroupSummaryTO;
     rowRef: (element: HTMLElement | null) => void;
+    /** Makes the whole row carry it, like the handle. */
+    rowProps: SortableRowProps;
     /** The drag handle while the list is being reordered; null otherwise. */
     handle: React.ReactNode;
     onOpen: () => void;
 }
 
 /** One group of the list: its name, then its rule and where it is sold. */
-export function ModifierGroupRow({ group, rowRef, handle, onOpen }: ModifierGroupRowProps): React.JSX.Element {
+export function ModifierGroupRow({ group, rowRef, rowProps, handle, onOpen }: ModifierGroupRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const rule = describeRule(group);
     const perOption = describePerOption(group.maxPerOption);
@@ -26,7 +30,12 @@ export function ModifierGroupRow({ group, rowRef, handle, onOpen }: ModifierGrou
     ].join(" · ");
 
     return (
-        <Box ref={rowRef} data-testid={`modifier-group-row-${group.id}`} sx={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+        <Box
+            ref={rowRef}
+            {...rowProps}
+            data-testid={`modifier-group-row-${group.id}`}
+            sx={{ display: "flex", alignItems: "center", minWidth: 0, ...(handle === null ? {} : SORTABLE_ROW_SX) }}
+        >
             <SheetRow
                 title={group.name}
                 chips={

@@ -168,6 +168,7 @@ export function ModifierGroupsPanel({ list }: { list: UseModifierGroupsResult })
                             key={group.id}
                             group={group}
                             rowRef={order.rowRef(group.id)}
+                            rowProps={order.rowProps(group.id)}
                             handle={
                                 reordering ? (
                                     <DragHandle

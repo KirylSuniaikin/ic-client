@@ -39,6 +39,18 @@ export interface SortableHandleProps {
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
 }
 
+/** Makes the whole row a handle: a mouse carries it once it has moved a little, a finger after a short press. */
+export interface SortableRowProps {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => void;
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => void;
+    onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
+    onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void;
+    onLostPointerCapture: (event: React.PointerEvent<HTMLElement>) => void;
+    onClickCapture: (event: React.MouseEvent<HTMLElement>) => void;
+    onDragStart: (event: React.DragEvent<HTMLElement>) => void;
+    onContextMenu: (event: React.MouseEvent<HTMLElement>) => void;
+}
+
 export interface UseSortableListResult<T> {
     /** Display order: the pending order while a move settles, else `items`. */
     items: readonly T[];
@@ -47,7 +59,15 @@ export interface UseSortableListResult<T> {
     /** Callback ref for the row element of `id` (stable per id). */
     rowRef: (id: number) => (element: HTMLElement | null) => void;
     handleProps: (id: number) => SortableHandleProps;
+    /** Goes on the element that has `rowRef`. */
+    rowProps: (id: number) => SortableRowProps;
 }
+
+// The same feel as the task board's cards (useCardDrag).
+const ROW_DRAG_THRESHOLD_PX = 8;
+const ROW_LONG_PRESS_MS = 250;
+// A press on one of these is for the control itself: typing, toggling, following a link.
+const ROW_CONTROLS_SELECTOR = "input, textarea, select, label, a[href]";
 
 // The carried row, raised above its neighbours.
 const LIFT_STYLES: ReadonlyArray<readonly [string, string]> = [
@@ -79,8 +99,14 @@ interface DragSession {
     lastY: number;
     /** Pixels the edge auto-scroll moves per tick; 0 away from the edges. */
     step: number;
+    /** The pointer has moved since the row was lifted, so the click that follows the release is not a tap. */
+    moved: boolean;
     /** Stops the auto-scroll tick and the document and scroll listeners. */
     stop: () => void;
+}
+
+function blockTouchScroll(event: TouchEvent): void {
+    if (event.cancelable) event.preventDefault();
 }
 
 /** One ref callback per id and the elements they hold, so a re-render never detaches and re-attaches a row. */
@@ -227,6 +253,10 @@ export function useSortableList<T>({
     // The rows still carrying drag styles. A drop that moves a row keeps them until the commit that
     // shows the new order, so the rows never flash back to where they were.
     const styledRows = useRef<HTMLElement[] | null>(null);
+    // Abandons a press on a row that has not become a drag yet; null when there is none.
+    const dropPress = useRef<(() => void) | null>(null);
+    // A row was just carried: the browser's trailing click must not open it.
+    const swallowClick = useRef(false);
     const mounted = useRef(false);
     // The handle that gets focus back once its keyboard move has settled.
     const refocusId = useRef<number | null>(null);
@@ -300,10 +330,9 @@ export function useSortableList<T>({
     );
 
     const startDrag = useCallback(
-        (id: number, event: React.PointerEvent<HTMLElement>): void => {
+        (id: number, handle: HTMLElement, pointerId: number, clientY: number): void => {
             const { ids: displayIds, locked: isLocked } = latest.current;
             if (isLocked || activeDrag.current !== null) return;
-            if (event.pointerType === "mouse" && event.button !== 0) return;
             const from = displayIds.indexOf(id);
             if (from === -1) return;
 
@@ -321,9 +350,8 @@ export function useSortableList<T>({
                 return { top, height };
             });
             const scroller = findVerticalScroller(elements[from]);
-            const handle = event.currentTarget;
             try {
-                handle.setPointerCapture(event.pointerId);
+                handle.setPointerCapture(pointerId);
             } catch (failure) {
                 logger.warn("Sortable list: setPointerCapture failed, so the drag was not started:", failure);
                 return;
@@ -333,7 +361,7 @@ export function useSortableList<T>({
             styledRows.current = elements;
 
             const session: DragSession = {
-                pointerId: event.pointerId,
+                pointerId,
                 handle,
                 from,
                 ids: displayIds,
@@ -341,10 +369,11 @@ export function useSortableList<T>({
                 elements,
                 written: elements.map(() => ""),
                 scroller,
-                startY: event.clientY,
+                startY: clientY,
                 startScrollTop: scroller.scrollTop,
-                lastY: event.clientY,
+                lastY: clientY,
                 step: 0,
+                moved: false,
                 stop: () => undefined,
             };
 
@@ -370,18 +399,26 @@ export function useSortableList<T>({
         [rowRegistry, cancelDrag]
     );
 
-    const onPointerMove = useCallback((event: React.PointerEvent<HTMLElement>): void => {
+    // The grip sits inside a row that listens too, so each event belongs only to the element holding the pointer.
+    const sessionOf = useCallback((event: React.PointerEvent<HTMLElement>): DragSession | null => {
         const session = activeDrag.current;
-        if (session === null || event.pointerId !== session.pointerId) return;
+        return session !== null && event.pointerId === session.pointerId && event.currentTarget === session.handle ? session : null;
+    }, []);
+
+    const onPointerMove = useCallback((event: React.PointerEvent<HTMLElement>): void => {
+        const session = sessionOf(event);
+        if (session === null) return;
         event.preventDefault();
+        session.moved = true;
         session.lastY = event.clientY;
         reposition(session);
-    }, []);
+    }, [sessionOf]);
 
     const onPointerUp = useCallback(
         (event: React.PointerEvent<HTMLElement>): void => {
-            const session = activeDrag.current;
-            if (session === null || event.pointerId !== session.pointerId) return;
+            const session = sessionOf(event);
+            if (session === null) return;
+            swallowClick.current = session.moved;
             endDrag(session);
             const { to } = placement(session, event.clientY);
             if (to === session.from) {
@@ -390,19 +427,95 @@ export function useSortableList<T>({
             }
             settle(moveItemTo(session.ids, session.from, to), null);
         },
-        [endDrag, clearStyles, settle]
+        [sessionOf, endDrag, clearStyles, settle]
     );
 
     // The browser took the pointer (pointercancel) or the capture was lost: the drag is over, unmoved.
     // A release of our own never gets here, since it clears the drag first.
     const onPointerLost = useCallback(
         (event: React.PointerEvent<HTMLElement>): void => {
-            const session = activeDrag.current;
-            if (session === null || event.pointerId !== session.pointerId) return;
+            // Capturing a finger for the row takes it from the element it landed on, whose loss bubbles up to here.
+            if (sessionOf(event) === null || event.target !== event.currentTarget) return;
             cancelDrag();
         },
-        [cancelDrag]
+        [sessionOf, cancelDrag]
     );
+
+    const pressRow = useCallback(
+        (id: number, event: React.PointerEvent<HTMLElement>): void => {
+            swallowClick.current = false;
+            // Already taken by the grip, or a second finger.
+            if (latest.current.locked || activeDrag.current !== null || dropPress.current !== null) return;
+            if (event.pointerType === "mouse" && event.button !== 0) return;
+            const row = event.currentTarget;
+            const { target, pointerId, clientX: startX, clientY: startY } = event;
+            // A menu the row opened is portalled: inside the row for React, outside it on the page.
+            if (!(target instanceof Element) || !row.contains(target) || target.closest(ROW_CONTROLS_SELECTOR) !== null) return;
+            const isTouch = event.pointerType === "touch";
+
+            const lift = (): void => {
+                dropPress.current?.();
+                startDrag(id, row, pointerId, startY);
+                const session = activeDrag.current;
+                if (session === null) return;
+                window.getSelection()?.removeAllRanges();
+                if (!isTouch) return;
+                // `touch-action` is latched when the finger lands, so only this can stop the page from here on.
+                document.addEventListener("touchmove", blockTouchScroll, { passive: false });
+                const stop = session.stop;
+                session.stop = (): void => {
+                    stop();
+                    document.removeEventListener("touchmove", blockTouchScroll);
+                };
+            };
+            const onMove = (move: PointerEvent): void => {
+                if (move.pointerId !== pointerId) return;
+                if (Math.hypot(move.clientX - startX, move.clientY - startY) < ROW_DRAG_THRESHOLD_PX) return;
+                if (isTouch) {
+                    // Moved before the press was long enough: a swipe, which scrolls the page.
+                    dropPress.current?.();
+                    return;
+                }
+                lift();
+                const session = activeDrag.current;
+                if (session === null) return;
+                session.moved = true;
+                session.lastY = move.clientY;
+                reposition(session);
+            };
+            const onEnd = (end: PointerEvent): void => {
+                if (end.pointerId === pointerId) dropPress.current?.();
+            };
+            const timer = isTouch ? setTimeout(lift, ROW_LONG_PRESS_MS) : undefined;
+            document.addEventListener("pointermove", onMove);
+            document.addEventListener("pointerup", onEnd);
+            document.addEventListener("pointercancel", onEnd);
+            dropPress.current = (): void => {
+                dropPress.current = null;
+                clearTimeout(timer);
+                document.removeEventListener("pointermove", onMove);
+                document.removeEventListener("pointerup", onEnd);
+                document.removeEventListener("pointercancel", onEnd);
+            };
+        },
+        [startDrag]
+    );
+
+    const onRowClickCapture = useCallback((event: React.MouseEvent<HTMLElement>): void => {
+        // A click from the keyboard has no detail and never trails a drag.
+        if (!swallowClick.current || event.detail === 0) return;
+        swallowClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, []);
+
+    // The browser's own image drag would take the pointer away from ours.
+    const onRowDragStart = useCallback((event: React.DragEvent<HTMLElement>): void => event.preventDefault(), []);
+
+    // A long press opens the browser's menu on Android, which would end the drag.
+    const onRowContextMenu = useCallback((event: React.MouseEvent<HTMLElement>): void => {
+        if (activeDrag.current !== null) event.preventDefault();
+    }, []);
 
     const onArrowKey = useCallback(
         (id: number, event: React.KeyboardEvent<HTMLElement>): void => {
@@ -428,6 +541,7 @@ export function useSortableList<T>({
         mounted.current = true;
         return () => {
             mounted.current = false;
+            dropPress.current?.();
             cancelDrag();
         };
     }, [cancelDrag]);
@@ -459,7 +573,10 @@ export function useSortableList<T>({
     const handleProps = (id: number): SortableHandleProps => ({
         buttonRef: handleRegistry.refFor(id),
         disabled: locked,
-        onPointerDown: event => startDrag(id, event),
+        onPointerDown: event => {
+            if (event.pointerType === "mouse" && event.button !== 0) return;
+            startDrag(id, event.currentTarget, event.pointerId, event.clientY);
+        },
         onPointerMove,
         onPointerUp,
         onPointerCancel: onPointerLost,
@@ -467,5 +584,16 @@ export function useSortableList<T>({
         onKeyDown: event => onArrowKey(id, event),
     });
 
-    return { items: displayItems, reordering, rowRef: rowRegistry.refFor, handleProps };
+    const rowProps = (id: number): SortableRowProps => ({
+        onPointerDown: event => pressRow(id, event),
+        onPointerMove,
+        onPointerUp,
+        onPointerCancel: onPointerLost,
+        onLostPointerCapture: onPointerLost,
+        onClickCapture: onRowClickCapture,
+        onDragStart: onRowDragStart,
+        onContextMenu: onRowContextMenu,
+    });
+
+    return { items: displayItems, reordering, rowRef: rowRegistry.refFor, handleProps, rowProps };
 }

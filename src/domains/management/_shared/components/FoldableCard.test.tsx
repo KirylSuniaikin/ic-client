@@ -4,7 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { FoldableCard } from "./FoldableCard";
+import { CardHeaderAction, FoldableCard } from "./FoldableCard";
 import { ADMIN_PAGE_BG, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "./adminStyles";
 import { logger } from "../../../../shared/utils/logger";
 
@@ -1070,5 +1070,72 @@ describe("FoldableCard: foldable without memory", () => {
         renderCard({ memoryKey: undefined, foldable: true, defaultExpanded: false, lazy: true });
 
         expect(screen.getByTestId("card-child")).toBeTruthy();
+    });
+});
+
+describe("FoldableCard: a click anywhere", () => {
+    beforeEach(() => {
+        window.localStorage.clear();
+    });
+
+    it("opens a folded card from its empty space", () => {
+        renderCard({ defaultExpanded: false });
+        fireEvent.click(screen.getByTestId("card"));
+
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("folds an open card from its title row but not from its content", () => {
+        renderCard();
+        fireEvent.click(screen.getByTestId("card-child"));
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+
+        fireEvent.click(titleRowOf(headingOf(toggle())));
+        expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("toggles once from the toggle itself, and not at all from an action", () => {
+        renderCard();
+        fireEvent.click(screen.getByTestId("card-action"));
+        expect(toggle().getAttribute("aria-expanded")).toBe("true");
+
+        fireEvent.click(toggle());
+        expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("does nothing on a plain card", () => {
+        renderCard({ memoryKey: undefined });
+        fireEvent.click(screen.getByTestId("card"));
+
+        expect(screen.getByTestId("card-child")).toBeTruthy();
+    });
+});
+
+describe("CardHeaderAction", () => {
+    beforeEach(() => {
+        window.localStorage.clear();
+    });
+
+    const addButton = <CardHeaderAction><button type="button" data-testid="header-add">Add</button></CardHeaderAction>;
+
+    it("puts the button in the card's title row", () => {
+        render(<FoldableCard title="Categories" testId="card" memoryKey="test.section.header">{addButton}</FoldableCard>);
+
+        expect(titleRowOf(headingOf(toggle())).contains(screen.getByTestId("header-add"))).toBe(true);
+        expect(body().contains(screen.getByTestId("header-add"))).toBe(false);
+    });
+
+    it("hides the button while the card is folded", () => {
+        render(<FoldableCard title="Categories" testId="card" memoryKey="test.section.header">{addButton}</FoldableCard>);
+        fireEvent.click(toggle());
+
+        const slot = screen.getByTestId("header-add").parentElement;
+        expect(slot === null ? null : window.getComputedStyle(slot).display).toBe("none");
+    });
+
+    it("stays where it is outside a card", () => {
+        render(addButton);
+
+        expect(screen.getByTestId("header-add")).toBeTruthy();
     });
 });

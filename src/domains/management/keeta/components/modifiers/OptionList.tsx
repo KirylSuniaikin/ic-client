@@ -6,10 +6,11 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import { useTranslation } from "react-i18next";
 import { MenuHint } from "../../../menu-editor/components/MenuHint";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import { ADMIN_HAIRLINE, ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
+import type { SortableRowProps } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
 import { useKeetaStatusStore } from "../../context/KeetaStatusContext";
@@ -115,6 +116,7 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
                             key={option.id}
                             option={option}
                             rowRef={order.rowRef(option.id)}
+                            rowProps={order.rowProps(option.id)}
                             handle={
                                 orderLocked ? null : (
                                     <DragHandle
@@ -139,6 +141,8 @@ export function OptionList({ detail, onOpen, onReorder }: OptionListProps): Reac
 interface OptionRowProps {
     option: KeetaOptionTO;
     rowRef: (element: HTMLElement | null) => void;
+    /** Makes the whole row carry it, like the handle. */
+    rowProps: SortableRowProps;
     /** The drag handle; null while the order is locked. */
     handle: React.ReactNode;
     /** Null: nothing to show (none read yet, none for this option, or no store above), so no pill or switch. */
@@ -149,14 +153,15 @@ interface OptionRowProps {
     onOpen: () => void;
 }
 
-function OptionRow({ option, rowRef, handle, status, pending, onToggle, onOpen }: OptionRowProps): React.JSX.Element {
+function OptionRow({ option, rowRef, rowProps, handle, status, pending, onToggle, onOpen }: OptionRowProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const { id } = option;
     return (
         <Box
             ref={rowRef}
+            {...rowProps}
             data-testid={`keeta-option-row-${id}`}
-            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5 }}
+            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5, ...(handle === null ? {} : SORTABLE_ROW_SX) }}
         >
             <ButtonBase
                 onClick={onOpen}

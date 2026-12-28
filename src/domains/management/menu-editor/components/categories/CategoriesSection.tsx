@@ -4,9 +4,11 @@ import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, Typography } fr
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import { ADMIN_HAIRLINE, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { CardHeaderAction } from "../../../_shared/components/FoldableCard";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
+import type { SortableRowProps } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import type { UseMenuCategoriesResult } from "../../hooks/useMenuCategories";
 import type { CategoryTO } from "../../types";
@@ -72,7 +74,7 @@ export function CategoriesSection({ categories }: { categories: UseMenuCategorie
                 <CircularProgress size={22} data-testid="menu-categories-loading" />
             )}
 
-            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1.5 }}>
+            <CardHeaderAction>
                 <Button
                     variant="contained"
                     disableElevation
@@ -84,7 +86,7 @@ export function CategoriesSection({ categories }: { categories: UseMenuCategorie
                 >
                     {t("categoryList.add")}
                 </Button>
-            </Box>
+            </CardHeaderAction>
 
             <Box sx={{ display: "grid", gap: 1 }}>
                 {order.items.map(category => (
@@ -92,6 +94,7 @@ export function CategoriesSection({ categories }: { categories: UseMenuCategorie
                         key={category.id}
                         category={category}
                         rowRef={order.rowRef(category.id)}
+                        rowProps={order.rowProps(category.id)}
                         handle={
                             <DragHandle
                                 {...order.handleProps(category.id)}
@@ -117,6 +120,8 @@ export function CategoriesSection({ categories }: { categories: UseMenuCategorie
 interface CategoryRowProps {
     category: CategoryTO;
     rowRef: (element: HTMLElement | null) => void;
+    /** Makes the whole row carry it, like the handle. */
+    rowProps: SortableRowProps;
     handle: React.ReactNode;
     /** Opens the rename sheet; never offered on a built-in row. */
     onOpen: () => void;
@@ -124,14 +129,15 @@ interface CategoryRowProps {
 
 const ROW_BODY_SX = { flexGrow: 1, minWidth: 0, display: "flex", alignItems: "center", textAlign: "left", p: 1, borderRadius: 3 } as const;
 
-function CategoryRow({ category, rowRef, handle, onOpen }: CategoryRowProps): React.JSX.Element {
+function CategoryRow({ category, rowRef, rowProps, handle, onOpen }: CategoryRowProps): React.JSX.Element {
     const { id } = category;
     const body = <CategoryRowBody category={category} />;
     return (
         <Box
             ref={rowRef}
+            {...rowProps}
             data-testid={`menu-category-row-${id}`}
-            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5 }}
+            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5, ...SORTABLE_ROW_SX }}
         >
             {category.builtIn ? (
                 <Box sx={ROW_BODY_SX}>{body}</Box>

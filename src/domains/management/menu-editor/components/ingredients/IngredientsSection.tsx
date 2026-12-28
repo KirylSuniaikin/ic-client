@@ -4,6 +4,7 @@ import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, Typography } fr
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import { useTranslation } from "react-i18next";
 import { ADMIN_HAIRLINE, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { CardHeaderAction } from "../../../_shared/components/FoldableCard";
 import { useIngredientStore } from "../../context/IngredientStoreContext";
 import type { IngredientTO } from "../../types";
 import { formatUnitCost } from "../../utils/costFormat";
@@ -35,7 +36,7 @@ export function IngredientsSection(): React.JSX.Element {
 
     return (
         <Box data-testid="menu-ingredients">
-            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1.5 }}>
+            <CardHeaderAction>
                 <Button
                     variant="contained"
                     disableElevation
@@ -46,7 +47,7 @@ export function IngredientsSection(): React.JSX.Element {
                 >
                     {t("ingredients.add")}
                 </Button>
-            </Box>
+            </CardHeaderAction>
 
             {status === "error" && error !== null && (
                 <Alert

@@ -10,6 +10,8 @@ import { formatPercent } from "../../utils/costFormat";
 import { sizeLabelKey } from "../../utils/menuLabels";
 import { sizeKey, sortBySize } from "../../utils/menuRules";
 import { categoryLabel } from "./categoryLabel";
+import { SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
+import type { SortableRowProps } from "../../../_shared/hooks/useSortableList";
 
 interface ItemRowProps {
     group: MenuItemGroupSummaryTO;
@@ -18,6 +20,8 @@ interface ItemRowProps {
     /** How many branches the owner can see, which "On n of m branches" counts against. */
     scopeBranchCount: number;
     rowRef: (element: HTMLElement | null) => void;
+    /** Makes the whole row carry it, like the handle. */
+    rowProps: SortableRowProps;
     /** The drag handle; null while a reorder is not possible. */
     handle: React.ReactNode;
     onOpen: () => void;
@@ -29,7 +33,7 @@ function completeFoodCost(size: SizeTO): number | null {
 }
 
 /** One row of the items list: the photo, both names, a chip per size, where the item is on the menu and its flags. */
-export function ItemRow({ group, showCategory, scopeBranchCount, rowRef, handle, onOpen }: ItemRowProps): React.JSX.Element {
+export function ItemRow({ group, showCategory, scopeBranchCount, rowRef, rowProps, handle, onOpen }: ItemRowProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
     const thumbnail = menuPhotoFor(group.name, group.photo ?? undefined);
     const visible = group.visibleBranchIds.length;
@@ -43,8 +47,9 @@ export function ItemRow({ group, showCategory, scopeBranchCount, rowRef, handle,
     return (
         <Box
             ref={rowRef}
+            {...rowProps}
             data-testid={`menu-item-row-${group.groupId}`}
-            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5 }}
+            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5, ...(handle === null ? {} : SORTABLE_ROW_SX) }}
         >
             <ButtonBase
                 onClick={onOpen}

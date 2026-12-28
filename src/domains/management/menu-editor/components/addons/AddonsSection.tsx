@@ -6,7 +6,7 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import {
     ADMIN_HAIRLINE,
     ADMIN_PAGE_BG,
@@ -15,6 +15,7 @@ import {
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
+import type { SortableRowProps } from "../../../_shared/hooks/useSortableList";
 import { describeError, knownCount } from "../../../_shared/utils/requestText";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
 import type { UseAddonsResult } from "../../hooks/useAddons";
@@ -175,6 +176,7 @@ export function AddonsSection({ addons }: { addons: UseAddonsResult }): React.JS
                             nameAr={extra.nameAr}
                             photo={extra.photo}
                             rowRef={extraOrder.rowRef(extra.groupId)}
+                            rowProps={extraOrder.rowProps(extra.groupId)}
                             handle={
                                 includeArchived ? null : (
                                     <DragHandle
@@ -198,6 +200,7 @@ export function AddonsSection({ addons }: { addons: UseAddonsResult }): React.JS
                             nameAr={topping.nameAr}
                             photo={topping.photo}
                             rowRef={drizzleOrder.rowRef(topping.id)}
+                            rowProps={drizzleOrder.rowProps(topping.id)}
                             handle={
                                 includeArchived ? null : (
                                     <DragHandle
@@ -239,6 +242,8 @@ interface AddonRowProps {
     /** The stored photo, shown raw: the storefront renders an extra's and a drizzle's photo as it is. */
     photo: string | null;
     rowRef: (element: HTMLElement | null) => void;
+    /** Makes the whole row carry it, like the handle. */
+    rowProps: SortableRowProps;
     /** The drag handle; null while a reorder is not possible. */
     handle: React.ReactNode;
     onOpen: () => void;
@@ -246,13 +251,14 @@ interface AddonRowProps {
     children: React.ReactNode;
 }
 
-function AddonRow({ kind, id, name, nameAr, photo, rowRef, handle, onOpen, children }: AddonRowProps): React.JSX.Element {
+function AddonRow({ kind, id, name, nameAr, photo, rowRef, rowProps, handle, onOpen, children }: AddonRowProps): React.JSX.Element {
     const thumbnail = addonPhotoPreview(photo, UNCHANGED_PHOTO).url;
     return (
         <Box
             ref={rowRef}
+            {...rowProps}
             data-testid={`menu-${kind}-row-${id}`}
-            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5 }}
+            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pr: 0.5, ...(handle === null ? {} : SORTABLE_ROW_SX) }}
         >
             <ButtonBase
                 onClick={onOpen}

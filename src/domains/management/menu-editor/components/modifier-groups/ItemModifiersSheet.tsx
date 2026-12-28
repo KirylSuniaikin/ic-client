@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AdminSegmentedControl } from "../../../_shared/components/AdminSegmentedControl";
 import type { AdminSegmentOption } from "../../../_shared/components/AdminSegmentedControl";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import { SheetFooter } from "../../../_shared/components/SheetFooter";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -461,7 +461,12 @@ function ItemForm({ data, item, onSaved, onDone, closeGuard }: FormProps): React
                             </Typography>
                         )}
                         {order.items.map(group => (
-                            <Box key={group.groupId} ref={order.rowRef(group.groupId)} sx={{ minWidth: 0 }}>
+                            <Box
+                                key={group.groupId}
+                                ref={order.rowRef(group.groupId)}
+                                {...order.rowProps(group.groupId)}
+                                sx={{ minWidth: 0, ...(reorderMode ? SORTABLE_ROW_SX : {}) }}
+                            >
                                 <ItemGroupRow
                                     group={group}
                                     override={findGroupOverride(draft, group.groupId)}

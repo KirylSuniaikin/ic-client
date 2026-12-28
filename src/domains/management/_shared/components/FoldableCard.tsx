@@ -1,5 +1,6 @@
 import * as React from "react";
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
@@ -44,6 +45,31 @@ export const FOLD_TOGGLE_SX = {
     "&:hover": { bgcolor: ADMIN_PAGE_BG },
 } satisfies SxProps<Theme>;
 
+const FOLDED_CARD_SX = { ...ADMIN_CARD_SX, cursor: "pointer", "&:hover": { bgcolor: ADMIN_PAGE_BG } } satisfies SxProps<Theme>;
+
+const HEADER_SLOT_SX = {
+    display: "flex",
+    gap: 1,
+    ml: "auto",
+    "&:empty": { display: "none" },
+    // Beside the title, not under it, on a 360 px phone too.
+    "& .MuiButton-root": { px: { xs: 1.25, sm: 2.5 }, fontSize: { xs: "0.75rem", sm: "0.875rem" }, whiteSpace: "nowrap" },
+    "& .MuiButton-startIcon": { ml: { xs: 0, sm: -0.5 }, mr: { xs: 0.25, sm: 1 } },
+} satisfies SxProps<Theme>;
+
+// undefined: not inside a folding card. null: the card's title row is not on the page yet.
+const HeaderSlotContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/** Puts a button of the card's content at the end of the card's title row; outside a folding card it stays where it is, at the end of its line. */
+export function CardHeaderAction({ children }: { children: React.ReactNode }): React.JSX.Element | null {
+    const slot = useContext(HeaderSlotContext);
+    if (slot === undefined) return <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1.5 }}>{children}</Box>;
+    return slot === null ? null : createPortal(children, slot) as React.JSX.Element;
+}
+
+// A press on one of these is its own, not the card's.
+const CONTROLS_SELECTOR = "button, a[href], input, textarea, select, label";
+
 function suffixed(testId: string | undefined, suffix: string): string | undefined {
     return testId === undefined ? undefined : `${testId}-${suffix}`;
 }
@@ -77,6 +103,8 @@ export function FoldableCard({
     );
     // A lazy card keeps its children once it has shown them, so folding it again never discards what they hold.
     const [openedBefore, setOpenedBefore] = useState<boolean>(expanded);
+    const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+    const headerRef = useRef<HTMLElement | null>(null);
     const showChildren = memoryKey === undefined || !lazy || openedBefore;
 
     const toggle = (): void => {
@@ -85,6 +113,15 @@ export function FoldableCard({
         setExpanded(next);
         if (next) setOpenedBefore(true);
         if (memoryKey !== undefined) writeSectionExpanded(memoryKey, next);
+    };
+
+    // The whole folded card opens it, and the whole title row folds it again. The toggle button stays what the keyboard uses.
+    const handleCardClick = (event: React.MouseEvent<HTMLElement>): void => {
+        const { target, currentTarget } = event;
+        // A tooltip or menu of the card is portalled: inside it for React, outside it on the page.
+        if (!(target instanceof Element) || !currentTarget.contains(target) || target.closest(CONTROLS_SELECTOR) !== null) return;
+        if (expanded && headerRef.current?.contains(target) !== true) return;
+        toggle();
     };
 
     // A space, not a gap: the heading and the toggle's accessible name read "Categories (6)".
@@ -109,13 +146,28 @@ export function FoldableCard({
                     {subtitle}
                 </Typography>
             )}
-            {showChildren && children}
+            {showChildren && <HeaderSlotContext.Provider value={foldable ? headerSlot : undefined}>{children}</HeaderSlotContext.Provider>}
         </>
     );
 
     return (
-        <Box component="section" data-testid={testId} sx={ADMIN_CARD_SX}>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: expanded ? (subtitle ? 0.5 : 1.5) : 0 }}>
+        <Box
+            component="section"
+            data-testid={testId}
+            onClick={foldable ? handleCardClick : undefined}
+            sx={foldable && !expanded ? FOLDED_CARD_SX : ADMIN_CARD_SX}
+        >
+            <Box
+                ref={headerRef}
+                sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    flexWrap: "wrap",
+                    mb: expanded ? (subtitle ? 0.5 : 1.5) : 0,
+                    ...(foldable ? { cursor: "pointer" } : {}),
+                }}
+            >
                 <Typography
                     component="h2"
                     // With an ⓘ the icon's box takes the free width instead, so the icon sits right after the title.
@@ -148,6 +200,7 @@ export function FoldableCard({
                     </Box>
                 )}
                 {expanded && actions}
+                {foldable && <Box ref={setHeaderSlot} sx={{ ...HEADER_SLOT_SX, ...(expanded ? {} : { display: "none" }) }} />}
             </Box>
             {foldable ? (
                 // Stays mounted while folded so the toggle's aria-controls always resolves.

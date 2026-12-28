@@ -4,9 +4,10 @@ import { Alert, Box, Button, ButtonBase, Chip, InputAdornment, TextField, Typogr
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import { useTranslation } from "react-i18next";
 import { AdminSwitch } from "../../../_shared/components/AdminSwitch";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import { ADMIN_PILL_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useSortableList } from "../../../_shared/hooks/useSortableList";
+import type { SortableRowProps } from "../../../_shared/hooks/useSortableList";
 import { describeError } from "../../../_shared/utils/requestText";
 import InfoHint from "../../../statistics/components/business/InfoHint";
 import type { ModifierGroupSummaryTO, ModifierOptionTO } from "../../modifierGroupTypes";
@@ -171,7 +172,12 @@ export function GroupOptionList({
         );
     };
 
-    const row = (option: ModifierOptionTO, handle: React.ReactNode, rowRef?: (element: HTMLElement | null) => void): React.JSX.Element => {
+    const row = (
+        option: ModifierOptionTO,
+        handle: React.ReactNode,
+        rowRef?: (element: HTMLElement | null) => void,
+        rowProps?: SortableRowProps
+    ): React.JSX.Element => {
         const priceError = shownError(inlinePriceError(edits[option.id]), attempted);
         const name = (
             <Box component="span" sx={{ display: "block", minWidth: 0 }}>
@@ -199,7 +205,13 @@ export function GroupOptionList({
             </Box>
         );
         return (
-            <Box key={option.id} ref={rowRef} data-testid={`modifier-group-option-${option.id}`} sx={{ px: 1, minWidth: 0 }}>
+            <Box
+                key={option.id}
+                ref={rowRef}
+                {...rowProps}
+                data-testid={`modifier-group-option-${option.id}`}
+                sx={{ px: 1, minWidth: 0, ...(reordering && handle !== null ? SORTABLE_ROW_SX : {}) }}
+            >
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minHeight: 56, py: 0.5 }}>
                     {reordering ? (
                         <>
@@ -260,7 +272,8 @@ export function GroupOptionList({
                             ariaLabel={t("common.dragHandle", { name: option.name })}
                             testId={`modifier-group-option-handle-${option.id}`}
                         />,
-                        order.rowRef(option.id)
+                        order.rowRef(option.id),
+                        order.rowProps(option.id)
                     )
                 )}
                 {!reordering && archived.map(option => row(option, null))}
