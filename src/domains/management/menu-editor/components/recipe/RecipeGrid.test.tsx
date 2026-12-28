@@ -16,11 +16,12 @@ import {
     addRecipeRow,
     recipeErrors,
     recipeFromSizes,
-    removeRecipeRow,
+    moveRecipeRows, removeRecipeRow,
     setRecipeAmount,
     setRecipeRemovable,
     setRecipeShown,
 } from "../../utils/recipeDraft";
+import { hintTextOf } from "../menuHint.testutil";
 import type { RecipeDraft } from "../../utils/recipeDraft";
 import { BUILT_IN_CATEGORIES, makeCategory, makeGroup, makeIngredient } from "../../menuEditorFixtures.testutil";
 import { smallInputPaddingTop } from "../menuFieldSx.testutil";
@@ -72,6 +73,7 @@ function Harness({ category = "Pizzas", sizeKeys = PIZZA_KEYS, initial = STORED_
     latest = recipe;
     const add = useCallback((ingredient: IngredientTO) => setRecipe(prev => addRecipeRow(prev, ingredient)), []);
     const remove = useCallback((componentId: number) => setRecipe(prev => removeRecipeRow(prev, componentId)), []);
+    const reorder = useCallback((ids: number[]) => setRecipe(prev => moveRecipeRows(prev, ids)), []);
     const commit = useCallback((componentId: number, key: SizeKey, raw: string) => setRecipe(prev => setRecipeAmount(prev, componentId, key, raw)), []);
     const shown = useCallback((componentId: number, on: boolean) => setRecipe(prev => setRecipeShown(prev, componentId, on)), []);
     const removable = useCallback((componentId: number, on: boolean) => setRecipe(prev => setRecipeRemovable(prev, componentId, on)), []);
@@ -90,6 +92,7 @@ function Harness({ category = "Pizzas", sizeKeys = PIZZA_KEYS, initial = STORED_
                 onAdd={add}
                 onCreate={create}
                 onRemove={remove}
+                onReorder={reorder}
                 onCommitAmount={commit}
                 onShown={shown}
                 onRemovable={removable}
@@ -489,7 +492,7 @@ describe("RecipeGrid: a category without a recipe", () => {
         render(<Harness category="Combo Deals" sizeKeys={["S", "M", "L"]} />);
         await act(async () => undefined);
 
-        expect(screen.getByTestId("menu-recipe-combo-note").textContent).toBe(
+        expect(await hintTextOf("menu-recipe-info")).toBe(
             "Combo deals have no recipe: their cost comes from the items the customer picks."
         );
         expect(screen.queryByTestId("menu-recipe-header")).toBeNull();
@@ -777,5 +780,24 @@ describe("RecipeGrid: a row's problem", () => {
         await renderGrid({ showErrors: true });
 
         expect(screen.queryByTestId(/^menu-recipe-row-error-/)).toBeNull();
+    });
+});
+
+describe("the order of the ingredients", () => {
+    it("moves an ingredient with the arrow keys of its handle, and keeps its amounts", async () => {
+        await renderGrid();
+        const before = latest.rows.map(row => row.componentId);
+        const first = latest.rows[0];
+
+        fireEvent.keyDown(screen.getByTestId(`menu-recipe-handle-${before[0]}`), { key: "ArrowDown" });
+
+        await waitFor(() => expect(latest.rows.map(row => row.componentId)).toEqual([before[1], before[0], ...before.slice(2)]));
+        expect(latest.rows[1]).toBe(first);
+    });
+
+    it("locks the handles while the form is locked", async () => {
+        await renderGrid({ disabled: true });
+
+        expect((screen.getByTestId(`menu-recipe-handle-${latest.rows[0].componentId}`) as HTMLButtonElement).disabled).toBe(true);
     });
 });

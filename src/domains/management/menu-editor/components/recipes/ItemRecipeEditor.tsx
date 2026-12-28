@@ -204,6 +204,7 @@ function ItemRecipeEditorBody({ groupId, name, onSaved, onClose, closeGuard }: I
                             disabled={form.submitting}
                             onAdd={form.addIngredient}
                             onRemove={form.removeIngredient}
+                            onReorder={form.reorderIngredients}
                             onCommitAmount={form.commitAmount}
                             onShown={form.setShown}
                             onRemovable={form.setRemovable}

@@ -10,6 +10,7 @@ import {
     recipeErrors,
     recipeFromSizes,
     recipeLinesFor,
+    moveRecipeRows,
     removeRecipeRow,
     sameRecipe,
     setRecipeAmount,
@@ -404,6 +405,21 @@ describe("removeRecipeRow", () => {
 
     it("hands back the same recipe when the ingredient is not in it", () => {
         expect(removeRecipeRow(base, 99)).toBe(base);
+    });
+});
+
+describe("moveRecipeRows", () => {
+    const base: RecipeDraft = { rows: [row(), row({ componentId: 8, name: "Pepperoni" }), row({ componentId: 9, name: "Basil" })] };
+
+    it("puts the same rows in the order asked for, which is unsaved until the save", () => {
+        const moved = moveRecipeRows(base, [9, 7, 8]);
+
+        expect(moved.rows).toEqual([base.rows[2], base.rows[0], base.rows[1]]);
+        expect(sameRecipe(moved, base)).toBe(false);
+    });
+
+    it.each([[[7, 8, 9]], [[7, 8]], [[7, 8, 99]]])("hands back the same recipe for %j", ids => {
+        expect(moveRecipeRows(base, ids)).toBe(base);
     });
 });
 

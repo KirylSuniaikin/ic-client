@@ -22,6 +22,7 @@ import { KeetaApiError } from "../../types";
 import type { KeetaGroupSummaryTO } from "../../types";
 import { makeGroup, makeKeetaCategory, makeProductSummary } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeUsage } from "../../keetaGroupFixtures.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -93,7 +94,8 @@ describe("GroupSheet: the products that offer the group", () => {
     it("asks to save a new group before choosing its products", async () => {
         render(<Harness group={null} onClose={jest.fn<void, []>()} />);
 
-        expect((await screen.findByTestId("keeta-group-products-save-first")).textContent).toBe(
+        await screen.findByTestId("keeta-group-products-save-first");
+        expect(await hintTextOf("keeta-group-products-save-first")).toBe(
             "Save the group first, then choose its products."
         );
         expect(screen.queryByTestId("keeta-group-products")).toBeNull();

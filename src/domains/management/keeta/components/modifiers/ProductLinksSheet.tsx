@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
-import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
+import { ADMIN_PILL_BUTTON_SX, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import { describeError } from "../../../_shared/utils/requestText";
 import { useMenuNotice } from "../../../menu-editor/context/MenuNoticeContext";
@@ -220,9 +221,12 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
                 </Alert>
             )}
 
-            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }}>
-                {t("modifiers.productLinks.hint")}
-            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1 }}>
+                <Typography component="h3" sx={{ fontWeight: 700, fontSize: "0.95rem", color: ADMIN_TEXT }}>
+                    {t("modifiers.groups.title")}
+                </Typography>
+                <MenuHint text={t("modifiers.productLinks.hint")} label={t("modifiers.groups.title")} testId="keeta-product-links-hint" />
+            </Box>
             <Box sx={{ mb: 2 }}>
                 <GroupLinkPicker
                     groups={groups.groups}

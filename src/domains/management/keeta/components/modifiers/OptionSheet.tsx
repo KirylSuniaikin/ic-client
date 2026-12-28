@@ -2,6 +2,7 @@ import * as React from "react";
 import { useEffect } from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -80,7 +81,7 @@ interface OptionFormProps {
 
 const BOX_SX = { border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, p: 1.5 } as const;
 
-const SECTION_TITLE_SX = { color: ADMIN_TEXT_MUTED, display: "block", mb: 0.5 } as const;
+const SECTION_TITLE_ROW_SX = { color: ADMIN_TEXT_MUTED, display: "flex", alignItems: "center", gap: 0.75, mb: 1 } as const;
 
 function OptionForm({ group, option, groups, products, actions, onChanged, onDone }: OptionFormProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
@@ -99,10 +100,10 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
     const shownName = shownError(errors.name, attempted);
     const nameText = shownName !== null
         ? t(`modifiers.validation.${shownName}`, { max: NAME_MAX_LENGTH })
-        : form.nameRequired ? undefined : t("modifiers.option.nameInherited");
+        : undefined;
     const nameArText = errors.nameAr !== null ? t(`modifiers.validation.${errors.nameAr}`, { max: NAME_MAX_LENGTH }) : undefined;
     const shownPrice = shownError(errors.price, attempted);
-    const priceText = shownPrice !== null ? t(`modifiers.validation.${shownPrice}`, { decimals: OPTION_KEETA_DECIMALS }) : t("modifiers.option.priceHint");
+    const priceText = shownPrice !== null ? t(`modifiers.validation.${shownPrice}`, { decimals: OPTION_KEETA_DECIMALS }) : undefined;
     const shownNamePlaceholder = option !== null && option.name === null ? option.displayName : null;
     const shownNameArPlaceholder = option !== null && option.nameAr === null ? option.displayNameAr : null;
 
@@ -131,6 +132,11 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
                     error={shownName !== null}
                     helperText={nameText}
                     disabled={form.submitting}
+                    InputProps={
+                        form.nameRequired
+                            ? undefined
+                            : { endAdornment: <MenuHint text={t("modifiers.option.nameInherited")} label={t("modifiers.option.name")} testId="keeta-option-name-hint" /> }
+                    }
                     InputLabelProps={{ shrink: true }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ "data-testid": "keeta-option-name" }}
@@ -153,16 +159,16 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
                 {form.priceLocked && option !== null ? (
                     <>
                         <Box data-testid="keeta-option-price-locked" sx={{ ...BOX_SX, display: "grid", gap: 0.5 }}>
-                            <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
-                                {t("modifiers.option.price")}
-                            </Typography>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
+                                    {t("modifiers.option.price")}
+                                </Typography>
+                                <MenuHint text={t("modifiers.option.priceLocked")} label={t("modifiers.option.price")} testId="keeta-option-price-locked-hint" />
+                            </Box>
                             <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT }}>
                                 {option.keetaPrice === null ? t("modifiers.options.noPrice") : formatBd(option.keetaPrice)}
                             </Typography>
                         </Box>
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
-                            {t("modifiers.option.priceLocked")}
-                        </Typography>
                     </>
                 ) : (
                     <TextField
@@ -173,6 +179,7 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
                         error={shownPrice !== null}
                         helperText={priceText}
                         disabled={form.submitting}
+                        InputProps={{ endAdornment: <MenuHint text={t("modifiers.option.priceHint")} label={t("modifiers.option.price")} testId="keeta-option-price-hint" /> }}
                         InputLabelProps={{ shrink: true }}
                         sx={ROUNDED_FIELD_SX}
                         inputProps={{ inputMode: "decimal", "data-testid": "keeta-option-price" }}
@@ -181,9 +188,10 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
             </Box>
 
             <Box sx={{ mb: 2 }}>
-                <Typography variant="caption" sx={SECTION_TITLE_SX}>
-                    {t("modifiers.option.relatedTitle")}
-                </Typography>
+                <Box sx={SECTION_TITLE_ROW_SX}>
+                    <Typography variant="caption">{t("modifiers.option.relatedTitle")}</Typography>
+                    <MenuHint text={t("modifiers.option.relatedHint")} label={t("modifiers.option.relatedTitle")} testId="keeta-option-related-hint" />
+                </Box>
                 <RelatedProductField
                     choices={productChoices}
                     loadError={productsError}
@@ -198,18 +206,16 @@ function OptionForm({ group, option, groups, products, actions, onChanged, onDon
 
             {/* An option that already has both (legacy data) keeps the block: it is the only way to remove the groups. */}
             {draft.relatedProductId !== null && draft.nestedGroupIds.length === 0 ? (
-                <Typography
-                    variant="caption"
-                    sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 2.5 }}
-                    data-testid="keeta-option-groups-hidden"
-                >
-                    {t("modifiers.option.nestedHiddenByProduct")}
-                </Typography>
+                <Box sx={{ ...SECTION_TITLE_ROW_SX, mb: 2.5 }}>
+                    <Typography variant="caption">{t("modifiers.option.nestedTitle")}</Typography>
+                    <MenuHint text={t("modifiers.option.nestedHiddenByProduct")} label={t("modifiers.option.nestedTitle")} testId="keeta-option-groups-hidden" />
+                </Box>
             ) : (
                 <Box sx={{ mb: 2.5 }}>
-                    <Typography variant="caption" sx={SECTION_TITLE_SX}>
-                        {t("modifiers.option.nestedTitle")}
-                    </Typography>
+                    <Box sx={SECTION_TITLE_ROW_SX}>
+                        <Typography variant="caption">{t("modifiers.option.nestedTitle")}</Typography>
+                        <MenuHint text={t("modifiers.option.nestedHint")} label={t("modifiers.option.nestedTitle")} testId="keeta-option-groups-hint" />
+                    </Box>
                     <NestedGroupsField
                         groups={groups.groups}
                         optionGroup={group}

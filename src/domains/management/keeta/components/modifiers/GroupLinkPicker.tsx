@@ -3,6 +3,7 @@ import { Box, Chip, IconButton, MenuItem, TextField, Typography } from "@mui/mat
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { DragHandle } from "../../../_shared/components/DragHandle";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -104,9 +105,9 @@ export function GroupLinkPicker({
                 })}
             </Box>
             {lockedShown && (
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mb: 1.5 }} data-testid={`${testId}-lock-hint`}>
-                    {t("modifiers.lockedReason")}
-                </Typography>
+                <Box sx={{ mb: 1.5 }}>
+                    <MenuHint text={t("modifiers.lockedReason")} label={t("modifiers.builtFromMenu")} testId={`${testId}-lock-hint`} />
+                </Box>
             )}
             <TextField
                 select

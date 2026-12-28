@@ -13,7 +13,7 @@ import {
     EMPTY_RECIPE,
     addRecipeRow,
     recipeErrors,
-    removeRecipeRow,
+    moveRecipeRows, removeRecipeRow,
     setRecipeAmount,
     setRecipeRemovable,
     setRecipeShown,
@@ -78,6 +78,7 @@ function Harness({ initial, showErrors = false }: { initial: RecipeDraft; showEr
     const [recipe, setRecipe] = useState(initial);
     const add = useCallback((ingredient: IngredientTO) => setRecipe(prev => addRecipeRow(prev, ingredient)), []);
     const remove = useCallback((componentId: number) => setRecipe(prev => removeRecipeRow(prev, componentId)), []);
+    const reorder = useCallback((ids: number[]) => setRecipe(prev => moveRecipeRows(prev, ids)), []);
     const commit = useCallback((componentId: number, key: SizeKey, raw: string) => setRecipe(prev => setRecipeAmount(prev, componentId, key, raw)), []);
     const shown = useCallback((componentId: number, on: boolean) => setRecipe(prev => setRecipeShown(prev, componentId, on)), []);
     const removable = useCallback((componentId: number, on: boolean) => setRecipe(prev => setRecipeRemovable(prev, componentId, on)), []);
@@ -94,6 +95,7 @@ function Harness({ initial, showErrors = false }: { initial: RecipeDraft; showEr
                 onAdd={add}
                 onCreate={() => undefined}
                 onRemove={remove}
+                onReorder={reorder}
                 onCommitAmount={commit}
                 onShown={shown}
                 onRemovable={removable}

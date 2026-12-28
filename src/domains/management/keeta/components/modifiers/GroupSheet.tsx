@@ -1,15 +1,15 @@
 import * as React from "react";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, TextField, Typography } from "@mui/material";
+import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
+import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
 import { ConfirmSheet } from "../../../_shared/components/ConfirmSheet";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
 import {
-    ADMIN_HAIRLINE,
     ADMIN_PILL_BUTTON_SX,
     ADMIN_PRIMARY_BUTTON_SX,
-    ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
@@ -112,8 +112,6 @@ interface GroupFormProps {
     onCreated: () => void;
 }
 
-const BOX_SX = { border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3 } as const;
-
 function GroupForm({ initial, groups, products, actions, onDone, onCreated }: GroupFormProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     // The links follow the group on screen, which a create sets from null; the sheet hook below is what learns the
@@ -142,7 +140,7 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
     const shownName = shownError(errors.name, attempted);
     const nameText = shownName !== null
         ? t(`modifiers.validation.${shownName}`, { max: NAME_MAX_LENGTH })
-        : sheet.nameRequired ? undefined : t("modifiers.group.nameStandard");
+        : undefined;
     const nameArText = errors.nameAr !== null ? t(`modifiers.validation.${errors.nameAr}`, { max: NAME_MAX_LENGTH }) : undefined;
     const standardName = group !== null && group.name === null ? group.displayName : null;
     const standardNameAr = group !== null && group.nameAr === null ? group.displayNameAr : null;
@@ -184,6 +182,11 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                     error={shownName !== null}
                     helperText={nameText}
                     disabled={sheet.submitting}
+                    InputProps={
+                        sheet.nameRequired
+                            ? undefined
+                            : { endAdornment: <MenuHint text={t("modifiers.group.nameStandard")} label={t("modifiers.group.name")} testId="keeta-group-name-hint" /> }
+                    }
                     InputLabelProps={{ shrink: true }}
                     sx={ROUNDED_FIELD_SX}
                     inputProps={{ "data-testid": "keeta-group-name" }}
@@ -211,6 +214,7 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                         error={errors.min !== null}
                         helperText={errors.min !== null ? t("modifiers.group.minInvalid") : undefined}
                         disabled={sheet.submitting}
+                        InputProps={{ endAdornment: <MenuHint text={t("modifiers.group.requiredHint")} label={t("modifiers.group.min")} testId="keeta-group-min-hint" /> }}
                         InputLabelProps={{ shrink: true }}
                         sx={ROUNDED_FIELD_SX}
                         inputProps={{ inputMode: "numeric", "data-testid": "keeta-group-min" }}
@@ -220,16 +224,14 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                         value={draft.max}
                         onChange={event => setField("max", event.target.value)}
                         error={errors.max !== null}
-                        helperText={errors.max !== null ? t("modifiers.group.maxInvalid") : t("modifiers.group.maxHint")}
+                        helperText={errors.max !== null ? t("modifiers.group.maxInvalid") : undefined}
                         disabled={sheet.submitting}
+                        InputProps={{ endAdornment: <MenuHint text={t("modifiers.group.maxHint")} label={t("modifiers.group.max")} testId="keeta-group-max-hint" /> }}
                         InputLabelProps={{ shrink: true }}
                         sx={ROUNDED_FIELD_SX}
                         inputProps={{ inputMode: "numeric", "data-testid": "keeta-group-max" }}
                     />
                 </Box>
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, display: "block", mt: 0.75 }}>
-                    {t("modifiers.group.requiredHint")}
-                </Typography>
             </Box>
 
             <Box sx={{ mb: 2 }}>
@@ -243,18 +245,18 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
             </Box>
 
             {group !== null && !deletable && (
-                <Box data-testid="keeta-group-locked" sx={{ ...BOX_SX, p: 1.5, mb: 2 }}>
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT }}>
-                        {t("modifiers.group.lockedDelete")}
-                    </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 2 }}>
+                    <Chip size="small" icon={<LockRoundedIcon />} label={t("modifiers.builtFromMenu")} />
+                    <MenuHint text={t("modifiers.group.lockedDelete")} label={t("modifiers.builtFromMenu")} testId="keeta-group-locked" />
                 </Box>
             )}
 
             <Box sx={{ mb: 2 }}>
                 {detail === null ? (
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="keeta-options-save-first">
-                        {t("modifiers.options.saveFirst")}
-                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, color: ADMIN_TEXT_MUTED }}>
+                        <Typography variant="body2">{t("modifiers.options.title")}</Typography>
+                        <MenuHint text={t("modifiers.options.saveFirst")} label={t("modifiers.options.title")} testId="keeta-options-save-first" />
+                    </Box>
                 ) : (
                     <OptionList
                         detail={detail}
@@ -266,9 +268,10 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
 
             <Box sx={{ mb: 2 }}>
                 {group === null ? (
-                    <Typography variant="body2" sx={{ color: ADMIN_TEXT_MUTED }} data-testid="keeta-group-products-save-first">
-                        {t("modifiers.groupProducts.saveFirst")}
-                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, color: ADMIN_TEXT_MUTED }}>
+                        <Typography variant="body2">{t("modifiers.groupProducts.title")}</Typography>
+                        <MenuHint text={t("modifiers.groupProducts.saveFirst")} label={t("modifiers.groupProducts.title")} testId="keeta-group-products-save-first" />
+                    </Box>
                 ) : (
                     <GroupProductsField group={group} products={products} links={links} disabled={sheet.submitting} />
                 )}

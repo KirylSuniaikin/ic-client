@@ -64,9 +64,6 @@ describe("ProductList: the list", () => {
         expect(screen.getByTestId("keeta-products-category-2").textContent).toContain("Drinks");
         expect(screen.getByTestId("keeta-products-category-none").textContent).toContain("No category");
         expect(rowIds(screen.getByTestId("keeta-products-category-1"))).toEqual(["keeta-product-row-12", "keeta-product-row-11"]);
-        expect(screen.getByTestId("keeta-products-hint").textContent).toBe(
-            "Pick a Keeta product to choose which groups it offers, and in which order."
-        );
     });
 
     it("shows a product's names and its code", async () => {

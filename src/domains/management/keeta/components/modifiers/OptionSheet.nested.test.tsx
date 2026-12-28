@@ -21,6 +21,7 @@ import { KeetaApiError } from "../../types";
 import type { KeetaGroupDetailTO, KeetaGroupSummaryTO, KeetaLinkedGroupTO, KeetaOptionTO } from "../../types";
 import { makeGroup, makeKeetaCategory, makeProductSummary } from "../../keetaCatalogFixtures.testutil";
 import { makeGroupDetail, makeOption } from "../../keetaGroupFixtures.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -139,7 +140,7 @@ describe("OptionSheet: binding a related product", () => {
         fireEvent.click(screen.getByTestId("keeta-option-related-kind-sku"));
 
         expect(screen.getByTestId("keeta-option-related-kind-sku").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByTestId("keeta-option-groups-hidden").textContent).toBe(NESTED_HIDDEN);
+        expect(await hintTextOf("keeta-option-groups-hidden")).toBe(NESTED_HIDDEN);
         save();
 
         await waitFor(() => expect(mockRelated).toHaveBeenCalledWith(501, { productId: 12, kind: "SKU" }));
@@ -181,11 +182,10 @@ describe("OptionSheet: the nested groups block next to a related product", () =>
 
         await chooseProduct("Margherita M · Pizza");
 
-        expect(screen.getByTestId("keeta-option-groups-hidden").textContent).toBe(NESTED_HIDDEN);
+        expect(await hintTextOf("keeta-option-groups-hidden")).toBe(NESTED_HIDDEN);
         expect(screen.queryByTestId("keeta-option-groups")).toBeNull();
         expect(screen.queryByTestId("keeta-option-groups-add")).toBeNull();
         expect(screen.queryByTestId("keeta-option-groups-blocked")).toBeNull();
-        expect(screen.queryByText("Nested groups")).toBeNull();
     });
 
     it("shows the nested groups block again when the product is cleared", async () => {
@@ -224,7 +224,9 @@ describe("OptionSheet: the nested groups block next to a related product", () =>
     it("shows no Keeta jargon on an option without a product, where the nested groups hint is visible", async () => {
         await openOption(SAUCE, 501);
 
-        expect(screen.getByText("Groups the customer sees once this option is chosen. Keeta allows two layers of choices.")).toBeTruthy();
+        expect(await hintTextOf("keeta-option-groups-hint")).toBe(
+            "Groups the customer sees once this option is chosen. Keeta allows two layers of choices."
+        );
         expect(screen.getByTestId("keeta-option-form").textContent).not.toMatch(/SPU|SKU|RELATION_CONFLICT|NESTING_TOO_DEEP/);
     });
 
@@ -241,16 +243,6 @@ describe("OptionSheet: the nested groups block next to a related product", () =>
 });
 
 describe("OptionSheet: nested groups", () => {
-    it("places the nested-groups hint below the picker, spaced from it", async () => {
-        await openOption(SAUCE, 501);
-
-        const picker = screen.getByTestId("keeta-option-groups");
-        const hint = screen.getByText(/^Groups the customer sees once this option is chosen\./);
-
-        expect(picker.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(window.getComputedStyle(hint).marginTop).toBe("6px");
-    });
-
     it("attaches a group, never offering the option's own, and blocks the related product meanwhile", async () => {
         mockNested.mockImplementation(async () => {
             sauceWith(OPENING);
@@ -264,7 +256,7 @@ describe("OptionSheet: nested groups", () => {
         fireEvent.click(await screen.findByRole("option", { name: /^Extras/ }));
 
         expect(screen.getByTestId("keeta-option-groups-row-3")).toBeTruthy();
-        expect(screen.getByTestId("keeta-option-related-blocked").textContent).toBe(NESTED_CONFLICT);
+        expect(await hintTextOf("keeta-option-related-blocked")).toBe(NESTED_CONFLICT);
         expect(relatedSelect().getAttribute("aria-disabled")).toBe("true");
         save();
 
@@ -364,7 +356,7 @@ describe("OptionSheet: nested links built from the menu (K2)", () => {
 
         expect(screen.getByTestId("keeta-option-groups-locked-8")).toBeTruthy();
         expect(screen.queryByTestId("keeta-option-groups-remove-8")).toBeNull();
-        expect(screen.getByTestId("keeta-option-groups-lock-hint").textContent).toBe("Built from your menu — follows the menu editor.");
+        expect(await hintTextOf("keeta-option-groups-lock-hint")).toBe("Built from your menu — follows the menu editor.");
         expect(screen.queryByTestId("keeta-option-groups-locked-42")).toBeNull();
 
         fireEvent.click(screen.getByTestId("keeta-option-groups-remove-42"));

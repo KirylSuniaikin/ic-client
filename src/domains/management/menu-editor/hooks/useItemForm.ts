@@ -32,7 +32,7 @@ import type { ModifierGroupSummaryTO } from "../modifierGroupTypes";
 import { ruleFor } from "../utils/menuRules";
 import type { CategoryRule, SizeKey } from "../utils/menuRules";
 import { CLEARED_PHOTO, uploadedPhoto } from "../utils/photoDraft";
-import { addRecipeRow, removeRecipeRow, setRecipeAmount, setRecipeRemovable, setRecipeShown } from "../utils/recipeDraft";
+import { addRecipeRow, removeRecipeRow, moveRecipeRows, setRecipeAmount, setRecipeRemovable, setRecipeShown } from "../utils/recipeDraft";
 import type { RecipeDraft } from "../utils/recipeDraft";
 
 /** What an `onSaved` call reports: the write the server has just made. */
@@ -40,7 +40,7 @@ export type ItemWriteKind = "created" | "updated" | "archived" | "restored";
 
 type ItemConfirm = "archive" | "restore";
 /** The texts and the switch of the basics; everything else has an action of its own. */
-type EditableField = "name" | "nameAr" | "description" | "descriptionAr" | "bestSeller" | "onKeeta";
+type EditableField = "name" | "nameAr" | "description" | "descriptionAr" | "bestSeller" | "isNew" | "onKeeta";
 
 export interface UseItemFormResult {
     /** The stored group the form stands on: the one it read, then the server's answer to every write. Null for a new item. */
@@ -87,6 +87,8 @@ export interface UseItemFormResult {
     /** Appends the ingredient to the recipe with no amounts yet; one already in the recipe is left alone. */
     addIngredient: (ingredient: IngredientTO) => void;
     removeIngredient: (componentId: number) => void;
+    /** Every ingredient's id in the wanted order, which is the order customers see them in. */
+    reorderIngredients: (componentIds: readonly number[]) => void;
     /** An empty text takes the size out of the ingredient's use. */
     commitAmount: (componentId: number, key: SizeKey, raw: string) => void;
     /** Hiding an ingredient from customers also takes away their say in removing it. */
@@ -254,6 +256,10 @@ export function useItemForm({ groupId, initialCategory, categories, modifierGrou
         (componentId: number): void => changeRecipe(recipe => removeRecipeRow(recipe, componentId)),
         [changeRecipe]
     );
+    const reorderIngredients = useCallback(
+        (componentIds: readonly number[]): void => changeRecipe(recipe => moveRecipeRows(recipe, componentIds)),
+        [changeRecipe]
+    );
     const commitAmount = useCallback(
         (componentId: number, key: SizeKey, raw: string): void => changeRecipe(recipe => setRecipeAmount(recipe, componentId, key, raw)),
         [changeRecipe]
@@ -371,6 +377,7 @@ export function useItemForm({ groupId, initialCategory, categories, modifierGrou
         actionError,
         addIngredient,
         removeIngredient,
+        reorderIngredients,
         commitAmount,
         setShown,
         setRemovable,

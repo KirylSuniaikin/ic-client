@@ -12,6 +12,7 @@ import { fetchKeetaGroups, fetchKeetaProduct, replaceKeetaProductGroups } from "
 import { KeetaApiError } from "../../types";
 import type { KeetaGroupSummaryTO, KeetaLinkedGroupTO, KeetaProductSummaryTO, KeetaProductTO } from "../../types";
 import { makeGroup, makeProduct, makeProductSummary } from "../../keetaCatalogFixtures.testutil";
+import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 jest.mock("../../../../../shared/api/keeta");
 
@@ -82,7 +83,7 @@ describe("ProductLinksSheet: reading", () => {
         const sheet = screen.getByTestId("keeta-product-links-sheet");
         expect(sheet.textContent).toContain("Choice groups offered");
         expect(sheet.textContent).toContain("Margherita Medium");
-        expect(sheet.textContent).toContain("Customers see the groups in this order. Drag to change it.");
+        expect(await hintTextOf("keeta-product-links-hint")).toBe("Customers see the groups in this order. Drag to change it.");
     });
 
     it("shows the loader while the product is read", async () => {
@@ -247,7 +248,7 @@ describe("ProductLinksSheet: seeded links (K2)", () => {
         expect(screen.queryByTestId("keeta-product-groups-remove-3")).toBeNull();
         expect(screen.queryByTestId("keeta-product-groups-remove-9")).toBeNull();
         expect(screen.getAllByTestId("keeta-product-groups-lock-hint")).toHaveLength(1);
-        expect(screen.getByTestId("keeta-product-groups-lock-hint").textContent).toBe("Built from your menu — follows the menu editor.");
+        expect(await hintTextOf("keeta-product-groups-lock-hint")).toBe("Built from your menu — follows the menu editor.");
     });
 
     it("leaves a linked custom group free on a product built from the menu", async () => {

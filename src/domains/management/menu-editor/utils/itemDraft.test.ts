@@ -448,6 +448,7 @@ describe("toSaveRequest: a new item", () => {
             description: null,
             descriptionAr: null,
             bestSeller: true,
+            isNew: false,
             photoId: 41,
             clearPhoto: false,
             sizes: [
@@ -494,6 +495,7 @@ describe("toSaveRequest: a stored item", () => {
             description: "Garlic butter and mozzarella",
             descriptionAr: null,
             bestSeller: false,
+            isNew: false,
             photoId: null,
             clearPhoto: false,
             sizes: [
@@ -802,6 +804,7 @@ describe("toSaveRequest: the recipe", () => {
             description: null,
             descriptionAr: null,
             bestSeller: true,
+            isNew: false,
             photoId: 41,
             clearPhoto: false,
             sizes: [

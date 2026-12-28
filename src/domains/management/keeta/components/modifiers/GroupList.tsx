@@ -63,9 +63,7 @@ export function GroupList({ list, products }: GroupListProps): React.JSX.Element
             {noRows && (status === "idle" || status === "loading") && <CircularProgress size={22} data-testid="keeta-groups-loading" />}
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 1.5 }}>
-                <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED, flexGrow: 1 }} data-testid="keeta-groups-hint">
-                    {t("modifiers.groups.hint")}
-                </Typography>
+                <Box sx={{ flexGrow: 1 }} />
                 <Button
                     variant="contained"
                     disableElevation

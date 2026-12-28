@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { DecimalCellInput } from "../../../../../shared/components/DecimalCellInput";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
 import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
+import { DragHandle } from "../../../_shared/components/DragHandle";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -18,6 +19,7 @@ import {
     ADMIN_TEXT,
     ADMIN_TEXT_MUTED,
 } from "../../../_shared/components/adminStyles";
+import { useSortableList } from "../../../_shared/hooks/useSortableList";
 import { normalizeProductName } from "../../../_shared/utils/productName";
 import { useIngredientStore } from "../../context/IngredientStoreContext";
 import type { IngredientTO, ItemSize } from "../../types";
@@ -46,6 +48,8 @@ interface RecipeGridProps {
     /** A name no ingredient has was typed and its creation asked for. Absent: the picker offers no creation. */
     onCreate?: (typedName: string) => void;
     onRemove: (componentId: number) => void;
+    /** Every row's id in the wanted order, once per finished move. */
+    onReorder: (componentIds: number[]) => void;
     onCommitAmount: (componentId: number, key: SizeKey, raw: string) => void;
     onShown: (componentId: number, shown: boolean) => void;
     onRemovable: (componentId: number, removable: boolean) => void;
@@ -62,6 +66,11 @@ const WIDE_FROM = { card: "lg", page: "md" } satisfies Record<RecipeGridVariant,
 
 const MORE_COLUMN = "40px";
 const SIDE_PADDING = 1.75;
+/** The drag grip before each row; the header keeps the same width free so its columns stay over the figures. */
+const GRIP_WIDTH = 34;
+
+// Outside the component so the sortable list gets the same function on every render.
+const getComponentId = (row: RecipeRow): number => row.componentId;
 
 /** One amount fits beside the name at any width; several go under it until the layout is wide. */
 function isInline(sizeCount: number): boolean {
@@ -262,8 +271,10 @@ function RecipeRowViewInner({ row, sizeKeys, showFlags, wideFrom, error, disable
                 rowGap: 0.5,
                 alignItems: "center",
                 px: SIDE_PADDING,
+                pl: 0.25,
                 py: 1,
-                borderBottom: `1px solid ${ADMIN_HAIRLINE}`,
+                flexGrow: 1,
+                minWidth: 0,
             }}
         >
             <Box
@@ -495,6 +506,7 @@ export function RecipeGrid({
     onAdd,
     onCreate,
     onRemove,
+    onReorder,
     onCommitAmount,
     onShown,
     onRemovable,
@@ -503,6 +515,7 @@ export function RecipeGrid({
     const store = useIngredientStore();
     const { ensureLoaded, ingredients } = store;
     const flagsInfo = useRecipeFlagsInfo(rule);
+    const order = useSortableList({ items: recipe.rows, getId: getComponentId, onReorder, disabled });
 
     useEffect(() => {
         if (rule.hasRecipe) ensureLoaded();
@@ -514,15 +527,9 @@ export function RecipeGrid({
     }, [ingredients, recipe.rows]);
 
     if (!rule.hasRecipe) {
-        const note = (
-            <Alert severity="info" data-testid="menu-recipe-combo-note">
-                {t("recipe.comboNote")}
-            </Alert>
-        );
-        if (variant === "page") return <Box data-testid="menu-recipe">{note}</Box>;
         return (
-            <FoldableCard title={t("recipe.title")} testId="menu-recipe">
-                {note}
+            <FoldableCard title={t("recipe.title")} info={t("recipe.comboNote")} testId="menu-recipe">
+                {null}
             </FoldableCard>
         );
     }
@@ -546,7 +553,8 @@ export function RecipeGrid({
                     columnGap: 1,
                     alignItems: "center",
                     minHeight: 38,
-                    px: SIDE_PADDING,
+                    pr: SIDE_PADDING,
+                    pl: `${GRIP_WIDTH + 2}px`,
                     bgcolor: ADMIN_CONTROL_HOVER,
                     borderBottom: `1px solid ${ADMIN_HAIRLINE}`,
                     ...(variant === "page" ? { borderRadius: "16px 16px 0 0" } : { borderTop: `1px solid ${ADMIN_HAIRLINE}` }),
@@ -564,20 +572,32 @@ export function RecipeGrid({
                 ))}
             </Box>
 
-            {recipe.rows.map(row => (
-                <RecipeRowView
+            {order.items.map(row => (
+                <Box
                     key={row.componentId}
-                    row={row}
-                    sizeKeys={sizeKeys}
-                    showFlags={showFlags}
-                    wideFrom={wideFrom}
-                    error={showErrors ? errors.get(row.componentId) : undefined}
-                    disabled={disabled}
-                    onCommitAmount={onCommitAmount}
-                    onShown={onShown}
-                    onRemovable={onRemovable}
-                    onRemove={onRemove}
-                />
+                    ref={order.rowRef(row.componentId)}
+                    sx={{ display: "flex", alignItems: "center", bgcolor: "#fff", borderBottom: `1px solid ${ADMIN_HAIRLINE}` }}
+                >
+                    <Box sx={{ width: GRIP_WIDTH, flex: "none", display: "grid", placeItems: "center" }}>
+                        <DragHandle
+                            {...order.handleProps(row.componentId)}
+                            ariaLabel={t("common.dragHandle", { name: row.name })}
+                            testId={`menu-recipe-handle-${row.componentId}`}
+                        />
+                    </Box>
+                    <RecipeRowView
+                        row={row}
+                        sizeKeys={sizeKeys}
+                        showFlags={showFlags}
+                        wideFrom={wideFrom}
+                        error={showErrors ? errors.get(row.componentId) : undefined}
+                        disabled={disabled}
+                        onCommitAmount={onCommitAmount}
+                        onShown={onShown}
+                        onRemovable={onRemovable}
+                        onRemove={onRemove}
+                    />
+                </Box>
             ))}
 
             {store.status === "error" && store.error !== null && (

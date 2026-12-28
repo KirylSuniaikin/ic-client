@@ -317,7 +317,7 @@ describe("ItemRecipeEditor", () => {
     it("shows the no-recipe state for a category without one, with a Save for its photo and no cost", async () => {
         await openItem(14);
 
-        expect(screen.getByTestId("menu-recipe-combo-note")).toBeTruthy();
+        expect(screen.getByTestId("menu-recipe-info")).toBeTruthy();
         expect(screen.queryByTestId("menu-cost-line")).toBeNull();
         expect(screen.getByTestId("menu-recipe-submit")).toBeTruthy();
     });

@@ -156,6 +156,7 @@ export function makeGroupSummary(overrides: Partial<MenuItemGroupSummaryTO> = {}
         nameAr: "بيبروني",
         photo: null,
         bestSeller: true,
+        isNew: false,
         position: 1,
         archived: false,
         nameLocked: false,
