@@ -26,7 +26,6 @@ export default function LearnCard(): JSX.Element {
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ color: "#3b352c", fontWeight: 800, fontSize: "1.5rem", lineHeight: 1.2 }}>Learn</Typography>
-                    <Typography variant="body2" sx={{ color: "#8a807a" }}>Lessons and courses</Typography>
                 </Box>
             </Box>
             <Button
