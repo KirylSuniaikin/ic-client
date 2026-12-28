@@ -1,5 +1,5 @@
 /**
- * Single source of truth for the IC Kitchen app's identity. Other files cannot import this
+ * Single source of truth for the IC Workstation app's identity. Other files cannot import this
  * (Capacitor config, Gradle, XML), so they carry literal copies pinned by
  * `kitchenApp.consistency.test.ts`. To rename the app: change the constants here, run that test,
  * and edit the files it names.
@@ -13,7 +13,7 @@
  *  - Play Console                                 outside the repo (owner step)
  */
 export const KITCHEN_APP_ID: string = "com.ic.kitchen";
-export const KITCHEN_APP_NAME: string = "IC Kitchen";
+export const KITCHEN_APP_NAME: string = "IC Workstation";
 /** Distinctive Capacitor WebView hostname => origin https://kitchen.ic-pizza.com. */
 export const KITCHEN_HOSTNAME: string = "kitchen.ic-pizza.com";
 /** Must equal android versionName. Strict major.minor.patch (backend SemVer.parse). */

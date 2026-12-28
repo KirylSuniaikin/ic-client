@@ -15,7 +15,7 @@ function isExpired(decoded: MyTokenPayload): boolean {
     return typeof decoded.exp === "number" && decoded.exp * 1000 < Date.now();
 }
 
-// Only IC Crew holds a refresh token, so web and IC Kitchen never take the asynchronous path.
+// Only IC Crew holds a refresh token, so web and IC Workstation never take the asynchronous path.
 function canRenewAtStart(token: string): boolean {
     if (getRefreshToken() === null) return false;
     try {

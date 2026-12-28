@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-// Two apps from one web build. `npx cap sync android` prepares IC Kitchen;
+// Two apps from one web build. `npx cap sync android` prepares IC Workstation;
 // `APP_SHELL=crew npx cap sync android` prepares IC Crew.
 //
 // Literals, not imports from src/shared/platform: this file is loaded by the Capacitor CLI
@@ -11,7 +11,7 @@ const adjustMarginsForEdgeToEdge = 'auto';
 
 const kitchen: CapacitorConfig = {
     appId: 'com.ic.kitchen',
-    appName: 'IC Kitchen',
+    appName: 'IC Workstation',
     webDir: 'build',
     android: {
         adjustMarginsForEdgeToEdge,

@@ -86,7 +86,7 @@ export function clearAuthToken(): void {
     );
 }
 
-// Web and IC Kitchen get no refresh token: Kitchen's workstation token never expires.
+// Web and IC Workstation get no refresh token: Kitchen's workstation token never expires.
 function holdsRefreshToken(): boolean {
     return inSecureMode() && getStaffShell() === "crew";
 }

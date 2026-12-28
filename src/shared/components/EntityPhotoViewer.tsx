@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Box, Button, CircularProgress, Dialog, Drawer, IconButton, Typography, useMediaQuery } from "@mui/material";
+import { Box, CircularProgress, Dialog, Drawer, IconButton, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import { useAuthImageUrl } from "../hooks/useAuthImageUrl";
@@ -110,12 +110,24 @@ export function EntityPhotoViewer({ open, onClose, blob, serverId, fetchImage, t
                 },
             }}
         >
-            <Box sx={{ p: 3, pb: 4 }}>
-                <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 2 }} />
+            {/* Sticky: a tall screenshot is longer than the sheet, and Close must stay in reach
+                without scrolling to the end of it. */}
+            <Box
+                data-testid={`${testIdPrefix}-viewer-header`}
+                sx={{ position: "sticky", top: 0, zIndex: 1, bgcolor: "background.paper", px: 3, pt: 3, pb: 1 }}
+            >
+                <Box sx={{ width: 40, height: 4, bgcolor: "grey.300", borderRadius: 2, mx: "auto", mb: 1 }} />
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                    <Typography variant="h6" fontWeight="bold" sx={{ flex: 1 }}>
+                        {title}
+                    </Typography>
+                    <IconButton aria-label="Close" onClick={onClose} sx={{ width: 44, height: 44, mr: -1.5, color: "#8a8f98" }}>
+                        <CloseIcon />
+                    </IconButton>
+                </Box>
+            </Box>
 
-                <Typography variant="h6" fontWeight="bold" sx={{ mb: 2, textAlign: "center" }}>
-                    {title}
-                </Typography>
+            <Box sx={{ px: 3, pb: 4 }}>
 
                 {loading && (
                     <Box sx={{ display: "grid", placeItems: "center", py: 4 }}>
@@ -136,10 +148,6 @@ export function EntityPhotoViewer({ open, onClose, blob, serverId, fetchImage, t
                         sx={{ width: "100%", maxWidth: "100%", borderRadius: 2, display: "block" }}
                     />
                 )}
-
-                <Button fullWidth onClick={onClose} sx={{ mt: 2, textTransform: "none", fontWeight: 700 }}>
-                    Close
-                </Button>
             </Box>
         </Drawer>
     );
