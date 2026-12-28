@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { DecimalCellInput } from "../../../../../shared/components/DecimalCellInput";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
 import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import { FoldableCard } from "../../../_shared/components/FoldableCard";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import {
@@ -390,10 +390,21 @@ function ingredientText(ingredient: IngredientTO): string {
 
 // The list's last row: it reads as "+ Add ingredient" and becomes the search box where it stands.
 const PICKER_FIELD_SX = {
-    "& .MuiInputBase-root": { minHeight: 56, px: SIDE_PADDING },
+    p: 1,
+    "& .MuiInputBase-root": { minHeight: 48, px: 1.5, border: "1px solid transparent", borderRadius: 999 },
+    "& .MuiInputBase-root.Mui-focused": { borderColor: ADMIN_HAIRLINE, bgcolor: ADMIN_CONTROL_HOVER },
     "& .MuiInput-underline:before, & .MuiInput-underline:after": { display: "none" },
     "& input::placeholder": { color: BRAND_RED, fontWeight: 700, opacity: 1 },
     "& input:disabled::placeholder": { color: ADMIN_TEXT_MUTED },
+} satisfies SxProps<Theme>;
+
+const PICKER_LIST_SX = {
+    borderRadius: 4,
+    my: 0.75,
+    border: `1px solid ${ADMIN_HAIRLINE}`,
+    boxShadow: "0 2px 12px rgba(0,0,0,0.08)",
+    "& .MuiAutocomplete-listbox": { p: 1 },
+    "& .MuiAutocomplete-option": { borderRadius: 3 },
 } satisfies SxProps<Theme>;
 
 interface IngredientPickerProps {
@@ -449,7 +460,7 @@ function IngredientPicker({ all, available, loading, disabled, onAdd, onCreate }
                 onCreate?.(option.name);
             }}
             // A picker inside the full-screen editor renders its list in a popper that defaults to the editor's own level.
-            slotProps={{ popper: { sx: { zIndex: SHEET_Z_INDEX + 10 } } }}
+            slotProps={{ popper: { sx: { zIndex: SHEET_Z_INDEX + 10 } }, paper: { sx: PICKER_LIST_SX } }}
             renderOption={(props, option) => {
                 const { key, ...optionProps } = props;
                 if (option.kind === "create") {
@@ -576,7 +587,8 @@ export function RecipeGrid({
                 <Box
                     key={row.componentId}
                     ref={order.rowRef(row.componentId)}
-                    sx={{ display: "flex", alignItems: "center", bgcolor: "#fff", borderBottom: `1px solid ${ADMIN_HAIRLINE}` }}
+                    {...order.rowProps(row.componentId)}
+                    sx={{ display: "flex", alignItems: "center", bgcolor: "#fff", borderBottom: `1px solid ${ADMIN_HAIRLINE}`, ...SORTABLE_ROW_SX }}
                 >
                     <Box sx={{ width: GRIP_WIDTH, flex: "none", display: "grid", placeItems: "center" }}>
                         <DragHandle

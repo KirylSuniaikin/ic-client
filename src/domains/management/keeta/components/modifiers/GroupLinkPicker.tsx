@@ -4,7 +4,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
 import { MenuHint } from "../../../menu-editor/components/MenuHint";
-import { DragHandle } from "../../../_shared/components/DragHandle";
+import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { ROUNDED_FIELD_SX, roundedMenuProps } from "../../../_shared/components/roundedSelect";
@@ -65,8 +65,9 @@ export function GroupLinkPicker({
                         <Box
                             key={id}
                             ref={order.rowRef(id)}
+                            {...order.rowProps(id)}
                             data-testid={`${testId}-row-${id}`}
-                            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pl: 1.5, pr: 0.5, py: 0.75 }}
+                            sx={{ display: "flex", alignItems: "center", gap: 0.5, border: `1px solid ${ADMIN_HAIRLINE}`, borderRadius: 3, pl: 1.5, pr: 0.5, py: 0.75, ...SORTABLE_ROW_SX }}
                         >
                             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                                 <Typography sx={{ fontWeight: 700, color: ADMIN_TEXT, wordBreak: "break-word" }}>{name}</Typography>

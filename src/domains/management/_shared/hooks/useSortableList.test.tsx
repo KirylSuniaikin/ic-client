@@ -45,6 +45,8 @@ interface HarnessProps {
     storesOrder?: boolean;
     /** Told, on every render, whether a move was settling then. */
     onRender?: (reordering: boolean) => void;
+    /** Set to make the whole row a handle; called when a row is clicked open. */
+    onOpenRow?: (id: number) => void;
 }
 
 /**
@@ -52,7 +54,7 @@ interface HarnessProps {
  * promise it handed back fulfils; a reorder that returns nothing is stored at once.
  */
 function Harness(props: HarnessProps): React.JSX.Element {
-    const { onError, disabled, initialIds = [1, 2, 3, 4], controls, unregisteredRow, onParentKeyDown, storesOrder = true, onRender } = props;
+    const { onError, disabled, initialIds = [1, 2, 3, 4], controls, unregisteredRow, onParentKeyDown, storesOrder = true, onRender, onOpenRow } = props;
     const [rows, setRows] = useState<Row[]>(() => initialIds.map(id => ({ id })));
     const storeOrder = (ids: number[]): void => {
         if (storesOrder) setRows(current => orderByIds(current, ids, getId) ?? current);
@@ -80,7 +82,18 @@ function Harness(props: HarnessProps): React.JSX.Element {
                 {sortable.items.map(row => {
                     const { buttonRef, ...handleProps } = sortable.handleProps(row.id);
                     return (
-                        <div key={row.id} data-testid={`row-${row.id}`} ref={row.id === unregisteredRow ? undefined : sortable.rowRef(row.id)}>
+                        <div
+                            key={row.id}
+                            data-testid={`row-${row.id}`}
+                            ref={row.id === unregisteredRow ? undefined : sortable.rowRef(row.id)}
+                            {...(onOpenRow ? sortable.rowProps(row.id) : {})}
+                        >
+                            {onOpenRow && (
+                                <>
+                                    <button type="button" data-testid={`open-${row.id}`} onClick={() => onOpenRow(row.id)} />
+                                    <input data-testid={`amount-${row.id}`} />
+                                </>
+                            )}
                             <button type="button" data-testid={`handle-${row.id}`} ref={buttonRef} {...handleProps} />
                         </div>
                     );
@@ -1635,5 +1648,128 @@ describe("the shared drag test utility", () => {
 
         expect(known.getBoundingClientRect()).toMatchObject({ top: 40, bottom: 90, height: 50, left: 0, width: 300 });
         expect(other.getBoundingClientRect()).toMatchObject({ top: 0, bottom: 0, height: 0, left: 0, width: 0 });
+    });
+});
+
+describe("useSortableList: the whole row as a handle", () => {
+    const onReorder = jest.fn<void, [number[]]>();
+    const onOpenRow = jest.fn<void, [number]>();
+    const TOUCH = { pointerType: "touch" };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        onReorder.mockReset();
+        onOpenRow.mockReset();
+        stubPointerCapture();
+        layout([1, 2, 3, 4]);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    function open(id: number): HTMLElement {
+        return screen.getByTestId(`open-${id}`);
+    }
+
+    it("carries a row grabbed by its body with a mouse, and its trailing click opens nothing", () => {
+        renderList({ onReorder, onOpenRow });
+        pointerDown(open(1), FIRST_ROW_MIDDLE);
+        pointerMove(open(1), FIRST_ROW_MIDDLE + 20);
+        pointerMove(row(1), FOURTH_ROW_MIDDLE);
+        pointerUp(row(1), FOURTH_ROW_MIDDLE);
+        fireEvent.click(open(1), { detail: 1 });
+
+        expect(onReorder.mock.calls).toEqual([[[2, 3, 4, 1]]]);
+        expect(onOpenRow).not.toHaveBeenCalled();
+    });
+
+    it("still opens the row on a click that wobbles less than the threshold", () => {
+        renderList({ onReorder, onOpenRow });
+        pointerDown(open(1), FIRST_ROW_MIDDLE);
+        pointerMove(open(1), FIRST_ROW_MIDDLE + 5);
+        pointerUp(open(1), FIRST_ROW_MIDDLE + 5);
+        fireEvent.click(open(1), { detail: 1 });
+
+        expect(onOpenRow.mock.calls).toEqual([[1]]);
+        expect(onReorder).not.toHaveBeenCalled();
+    });
+
+    it("opens a row clicked after a drag, and one opened from the keyboard", () => {
+        renderList({ onReorder, onOpenRow });
+        pointerDown(open(1), FIRST_ROW_MIDDLE);
+        pointerMove(open(1), FIRST_ROW_MIDDLE + 20);
+        pointerUp(row(1), FIRST_ROW_MIDDLE + 20);
+        fireEvent.click(open(1), { detail: 0 });
+        pointerDown(open(2), 80);
+        pointerUp(open(2), 80);
+        fireEvent.click(open(2), { detail: 1 });
+
+        expect(onOpenRow.mock.calls).toEqual([[1], [2]]);
+    });
+
+    it("carries a row a finger has pressed for a moment, and keeps the page from scrolling meanwhile", () => {
+        renderList({ onReorder, onOpenRow });
+        pointerDown(open(1), FIRST_ROW_MIDDLE, TOUCH);
+        act(() => {
+            jest.advanceTimersByTime(250);
+        });
+        expect(fireEvent.touchMove(row(1))).toBe(false);
+        // The finger's first capture was the button's; the row taking it over must not end the drag.
+        fireEvent.lostPointerCapture(open(1), { pointerId: 1 });
+        pointerMove(row(1), FOURTH_ROW_MIDDLE, TOUCH);
+        pointerUp(row(1), FOURTH_ROW_MIDDLE, TOUCH);
+
+        expect(onReorder.mock.calls).toEqual([[[2, 3, 4, 1]]]);
+        expect(fireEvent.touchMove(row(1))).toBe(true);
+    });
+
+    it("leaves a swipe to the page: a finger that moves at once lifts nothing", () => {
+        renderList({ onReorder, onOpenRow });
+        pointerDown(open(1), FIRST_ROW_MIDDLE, TOUCH);
+        pointerMove(open(1), FIRST_ROW_MIDDLE + 20, TOUCH);
+        act(() => {
+            jest.advanceTimersByTime(1000);
+        });
+        expect(fireEvent.touchMove(row(1))).toBe(true);
+        pointerUp(open(1), FOURTH_ROW_MIDDLE, TOUCH);
+
+        expect(dragStyleCounts()).toEqual([0, 0, 0, 0]);
+        expect(onReorder).not.toHaveBeenCalled();
+    });
+
+    it("lifts nothing when the press starts in a field of the row", () => {
+        renderList({ onReorder, onOpenRow });
+        const amount = screen.getByTestId("amount-1");
+        pointerDown(amount, FIRST_ROW_MIDDLE);
+        pointerMove(amount, FOURTH_ROW_MIDDLE);
+        pointerUp(amount, FOURTH_ROW_MIDDLE);
+
+        expect(onReorder).not.toHaveBeenCalled();
+    });
+
+    it("lifts nothing while the list is disabled", () => {
+        renderList({ onReorder, onOpenRow, disabled: true });
+        pointerDown(open(1), FIRST_ROW_MIDDLE);
+        pointerMove(open(1), FOURTH_ROW_MIDDLE);
+        pointerUp(open(1), FOURTH_ROW_MIDDLE);
+
+        expect(onReorder).not.toHaveBeenCalled();
+    });
+
+    it("moves the row once when the grip inside it is dragged", () => {
+        renderList({ onReorder, onOpenRow });
+        dragBy(handle(1), FIRST_ROW_MIDDLE, FOURTH_ROW_MIDDLE);
+
+        expect(onReorder.mock.calls).toEqual([[[2, 3, 4, 1]]]);
+    });
+
+    it("forgets a press when the list unmounts before it became a drag", () => {
+        const { unmount } = render(<Harness onReorder={onReorder} onOpenRow={onOpenRow} />);
+        pointerDown(open(1), FIRST_ROW_MIDDLE, TOUCH);
+        unmount();
+
+        expect(jest.getTimerCount()).toBe(0);
     });
 });

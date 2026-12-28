@@ -36,7 +36,8 @@ export function ProductCategorySection({
                     aria-expanded={expanded}
                     aria-controls={bodyId}
                     data-testid={`${testId}-toggle`}
-                    sx={FOLD_TOGGLE_SX}
+                    // The whole heading row, not only its words. The width gives back the toggle's two negative margins.
+                    sx={{ ...FOLD_TOGGLE_SX, width: theme => `calc(100% + ${theme.spacing(1)})` }}
                 >
                     {/* One span, so the space before the count survives the button's flex layout. */}
                     <Box component="span" sx={{ wordBreak: "break-word" }}>

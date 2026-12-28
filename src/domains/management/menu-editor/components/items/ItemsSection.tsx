@@ -263,6 +263,7 @@ export function ItemsSection({ items, categories }: ItemsSectionProps): React.JS
                         showCategory={chosenCategory === null}
                         scopeBranchCount={scope.branches.length}
                         rowRef={sortable.rowRef(group.groupId)}
+                        rowProps={sortable.rowProps(group.groupId)}
                         handle={
                             reorderable ? (
                                 <DragHandle

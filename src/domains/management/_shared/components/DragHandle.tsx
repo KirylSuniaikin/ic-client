@@ -23,9 +23,18 @@ const HANDLE_SX = {
     WebkitTouchCallout: "none",
 } satisfies SxProps<Theme>;
 
+/** For a row that can be carried by its whole surface (`rowProps` of useSortableList). It must still scroll under a finger. */
+export const SORTABLE_ROW_SX = {
+    cursor: "grab",
+    "&:active": { cursor: "grabbing" },
+    userSelect: "none",
+    WebkitUserSelect: "none",
+    WebkitTouchCallout: "none",
+} satisfies SxProps<Theme>;
+
 /**
  * The grip that takes the place of a row's up and down arrows: drag it with a mouse, a finger or a pen,
- * or focus it and press the arrow keys. It has no click of its own, so a row's body keeps opening its sheet.
+ * or focus it and press the arrow keys. The rest of the row can carry it too; the grip is what shows that, and what the keyboard uses.
  */
 export function DragHandle({
     ariaLabel,
