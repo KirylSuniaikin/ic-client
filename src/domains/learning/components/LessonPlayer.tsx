@@ -294,7 +294,7 @@ export function LessonPlayer({
 }
 
 const EMPTY_CARD: LessonCardTO = {
-    source: "astra",
+    source: "business",
     id: "",
     courseId: null,
     position: 0,

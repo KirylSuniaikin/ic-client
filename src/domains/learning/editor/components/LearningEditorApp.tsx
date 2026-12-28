@@ -68,7 +68,7 @@ function EditorRoutes(): React.JSX.Element | null {
     }
 }
 
-/** The lesson editor, the same in the back office and the Astra console; the host passes what differs. */
+/** The lesson editor; the host page passes the API, the frame and where it lives. */
 export function LearningEditorApp({ config }: { config: LearningEditorConfig }): React.JSX.Element {
     return (
         <LearningEditorProvider config={config}>
