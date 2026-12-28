@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAppVersionStatus, VersionStatus } from "../../../shared/api/appVersion";
 import { logger } from "../../../shared/utils/logger";
+import { pickStoreUrl } from "../storeLink";
 
 export const VERSION_CHECK_THROTTLE_MS: number = 60_000;
 
@@ -8,6 +9,7 @@ export interface UseVersionGateResult {
     status: VersionStatus | null;
     latestVersion: string | null;
     minSupportedVersion: string | null;
+    /** The store page for this device (Google Play on Android, the App Store on iPhone), or null. */
     storeUrl: string | null;
 }
 
@@ -35,7 +37,7 @@ export function useVersionGate(enabled: boolean): UseVersionGateResult {
                 status: response.status,
                 latestVersion: response.latestVersion,
                 minSupportedVersion: response.minSupportedVersion,
-                storeUrl: response.storeUrl,
+                storeUrl: pickStoreUrl(response),
             });
         } catch (error) {
             if (signal.aborted) {

@@ -18,6 +18,15 @@ export const KITCHEN_SHELL_COPY = {
         installedLabel: "Installed version",
         minimumLabel: "Minimum required version",
         openStore: "Open Google Play",
+        openAppStore: "Open the App Store",
         contactSupport: "Contact support",
+    },
+    updateAvailable: {
+        title: "A new version is available",
+        body: "Update IC Kitchen when you have a moment.",
+        crewBody: "Update IC Crew when you have a moment.",
+        versionLabel: "New version",
+        update: "Update",
+        later: "Later",
     },
 } as const;

@@ -51,7 +51,26 @@ describe("fetchAppVersionStatus", () => {
             latestVersion: "2.0.0",
             minSupportedVersion: "1.5.0",
             storeUrl: "https://play.google.com/x",
+            iosStoreUrl: null,
         });
+    });
+
+    it.each([
+        ["absent (a server older than 1.1.1)", {}, null],
+        ["null", { iosStoreUrl: null }, null],
+        ["blank (not configured on the server)", { iosStoreUrl: "" }, ""],
+        ["present", { iosStoreUrl: "https://apps.apple.com/app/id1" }, "https://apps.apple.com/app/id1"],
+    ])("reads iosStoreUrl when it is %s", async (_label, extra, expected) => {
+        fetchMock.mockResolvedValue(jsonResponse({ status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, ...extra }));
+
+        const result = await fetchAppVersionStatus();
+
+        expect(result.iosStoreUrl).toBe(expected);
+    });
+
+    it("throws when iosStoreUrl is not a string", async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ status: "OK", iosStoreUrl: 5 }));
+        await expect(fetchAppVersionStatus()).rejects.toBeInstanceOf(AppVersionCheckError);
     });
 
     it("throws AppVersionCheckError on a non-ok response", async () => {

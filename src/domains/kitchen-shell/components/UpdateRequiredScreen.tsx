@@ -4,20 +4,12 @@ import SystemUpdateRoundedIcon from "@mui/icons-material/SystemUpdateRounded";
 import { BRAND_RED } from "../../../shared/utils/theme";
 import { getStaffShell, STAFF_SHELL_VERSION } from "../../../shared/platform/staffShell";
 import { KITCHEN_SHELL_COPY } from "../copy";
+import { getStoreKind, isHttpsUrl } from "../storeLink";
 
 interface UpdateRequiredScreenProps {
     minSupportedVersion: string | null;
+    /** The store page for this device, already chosen by useVersionGate. */
     storeUrl: string | null;
-}
-
-function isHttpsUrl(value: string | null): value is string {
-    if (!value) return false;
-    try {
-        return new URL(value).protocol === "https:";
-    } catch (error) {
-        // An unparsable URL from the backend simply means "no store link".
-        return false;
-    }
 }
 
 // Full screen, deliberately no dismiss control.
@@ -50,7 +42,7 @@ export function UpdateRequiredScreen({ minSupportedVersion, storeUrl }: UpdateRe
                         underline="none"
                         sx={{ display: "block", borderRadius: 999, py: 1.5, fontWeight: 700, color: "#fff", bgcolor: BRAND_RED }}
                     >
-                        {copy.openStore}
+                        {getStoreKind() === "app-store" ? copy.openAppStore : copy.openStore}
                     </Link>
                 ) : (
                     <Typography sx={{ color: "#8a807a" }}>{copy.contactSupport}</Typography>

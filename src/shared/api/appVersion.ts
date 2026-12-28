@@ -13,6 +13,8 @@ export interface AppVersionStatusResponse {
     latestVersion: string | null;
     minSupportedVersion: string | null;
     storeUrl: string | null;
+    /** App Store page for the iPhone build. Servers older than IC Crew 1.1.1 do not send it. */
+    iosStoreUrl: string | null;
 }
 
 export class AppVersionCheckError extends Error {
@@ -48,6 +50,7 @@ function parseResponse(body: unknown): AppVersionStatusResponse {
         latestVersion: nullableString(record.latestVersion, "latestVersion"),
         minSupportedVersion: nullableString(record.minSupportedVersion, "minSupportedVersion"),
         storeUrl: nullableString(record.storeUrl, "storeUrl"),
+        iosStoreUrl: nullableString(record.iosStoreUrl, "iosStoreUrl"),
     };
 }
 
