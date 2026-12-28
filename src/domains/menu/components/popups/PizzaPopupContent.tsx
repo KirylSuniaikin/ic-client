@@ -529,16 +529,19 @@ function PizzaPopup({
                     onToggle={handleToggleComponent}
                 />
 
-                <TextField
-                    label={t("pizzaPopup.addNote")}
-                    fullWidth
-                    multiline
-                    rows={2}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    sx={{mb: 3}}
-                    InputProps={{sx: {borderRadius: 4}}}
-                />
+                {/* Margherita is priced below other pizzas: a free-text note was used to order pricier halves. */}
+                {item.name !== "Margherita" && (
+                    <TextField
+                        label={t("pizzaPopup.addNote")}
+                        fullWidth
+                        multiline
+                        rows={2}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        sx={{mb: 3}}
+                        InputProps={{sx: {borderRadius: 4}}}
+                    />
+                )}
 
                 <Typography variant="subtitle1" sx={{fontWeight: "bold", mb: 1, px: 0.2}}>
                     {t("pizzaPopup.customize")}
