@@ -76,6 +76,8 @@ import CreateProductSheet from "../../_shared/components/CreateProductSheet";
 import CreateVendorSheet from "../../_shared/components/CreateVendorSheet";
 import { buildPrefilledInvoices } from "../receiptAi/prefill";
 import { DuplicateInvoiceDialog } from "./DuplicateInvoiceDialog";
+import { ConfirmLinesSheet } from "./ConfirmLinesSheet";
+import { describeLineToConfirm, lineSignature, lineWarning, LineToConfirm, packToRemember } from "../lineChecks";
 import { ReceiptCaptureFlow } from "./ReceiptCaptureFlow";
 import { useReceiptCapture } from "../receiptAi/useReceiptCapture";
 
@@ -134,21 +136,27 @@ const PURCHASE_SORTS: ReadonlyArray<{ value: string; label: string; sort: Purcha
     { value: "unpaid:desc", label: "Paid first", sort: { key: "unpaid", dir: "desc" } },
 ];
 
-/** Does an invoice match the search (a product on it, or its vendor) and the picked vendors? */
-function invoiceMatches(
+/**
+ * How an invoice answers the search and the picked vendors: not at all (null), as a whole (the
+ * vendor matched, or nothing is searched), or through the lines whose product matched.
+ */
+function matchInvoice(
     invoice: PurchaseInvoiceRow,
     query: string,
     vendorFilter: ReadonlyArray<string>,
     productById: Map<number, ProductTO>,
-): boolean {
-    if (vendorFilter.length > 0 && !vendorFilter.includes(invoice.vendorName ?? "")) return false;
+): "whole" | Set<string> | null {
+    if (vendorFilter.length > 0 && !vendorFilter.includes(invoice.vendorName ?? "")) return null;
     const q = query.trim().toLowerCase();
-    if (q === "") return true;
-    if ((invoice.vendorName ?? "").toLowerCase().includes(q)) return true;
-    return invoice.lines.some(l => {
-        const name = l.productId == null ? "" : productById.get(l.productId)?.name ?? "";
-        return name.toLowerCase().includes(q);
-    });
+    if (q === "") return "whole";
+    if ((invoice.vendorName ?? "").toLowerCase().includes(q)) return "whole";
+    const hits = new Set(invoice.lines
+        .filter(l => {
+            const name = l.productId == null ? "" : productById.get(l.productId)?.name ?? "";
+            return name.toLowerCase().includes(q);
+        })
+        .map(l => l.id));
+    return hits.size > 0 ? hits : null;
 }
 
 /**
@@ -233,6 +241,14 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     // edit, so an invoice being typed into (or a new one, with no vendor yet) never vanishes
     // mid-edit. Null while nothing is filtered.
     const [hiddenIds, setHiddenIds] = useState<Set<string> | null>(null);
+    // Per invoice, the lines a product search found. Worked out with hiddenIds for the same
+    // reason, and each set keeps its identity until the search changes, so the group memo holds.
+    const [searchHits, setSearchHits] = useState<Map<string, Set<string>>>(new Map());
+    // The yellow lines waiting for "Numbers are correct", or null while nothing is asked.
+    const [linesToConfirm, setLinesToConfirm] = useState<LineToConfirm[] | null>(null);
+    // What each stored line looked like when the report opened. A yellow line somebody already
+    // confirmed and saved is not asked about again on every later save of the month's report.
+    const savedSignaturesRef = useRef<Map<string, string>>(new Map());
     const invoicesRef = useRef<PurchaseInvoiceRow[]>([]);
     invoicesRef.current = invoices;
 
@@ -257,6 +273,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                     // The server names the report on create ({mmm}-{yy}-{LOCALE}-{BRANCH}-{firstname}); nothing to compose here.
                     setTitle("");
                     setReportDate(dayjs().format("YYYY-MM-DD"));
+                    savedSignaturesRef.current = new Map();
                     if (prefill && prefill.invoices.length > 0) {
                         setInvoices(buildPrefilledInvoices(prefill.invoices, prefill.photo, ps.filter(p => p.isPurchasable === true), vs));
                         setDirty(true);
@@ -290,8 +307,11 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                             price: Number(x.price),
                             quantity: Number(x.quantity),
                             finalPrice: Number(x.finalPrice),
+                            finalPriceBeforeVat: x.finalPriceBeforeVat ?? null,
                         })),
                     }));
+                    savedSignaturesRef.current = new Map(
+                        loaded.flatMap(inv => inv.lines).map(l => [l.id, lineSignature(l)] as const));
                     // Newest invoice first. The backend returns them in insertion order, which for a
                     // month of entry is roughly "whatever order they were typed in" — the most
                     // recent one is what anyone opening the report is looking for.
@@ -374,11 +394,26 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
     useEffect(() => {
         if (search.trim() === "" && vendorFilter.length === 0) {
             setHiddenIds(null);
+            setSearchHits(new Map());
             return;
         }
-        setHiddenIds(new Set(invoicesRef.current
-            .filter(inv => !invoiceMatches(inv, search, vendorFilter, productById))
-            .map(inv => inv.id)));
+        const hidden = new Set<string>();
+        const hits = new Map<string, Set<string>>();
+        for (const inv of invoicesRef.current) {
+            const match = matchInvoice(inv, search, vendorFilter, productById);
+            if (match === null) hidden.add(inv.id);
+            else if (match !== "whole") hits.set(inv.id, match);
+        }
+        setHiddenIds(hidden);
+        setSearchHits(hits);
+        // A found line inside a collapsed invoice would stay out of sight, so those open.
+        if (hits.size > 0) {
+            setCollapsed(prev => {
+                const next = new Set(prev);
+                hits.forEach((_, invoiceId) => next.delete(invoiceId));
+                return next.size === prev.size ? prev : next;
+            });
+        }
     }, [search, vendorFilter, productById]);
 
     const shownInvoices = useMemo(
@@ -419,6 +454,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 lines: inv.lines.map(l => {
                     if (l.id !== lineId) return l;
                     const next = { ...l, ...patch };
+                    // The stored amount before VAT belongs to the total the invoice printed.
+                    if ("finalPrice" in patch && patch.finalPrice !== l.finalPrice) next.finalPriceBeforeVat = null;
                     if (next.quantity != null && next.finalPrice != null) {
                         const q = toDecimal(next.quantity);
                         const tot = toDecimal(next.finalPrice);
@@ -598,8 +635,14 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 if (vendorName === "") return [];
                 return inv.lines
                     .filter(l => l.productId != null && !!l.printedName
-                        && !(l.matchSource === "alias" && l.productId === l.proposedProductId))
-                    .map(l => ({ vendorName, printedName: l.printedName as string, productId: l.productId as number }));
+                        && (packToRemember(l) !== null
+                            || !(l.matchSource === "alias" && l.productId === l.proposedProductId)))
+                    .map(l => ({
+                        vendorName,
+                        printedName: l.printedName as string,
+                        productId: l.productId as number,
+                        ...packToRemember(l),
+                    }));
             });
             if (aliases.length > 0) await saveLineAliases(aliases);
         } catch (e) {
@@ -607,7 +650,17 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
         }
     };
 
-    const handleSave = async (opts?: { skipDuplicateCheck?: boolean }) => {
+    /** Yellow lines that are new or were edited since the report opened. */
+    const findLinesToConfirm = (): LineToConfirm[] =>
+        invoices.flatMap(inv => inv.lines).flatMap(l => {
+            const product = productById.get(l.productId ?? -1) ?? null;
+            const warning = lineWarning(l, product);
+            if (product === null || warning === null) return [];
+            if (savedSignaturesRef.current.get(l.id) === lineSignature(l)) return [];
+            return [describeLineToConfirm(l, product, warning)];
+        });
+
+    const handleSave = async (opts?: { skipDuplicateCheck?: boolean; numbersConfirmed?: boolean }) => {
         try {
             setSaving(true);
             setError(null);
@@ -629,6 +682,14 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
 
             if (invoices.length === 0 || invoices.every(inv => inv.lines.length === 0)) {
                 throw new Error("Nothing to save: add at least one invoice with one product.");
+            }
+
+            if (!opts?.numbersConfirmed) {
+                const toConfirm = findLinesToConfirm();
+                if (toConfirm.length > 0) {
+                    setLinesToConfirm(toConfirm);
+                    return;
+                }
             }
 
             if (aiFilled && !opts?.skipDuplicateCheck) {
@@ -665,6 +726,8 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                 onSaved?.(saved.report);
                 setTitle(saved.report.title);
                 setDirty(false);
+                savedSignaturesRef.current = new Map(
+                    invoices.flatMap(inv => inv.lines).map(l => [l.id, lineSignature(l)] as const));
 
                 if (failedPhotos > 0) {
                     setError(
@@ -829,6 +892,7 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
                                             productById={productById}
                                             invalid={invalid}
                                             collapsed={collapsed.has(invoice.id)}
+                                            searchHits={searchHits.get(invoice.id)}
                                             onToggleCollapse={toggleCollapse}
                                             onUpdateInvoice={updateInvoice}
                                             onDeleteInvoice={deleteInvoice}
@@ -886,11 +950,17 @@ export function PurchaseTablePopup({open, mode, purchaseId, branch, onClose, onS
 
             <ReceiptCaptureFlow capture={capture} onManualEntry={addInvoice} />
 
+            <ConfirmLinesSheet
+                lines={linesToConfirm}
+                onBack={() => setLinesToConfirm(null)}
+                onConfirm={() => { setLinesToConfirm(null); void handleSave({ numbersConfirmed: true }); }}
+            />
+
             <DuplicateInvoiceDialog
                 open={duplicates !== null}
                 duplicates={duplicates ?? []}
                 onCancel={() => setDuplicates(null)}
-                onSaveAnyway={() => { setDuplicates(null); void handleSave({ skipDuplicateCheck: true }); }}
+                onSaveAnyway={() => { setDuplicates(null); void handleSave({ skipDuplicateCheck: true, numbersConfirmed: true }); }}
                 onOpenExisting={(reportId) => {
                     setDuplicates(null);
                     if (onOpenExisting) onOpenExisting(reportId);

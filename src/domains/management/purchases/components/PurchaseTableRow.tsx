@@ -14,7 +14,7 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import Decimal from "decimal.js-light";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { PurchaseLineRow } from "../types";
 import { ProductTO } from "../../inventory/types";
 import { toDecimal } from "../mappers/purchaseMapper";
@@ -28,7 +28,13 @@ import {
     editableFieldSx,
     fieldInputSx,
     numericInputSx,
+    pillSx,
+    SEARCH_HIT_BG,
+    SEARCH_HIT_INK,
+    WARN_ROW_BG,
+    warnPillSx,
 } from "./cellChrome";
+import { lineWarning, packNote, unitPriceOf } from "../lineChecks";
 
 export type NumericField = "quantity" | "finalPrice";
 
@@ -58,6 +64,8 @@ type PurchaseTableRowProps = {
     invalidFields?: Set<string>;
     /** "Add product" sits beside the bin on the last line of each invoice. */
     showAddLine?: boolean;
+    /** The line matches the product search: shown blue, with a bar on its left edge. */
+    searchHit?: boolean;
     onAddLine?: () => void;
     onUpdateRow: (id: string, patch: Partial<PurchaseLineRow>) => void;
     onCommitNumeric: (id: string, field: NumericField, raw: string) => void;
@@ -72,24 +80,11 @@ type PurchaseTableRowProps = {
 
 const BRAND = "#E44B4C";
 
-const isDecFinite = (d: Decimal): boolean => Number.isFinite(d.toNumber());
-
-// Unit price: the explicit one when set, otherwise derived from total / quantity.
-function unitFromRow(row: PurchaseLineRow): Decimal {
-    const price = toDecimal(row.price);
-    if (row.price != null && isDecFinite(price)) return price;
-
-    const tot = toDecimal(row.finalPrice);
-    const qty = toDecimal(row.quantity);
-    return (isDecFinite(tot) && isDecFinite(qty) && !qty.isZero())
-        ? tot.div(qty)
-        : toDecimal(NaN);
-}
-
 function isOverTarget(row: PurchaseLineRow, product: ProductTO | null): boolean {
-    const unit = unitFromRow(row);
+    const unit = unitPriceOf(row);
     const target = toDecimal(product?.targetPrice ?? NaN);
-    return isDecFinite(unit) && isDecFinite(target) && unit.greaterThan(target);
+    // A product with no target has nothing to be over; its price is checked against the last one paid.
+    return target.greaterThan(0) && unit.greaterThan(target);
 }
 
 /**
@@ -103,6 +98,7 @@ function PurchaseTableRowInner({
                                    product,
                                    invalidFields,
                                    showAddLine,
+                                   searchHit,
                                    onAddLine,
                                    onUpdateRow,
                                    onCommitNumeric,
@@ -115,6 +111,11 @@ function PurchaseTableRowInner({
     const selectedProduct = product;
     // A line the AI read but could not match to a product: it stays amber until the user resolves it.
     const unresolvedAi = row.productId == null && !!row.extractedName;
+    const warning = lineWarning(row, product);
+    const pack = packNote(row);
+    // Blue wins over yellow: the search is what the user is looking at right now, and the pills
+    // still say why the line needs checking.
+    const tint = searchHit ? SEARCH_HIT_BG : warning ? WARN_ROW_BG : null;
 
     // Invalid-cell highlight (validateInvoices result) as plain sx, merged onto the TableCell.
     const cellErrSx = (field: string) =>
@@ -129,8 +130,12 @@ function PurchaseTableRowInner({
     return (
         <TableRow
             data-invoice={invoiceId}
+            data-warning={warning ? "true" : undefined}
+            data-search-hit={searchHit ? "true" : undefined}
             sx={{
-                "&:hover > td": { backgroundColor: "rgba(0,0,0,0.02)" },
+                "&:hover > td": { backgroundColor: tint ?? "rgba(0,0,0,0.02)" },
+                ...(tint ? { "& > td": { backgroundColor: tint } } : {}),
+                ...(searchHit ? { "& > td:first-of-type": { boxShadow: `inset 4px 0 0 ${SEARCH_HIT_INK}` } } : {}),
                 ...(rowInvalid
                     ? { "& td": (t: any) => ({ backgroundColor: `${t.palette.error.light}1a` }) }
                     : {}),
@@ -144,7 +149,7 @@ function PurchaseTableRowInner({
                     </Box>
                 )}
                 {row.printedName && row.productId != null && (
-                    <Stack direction="row" alignItems="center" gap={0.5} sx={{ mb: 0.25 }} data-testid="receipt-caption">
+                    <Stack direction="row" alignItems="center" flexWrap="wrap" gap={0.5} sx={{ mb: 0.25 }} data-testid="receipt-caption">
                         <Box component="span" sx={{ fontSize: 12, color: "text.secondary" }}>Receipt: {row.printedName}</Box>
                         {row.matchSource && row.productId === row.proposedProductId && (
                             <Chip
@@ -156,9 +161,19 @@ function PurchaseTableRowInner({
                                 sx={{ height: 20, fontSize: 11 }}
                             />
                         )}
+                        {pack && (
+                            <Chip
+                                size="small"
+                                variant="outlined"
+                                data-testid="pack-pill"
+                                label={pack.label}
+                                sx={pack.missing ? warnPillSx : pillSx}
+                            />
+                        )}
                     </Stack>
                 )}
-                <Box sx={editableFieldSx}>
+                <Stack direction="row" alignItems="center" flexWrap="wrap" gap={0.75}>
+                <Box sx={{ ...editableFieldSx, flex: "1 1 150px", minWidth: 0 }}>
                     <Autocomplete<ProductOption, false, false, false>
                         openOnFocus
                         options={products}
@@ -224,6 +239,28 @@ function PurchaseTableRowInner({
                         fullWidth
                     />
                 </Box>
+                {warning?.deviation && (
+                    <Tooltip
+                        arrow
+                        enterTouchDelay={0}
+                        leaveTouchDelay={6000}
+                        title={`Unit price ${fmt3(unitPriceOf(row))}, ${warning.deviation.basis === "target" ? "target" : "last price"} ${fmt3(warning.deviation.reference)}`}
+                    >
+                        <Chip
+                            size="small"
+                            variant="outlined"
+                            data-testid="price-pill"
+                            label={
+                                <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+                                    {warning.deviation.label}
+                                    <InfoOutlinedIcon sx={{ fontSize: 14 }} />
+                                </Box>
+                            }
+                            sx={{ ...warnPillSx, flex: "none" }}
+                        />
+                    </Tooltip>
+                )}
+                </Stack>
             </TableCell>
 
             {/* Amount (quantity) */}

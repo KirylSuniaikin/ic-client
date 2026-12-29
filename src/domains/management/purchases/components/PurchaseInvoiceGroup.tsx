@@ -1,7 +1,8 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
     Autocomplete,
     Box,
+    Button,
     Checkbox,
     createFilterOptions,
     IconButton,
@@ -38,6 +39,7 @@ import {
     HeaderWithInfo,
     inlineHeaderCellSx,
     PRODUCT_COLUMN_COUNT,
+    SEARCH_HIT_INK,
 } from "./cellChrome";
 
 const BRAND = "#E44B4C";
@@ -90,6 +92,12 @@ type PurchaseInvoiceGroupProps = {
     productById: Map<number, ProductTO>;
     invalid: Map<string, Set<string>>;
     collapsed: boolean;
+    /**
+     * Ids of this invoice's lines that match the product search. While set, only those lines are
+     * shown, with one row to bring back the rest. Absent when nothing is searched, or when the
+     * invoice matched by its vendor and is shown whole.
+     */
+    searchHits?: ReadonlySet<string>;
     onToggleCollapse: (invoiceId: string) => void;
     onUpdateInvoice: (invoiceId: string, patch: Partial<PurchaseInvoiceRow>) => void;
     onDeleteInvoice: (invoiceId: string) => void;
@@ -125,6 +133,7 @@ function PurchaseInvoiceGroupInner({
                                        productById,
                                        invalid,
                                        collapsed,
+                                       searchHits,
                                        onToggleCollapse,
                                        onUpdateInvoice,
                                        onDeleteInvoice,
@@ -160,7 +169,23 @@ function PurchaseInvoiceGroupInner({
             : undefined,
         [onRequestCreateProduct, invoiceId],
     );
-    const boundAddLine = useCallback(() => onAddLine(invoiceId), [onAddLine, invoiceId]);
+    // The search whose other lines were asked for. Held as the set itself, so a new search (a new
+    // set) folds them away again with no effect to reset it.
+    const [othersShownFor, setOthersShownFor] = useState<ReadonlySet<string> | null>(null);
+    const showOthers = searchHits === undefined || othersShownFor === searchHits;
+    const visibleLines = useMemo(
+        () => searchHits === undefined || showOthers
+            ? invoice.lines
+            : invoice.lines.filter(l => searchHits.has(l.id)),
+        [invoice.lines, searchHits, showOthers],
+    );
+    const otherCount = invoice.lines.length - visibleLines.length;
+
+    // A line added while the others are folded away would be born hidden, so adding opens them.
+    const boundAddLine = useCallback(() => {
+        if (searchHits !== undefined) setOthersShownFor(searchHits);
+        onAddLine(invoiceId);
+    }, [onAddLine, invoiceId, searchHits]);
 
     const subtotal = useMemo(
         () => invoice.lines
@@ -371,7 +396,7 @@ function PurchaseInvoiceGroupInner({
                 </TableCell>
                 <TableCell component="th" scope="col" sx={inlineHeaderCellSx} />
             </TableRow>
-            {invoice.lines.map((line, index) => (
+            {visibleLines.map((line, index) => (
                 <PurchaseTableRow
                     key={line.id}
                     row={line}
@@ -379,7 +404,8 @@ function PurchaseInvoiceGroupInner({
                     products={products}
                     product={productById.get(line.productId ?? -1) ?? null}
                     invalidFields={invalid.get(line.id)}
-                    showAddLine={index === invoice.lines.length - 1}
+                    showAddLine={index === visibleLines.length - 1}
+                    searchHit={searchHits?.has(line.id) === true}
                     onAddLine={boundAddLine}
                     onUpdateRow={boundUpdateLine}
                     onCommitNumeric={boundCommitNumeric}
@@ -388,6 +414,20 @@ function PurchaseInvoiceGroupInner({
                     onDelete={boundDeleteLine}
                 />
             ))}
+            {otherCount > 0 && searchHits !== undefined && (
+                <TableRow data-invoice={invoiceId}>
+                    <TableCell colSpan={PRODUCT_COLUMN_COUNT} sx={{ py: 0.25, bgcolor: "#fafafa" }}>
+                        <Button
+                            size="small"
+                            data-testid={`show-other-lines-${invoiceId}`}
+                            onClick={() => setOthersShownFor(searchHits)}
+                            sx={{ textTransform: "none", fontWeight: 500, color: SEARCH_HIT_INK }}
+                        >
+                            Show {otherCount} other line{otherCount === 1 ? "" : "s"}
+                        </Button>
+                    </TableCell>
+                </TableRow>
+            )}
         </React.Fragment>
     );
 }

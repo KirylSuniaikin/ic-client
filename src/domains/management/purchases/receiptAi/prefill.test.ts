@@ -36,6 +36,49 @@ describe("resolveLineNumbers", () => {
     });
 });
 
+describe("buildPrefilledInvoices with the Hotpack invoice", () => {
+    const piece = (id: number, name: string, targetPrice: number): ProductTO => ({ ...product(id, name), targetPrice, unit: "PIECES" });
+    const catalog = [piece(20, "Hotdog box", 0.1), piece(21, "Wet tissue", 0.012), piece(22, "Maxi roll", 0.9),
+        piece(23, "Glass cleaner", 0.75), piece(24, "Vinyl gloves", 0.02)];
+    // What the server returns: amounts with VAT, quantities already multiplied by the pack size.
+    const hotpack = invoice({
+        vendorName: "Hotpack Trading", subtotal: 44.699, vatAmount: 4.455, total: 49,
+        lines: [
+            { name: "BLACK POWDER FREE VINYL GLOVES-S/M/L", quantity: 3, unit: "PKT", unitPrice: 1.699, lineTotal: 5.098,
+                lineTotalBeforeVat: 4.635, printedQuantity: 3, packSize: null, packSizeMissing: true, matchedProductId: 24 },
+            { name: "GLASS CLEANER 750ML 1X12PCS", quantity: 2, unit: "PCS", unitPrice: 0.75, lineTotal: 1.5,
+                lineTotalBeforeVat: 1.364, printedQuantity: 2, packSize: null, packSizeMissing: false, matchedProductId: 23 },
+            { name: "PLAIN POLY MAXI ROLL 2PLY D8 1X6ROLL", quantity: 12, unit: "BDL", unitPrice: 0.88, lineTotal: 10.56,
+                lineTotalBeforeVat: 9.6, printedQuantity: 2, packSize: 6, packSizeMissing: false, matchedProductId: 22 },
+            { name: "KRAFT FLUTE HOTDOG BOX 208X75X70MM 200P", quantity: 200, unit: "CTN", unitPrice: 0.1, lineTotal: 19.91,
+                lineTotalBeforeVat: 18.1, printedQuantity: 1, packSize: 200, packSizeMissing: false, matchedProductId: 20 },
+            { name: "WET TISSUE SMALL SOFT N COOL 6*8CM-1000P", quantity: 1000, unit: "CTN", unitPrice: 0.012, lineTotal: 12.1,
+                lineTotalBeforeVat: 11, printedQuantity: 1, packSize: 1000, packSizeMissing: false, matchedProductId: 21 },
+        ],
+    });
+
+    it("takes the amount, the VAT-inclusive total and the amount before VAT of a carton line", () => {
+        const [row] = buildPrefilledInvoices([hotpack], photo, catalog, vendors, newId);
+        expect(row.lines[3]).toMatchObject({
+            productId: 20, quantity: 200, finalPrice: 19.91, price: 0.1, finalPriceBeforeVat: 18.1,
+            pack: { unit: "CTN", printedQuantity: 1, size: 200, remembered: false },
+        });
+    });
+    it("keeps a line sold by the piece as printed, with no pack", () => {
+        const [row] = buildPrefilledInvoices([hotpack], photo, catalog, vendors, newId);
+        expect(row.lines[1]).toMatchObject({ quantity: 2, finalPrice: 1.5, finalPriceBeforeVat: 1.364 });
+        expect(row.lines[1].pack).toBeUndefined();
+    });
+    it("marks packets whose size the invoice does not give", () => {
+        const [row] = buildPrefilledInvoices([hotpack], photo, catalog, vendors, newId);
+        expect(row.lines[0]).toMatchObject({ quantity: 3, finalPrice: 5.098, pack: { unit: "PKT", printedQuantity: 3, size: null } });
+    });
+    it("differs from the printed total by the invoice-level discount, VAT included", () => {
+        const [row] = buildPrefilledInvoices([hotpack], photo, catalog, vendors, newId);
+        expect(checkTotal(row.lines, row.ai?.total ?? null)).toEqual({ matches: false, difference: 0.168 });
+    });
+});
+
 describe("buildPrefilledInvoices", () => {
     it("matches the vendor case/space-insensitively and uses the canonical name", () => {
         const [row] = buildPrefilledInvoices([invoice()], photo, products, vendors, newId);

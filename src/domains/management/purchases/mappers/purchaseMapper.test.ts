@@ -45,6 +45,20 @@ describe("toPayloadLine", () => {
         expect(result.price).toBe(5.1235);
     });
 
+    it("sends the amount before VAT of a scanned line", () => {
+        const row: PurchaseLineRow = { ...baseLine, finalPriceBeforeVat: 18.1 };
+
+        const result = toPayloadLine(row);
+
+        expect(result.finalPriceBeforeVat).toBe(18.1);
+    });
+
+    it("leaves the amount before VAT out for a line typed by hand", () => {
+        const result = toPayloadLine(baseLine);
+
+        expect("finalPriceBeforeVat" in result).toBe(false);
+    });
+
     it("serialises finalPrice as number with 3 decimal places", () => {
         const row: PurchaseLineRow = { ...baseLine, finalPrice: 20.1234 };
 

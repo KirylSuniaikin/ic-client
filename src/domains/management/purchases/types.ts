@@ -38,6 +38,8 @@ export type PurchaseLineTO = {
     quantity: number;
     finalPrice: number;
     price: number;
+    /** The line before VAT, stored for accounting; null unless a scanned invoice showed it. */
+    finalPriceBeforeVat?: number | null;
 }
 
 export type PurchaseInvoiceTO = {
@@ -69,6 +71,7 @@ export type PurchaseLineRequest = {
     quantity: number;
     price: number;
     finalPrice: number;
+    finalPriceBeforeVat?: number;
 }
 
 export type PurchaseInvoiceRequest = {
@@ -156,6 +159,18 @@ export type PurchaseSort = {
 
 export type MatchSource = "alias" | "ai" | null;
 
+/** How a scanned line was counted on the invoice: in packs (cartons, bundles, packets). */
+export type PackInfo = {
+    /** The invoice's unit column as printed, e.g. "CTN". */
+    unit: string;
+    /** The invoice's quantity column: how many packs. */
+    printedQuantity: number;
+    /** How much one pack holds, in the product's own unit; null when the invoice did not say. */
+    size: number | null;
+    /** The size came from an earlier correction, so a new correction replaces it. */
+    remembered: boolean;
+};
+
 export type PurchaseLineRow = {
     id: string;
     productId: number | null;
@@ -170,6 +185,10 @@ export type PurchaseLineRow = {
     matchSource?: MatchSource;
     /** The product the server proposed, so the chip hides once the user picks a different one. */
     proposedProductId?: number | null;
+    /** The line before VAT as the invoice showed it. Never displayed; cleared when the total is retyped. */
+    finalPriceBeforeVat?: number | null;
+    /** Present only on scanned lines the invoice counts in packs. */
+    pack?: PackInfo;
 };
 
 export type PurchaseInvoiceRow = {
@@ -205,6 +224,14 @@ export type ExtractedLineTO = {
     /** Catalog product id chosen server-side (already validated there), or null. */
     matchedProductId?: number | null;
     matchSource?: MatchSource;
+    /** lineTotal is the amount paid (VAT included when the invoice shows it); this is the same line before VAT. */
+    lineTotalBeforeVat?: number | null;
+    /** The quantity column as printed; `quantity` is already multiplied by packSize. */
+    printedQuantity?: number | null;
+    packSize?: number | null;
+    /** The invoice counts packs of a product bought by the piece and gives no count per pack. */
+    packSizeMissing?: boolean;
+    packSizeRemembered?: boolean;
 };
 
 export type ExtractedInvoiceTO = {
@@ -243,6 +270,9 @@ export type LineAliasRequest = {
     vendorName: string;
     printedName: string;
     productId: number;
+    /** "One packUnit of this line holds packSize", sent when the user corrected the amount. */
+    packUnit?: string;
+    packSize?: number;
 };
 
 // GET /api/purchase_invoice_duplicates

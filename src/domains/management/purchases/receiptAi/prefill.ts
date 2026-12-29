@@ -46,6 +46,20 @@ export function resolveLineNumbers(l: ExtractedLineTO): Pick<PurchaseLineRow, "q
     return { quantity, price, finalPrice };
 }
 
+/** Kept only for lines the server converted from packs, or flagged because it could not. */
+function packOf(l: ExtractedLineTO): Pick<PurchaseLineRow, "pack"> {
+    const counted = l.packSize != null || l.packSizeMissing === true;
+    if (!counted || !l.unit || l.printedQuantity == null || l.printedQuantity <= 0) return {};
+    return {
+        pack: {
+            unit: l.unit,
+            printedQuantity: l.printedQuantity,
+            size: l.packSize ?? null,
+            remembered: l.packSizeRemembered === true,
+        },
+    };
+}
+
 function matchVendor(name: string | null, vendors: VendorTO[]): VendorTO | null {
     if (!name || name.trim() === "") return null;
     const key = normalizeVendorName(name);
@@ -89,6 +103,8 @@ export function buildPrefilledInvoices(
                     printedName: l.name,
                     matchSource: serverProduct ? (l.matchSource ?? "ai") : null,
                     proposedProductId: product?.id ?? null,
+                    finalPriceBeforeVat: l.lineTotalBeforeVat ?? null,
+                    ...packOf(l),
                     ...resolveLineNumbers(l),
                 };
             }),
