@@ -28,6 +28,7 @@ import BranchMonthsOverview from "./business/BranchMonthsOverview";
 import {metricDef} from "../utils/branchMonthsMath";
 import {format} from "date-fns";
 import type {ProductSettingsPatch} from "../hooks/useProductCatalog";
+import type {ProductTO} from "../../inventory/types";
 import {PerformanceTab} from "./tabs/PerformanceTab";
 import {DeliveryTab} from "./tabs/DeliveryTab";
 import {useStatistics} from "../hooks/useStatistics";
@@ -177,6 +178,10 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
         // OWNER only, as with onCostSaved: the Business Stats endpoint 403s everyone else.
         if (loadsReport) void refreshBusinessStats();
     }, [loadsReport, refreshBusinessStats]);
+
+    // The reverse of the above: a target price changed on a cost card belongs to a product, whose row
+    // sits in the products table right above the cards.
+    const [productSavedFromCards, setProductSavedFromCards] = useState<ProductTO | null>(null);
 
     const joinedConsumptionBranchIds = multiScope.selected.map(b => b.id).join(",");
     // Vendor spend is business-wide by request: every branch, whatever the branch selector says.
@@ -450,12 +455,14 @@ export default function StatisticsComponent({onClose, branchId, role}: Statistic
                     )}
                     {mode === "Pricing" && (
                         <>
-                            <ProductsTable role={role} onSettingsSaved={handleProductSettingsSaved}/>
+                            <ProductsTable role={role} onSettingsSaved={handleProductSettingsSaved}
+                                           savedProduct={productSavedFromCards}/>
                             {canSeeCostCards && (
                                 <Box sx={{mt: 1}}>
                                     <PricingCostCardsSection
                                         onCostSaved={loadsReport ? businessStats.refresh : undefined}
                                         refreshKey={costCardsRefreshKey}
+                                        onTargetPriceSaved={setProductSavedFromCards}
                                     />
                                 </Box>
                             )}
