@@ -904,3 +904,53 @@ describe("OrderCard — the note of a Keeta combo line", () => {
         expect(markupOf(renderItemDetails(withNote, "Pick Up"))).toBe(markupOf(renderItemDetails(comboLine())));
     });
 });
+
+/**
+ * The Order History list turns `historyInfo` on. Nothing else does, so the board card and the board's
+ * Keeta "Out for delivery" row (which is drawn with `isHistory` alone) must read exactly as before.
+ */
+describe("OrderCard — the history info button", () => {
+    const created = { order_created: "2026-12-29T19:42:36", order_created_at: "2026-12-29T19:42:36" };
+
+    it("is not on a live board card, which keeps its countdown and shows no date line", () => {
+        renderCard(makeOrder({ ...created, status: "Kitchen Phase" }));
+
+        expect(screen.queryByLabelText("Order info")).toBeNull();
+        expect(screen.queryByTestId("order-history-created")).toBeNull();
+        expect(screen.getByText("OVEN")).toBeTruthy();
+    });
+
+    it("is not on an isHistory card outside the history list, which keeps its old lines", () => {
+        render(
+            <MemoryRouter>
+                <OrderCard order={makeOrder({ ...created, status: "Picked Up" })} onDeleteClick={jest.fn()} isHistory />
+            </MemoryRouter>
+        );
+
+        expect(screen.queryByLabelText("Order info")).toBeNull();
+        expect(screen.queryByTestId("order-history-created")).toBeNull();
+        expect(screen.getByText("Time:")).toBeTruthy();
+        expect(screen.getByText("Payment type:")).toBeTruthy();
+    });
+
+    it("replaces the Time, Date and Payment type lines with one date-time line in the history list", () => {
+        render(
+            <MemoryRouter>
+                <OrderCard
+                    order={makeOrder({ ...created, status: "Picked Up", order_created_formatted: "2026-12-29 19:42" })}
+                    onDeleteClick={jest.fn()}
+                    isHistory
+                    historyInfo
+                />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByTestId("order-history-created").textContent).toBe("29 Dec 2026, 19:42:36");
+        expect(screen.getByLabelText("Order info")).toBeTruthy();
+        expect(screen.queryByText("Time:")).toBeNull();
+        expect(screen.queryByText("Date:")).toBeNull();
+        expect(screen.queryByText("Payment type:")).toBeNull();
+        expect(screen.getByText("#4821")).toBeTruthy();
+        expect(screen.getByText("Customer Info:").closest("p")?.textContent).toBe("Customer Info: Test Customer (12345678)");
+    });
+});

@@ -52,3 +52,10 @@ export function formatBahrainDateTime(s: string | null | undefined): string | nu
     if (!s) return null;
     return dayjs(toEpochMsBahrain(s)).utcOffset(180).format('D MMM YYYY, HH:mm');
 }
+
+// The same, to the second: "29 Dec 2026, 19:42:36". Order history shows when things happened, not
+// roughly when.
+export function formatBahrainDateTimeSeconds(s: string | null | undefined): string | null {
+    if (!s) return null;
+    return dayjs(toEpochMsBahrain(s)).utcOffset(180).format('D MMM YYYY, HH:mm:ss');
+}

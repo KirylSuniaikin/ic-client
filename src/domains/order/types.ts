@@ -181,6 +181,14 @@ export type Order = {
     // reconnect resync.
     courier_assigned?: boolean;
     courier_at_kitchen?: boolean;
+    // History rows only (OrderHistoryTO): what the info window shows beside the card's own fields.
+    // Timestamps are Bahrain wall clock, yyyy-MM-ddTHH:mm:ss, absent when the order never got there.
+    source?: string | null;
+    order_created_at?: string | null;
+    ready_at?: string | null;
+    courier_at_kitchen_at?: string | null;
+    in_transit_at?: string | null;
+    delivered_at?: string | null;
     // Courier-capacity Phase 5: null/undefined for a non-delivery order, 1 for a normal delivery
     // order, N for a genuinely split one. `courier_assigned` above is REDEFINED once this is > 1:
     // it then means "every part has a courier", not just this order's single assignedCourier.
@@ -350,6 +358,26 @@ export type GetHistoryParams = {
     size?: number;
     filter?: OrderHistoryFilter;
     dateRange?: HistoryDateRange | null;
+};
+
+/** Mirrors backend OrderHistoryDetailsTO.OrderVersionTO: one stored state of an edited order. */
+export type OrderVersion = {
+    id: number;
+    version_no: number;
+    created_at: string;
+    // Absent on version 1 (the order before its first edit) and on an edit with no staff identity.
+    edited_by: string | null;
+    total: number | null;
+    payment_type: string | null;
+    items: OrderItem[];
+};
+
+/** Mirrors backend OrderHistoryDetailsTO: what the history info window loads when it opens. */
+export type OrderHistoryDetails = {
+    courier_name: string | null;
+    delivery_address: string | null;
+    // Newest first. Empty for an order that was never edited, or edited before versions were stored.
+    versions: OrderVersion[];
 };
 
 export type GetHistoryResponse = {

@@ -6,6 +6,7 @@ import { fetchKeetaOrder } from "../../../../../shared/api/keetaOrders";
 import { logger } from "../../../../../shared/utils/logger";
 import { KeetaApiError } from "../../types";
 import type { KeetaOrderFeesTO } from "../types";
+import { InfoRow, InfoRows, InfoSectionTitle } from "../../../_shared/components/InfoRows";
 
 /** The rows in the order staff read them: what the customer paid, then what Keeta keeps and pays us. */
 const FEE_ROWS: ReadonlyArray<keyof KeetaOrderFeesTO> = [
@@ -26,13 +27,15 @@ type FeesLoad =
 interface KeetaOrderFeesProps {
     /** Our `orders.id`. */
     orderId: number;
+    /** "rows" draws the breakdown as a section of the history info window, label left and amount right. */
+    layout?: "card" | "rows";
 }
 
 /**
- * Keeta's fee breakdown of an order, for its history card. Only an Open-API Keeta order has one: a scraper Keeta
- * order has no Keeta row, the backend answers 404, and nothing is shown.
+ * Keeta's fee breakdown of an order. Only an Open-API Keeta order has one: a scraper Keeta order has no Keeta row,
+ * the backend answers 404, and nothing is shown. It loads when it mounts, so mount it only where it is looked at.
  */
-export function KeetaOrderFees({ orderId }: KeetaOrderFeesProps): React.JSX.Element | null {
+export function KeetaOrderFees({ orderId, layout = "card" }: KeetaOrderFeesProps): React.JSX.Element | null {
     const { t } = useTranslation("keetaAdmin");
     const [load, setLoad] = useState<FeesLoad>({ kind: "loading" });
 
@@ -70,6 +73,21 @@ export function KeetaOrderFees({ orderId }: KeetaOrderFeesProps): React.JSX.Elem
 
     const rows = FEE_ROWS.filter(key => load.fees[key] !== null);
     if (rows.length === 0) return null;
+
+    if (layout === "rows") {
+        return (
+            <Box data-testid="keeta-fees">
+                <InfoSectionTitle>{t("orderFees.title")}</InfoSectionTitle>
+                <InfoRows>
+                    {rows.map(key => (
+                        <InfoRow key={key} label={t(`orderFees.${key}`)} testId={`keeta-fee-${key}`}>
+                            BD {load.fees[key]}
+                        </InfoRow>
+                    ))}
+                </InfoRows>
+            </Box>
+        );
+    }
 
     return (
         <Box data-testid="keeta-fees" sx={{ mt: 1 }}>
