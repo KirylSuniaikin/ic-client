@@ -5,6 +5,25 @@ import { TABLE_BIN_SX, TABLE_HEADER_CELL_SX } from "../../_shared/components/tab
 
 const BRAND = "#E44B4C";
 
+/** A line to check before saving: its price is off the norm, or its pack size is unknown. */
+export const WARN_ROW_BG = "#FFF4C2";
+export const WARN_PILL_BORDER = "#e2c75a";
+export const WARN_INK = "#7a5a00";
+
+/** A line the search found. Blue, so it cannot be mistaken for the yellow price warning. */
+export const SEARCH_HIT_BG = "#E3F0FF";
+export const SEARCH_HIT_INK = "#1257a8";
+
+/** The small pills in a product cell, sized like the match chip beside them. */
+export const pillSx = { height: 20, fontSize: 11 } as const;
+export const warnPillSx = {
+    ...pillSx,
+    bgcolor: WARN_ROW_BG,
+    borderColor: WARN_PILL_BORDER,
+    color: WARN_INK,
+    fontWeight: 600,
+} as const;
+
 /** Number of real product columns (Product, Amount, Total Price, Unit Price, Target Price, blank). */
 export const PRODUCT_COLUMN_COUNT = 6;
 

@@ -16,6 +16,9 @@ export const toPayloadLine = (r: PurchaseLineRow): PurchaseLineRequest => {
         quantity: qty,
         price,
         finalPrice,
+        ...(r.finalPriceBeforeVat != null
+            ? { finalPriceBeforeVat: Number(toDecimal(r.finalPriceBeforeVat).toFixed(3)) }
+            : {}),
     };
 };
 

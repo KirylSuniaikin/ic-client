@@ -202,7 +202,7 @@ describe("PurchaseTablePopup — adding a vendor from the invoice's vendor dropd
             const [qty, total] = screen.getAllByPlaceholderText("0.000");
             fireEvent.change(qty, { target: { value: "1" } });
             fireEvent.blur(qty);
-            fireEvent.change(total, { target: { value: "5" } });
+            fireEvent.change(total, { target: { value: "7" } });
             fireEvent.blur(total);
             fireEvent.click(screen.getByText("Save"));
 

@@ -256,8 +256,9 @@ describe("server matches: captions, chips and alias learning", () => {
     const cheese: ProductTO = { ...mozzarella, id: 3, name: "Cheese" };
     const withLines = (...lines: Array<Record<string, unknown>>) => extracted({
         matchedVendorName: "Acme Foods",
-        total: lines.length,
-        lines: lines.map(l => ({ quantity: 1, unit: null, unitPrice: 1, lineTotal: 1, ...l })) as any,
+        // Priced at the products' target, so saving these lines needs no confirmation.
+        total: lines.length * 5,
+        lines: lines.map(l => ({ quantity: 1, unit: null, unitPrice: 5, lineTotal: 5, ...l })) as any,
     });
 
     beforeEach(() => {
