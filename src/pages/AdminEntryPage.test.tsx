@@ -18,6 +18,11 @@ jest.mock("./PersonalAccountPage", () => ({
     default: (): JSX.Element => <div data-testid="personal-account" />,
 }));
 
+// Learn's own gating is covered in LearnScreen.test.tsx; here only that the entry page mounts it.
+jest.mock("../domains/learning/components/LearnScreen", () => ({
+    LearnScreen: (): JSX.Element => <div data-testid="learn-screen-slot" />,
+}));
+
 import AdminEntryPage from "./AdminEntryPage";
 
 describe("AdminEntryPage", () => {
@@ -28,6 +33,7 @@ describe("AdminEntryPage", () => {
 
         expect(screen.getByTestId("personal-account")).toBeTruthy();
         expect(screen.queryByTestId("admin-home")).toBeNull();
+        expect(screen.getByTestId("learn-screen-slot")).toBeTruthy();
     });
 
     it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.REVIEWER, StaffRoles.WORKSTATION])(
@@ -39,6 +45,7 @@ describe("AdminEntryPage", () => {
 
             expect(screen.getByTestId("admin-home")).toBeTruthy();
             expect(screen.queryByTestId("personal-account")).toBeNull();
+            expect(screen.getByTestId("learn-screen-slot")).toBeTruthy();
         },
     );
 });

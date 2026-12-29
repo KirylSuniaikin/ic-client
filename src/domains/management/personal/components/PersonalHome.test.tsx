@@ -12,6 +12,10 @@ jest.mock("../../team/components/TeamCard", () => ({
     __esModule: true,
     default: (): JSX.Element => <div data-testid="team-card" />,
 }));
+jest.mock("./LearnCard", () => ({
+    __esModule: true,
+    default: (): JSX.Element => <div data-testid="learn-card" />,
+}));
 jest.mock("./SpoilageCard", () => ({
     __esModule: true,
     default: (): JSX.Element => <div data-testid="spoilage-card" />,
@@ -59,7 +63,7 @@ describe("PersonalHome", () => {
         await screen.findByTestId("violations-summary-card");
 
         expect(testIds()).toEqual([
-            "score-card", "violations-summary-card", "team-card", "spoilage-card", "shift-hours-card", "latest-salary-slip-card",
+            "score-card", "violations-summary-card", "learn-card", "team-card", "spoilage-card", "shift-hours-card", "latest-salary-slip-card",
         ]);
         expect(jest.mocked(fetchMyDiscipline)).toHaveBeenCalledTimes(1);
     });
@@ -84,7 +88,7 @@ describe("PersonalHome", () => {
         await screen.findByTestId("score-card");
 
         expect(screen.queryByTestId("team-card")).toBeNull();
-        expect(testIds()).toEqual(["score-card", "spoilage-card", "shift-hours-card", "latest-salary-slip-card"]);
+        expect(testIds()).toEqual(["score-card", "learn-card", "spoilage-card", "shift-hours-card", "latest-salary-slip-card"]);
     });
 
     it("hides the violations card with none and shows it with some", async () => {

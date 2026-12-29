@@ -16,9 +16,11 @@ import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
 import RestaurantMenuOutlinedIcon from "@mui/icons-material/RestaurantMenuOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
+import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import { StaffRoles, hasCityAccess, isManagerRole } from "../../../auth/types";
 import type { StaffRoles as StaffRolesType } from "../../../auth/types";
 import type { AdminTabKey } from "../hooks/useAdminUIState";
+import { canOpenLearn } from "../../../learning/learnAccess";
 
 export type AdminNavItem = {
     label: string;
@@ -52,6 +54,8 @@ export type AdminNavHandlers = {
     onMenuEditorOpen: () => void;
     /** The owner's Channels screen: Keeta's stores, hours, menu sync state, history and technical settings. */
     onAggregatorsOpen: () => void;
+    /** Learn: the person's own lessons, team progress and the lesson editor. */
+    onLearnOpen: () => void;
     /** Flips between the order desk and the task board. */
     onSwitchSurface: () => void;
     logout: () => void;
@@ -152,6 +156,13 @@ export function buildAdminNavSections(
     ];
     const menuRows: AdminNavItem[] = menuCandidates.flatMap(({onClick, ...item}) => onClick ? [{...item, onClick}] : []);
 
+    // Learn is for people with their own account (learnAccess.canOpenLearn). Of the roles this drawer serves those
+    // are the managers and up: the kitchen tablet and the reviewer have no lessons of their own.
+    const onLearnOpen = handlers.onLearnOpen;
+    const learnRows: AdminNavItem[] = onLearnOpen && canOpenLearn(role)
+        ? [{label: "Learn", icon: <SchoolOutlinedIcon fontSize="small"/>, onClick: onLearnOpen}]
+        : [];
+
     // A row is built only if its label is allowed for the role AND its handler was supplied.
     const filterByRole = (items: AdminNavCandidate[]): AdminNavItem[] =>
         items.flatMap(({onClick, ...item}) =>
@@ -163,6 +174,6 @@ export function buildAdminNavSections(
         // no fixed label to allowlist -- the label is what changes.
         {title: "Operations", items: [...surfaceToggle, ...filterByRole(operations)]},
         {title: "Money", items: filterByRole(money)},
-        {title: "Management", items: [...filterByRole(management), ...menuRows]},
+        {title: "Management", items: [...filterByRole(management), ...menuRows, ...learnRows]},
     ];
 }

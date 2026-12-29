@@ -20,6 +20,7 @@ function makeHandlers(): AdminNavHandlers {
         onWriteOffsOpen: jest.fn(),
         onMenuEditorOpen: jest.fn(),
         onAggregatorsOpen: jest.fn(),
+        onLearnOpen: jest.fn(),
         onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
@@ -46,10 +47,10 @@ describe("buildAdminNavSections", () => {
     // COOK and the manager-level set only.
     it.each([
         [StaffRoles.WORKSTATION, ["New Order", "Order History", "Config", "Inventory"]],
-        [StaffRoles.COOK, ["Shifts", "Spoilage"]],
-        [StaffRoles.MANAGER, [...MANAGER_ROWS, "Menu"]],
-        [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board", "Menu"]],
-        [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board", "Menu", "Channels"]],
+        [StaffRoles.COOK, ["Shifts", "Spoilage", "Learn"]],
+        [StaffRoles.MANAGER, [...MANAGER_ROWS, "Menu", "Learn"]],
+        [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board", "Menu", "Learn"]],
+        [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board", "Menu", "Channels", "Learn"]],
         [StaffRoles.REVIEWER, ["Order History"]],
     ])("shows role %s exactly its matrix row set", (role, expected) => {
         const labels = labelsOf(buildAdminNavSections(role, makeHandlers(), "orders"));
@@ -83,19 +84,19 @@ describe("buildAdminNavSections", () => {
 
     // The backend 403s a null role on /api/write-offs/**, so the row could only ever fail
     // (task-spec I2).
-    it("gives a null role the same set as MANAGER, minus Spoilage and Menu", () => {
+    it("gives a null role the same set as MANAGER, minus Spoilage, Menu and Learn", () => {
         const sections = buildAdminNavSections(null, makeHandlers());
         const managerLabels = labelsOf(buildAdminNavSections(StaffRoles.MANAGER, makeHandlers()));
 
         expect(labelsOf(sections).sort()).toEqual(
-            managerLabels.filter(l => l !== "Spoilage" && l !== "Menu").sort()
+            managerLabels.filter(l => l !== "Spoilage" && l !== "Menu" && l !== "Learn").sort()
         );
     });
 
-    it("gives a COOK only Shifts and Spoilage", () => {
+    it("gives a COOK only Shifts, Spoilage and Learn", () => {
         const sections = buildAdminNavSections(StaffRoles.COOK, makeHandlers());
 
-        expect(labelsOf(sections).sort()).toEqual(["Shifts", "Spoilage"]);
+        expect(labelsOf(sections).sort()).toEqual(["Learn", "Shifts", "Spoilage"]);
     });
 
     it("gives a WORKSTATION exactly New Order, Order History, Config and Inventory, and no Shifts", () => {
@@ -375,13 +376,39 @@ describe("buildAdminNavSections: the Menu row", () => {
         expect(labelsOf(build(role))).not.toContain("Menu");
     });
 
-    it("puts Menu before Channels, after the other Management rows", () => {
+    it("puts Menu before Channels, after the other Management rows, with Learn last", () => {
         const labels = build(StaffRoles.OWNER).find(s => s.title === "Management")?.items.map(item => item.label) ?? [];
 
-        expect(labels.slice(-2)).toEqual(["Menu", "Channels"]);
+        expect(labels.slice(-3)).toEqual(["Menu", "Channels", "Learn"]);
     });
 
     it.each([StaffRoles.SUPER_MANAGER, StaffRoles.MANAGER])("shows %s no Channels row", role => {
         expect(labelsOf(build(role))).not.toContain("Channels");
+    });
+});
+
+// Learn belongs to people with their own account; the shared kitchen tablet and the reviewer login have no lessons.
+describe("buildAdminNavSections: the Learn row", () => {
+    it.each([StaffRoles.COOK, StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER])(
+        "offers %s Learn in the Management section, wired to onLearnOpen",
+        role => {
+            const handlers = makeHandlers();
+            const management = buildAdminNavSections(role, handlers).find(s => s.title === "Management");
+            const learn = management?.items.find(item => item.label === "Learn");
+
+            learn?.onClick();
+
+            expect(handlers.onLearnOpen).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it.each([StaffRoles.WORKSTATION, StaffRoles.REVIEWER, null])("hides Learn from role %s", role => {
+        expect(labelsOf(buildAdminNavSections(role, makeHandlers()))).not.toContain("Learn");
+    });
+
+    it("leaves the row out when the shell supplies no handler", () => {
+        const { onLearnOpen: _unused, ...rest } = makeHandlers();
+
+        expect(labelsOf(buildAdminNavSections(StaffRoles.OWNER, rest))).not.toContain("Learn");
     });
 });

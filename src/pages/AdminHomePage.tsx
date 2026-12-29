@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Box } from "@mui/material";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { LoadingIndicator } from "../shared/components/LoadingIndicator";
 import { useAuth } from "../domains/auth/context/AuthProvider";
 import {StaffRoles, hasCityAccess, isManagerRole} from "../domains/auth/types";
@@ -53,6 +53,7 @@ import MySalarySlipsSheet from "../domains/management/personal/components/MySala
 import MyProfileDrawer from "../domains/management/discipline/components/MyProfileDrawer";
 import TaskCardLink from "../domains/management/tasks/components/TaskCardLink";
 import DisciplineReviewLink from "../domains/management/discipline/components/DisciplineReviewLink";
+import { LEARN_BASE } from "../domains/learning/learnRoute";
 
 // The personal sheets a push link opens over the home, with the item it names.
 type LinkedSheet = Extract<AdminDeepLink, { kind: 'salary-slips' | 'discipline' }>;
@@ -91,6 +92,7 @@ function AdminHomePage(): JSX.Element {
     // hood, so React guarantees this reference itself never changes across renders.
     const { setActiveAdminTab } = ui;
     const [searchParams, setSearchParams] = useSearchParams();
+    const navigate = useNavigate();
     const autoOpenCardId = parseOptionalId(searchParams.get("taskCardId"));
     const autoOpenAssigneeId = parseOptionalId(searchParams.get("assigneeId"));
     // One-shot: forces the board tab open for a deep link, without touching useAdminUIState's
@@ -267,6 +269,7 @@ function AdminHomePage(): JSX.Element {
                     onAccountingOpen={() => ui.setAccountingOpen(true)} onAccountManagerOpen={() => ui.setAccountManagerOpen(true)}
                     onMenuEditorOpen={() => ui.setMenuEditorOpen(true)}
                     onAggregatorsOpen={() => ui.setAggregatorsOpen(true)}
+                    onLearnOpen={() => navigate(LEARN_BASE)}
                     onCourierDispatcherOpen={() => ui.setCourierDispatcherOpen(true)}
                     onWriteOffsOpen={() => ui.setWriteOffsOpen(true)}
                     activeTab={ui.activeAdminTab}

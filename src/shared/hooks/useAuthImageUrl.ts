@@ -15,11 +15,11 @@ export type AuthImageUrlResult = {
  * credential and gets a 401. Extracted out of EntityPhotoViewer so the full-size viewer and a
  * card-face thumbnail (TaskCardImageThumb) share one fetch/objectURL/revoke effect instead of two.
  */
-export function useAuthImageUrl(
+export function useAuthImageUrl<K extends string | number>(
     active: boolean,
     blob: Blob | null,
-    serverId: number | null,
-    fetchImage: (serverId: number) => Promise<Blob | null>
+    serverId: K | null,
+    fetchImage: (serverId: K) => Promise<Blob | null>
 ): AuthImageUrlResult {
     const [url, setUrl] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);

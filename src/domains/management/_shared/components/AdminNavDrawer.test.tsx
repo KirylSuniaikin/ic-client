@@ -22,6 +22,7 @@ function makeHandlers(): AdminNavHandlers {
     onWriteOffsOpen: jest.fn(),
     onMenuEditorOpen: jest.fn(),
     onAggregatorsOpen: jest.fn(),
+    onLearnOpen: jest.fn(),
     onSwitchSurface: jest.fn(),
         logout: jest.fn(),
     };
