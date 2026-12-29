@@ -14,6 +14,7 @@ import {DeliveryApiError} from "../../../delivery/types";
 import ErrorSnackbar from "../../../../shared/components/ErrorSnackbar";
 import {HandedToCourierDialog} from "./HandedToCourierDialog";
 import PrintOrderSheet from "./PrintOrderSheet";
+import {PRINT_ORDER_SHEET_COPY} from "./printOrderSheetCopy";
 import {isKitchenShell} from "../../../../shared/platform/kitchenShell";
 import {OrderEditDialog} from "./orderEdit/OrderEditDialog";
 import {useEffect, useMemo, useState} from "react";
@@ -286,6 +287,7 @@ function OrderCard({
     const [receiptOpen, setReceiptOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
     const [printSheetOpen, setPrintSheetOpen] = useState(false);
+    const [printFailed, setPrintFailed] = useState(false);
     const [handingOver, setHandingOver] = useState(false);
     const [handOverError, setHandOverError] = useState<string | null>(null);
 
@@ -392,6 +394,17 @@ function OrderCard({
         };
     }, []);
 
+    // Outside the Workstation app: a browser, IC Crew or the old tablet app.
+    const printDirectly = async (): Promise<void> => {
+        setPrintFailed(false);
+        try {
+            setPrintFailed(!(await BluetoothPrinterService.printOrder(order)));
+        } catch (err) {
+            logger.error("Print failed:", err);
+            setPrintFailed(true);
+        }
+    };
+
     const isCritical = timeLeft < 60;
     const isDelivery = order.order_type === "Delivery";
     const showKeetaExtras = order.order_type === "Keeta" && (isHistory || isKeetaReviewOn());
@@ -440,7 +453,7 @@ function OrderCard({
                                 if (isKitchenShell()) {
                                     setPrintSheetOpen(true);
                                 } else {
-                                    BluetoothPrinterService.printOrder(order);
+                                    void printDirectly();
                                 }
                             }}
                         >
@@ -843,6 +856,12 @@ function OrderCard({
             )}
             {/* Same failure surface the rest of the admin board uses (AdminHomePage's dough
                 alert, TaskBoardPanel's failed mutations) — never a silent no-op. */}
+            <ErrorSnackbar
+                open={printFailed}
+                message={PRINT_ORDER_SHEET_COPY.failedOutsideWorkstation}
+                severity="error"
+                handleClose={() => setPrintFailed(false)}
+            />
             <ErrorSnackbar
                 open={handOverError !== null}
                 message={handOverError ?? ""}

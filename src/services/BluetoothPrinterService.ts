@@ -226,7 +226,11 @@ class BluetoothPrinterService {
                 if (!settled) settle(true);
             };
             const onFailure = (err: unknown): void => {
-                if (settled) return;
+                if (settled) {
+                    // The plugin reports a link that drops later through this same callback.
+                    if (this.isConnected) this.recordFailure(err);
+                    return;
+                }
                 this.recordFailure(err);
                 settle(false);
             };
@@ -342,6 +346,15 @@ class BluetoothPrinterService {
         }, nextMonitorDelayMs(this.consecutiveFailures, intervalMs));
     }
 
+    // The plugin answers "written" even when the link is gone, so a ticket would vanish while staff
+    // are told it printed. Ask the radio first, and reconnect when the link has dropped.
+    private async ensureLiveLink(): Promise<boolean> {
+        if (this.isConnected && this.isNativeBridgeAvailable() && !(await this.probeConnection())) {
+            this.isConnected = false;
+        }
+        return this.ensureConnected();
+    }
+
     // Never rejects, and reschedules only if the monitor was not stopped or restarted meanwhile.
     private async runMonitorTick(generation: number, intervalMs: number): Promise<void> {
         try {
@@ -386,7 +399,7 @@ class BluetoothPrinterService {
             logger.warn("⚠️ Print skipped: this tablet is not the printing tablet");
             return false;
         }
-        if (!(await this.ensureConnected())) {
+        if (!(await this.ensureLiveLink())) {
             logger.warn("⚠️ Print skipped: printer unavailable");
             return false;
         }
@@ -490,7 +503,7 @@ class BluetoothPrinterService {
 
     private async writeOrder(order: Order): Promise<boolean> {
         // The callers already decided this print may go ahead, so skip connect()'s gate.
-        if (!(await this.ensureConnected())) {
+        if (!(await this.ensureLiveLink())) {
             logger.warn("⚠️ Print skipped: printer unavailable");
             return false;
         }
