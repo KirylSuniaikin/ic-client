@@ -18,6 +18,7 @@ import type {
     EditOrderRequest,
     GetHistoryParams,
     GetHistoryResponse,
+    OrderHistoryDetails,
 } from '../../domains/order/types';
 import type { OrderStatusData } from '../../domains/order-status/types';
 import type { ShiftEventResponse } from '../types/EventTypes';
@@ -241,6 +242,17 @@ export async function getHistory(params: GetHistoryParams): Promise<GetHistoryRe
     }
     const body: GetHistoryResponse = JSON.parse(text);
     return { orders: mapOrdersImages(body.orders), hasMore: body.hasMore };
+}
+
+export async function getOrderHistoryDetails(orderId: string): Promise<OrderHistoryDetails> {
+    const response = await authFetch(BASE_URL + `/order_history_details?orderId=${encodeURIComponent(orderId)}`, {
+        method: "GET",
+    });
+    if (!response.ok) {
+        throw new Error(`Order details request failed: ${response.status}`);
+    }
+    const body: OrderHistoryDetails = await response.json();
+    return body;
 }
 
 export async function fetchStatistics(

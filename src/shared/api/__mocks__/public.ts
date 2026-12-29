@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import type { ShiftEventResponse } from "../../types/EventTypes";
-import type { ShiftEventPayload, AdminBaseInfo, AvailabilityChange, BaseAppInfoResponse, Order, CreateOrderRequest, GetHistoryParams, GetHistoryResponse } from "../../../domains/order/types";
+import type { ShiftEventPayload, AdminBaseInfo, AvailabilityChange, BaseAppInfoResponse, Order, CreateOrderRequest, GetHistoryParams, GetHistoryResponse, OrderHistoryDetails } from "../../../domains/order/types";
 import type { DoughInventoryAmounts } from "../../../domains/management/dough/types";
 import type { OrderStatusData } from "../../../domains/order-status/types";
 import type { StatsCompareRange, StatsResponse } from "../../../domains/management/statistics/types";
@@ -45,3 +45,5 @@ export const getHistory = jest.fn<Promise<GetHistoryResponse>, [GetHistoryParams
 export const fetchStatistics = jest.fn<Promise<StatsResponse>, [string, string, string, string, StatsCompareRange?]>();
 
 export const updateAvailability = jest.fn<Promise<string>, [AvailabilityChange[], string, DoughInventoryAmounts?]>();
+
+export const getOrderHistoryDetails = jest.fn<Promise<OrderHistoryDetails>, [string]>();

@@ -283,6 +283,7 @@ function HistoryComponent({onClose, selectedBranch}: HistoryComponentProps): JSX
                             order={order}
                             onReadyClick={() => setOrders(prevState => prevState.filter(prev => prev.id !== order.id))}
                             isHistory={true}
+                            historyInfo
                             onDeleteClick={() => {handleDeleteClick(order)}}
                             onKeetaCancelled={cancelled => setOrders(prev => prev.filter((prevOrder: Order) => prevOrder.id !== cancelled.id))}/>
                     ))}

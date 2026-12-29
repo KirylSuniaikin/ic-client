@@ -23,10 +23,11 @@ jest.mock("../../../auth/context/AuthProvider");
 jest.mock("../../../../shared/api/keetaOrders");
 
 import * as publicApi from "../../../../shared/api/public";
-import { cancelKeetaOrder } from "../../../../shared/api/keetaOrders";
+import { cancelKeetaOrder, fetchKeetaOrder } from "../../../../shared/api/keetaOrders";
 import { useAuth } from "../../../auth/context/AuthProvider";
 import { useOrderHistory } from "../hooks/useOrderHistory";
 import HistoryComponent from "./HistoryComponent";
+import "../../../../shared/i18n";
 import { emotionRulesFor } from "../../couriers/components/emotionRules.testutil";
 import { KeetaOrderFeedContext } from "../../keeta/orders/KeetaOrderFeedContext";
 import {
@@ -48,6 +49,8 @@ const mockUseOrderHistory = jest.mocked(useOrderHistory);
 const mockGetHistory = jest.mocked(publicApi.getHistory);
 const mockUseAuth = jest.mocked(useAuth);
 const mockCancelKeetaOrder = jest.mocked(cancelKeetaOrder);
+const mockFetchKeetaOrder = jest.mocked(fetchKeetaOrder);
+const mockGetOrderHistoryDetails = jest.mocked(publicApi.getOrderHistoryDetails);
 // Cast: jest.requireActual returns unknown in this jest typing; the module shape is known.
 const actualHistoryHook = jest.requireActual("../hooks/useOrderHistory") as typeof import("../hooks/useOrderHistory");
 
@@ -499,28 +502,93 @@ describe("HistoryComponent", () => {
         });
     });
 
-    describe("order creation date", () => {
-        it("renders the server-formatted creation date verbatim", () => {
-            mockUseOrderHistory.mockImplementation(
-                makeMockHookImplementation({
-                    initialOrders: [{ ...makeOrder("1", 11111111), order_created_formatted: "2026-10-08 01:30" }],
-                })
-            );
+    describe("history card", () => {
+        const historyOrder: Order = {
+            ...makeOrder("10004523", 5859),
+            order_created: "2026-12-29T19:42:36",
+            order_created_at: "2026-12-29T19:42:36",
+            order_created_formatted: "2026-12-29 19:42",
+        };
+
+        it("shows the full date and time, to the second, under the order number", () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({ initialOrders: [historyOrder] }));
 
             renderHistory();
 
-            expect(screen.getByText("Date:")).toBeTruthy();
-            expect(screen.getByText(/2026-10-08 01:30/)).toBeTruthy();
+            expect(screen.getByTestId("order-history-created").textContent).toBe("29 Dec 2026, 19:42:36");
         });
 
-        it("renders no Date label when the field is absent", () => {
-            mockUseOrderHistory.mockImplementation(
-                makeMockHookImplementation({ initialOrders: [makeOrder("1", 11111111)] })
-            );
+        it("falls back to the card's own created time for a row without the new field", () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({
+                initialOrders: [{ ...historyOrder, order_created_at: undefined, order_created: "2026-12-29T19:42" }],
+            }));
 
             renderHistory();
 
+            expect(screen.getByTestId("order-history-created").textContent).toBe("29 Dec 2026, 19:42:00");
+        });
+
+        it("no longer prints the Time, Date and Payment type lines", () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({ initialOrders: [historyOrder] }));
+
+            renderHistory();
+
+            expect(screen.queryByText("Time:")).toBeNull();
             expect(screen.queryByText("Date:")).toBeNull();
+            expect(screen.queryByText(/2026-12-29 19:42/)).toBeNull();
+            expect(screen.queryByText("Payment type:")).toBeNull();
+        });
+
+        it("keeps what the board card shows: number, customer, total, print and delete", () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({ initialOrders: [historyOrder] }));
+
+            renderHistory();
+
+            expect(screen.getByText("#5859")).toBeTruthy();
+            expect(screen.getByText("Customer Info:")).toBeTruthy();
+            expect(screen.getByText("10")).toBeTruthy();
+            expect(screen.getByTestId("PrintIcon")).toBeTruthy();
+            expect(screen.getByTestId("DeleteIcon")).toBeTruthy();
+        });
+
+        it("shows no Keeta status and loads no Keeta fees for a Keeta card in the list", () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({
+                initialOrders: [{ ...historyOrder, order_type: "Keeta", external_id: "756823555555859" }],
+            }));
+
+            renderHistory();
+
+            expect(screen.queryByTestId("keeta-order-status")).toBeNull();
+            expect(mockFetchKeetaOrder).not.toHaveBeenCalled();
+            expect(mockGetOrderHistoryDetails).not.toHaveBeenCalled();
+        });
+
+        it("opens the info window from the info button and only then loads fees and versions", async () => {
+            mockGetOrderHistoryDetails.mockResolvedValue({ courier_name: null, delivery_address: null, versions: [] });
+            mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState({ fees: null }));
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({
+                initialOrders: [{ ...historyOrder, order_type: "Keeta", external_id: "756823555555859" }],
+            }));
+            renderHistory();
+            expect(screen.queryByTestId("order-info-sheet")).toBeNull();
+
+            fireEvent.click(screen.getByLabelText("Order info"));
+
+            expect(await screen.findByText("Order #5859")).toBeTruthy();
+            expect(await screen.findByTestId("order-version-created-only")).toBeTruthy();
+            expect(mockGetOrderHistoryDetails).toHaveBeenCalledWith("10004523");
+            expect(mockFetchKeetaOrder).toHaveBeenCalledWith(10004523);
+            expect(within(screen.getByTestId("order-info-sheet")).getByText("Payment type")).toBeTruthy();
+        });
+
+        it("gives every card in the list its own info button", () => {
+            mockUseOrderHistory.mockImplementation(makeMockHookImplementation({
+                initialOrders: [makeOrder("1", 1001), makeOrder("2", 1002)],
+            }));
+
+            renderHistory();
+
+            expect(screen.getAllByLabelText("Order info")).toHaveLength(2);
         });
     });
 

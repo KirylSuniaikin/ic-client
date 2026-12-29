@@ -44,6 +44,17 @@ describe("KeetaOrderFees", () => {
         expect(screen.getByTestId("keeta-fee-payout").textContent).toBe("Your payout: BD 7.808");
     });
 
+    it("draws the same rows as label and amount pairs for the history info window", async () => {
+        mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState({ fees: { ...FULL_FEES, activityFee: null } }));
+
+        render(<KeetaOrderFees orderId={42} layout="rows"/>);
+
+        expect((await screen.findByTestId("keeta-fee-payout")).textContent).toBe("BD 7.808");
+        expect(screen.getByTestId("keeta-fee-payout").previousElementSibling?.textContent).toBe("Your payout");
+        expect(screen.getByText("Keeta fees")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-fee-activityFee")).toBeNull();
+    });
+
     it("hides the rows Keeta sent no amount for", async () => {
         mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState({
             fees: { ...FULL_FEES, discounts: null, activityFee: null },

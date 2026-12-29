@@ -25,9 +25,10 @@ import {CircularTimer} from "../../../../shared/components/CircularTimer";
 import BluetoothPrinterService from "../../../../services/BluetoothPrinterService";
 import {usePreciseCountdown} from "../../../../shared/hooks/usePreciseCountdown";
 import {toEpochMsBahrain} from "../../../../shared/utils/timeUtils";
-import type {Order, OrderItem, OrderType, ComboItemTO, KitchenPartStatus} from '../../../order/types';
-import {NO_CUSTOMER_PHONE} from '../../../order/types';
-import { buildTicketLines, resolveKitchenNote } from '../../../menu/utils/orderLines';
+import type {Order, KitchenPartStatus} from '../../../order/types';
+import {OrderCardItems} from './OrderCardItems';
+import {OrderInfoSheet, orderCreatedAt} from './OrderInfoSheet';
+import {customerInfoText, isTalabatOrder} from '../utils/orderCustomer';
 import {visibleOrderNotes} from '../utils/orderNotes';
 import {KEETA_COLOR, TALABAT_COLOR} from '../../_shared/channelColors';
 import {useKeetaOrderFeedContext} from "../../keeta/orders/KeetaOrderFeedContext";
@@ -44,15 +45,6 @@ const colorBeige = '#FCF4DD';
 // Owner's pick for Talabat cards (18 Oct 2026); dark text and the white icon circles read on it.
 const colorTalabat = TALABAT_COLOR;
 
-/** The Talabat import writes the type in lower case ("talabat"); a hand-typed order says "Talabat". */
-function isTalabatOrder(order: Order): boolean {
-    return String(order.order_type).toLowerCase() === "talabat";
-}
-
-function hasLinkedPhone(order: Order): boolean {
-    return Boolean(order.phone_number) && order.phone_number !== NO_CUSTOMER_PHONE;
-}
-
 /** Extracted from an inline four-deep ternary that was already at its readability limit. */
 function cardBackgroundColor(order: Order): string {
     if (order.order_type === "Jahez") return "#fff5f5";
@@ -68,15 +60,8 @@ function formatTime(isoString: string): string {
     return `${hours}:${minutes}`;
 }
 
-const CATEGORY_ORDER = [
-    "Combo Deals",
-    "Pizzas",
-    "Brick Pizzas",
-    "Baguette Pizzas",
-    "Sides",
-    "Sauces",
-    "Beverages",
-];
+// Re-exported: the item rendering moved out so the history info window can draw the same lines.
+export {sortItemsByCategory, renderItemDetails} from './OrderCardItems';
 
 export function formatExternalId(id: string | number | null | undefined): string {
     if (!id) return "—";
@@ -90,99 +75,14 @@ export function formatExternalId(id: string | number | null | undefined): string
     return `${strId.substring(strId.length - 4)}`;
 }
 
-export function sortItemsByCategory(items: OrderItem[]): OrderItem[] {
-    if (!items || !items.length) return [];
-
-    return [...items].sort((a, b) => {
-        const aIndex = CATEGORY_ORDER.indexOf(a.category);
-        const bIndex = CATEGORY_ORDER.indexOf(b.category);
-
-        const safeA = aIndex === -1 ? CATEGORY_ORDER.length : aIndex;
-        const safeB = bIndex === -1 ? CATEGORY_ORDER.length : bIndex;
-
-        return safeA - safeB;
-    });
-}
-
-function renderComboDescription(comboItems: ComboItemTO[]): JSX.Element[] {
-    return comboItems.map((item, idx) => {
-        const lines = buildTicketLines(item);
-        const note = resolveKitchenNote(item);
-
-        return (
-            <Box key={idx} sx={{mt: 1, ml: 1}}>
-                <Typography variant="body2" fontWeight="bold">
-                    {item.name} {item.size ? "(" + item.size + ")" : ""}
-                </Typography>
-
-                {lines.map((line, i) => (
-                    <Typography
-                        key={i}
-                        variant="body2"
-                        sx={{color: colorRed, ml: 1}}
-                    >
-                        {line}
-                    </Typography>
-                ))}
-                {note && (
-                    <Typography variant="body2" sx={{color: colorRed, ml: 1}}>
-                        + {note}
-                    </Typography>
-                )}
-            </Box>
-        );
-    });
-}
-
-/**
- * K30: only the Keeta mapper writes a combo line's own options into its note. A website/POS combo
- * line can still carry a note (OrderMapper stores it verbatim, and resolveKitchenNote parses legacy
- * descriptions), so the row is gated on Keeta to leave every other card unchanged.
- */
-function renderComboLineNote(item: OrderItem, orderType?: OrderType): JSX.Element | null {
-    if (orderType !== "Keeta") return null;
-    const note = resolveKitchenNote(item);
-    return note ? (
-        <Box sx={{mt: 1, ml: 1}}>
-            <Typography variant="body2" sx={{color: colorRed}}>
-                + {note}
-            </Typography>
-        </Box>
-    ) : null;
-}
-
-export function renderItemDetails(item: OrderItem, orderType?: OrderType): JSX.Element | null {
-    if (item.category === "Combo Deals" && Array.isArray(item.comboItemTO)) {
-        return <>{renderComboLineNote(item, orderType)}{renderComboDescription(item.comboItemTO)}</>;
-    }
-
-    const lines = buildTicketLines(item);
-    const note = resolveKitchenNote(item);
-
-    return lines.length > 0 || note ? (
-        <Box sx={{mt: 1, ml: 1}}>
-            {lines.map((line, idx) => (
-                <Typography
-                    key={idx}
-                    variant="body2"
-                    sx={{color: colorRed}}
-                >
-                    {line}
-                </Typography>
-            ))}
-            {note && (
-                <Typography variant="body2" sx={{color: colorRed}}>
-                    + {note}
-                </Typography>
-            )}
-        </Box>
-    ) : null;
-}
-
 interface OrderCardProps {
     order: Order;
     onReadyClick?: (order: Order) => void;
     isHistory?: boolean;
+    // The Order History list only. The card then reads like the board card with the full date and
+    // time under its number, and everything else we store sits behind the info button. The other
+    // isHistory user, the board's Keeta "Out for delivery" row, leaves it off and is unchanged.
+    historyInfo?: boolean;
     onDeleteClick: (order: Order) => void;
     onPayClick?: (order: Order) => void;
     onPickedUpClick?: (order: Order) => void;
@@ -265,6 +165,7 @@ function OrderCard({
                        onReadyClick = () => {
                        },
                        isHistory = false,
+                       historyInfo = false,
                        onDeleteClick,
                        onPayClick = () => {
                        },
@@ -278,6 +179,11 @@ function OrderCard({
                    }: OrderCardProps): JSX.Element {
     const formattedTime = formatTime(order.order_created);
     const visibleNotes = visibleOrderNotes(order.notes);
+    const customerInfo = customerInfoText(order);
+    const orderNumber = String(
+        order.order_type === "Jahez" || order.order_type === "Keeta" || order.order_type === "Talabat"
+            ? formatExternalId(order.external_id)
+            : order.order_no);
     // Defined only for a live Open-API Keeta order. Scraper Keeta, Jahez and every other order have no feed
     // state, and their card is exactly what it always was.
     const keetaState = useKeetaOrderFeedContext().stateForOrder(order.id);
@@ -285,6 +191,7 @@ function OrderCard({
     const [extraSec] = useState(0);
     const [editOpen, setEditOpen] = useState(false);
     const [receiptOpen, setReceiptOpen] = useState(false);
+    const [infoOpen, setInfoOpen] = useState(false);
     const [handOverConfirmOpen, setHandOverConfirmOpen] = useState(false);
     const [printSheetOpen, setPrintSheetOpen] = useState(false);
     const [printFailed, setPrintFailed] = useState(false);
@@ -462,7 +369,7 @@ function OrderCard({
 
                         <Typography component="span" fontWeight={600}>
                             <Typography variant="h3" component="div" fontWeight={900}>
-                                #{order.order_type === "Jahez" || order.order_type === "Keeta" || order.order_type === "Talabat" ? formatExternalId(order.external_id) : order.order_no}{" "}
+                                #{orderNumber}{" "}
                             </Typography>
                         </Typography>
 
@@ -493,31 +400,54 @@ function OrderCard({
                     {!isHistory &&
                         <CircularTimer timeLeft={timeLeft} totalSec={(order.estimation ?? 15) * 60}/>
                     }
+                    {historyInfo && (
+                        <IconButton
+                            size="small"
+                            aria-label="Order info"
+                            // Neutral, so it does not read as a third red action beside print and delete.
+                            sx={{
+                                width: 36,
+                                height: 36,
+                                border: "1px solid",
+                                borderColor: "text.disabled",
+                                color: "text.secondary",
+                                borderRadius: "50%",
+                                backgroundColor: "white",
+                                fontSize: 18,
+                                fontWeight: 700,
+                                lineHeight: 1,
+                                // Opaque, so a coloured (Keeta, Talabat) card cannot show through.
+                                "&:hover": {backgroundColor: "grey.100"}
+                            }}
+                            onClick={() => setInfoOpen(true)}
+                        >
+                            i
+                        </IconButton>
+                    )}
                 </Box>
+
+                {historyInfo && (
+                    <Typography variant="body2" color="text.secondary" data-testid="order-history-created" sx={{mb: 1}}>
+                        {orderCreatedAt(order)}
+                    </Typography>
+                )}
 
                 <Divider sx={{mb: 2}}/>
 
                 <Box sx={{mb: 1}}>
-                    {isHistory && (
+                    {isHistory && !historyInfo && (
                         <Typography variant="body2">
                             <strong>Time:</strong> {formattedTime}
                         </Typography>
                     )}
-                    {isHistory && order.order_created_formatted && (
+                    {isHistory && !historyInfo && order.order_created_formatted && (
                         <Typography variant="body2">
                             <strong>Date:</strong> {order.order_created_formatted}
                         </Typography>
                     )}
-                    {/* Keeta gives no real customer phone (masked or absent), so a Keeta card shows the
-                        name alone, and nothing at all when Keeta gave no name. */}
-                    {order.order_type === "Keeta" && Boolean(order.customer_name?.trim()) && (
+                    {customerInfo !== null && (
                         <Typography variant="body2">
-                            <strong>Customer Info:</strong> {order.customer_name}
-                        </Typography>
-                    )}
-                    {order.order_type !== "Jahez" && order.order_type !== "Keeta" && (!isTalabatOrder(order) || hasLinkedPhone(order)) && (
-                        <Typography variant="body2">
-                            <strong>Customer Info:</strong> {order.customer_name || "Rabotyaga"} ({order.phone_number})
+                            <strong>Customer Info:</strong> {customerInfo}
                         </Typography>
                     )}
                     {/* The kitchen is told HOW the order leaves, not where it goes: the
@@ -536,69 +466,19 @@ function OrderCard({
                             <strong>Notes:</strong> {visibleNotes}
                         </Typography>
                     )}
-                    {isHistory && (
+                    {isHistory && !historyInfo && (
                         <Typography variant="body2">
                             <strong>Payment type:</strong> {order.payment_type}
                         </Typography>
                     )}
-                    {isHistory && order.order_type === "Keeta" && <KeetaOrderStatus order={order}/>}
+                    {isHistory && !historyInfo && order.order_type === "Keeta" && <KeetaOrderStatus order={order}/>}
                     {keetaState && <KeetaCardDetails state={keetaState}/>}
-                    {showKeetaExtras && <KeetaOrderFees orderId={Number(order.id)}/>}
+                    {showKeetaExtras && !historyInfo && <KeetaOrderFees orderId={Number(order.id)}/>}
                 </Box>
 
                 <Divider sx={{my: 2}}/>
 
-                <Box>
-                    {sortItemsByCategory(order.items).map((item, idx) => (
-                        <Box
-                            key={idx}
-                            sx={{
-                                mb: 1.5,
-                                pl: 1,
-                                borderLeft: "2px solid #e0e0e0"
-                            }}
-                        >
-                            <Typography variant="body2">
-                                {item.quantity}x <strong>{item.name}</strong>
-                                {item.size && (
-                                    <Typography
-                                        component="span"
-                                        variant="body2"
-                                        sx={{ml: 1, fontStyle: "italic"}}
-                                    >
-                                        ({item.size})
-                                    </Typography>
-                                )}
-                                {/* Courier-capacity Phase 5: "Part k/N" only when the order is
-                                    genuinely split — undefined partIndex/partsTotal on every other
-                                    order leaves this byte-identical to before the phase. */}
-                                {(order.partsTotal ?? 1) > 1 && (item.partShares?.length ?? 0) > 1
-                                    // t6: a line cut across parts reads "Part 1/2: 3 of 5", one label per share.
-                                    ? item.partShares?.map((share) => (
-                                        <Typography
-                                            key={share.partIndex}
-                                            component="span"
-                                            variant="body2"
-                                            sx={{ml: 1, fontWeight: 600, color: colorRed}}
-                                        >
-                                            Part {share.partIndex}/{order.partsTotal}: {share.quantity} of {item.quantity}
-                                        </Typography>
-                                    ))
-                                    : (order.partsTotal ?? 1) > 1 && item.partIndex != null && (
-                                        <Typography
-                                            component="span"
-                                            variant="body2"
-                                            sx={{ml: 1, fontWeight: 600, color: colorRed}}
-                                        >
-                                            Part {item.partIndex}/{order.partsTotal}
-                                        </Typography>
-                                    )}
-                            </Typography>
-
-                            {renderItemDetails(item, order.order_type)}
-                        </Box>
-                    ))}
-                </Box>
+                <OrderCardItems items={order.items} orderType={order.order_type} partsTotal={order.partsTotal}/>
             </CardContent>
 
             <CardActions
@@ -868,6 +748,7 @@ function OrderCard({
                 severity="error"
                 handleClose={() => setHandOverError(null)}
             />
+            {infoOpen && <OrderInfoSheet order={order} orderNumber={orderNumber} onClose={() => setInfoOpen(false)}/>}
             {receiptOpen && <KeetaReceiptSheet order={order} onClose={() => setReceiptOpen(false)}/>}
             {keetaState && (
                 <KeetaCancelDialogs cancel={keetaCancel} orderNumber={formatExternalId(keetaState.orderViewId)}/>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "@jest/globals";
-import { formatBahrainClock, formatBahrainDateTime } from "./timeUtils";
+import { formatBahrainClock, formatBahrainDateTime, formatBahrainDateTimeSeconds } from "./timeUtils";
 
 describe("formatBahrainDateTime", () => {
     /** The server sends zoneless Bahrain wall time; it must come back out unchanged, in any device zone. */
@@ -18,5 +18,24 @@ describe("formatBahrainDateTime", () => {
 
     it("agrees with formatBahrainClock on the time of day", () => {
         expect(formatBahrainDateTime("2026-10-06T23:45:00")).toContain(formatBahrainClock("2026-10-06T23:45:00") ?? "");
+    });
+});
+
+describe("formatBahrainDateTimeSeconds", () => {
+    it("renders a zoneless Bahrain timestamp to the second", () => {
+        expect(formatBahrainDateTimeSeconds("2026-12-29T19:42:36")).toBe("29 Dec 2026, 19:42:36");
+    });
+
+    it("prints :00 for a timestamp the server sent without seconds", () => {
+        expect(formatBahrainDateTimeSeconds("2026-12-29T19:42")).toBe("29 Dec 2026, 19:42:00");
+    });
+
+    it("drops fractional seconds", () => {
+        expect(formatBahrainDateTimeSeconds("2026-12-29T19:42:36.987654")).toBe("29 Dec 2026, 19:42:36");
+    });
+
+    it("returns null when there is nothing to show", () => {
+        expect(formatBahrainDateTimeSeconds(null)).toBeNull();
+        expect(formatBahrainDateTimeSeconds(undefined)).toBeNull();
     });
 });
