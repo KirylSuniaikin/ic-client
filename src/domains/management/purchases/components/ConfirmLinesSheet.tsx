@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, Stack } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import ResponsiveSheet from "../../_shared/components/ResponsiveSheet";
 import type { LineToConfirm } from "../lineChecks";
 import { WARN_ROW_BG } from "./cellChrome";
@@ -37,12 +37,13 @@ export function ConfirmLinesSheet({ lines, onBack, onConfirm }: Props): React.JS
                             borderRadius: 2,
                             px: 1.25,
                             py: 1,
-                            fontSize: 14,
                             fontVariantNumeric: "tabular-nums",
                         }}
                     >
-                        <Box component="span" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{line.what}</Box>
-                        <span>{line.numbers}</span>
+                        <Typography component="span" variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+                            {line.what}
+                        </Typography>
+                        <Typography component="span" variant="body2">{line.numbers}</Typography>
                     </Box>
                 ))}
             </Stack>

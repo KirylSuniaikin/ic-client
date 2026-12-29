@@ -138,10 +138,14 @@ describe("PurchaseTableRow warnings", () => {
         expect(tones(container)).toEqual(["neutral", "neutral", "neutral", "neutral"]);
     });
 
-    it("compares with the last price paid for a product with no target", () => {
-        renderRow(makeRow({ price: 1, quantity: 1, finalPrice: 1 }), makeProduct({ targetPrice: 0, price: 0.8 }));
+    it("compares with the last price paid for a product with no target, and does not redden the price", () => {
+        const { container } = renderRow(
+            makeRow({ price: 1, quantity: 1, finalPrice: 1 }),
+            makeProduct({ targetPrice: 0, price: 0.8 }),
+        );
 
         expect(screen.getByTestId("price-pill").textContent).toBe("25% above last price 0.800");
+        expect(tones(container)).toEqual(["neutral", "neutral", "neutral", "neutral"]);
     });
 
     it("shows how a carton became pieces in the receipt caption, with one number in the amount cell", () => {

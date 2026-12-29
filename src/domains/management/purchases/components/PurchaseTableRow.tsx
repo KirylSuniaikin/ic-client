@@ -83,7 +83,8 @@ const BRAND = "#E44B4C";
 function isOverTarget(row: PurchaseLineRow, product: ProductTO | null): boolean {
     const unit = unitPriceOf(row);
     const target = toDecimal(product?.targetPrice ?? NaN);
-    return unit.greaterThan(target);
+    // A product with no target has nothing to be over; its price is checked against the last one paid.
+    return target.greaterThan(0) && unit.greaterThan(target);
 }
 
 /**
