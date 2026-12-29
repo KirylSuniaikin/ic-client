@@ -11,6 +11,7 @@ type Callbacks = { success: () => void; failure: (err: string) => void };
 const mockCalls: string[] = [];
 const mockPendingConnect: Callbacks[] = [];
 const mockPendingProbe: Callbacks[] = [];
+const mockLastConnect: { failure: (err: string) => void } = { failure: () => undefined };
 const mockBehaviour: { connect: "success" | "fail" | "hang"; probe: "ok" | "fail" | "hang" } = {
     connect: "success",
     probe: "ok",
@@ -25,6 +26,7 @@ jest.mock("cordova-plugin-bluetooth-serial", () => ({
         },
         connect: (_address: string, success: () => void, failure: (err: string) => void): void => {
             mockCalls.push("connect");
+            mockLastConnect.failure = failure;
             if (mockBehaviour.connect === "hang") {
                 mockPendingConnect.push({ success, failure });
             } else if (mockBehaviour.connect === "fail") {
@@ -198,6 +200,40 @@ describe("connect timeout", () => {
         mockPendingConnect[0].success();
 
         expect(mockCalls).toEqual(["disconnect"]);
+    });
+});
+
+describe("a link that drops after connecting", () => {
+    it("reconnects before writing when the plugin reported the drop", async () => {
+        jest.spyOn(loaded.logger, "warn").mockImplementation(() => undefined);
+        await loaded.service.connect();
+        mockLastConnect.failure("Device connection was lost");
+
+        await expect(loaded.service.printOrder(buildOrder())).resolves.toBe(true);
+
+        expect(count("connect")).toBe(2);
+        expect(mockCalls.lastIndexOf("connect")).toBeLessThan(mockCalls.indexOf("write"));
+    });
+
+    it("reconnects before writing when only the radio knows the link is gone", async () => {
+        await loaded.service.connect();
+        mockBehaviour.probe = "fail";
+
+        await expect(loaded.service.printOrderManually(buildOrder())).resolves.toBe(true);
+
+        expect(count("connect")).toBe(2);
+        expect(count("write")).toBe(1);
+    });
+
+    it("reports a failed print instead of success when the printer does not come back", async () => {
+        jest.spyOn(loaded.logger, "warn").mockImplementation(() => undefined);
+        await loaded.service.connect();
+        mockBehaviour.probe = "fail";
+        mockBehaviour.connect = "fail";
+
+        await expect(loaded.service.printOrderManually(buildOrder())).resolves.toBe(false);
+
+        expect(count("write")).toBe(0);
     });
 });
 

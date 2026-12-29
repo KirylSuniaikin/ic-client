@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { Order } from "../../../order/types";
 
@@ -91,5 +91,25 @@ describe("OrderCard print button", () => {
         expect(mockPrintOrder).toHaveBeenCalledTimes(1);
         expect(mockPrintOrder).toHaveBeenCalledWith(order);
         expect(screen.queryByTestId("print-order-sheet")).toBeNull();
+    });
+
+    it("says so when a direct print did not reach the printer", async () => {
+        mockIsKitchenShell.mockReturnValue(false);
+        mockPrintOrder.mockResolvedValue(false);
+        renderCard(makeOrder());
+
+        clickPrint();
+
+        expect(await screen.findByText(/Could not print\. Print from IC Workstation/)).toBeTruthy();
+    });
+
+    it("shows no error after a direct print that worked", async () => {
+        mockIsKitchenShell.mockReturnValue(false);
+        renderCard(makeOrder());
+
+        clickPrint();
+        await waitFor(() => expect(mockPrintOrder).toHaveBeenCalledTimes(1));
+
+        expect(screen.queryByText(/Could not print/)).toBeNull();
     });
 });
