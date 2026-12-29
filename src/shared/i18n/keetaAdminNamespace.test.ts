@@ -310,7 +310,6 @@ const MODIFIERS_W2_ENGLISH = {
         delete: "Delete",
         create: "Create",
         builtFromMenu: "Built from your menu",
-        lockedReason: "Built from your menu — follows the menu editor.",
         validation: {
             required: "Required",
             tooLong: "At most {{max}} characters",

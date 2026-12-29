@@ -266,7 +266,7 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                         <MenuHint text={t("modifiers.groupProducts.saveFirst")} label={t("modifiers.groupProducts.title")} testId="keeta-group-products-save-first" />
                     </Box>
                 ) : (
-                    <GroupProductsField group={group} products={products} links={links} disabled={sheet.submitting} />
+                    <GroupProductsField products={products} links={links} disabled={sheet.submitting} />
                 )}
             </Box>
 

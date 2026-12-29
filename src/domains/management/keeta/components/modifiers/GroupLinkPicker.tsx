@@ -1,9 +1,7 @@
 import * as React from "react";
 import { Box, Chip, IconButton, MenuItem, TextField, Typography } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
-import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { DragHandle, SORTABLE_ROW_SX } from "../../../_shared/components/DragHandle";
 import { SHEET_Z_INDEX } from "../../../_shared/components/ResponsiveSheet";
 import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
@@ -17,8 +15,6 @@ interface GroupLinkPickerProps {
     /** The linked groups' ids, in the order they are offered. */
     linkedIds: number[];
     onChange: (ids: number[]) => void;
-    /** A locked link cannot be removed here (K2), only moved. */
-    isLocked: (group: KeetaGroupSummaryTO) => boolean;
     /** Groups never offered for linking. */
     excludeIds?: number[];
     disabled?: boolean;
@@ -34,7 +30,6 @@ export function GroupLinkPicker({
     groups,
     linkedIds,
     onChange,
-    isLocked,
     excludeIds = [],
     disabled = false,
     testId,
@@ -43,11 +38,6 @@ export function GroupLinkPicker({
     const available = groups.filter(group => !linkedIds.includes(group.id) && !excludeIds.includes(group.id));
     // `onChange` edits the sheet's draft and returns nothing, so the hook counts a move as done at once and never locks on it.
     const order = useSortableList({ items: linkedIds, getId: getLinkedId, onReorder: onChange, disabled });
-    // A group the list does not know (withdrawn) is never locked: nothing on screen says it was built from the menu.
-    const lockedShown = linkedIds.some(id => {
-        const group = groups.find(candidate => candidate.id === id);
-        return group !== undefined && isLocked(group);
-    });
 
     return (
         <Box data-testid={testId}>
@@ -60,7 +50,6 @@ export function GroupLinkPicker({
                 {order.items.map(id => {
                     const group = groups.find(candidate => candidate.id === id);
                     const name = group === undefined ? t("modifiers.groupLinks.unknown", { id }) : group.displayName ?? group.code;
-                    const locked = group !== undefined && isLocked(group);
                     return (
                         <Box
                             key={id}
@@ -74,14 +63,6 @@ export function GroupLinkPicker({
                                 {group !== undefined && (
                                     <Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
                                         <Chip size="small" label={t(`modifiers.roles.${group.role}`)} />
-                                        {locked && (
-                                            <Chip
-                                                size="small"
-                                                icon={<LockRoundedIcon />}
-                                                label={t("modifiers.builtFromMenu")}
-                                                data-testid={`${testId}-locked-${id}`}
-                                            />
-                                        )}
                                     </Box>
                                 )}
                             </Box>
@@ -90,26 +71,19 @@ export function GroupLinkPicker({
                                 ariaLabel={t("modifiers.dragHandle", { name })}
                                 testId={`${testId}-row-${id}-handle`}
                             />
-                            {!locked && (
-                                <IconButton
-                                    size="small"
-                                    disabled={disabled}
-                                    aria-label={t("modifiers.groupLinks.remove", { name })}
-                                    onClick={() => onChange(linkedIds.filter(linked => linked !== id))}
-                                    data-testid={`${testId}-remove-${id}`}
-                                >
-                                    <CloseRoundedIcon fontSize="small" />
-                                </IconButton>
-                            )}
+                            <IconButton
+                                size="small"
+                                disabled={disabled}
+                                aria-label={t("modifiers.groupLinks.remove", { name })}
+                                onClick={() => onChange(linkedIds.filter(linked => linked !== id))}
+                                data-testid={`${testId}-remove-${id}`}
+                            >
+                                <CloseRoundedIcon fontSize="small" />
+                            </IconButton>
                         </Box>
                     );
                 })}
             </Box>
-            {lockedShown && (
-                <Box sx={{ mb: 1.5 }}>
-                    <MenuHint text={t("modifiers.lockedReason")} label={t("modifiers.builtFromMenu")} testId={`${testId}-lock-hint`} />
-                </Box>
-            )}
             <TextField
                 select
                 fullWidth
