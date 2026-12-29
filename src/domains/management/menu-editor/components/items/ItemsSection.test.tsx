@@ -572,6 +572,27 @@ describe("ItemsSection: a row", () => {
         expect(textOf("menu-item-size-10-L")).toContain("30.0% food cost");
     });
 
+    it("marks a size whose food cost is above 30%, and not one at exactly 30%", async () => {
+        mockFetchMenuItems.mockResolvedValue([
+            makeGroupSummary({
+                ...MARGHERITA,
+                sizes: [
+                    makeSize({ menuItemId: 101, size: "S", cost: makeCostSummary({ complete: true, foodCostPercent: 32.6 }) }),
+                    makeSize({ menuItemId: 102, size: "M", cost: makeCostSummary({ complete: true, foodCostPercent: 30 }) }),
+                    makeSize({ menuItemId: 103, size: "L", cost: makeCostSummary({ complete: false, foodCostPercent: 45 }) }),
+                ],
+            }),
+        ]);
+        renderSection();
+        await screen.findByTestId("menu-item-row-10");
+
+        expect(screen.getByTestId("menu-item-size-10-S").getAttribute("data-over-limit")).toBe("true");
+        expect(textOf("menu-item-size-10-S")).toContain("32.6% food cost");
+        expect(screen.getByTestId("menu-item-size-10-M").getAttribute("data-over-limit")).toBeNull();
+        // An incomplete cost shows no food cost at all, so there is nothing to mark.
+        expect(screen.getByTestId("menu-item-size-10-L").getAttribute("data-over-limit")).toBeNull();
+    });
+
     it("says Hidden everywhere when no branch has it", async () => {
         await renderLoaded();
 

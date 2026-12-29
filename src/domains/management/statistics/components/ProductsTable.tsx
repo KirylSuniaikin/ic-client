@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from "react";
+import React, {useEffect, useMemo, useState} from "react";
 import {DataGrid, GridColDef, GridRenderCellParams, GridSortModel} from "@mui/x-data-grid";
 import {ProductStatRow} from "../types";
 import {
@@ -30,6 +30,11 @@ type Props = {
     role: StaffRoles | null;
     /** Called with exactly the fields that changed, after the server accepted an inline edit. */
     onSettingsSaved?: (changed: ProductSettingsPatch) => void;
+    /**
+     * A product as the server last saved it from outside this table (its target price, edited on a
+     * cost card below). The row takes it over, so the two never show different targets.
+     */
+    savedProduct?: ProductTO | null;
 };
 
 // The per-row save lock rides on the row, not on the column definitions: a new columns array makes
@@ -243,7 +248,7 @@ const PRODUCT_SORTS = [
     {value: "targetPrice:desc", label: "Target price, high → low"},
 ];
 
-export function ProductsTable({role, onSettingsSaved}: Props) {
+export function ProductsTable({role, onSettingsSaved, savedProduct = null}: Props) {
     const canEdit = isManagerRole(role);
     const {
         rows,
@@ -255,7 +260,11 @@ export function ProductsTable({role, onSettingsSaved}: Props) {
         clearSaveError,
         updateSettings,
         addProduct,
+        replaceProduct,
     } = useProductCatalog({onSettingsSaved});
+    useEffect(() => {
+        if (savedProduct !== null) replaceProduct(savedProduct);
+    }, [savedProduct, replaceProduct]);
     const [search, setSearch] = useState<string>("");
     const [vendorFilter, setVendorFilter] = useState<string | null>(null);
     const [unitFilter, setUnitFilter] = useState<string | null>(null);

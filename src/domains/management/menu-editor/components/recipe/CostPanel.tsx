@@ -13,6 +13,7 @@ import type { CostLineTO, CostPreviewSizeTO, CostWarningTO, ItemSize } from "../
 import { formatAmount, formatPercent, formatUnitCost, isNegative } from "../../utils/costFormat";
 import { costWarningLabelKey, linksToIngredient, sizeLabelKey, unitLabelKey } from "../../utils/menuLabels";
 import type { SizeKey } from "../../utils/menuRules";
+import { isAboveTarget, isFoodCostAboveLimit } from "../../../../../shared/utils/costFlags";
 import { WARNING_TEXT } from "../menuFieldSx";
 import { CostSourceChip } from "../ingredients/IngredientSheet";
 
@@ -36,7 +37,8 @@ interface CostStripProps {
     preview: UseCostPreviewResult;
 }
 
-// The one threshold the panel draws is a loss: no other margin or food cost is called good or bad.
+// What the panel draws in red: a loss, a food cost at our own price above the limit and an ingredient bought
+// above its target price. The Keeta food cost is never called good or bad.
 const NEGATIVE_COLOR = "error.main";
 
 /** The unit of a cost line as the owner reads it ("g"); the raw text for one the web does not know, nothing for none. */
@@ -71,12 +73,15 @@ interface FigureProps {
     testId: string;
     /** Set on a margin: red only when it is a loss. */
     negative?: boolean;
+    /** Set on our food cost: red only above the limit. */
+    overLimit?: boolean;
     /** Beside the label (the "Incomplete" chip). */
     flag?: React.ReactNode;
 }
 
 /** One line of a size's figures: what it is on the left, the number on the right. */
-function Figure({ label, value, testId, negative, flag }: FigureProps): React.JSX.Element {
+function Figure({ label, value, testId, negative, overLimit, flag }: FigureProps): React.JSX.Element {
+    const red = negative === true || overLimit === true;
     return (
         <>
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
@@ -89,7 +94,8 @@ function Figure({ label, value, testId, negative, flag }: FigureProps): React.JS
                 variant="body2"
                 data-testid={testId}
                 data-negative={negative === true ? "true" : undefined}
-                sx={{ fontWeight: 700, textAlign: "right", color: negative === true ? NEGATIVE_COLOR : ADMIN_TEXT, fontVariantNumeric: "tabular-nums" }}
+                data-over-limit={overLimit === true ? "true" : undefined}
+                sx={{ fontWeight: 700, textAlign: "right", color: red ? NEGATIVE_COLOR : ADMIN_TEXT, fontVariantNumeric: "tabular-nums" }}
             >
                 {value}
             </Typography>
@@ -109,19 +115,22 @@ function CostLines({ sizeKey, lines }: CostLinesProps): React.JSX.Element {
         <Box sx={{ mt: 0.5 }}>
             {lines.map(line => {
                 const unit = unitTextOf(line.unit, key => t(key));
+                const aboveTarget = isAboveTarget(line.unitCost, line.targetUnitCost);
                 return (
                     <Box
                         key={line.componentId}
                         data-testid={`menu-cost-${sizeKey}-line-${line.componentId}`}
+                        data-above-target={aboveTarget ? "true" : undefined}
                         sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: 1, alignItems: "center", py: 0.75, borderTop: `1px solid ${ADMIN_HAIRLINE}` }}
                     >
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: ADMIN_TEXT, wordBreak: "break-word" }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: aboveTarget ? NEGATIVE_COLOR : ADMIN_TEXT, wordBreak: "break-word" }}>
                             {line.componentName}
                         </Typography>
                         <Typography variant="body2" sx={{ fontWeight: 600, color: ADMIN_TEXT, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                             {formatBd(line.lineCost)}
                         </Typography>
-                        <Typography variant="caption" sx={{ color: ADMIN_TEXT_MUTED }}>
+                        {/* One text node, amount and unit cost together: above target the whole line reads red. */}
+                        <Typography variant="caption" sx={{ color: aboveTarget ? NEGATIVE_COLOR : ADMIN_TEXT_MUTED, fontWeight: aboveTarget ? 700 : undefined }}>
                             {unit === null ? formatAmount(line.amount) : `${formatAmount(line.amount)} ${unit}`}
                             {" · "}
                             {unit === null ? t("cost.unitCostNoUnit", { cost: formatUnitCost(line.unitCost) }) : t("cost.unitCost", { cost: formatUnitCost(line.unitCost), unit })}
@@ -172,7 +181,12 @@ function SizeCost({ size, entry }: SizeCostProps): React.JSX.Element {
                             testId={`menu-cost-${key}-margin`}
                             negative={isNegative(entry.summary.margin)}
                         />
-                        <Figure label={t("cost.foodCost")} value={formatPercent(entry.summary.foodCostPercent)} testId={`menu-cost-${key}-food-cost`} />
+                        <Figure
+                            label={t("cost.foodCost")}
+                            value={formatPercent(entry.summary.foodCostPercent)}
+                            testId={`menu-cost-${key}-food-cost`}
+                            overLimit={isFoodCostAboveLimit(entry.summary.foodCostPercent)}
+                        />
                         <Figure label={t("cost.keetaPrice")} value={formatBd(entry.summary.keetaPrice)} testId={`menu-cost-${key}-keeta-price`} />
                         <Figure
                             label={t("cost.keetaMargin")}
@@ -275,7 +289,8 @@ function entriesByKey(entries: readonly CostPreviewSizeTO[] | undefined): Map<st
 
 /**
  * What the item costs to make, size by size, against both prices: the live answer of the cost preview. The last
- * figures stay on screen, dimmed, while the next ones are worked out; only a loss is drawn in red.
+ * figures stay on screen, dimmed, while the next ones are worked out. A loss, a food cost above the limit and an
+ * ingredient bought above its target are drawn in red.
  */
 export function CostPanel({ sizes, hasRecipe, preview, onOpenIngredient }: CostPanelProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
@@ -318,7 +333,8 @@ export function CostPanel({ sizes, hasRecipe, preview, onOpenIngredient }: CostP
 
 /**
  * The phone's compact cost: the food cost of each size in one line above the footer, where the full panel is
- * far down the page. Shown below `md` only, where the editor is a single column.
+ * far down the page. Shown below `md` only, where the editor is a single column. A size above the food-cost limit
+ * is red here too.
  */
 export function CostStrip({ sizes, preview }: CostStripProps): React.JSX.Element {
     const { t } = useTranslation("menuAdmin");
@@ -343,11 +359,21 @@ export function CostStrip({ sizes, preview }: CostStripProps): React.JSX.Element
                 transition: "opacity 150ms",
             }}
         >
-            {sizes.map(size => (
-                <Typography key={size.key} variant="body2" sx={{ fontWeight: 600, color: ADMIN_TEXT }} data-testid={`menu-cost-strip-${size.key}`}>
-                    {`${t(sizeLabelKey(size.size))} ${formatPercent(entries.get(size.key)?.summary.foodCostPercent)}`}
-                </Typography>
-            ))}
+            {sizes.map(size => {
+                const foodCost = entries.get(size.key)?.summary.foodCostPercent;
+                const overLimit = isFoodCostAboveLimit(foodCost);
+                return (
+                    <Typography
+                        key={size.key}
+                        variant="body2"
+                        sx={{ fontWeight: 600, color: overLimit ? NEGATIVE_COLOR : ADMIN_TEXT }}
+                        data-testid={`menu-cost-strip-${size.key}`}
+                        data-over-limit={overLimit ? "true" : undefined}
+                    >
+                        {`${t(sizeLabelKey(size.size))} ${formatPercent(foodCost)}`}
+                    </Typography>
+                );
+            })}
         </Box>
     );
 }

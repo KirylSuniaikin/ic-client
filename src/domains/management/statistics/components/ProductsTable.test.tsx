@@ -104,6 +104,21 @@ describe("ProductsTable", () => {
         );
     });
 
+    describe("a product saved from outside the table", () => {
+        it("takes over the row, so a target changed on a cost card shows here too", async () => {
+            mockFetchProducts.mockResolvedValue([product({targetPrice: 7.125})]);
+            const view = renderExpanded(<ProductsTable role={StaffRoles.MANAGER}/>);
+            await screen.findByText("Flour");
+            expect(screen.getByText("7.125")).toBeTruthy();
+
+            view.rerender(<ProductsTable role={StaffRoles.MANAGER} savedProduct={product({targetPrice: 9.375})}/>);
+
+            expect(await screen.findByText("9.375")).toBeTruthy();
+            expect(screen.queryByText("7.125")).toBeNull();
+            expect(mockFetchProducts).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe("filters", () => {
         beforeEach(() => {
             mockFetchProducts.mockResolvedValue([

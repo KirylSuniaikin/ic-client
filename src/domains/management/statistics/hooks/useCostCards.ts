@@ -1,6 +1,9 @@
 import {useCallback, useEffect, useState} from "react";
-import {getComponentCosts, getMenuCostCards, updateComponentCost} from "../../../../shared/api/management";
+import {
+    getComponentCosts, getMenuCostCards, updateComponentCost, updateProductTargetPrice
+} from "../../../../shared/api/management";
 import type {ComponentCost, MenuCostCardsResponse, UpdateComponentCost} from "../types";
+import type {ProductTO} from "../../inventory/types";
 import {logger} from "../../../../shared/utils/logger";
 
 type UseCostCards = {
@@ -11,6 +14,11 @@ type UseCostCards = {
     refresh: () => Promise<void>;
     /** Rejects when the server refuses the cost, so the caller can keep what was typed and say why. */
     setComponentCost: (id: number, payload: UpdateComponentCost) => Promise<void>;
+    /**
+     * Changes a product's target price (per kg / litre / piece), reloads the cards and answers with
+     * the saved product. Rejects when the server refuses it, for the same reason as setComponentCost.
+     */
+    setProductTargetPrice: (productId: number, targetPrice: number) => Promise<ProductTO>;
 };
 
 /**
@@ -59,6 +67,22 @@ export function useCostCards(refreshKey: number = 0): UseCostCards {
         await refresh();
     }, [refresh]);
 
+    const setProductTargetPrice = useCallback(async (
+        productId: number,
+        targetPrice: number
+    ): Promise<ProductTO> => {
+        let saved: ProductTO;
+        try {
+            saved = await updateProductTargetPrice(productId, targetPrice);
+        } catch (e) {
+            logger.error("Failed to update product target price", e);
+            throw e;
+        }
+        // Refetch both: one product's target sits on every card and batch recipe that uses it.
+        await refresh();
+        return saved;
+    }, [refresh]);
+
     // refreshKey is a dependency only: a caller bumps it to refetch after a change this hook cannot
     // see, such as a product's unit edited in the table above the cards.
     useEffect(() => {
@@ -72,5 +96,6 @@ export function useCostCards(refreshKey: number = 0): UseCostCards {
         uncostedCount: components.filter(c => c.costSource === "MISSING").length,
         refresh,
         setComponentCost,
+        setProductTargetPrice,
     };
 }

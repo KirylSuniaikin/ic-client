@@ -6,6 +6,7 @@ import CollapsibleCard from "./business/CollapsibleCard";
 import {useCostCards} from "../hooks/useCostCards";
 import {BRAND_RED} from "../../../../shared/utils/theme";
 import type {UpdateComponentCost} from "../types";
+import type {ProductTO} from "../../inventory/types";
 
 type Props = {
     /**
@@ -16,6 +17,8 @@ type Props = {
     onCostSaved?: () => Promise<void>;
     /** Bumping it refetches the cost cards (e.g. after a product's unit changed elsewhere on the tab). */
     refreshKey?: number;
+    /** Called with the saved product after its target price is changed from a card line. */
+    onTargetPriceSaved?: (product: ProductTO) => void;
 };
 
 /**
@@ -25,7 +28,7 @@ type Props = {
  * costs to make without needing the rest of the business-level report. This component only mounts
  * when the caller renders it, which is the access gate — no internal role check is needed.
  */
-export default function PricingCostCardsSection({onCostSaved, refreshKey = 0}: Props): React.JSX.Element {
+export default function PricingCostCardsSection({onCostSaved, refreshKey = 0, onTargetPriceSaved}: Props): React.JSX.Element {
     const costCards = useCostCards(refreshKey);
     const [costDrawerOpen, setCostDrawerOpen] = useState<boolean>(false);
 
@@ -39,6 +42,11 @@ export default function PricingCostCardsSection({onCostSaved, refreshKey = 0}: P
         if (onCostSaved) {
             void onCostSaved();
         }
+    };
+
+    const handleSetTargetPrice = async (productId: number, targetPrice: number): Promise<void> => {
+        const saved = await costCards.setProductTargetPrice(productId, targetPrice);
+        onTargetPriceSaved?.(saved);
     };
 
     return (
@@ -59,6 +67,7 @@ export default function PricingCostCardsSection({onCostSaved, refreshKey = 0}: P
                     loading={costCards.loading}
                     components={costCards.components}
                     onSetCosts={() => setCostDrawerOpen(true)}
+                    onSetTargetPrice={handleSetTargetPrice}
                 />
             </CollapsibleCard>
 

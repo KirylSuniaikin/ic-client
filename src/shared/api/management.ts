@@ -324,6 +324,19 @@ export async function updateProductSettings(
     return res.json();
 }
 
+// MANAGER / SUPER_MANAGER / OWNER only server-side. The target is per kilogram / litre / piece, the
+// basis products are priced in. Fails with saveRequestError's wording, which reads as the tail of a
+// "Not saved: ..." line.
+export async function updateProductTargetPrice(id: number, targetPrice: number): Promise<ProductTO> {
+    const res = await authFetch(BASE_URL + `/products/${id}/target-price`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ targetPrice }),
+    });
+    if (!res.ok) throw await saveRequestError(res);
+    return res.json();
+}
+
 // MANAGER / SUPER_MANAGER / OWNER only server-side. Answers 200 with the created VendorTO, its name
 // stored cleaned (see cleanVendorName).
 export async function createVendor(vendorName: string): Promise<VendorTO> {

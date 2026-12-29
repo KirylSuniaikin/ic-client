@@ -24,6 +24,8 @@ type UseProductCatalog = {
     clearSaveError: () => void;
     updateSettings: (id: number, patch: ProductSettingsPatch) => Promise<void>;
     addProduct: (product: ProductTO) => void;
+    /** Puts the server's copy of a product in place of its row, after an edit made outside the table. */
+    replaceProduct: (product: ProductTO) => void;
 };
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -170,7 +172,12 @@ export function useProductCatalog({onSettingsSaved}: UseProductCatalogOptions = 
         setRows(prev => [...productTOConverter([product]), ...prev]);
     }, []);
 
+    const replaceProduct = useCallback((product: ProductTO): void => {
+        const [savedRow] = productTOConverter([product]);
+        setRows(prev => prev.map(r => r.id === savedRow.id ? savedRow : r));
+    }, []);
+
     const clearSaveError = useCallback((): void => setSaveError(null), []);
 
-    return {rows, vendors, loading, loadError, savingIds, saveError, clearSaveError, updateSettings, addProduct};
+    return {rows, vendors, loading, loadError, savingIds, saveError, clearSaveError, updateSettings, addProduct, replaceProduct};
 }
