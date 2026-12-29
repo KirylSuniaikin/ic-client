@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Button, Chip, CircularProgress, TextField, Typography } from "@mui/material";
-import LockRoundedIcon from "@mui/icons-material/LockRounded";
+import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { AdminSwitchRow } from "../../../_shared/components/AdminSwitch";
@@ -133,7 +132,6 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
     const [optionSheet, setOptionSheet] = useState<OptionSheetState>({ open: false, option: null });
     const group = detail?.group ?? null;
     const creating = group === null;
-    const deletable = group !== null && isCustomGroup(group);
     const busy = sheet.submitting || sheet.checkingUsage;
 
     // "Required" waits for the first Save; a name that is too long or a malformed count shows as typed.
@@ -153,6 +151,8 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
         deleteMessage = usage.products.length === 0 && usage.options.length === 0
             ? t("modifiers.group.deleteUnused", { name: groupName })
             : t("modifiers.group.deleteUsed", { name: groupName, products: usage.products.length, options: usage.options.length });
+        // The catalog never rebuilds a deleted group, so nothing brings this one back if the menu needs it again.
+        if (group !== null && !isCustomGroup(group)) deleteMessage += ` ${t("modifiers.group.deleteBuiltIn")}`;
     }
 
     return (
@@ -244,13 +244,6 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
                 />
             </Box>
 
-            {group !== null && !deletable && (
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 2 }}>
-                    <Chip size="small" icon={<LockRoundedIcon />} label={t("modifiers.builtFromMenu")} />
-                    <MenuHint text={t("modifiers.group.lockedDelete")} label={t("modifiers.builtFromMenu")} testId="keeta-group-locked" />
-                </Box>
-            )}
-
             <Box sx={{ mb: 2 }}>
                 {detail === null ? (
                     <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, color: ADMIN_TEXT_MUTED }}>
@@ -279,7 +272,7 @@ function GroupForm({ initial, groups, products, actions, onDone, onCreated }: Gr
 
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
                 <Box>
-                    {deletable && (
+                    {group !== null && (
                         <Button
                             color="error"
                             onClick={() => void sheet.askDelete()}

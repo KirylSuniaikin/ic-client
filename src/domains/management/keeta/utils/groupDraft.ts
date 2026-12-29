@@ -84,7 +84,7 @@ export function toGroupRequest(draft: GroupDraft): GroupRequest {
     };
 }
 
-/** A group the owner made here. Only these can be deleted (K3); the rest are built from the menu. */
+/** A group the owner made here; the rest are built from the menu. */
 export function isCustomGroup(group: Pick<KeetaGroupSummaryTO, "role">): boolean {
     return group.role === "CUSTOM";
 }
