@@ -144,6 +144,7 @@ export const createVendor = jest.fn<Promise<VendorTO>, [string]>();
 // Product catalog (Statistics -> Pricing table, and "Add" from the purchase product dropdown).
 export const createProduct = jest.fn<Promise<ProductTO>, [CreateProductRequest]>();
 export const updateProductSettings = jest.fn<Promise<ProductTO>, [number, UpdateProductSettingsRequest]>();
+export const updateProductTargetPrice = jest.fn<Promise<ProductTO>, [number, number]>();
 export const getUser = jest.fn<Promise<IUser>, [number]>();
 export const createPurchaseReport = jest.fn<Promise<SavePurchaseResponse>, [CreatePurchasePayload]>();
 export const editPurchaseReport = jest.fn<Promise<SavePurchaseResponse>, [EditPurchasePayload]>();

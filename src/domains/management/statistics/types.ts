@@ -536,6 +536,11 @@ export type CostCardLine = {
     unitCost: number;
     costSource: CostSource;
     lineCost: number;
+    // The purchased product the line is held to a target by, and the one a target edit changes.
+    // Null for a batch (dough, sauce) and for an ingredient with no product.
+    targetProductId: number | null;
+    // That product's target on the basis of unitCost (per gram / ml / piece); null when it has none.
+    targetUnitCost: number | null;
 };
 
 export type MenuItemCostCard = {
@@ -574,6 +579,13 @@ export type ComponentIngredientLine = {
     amount: number;
     // What this line contributes to the batch, in BD. Zero when the ingredient has no cost.
     lineCost: number;
+    // The ingredient's own unit: what amount, unitCost and targetUnitCost are in.
+    unit: string | null;
+    // Per gram / ml / piece at today's price; zero when the ingredient has no cost.
+    unitCost: number;
+    // As on CostCardLine: null for an ingredient that is itself a batch or has no product.
+    targetProductId: number | null;
+    targetUnitCost: number | null;
 };
 
 export type ComponentCost = {

@@ -9,6 +9,8 @@ import type {ComponentCost, MenuCostCardsResponse, MenuItemCostCard} from "../..
 import {formatBd} from "./businessFormat";
 import {formatStockAmount, formatStockUnit, toStockUnitCost} from "../../../../../shared/utils/unitFormat";
 import {BRAND_RED} from "../../../../../shared/utils/theme";
+import {isAboveTarget, isFoodCostAboveLimit} from "../../../../../shared/utils/costFlags";
+import TargetPriceCell from "./TargetPriceCell";
 import {StatSkeleton} from "../performance/statPlaceholders";
 
 type Props = {
@@ -22,7 +24,15 @@ type Props = {
     components: ComponentCost[];
     /** Opens the ingredient-cost drawer. The only route to it now that the setup cards are gone. */
     onSetCosts: () => void;
+    /** Changes a product's target price, per kg / litre / piece, from the pencil on a line. */
+    onSetTargetPrice: (productId: number, targetPrice: number) => Promise<void>;
 };
+
+const CARD_SX = {boxShadow: 'none', border: '1px solid #f1eae4', borderRadius: 2, mb: 1, '&:before': {display: 'none'}} as const;
+// A card over the food-cost limit: red while it is closed too, which is how it is found in a long list.
+const OVER_LIMIT_CARD_SX = {...CARD_SX, borderColor: BRAND_RED, backgroundColor: '#FCE9E9'} as const;
+// An ingredient bought above its target: its name and what it costs today.
+const ABOVE_TARGET_SX = {color: BRAND_RED, fontWeight: 'bold'} as const;
 
 type Mode = "menu" | "batch";
 
@@ -37,7 +47,7 @@ type Mode = "menu" | "batch";
  * but a gram of mozzarella at 2.500 BD is obviously wrong.
  */
 export default function MenuCostCardsCard(
-    {data, loading, components, onSetCosts}: Props
+    {data, loading, components, onSetCosts, onSetTargetPrice}: Props
 ): React.JSX.Element {
     const [mode, setMode] = useState<Mode>("menu");
     const [category, setCategory] = useState<string>("");
@@ -69,78 +79,114 @@ export default function MenuCostCardsCard(
         (category === "" || c.category === category)
         && (search === "" || c.name.toLowerCase().includes(search.toLowerCase())));
 
-    const renderCard = (card: MenuItemCostCard): React.JSX.Element => (
-        <Accordion key={card.menuItemId} disableGutters
-                   expanded={expanded.has(`menu-${card.menuItemId}`)}
-                   onChange={() => toggleCard(`menu-${card.menuItemId}`)}
-                   sx={{boxShadow: 'none', border: '1px solid #f1eae4', borderRadius: 2, mb: 1, '&:before': {display: 'none'}}}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon/>}>
-                <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: '100%'}}>
-                    <Typography fontWeight="bold">{card.name}</Typography>
-                    {card.size && <Chip size="small" label={card.size} sx={{backgroundColor: '#f1eae4'}}/>}
-                    {!card.complete && (
-                        // An incomplete card understates cost and therefore overstates margin, so it
-                        // must not read as authoritative.
-                        <Chip size="small" label="Incomplete" color="warning"/>
-                    )}
-                    <Typography variant="body2" sx={{color: '#8a807a', ml: 'auto', whiteSpace: 'nowrap'}}>
-                        {formatBd(card.totalCost)} cost · {card.foodCostPercent === null
-                        ? "—" : `${card.foodCostPercent.toFixed(1)}%`} food cost
-                    </Typography>
-                </Box>
-            </AccordionSummary>
-            <AccordionDetails>
-                <Table size="small">
-                    <TableHead>
-                        <TableRow>
-                            <TableCell sx={{fontWeight: 'bold'}}>Ingredient</TableCell>
-                            <TableCell align="right" sx={{fontWeight: 'bold'}}>Amount</TableCell>
-                            <TableCell align="right" sx={{fontWeight: 'bold'}}>Unit cost (BD)</TableCell>
-                            <TableCell align="right" sx={{fontWeight: 'bold'}}>Cost</TableCell>
-                            <TableCell sx={{fontWeight: 'bold'}}>Source</TableCell>
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
-                        {card.lines.map(line => (
-                            <TableRow key={line.componentId}>
-                                <TableCell>{line.componentName}</TableCell>
-                                <TableCell align="right">{formatStockAmount(line.amount, line.unit)}</TableCell>
-                                <TableCell align="right">
-                                    {formatBd(toStockUnitCost(line.unitCost, line.unit))} / {formatStockUnit(line.unit)}
-                                </TableCell>
-                                <TableCell align="right">{formatBd(line.lineCost)}</TableCell>
-                                <TableCell>
-                                    <Chip
-                                        size="small"
-                                        label={line.costSource}
-                                        color={line.costSource === "MISSING" ? "warning" : "default"}
-                                    />
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                        <TableRow>
-                            <TableCell sx={{fontWeight: 'bold'}}>Total cost</TableCell>
-                            <TableCell/><TableCell/>
-                            <TableCell align="right" sx={{fontWeight: 'bold'}}>{formatBd(card.totalCost)}</TableCell>
-                            <TableCell/>
-                        </TableRow>
-                        <TableRow>
-                            <TableCell>Sale price</TableCell>
-                            <TableCell/><TableCell/>
-                            <TableCell align="right">{formatBd(card.salePrice)}</TableCell>
-                            <TableCell/>
-                        </TableRow>
-                        <TableRow>
-                            <TableCell sx={{fontWeight: 'bold'}}>Gross profit</TableCell>
-                            <TableCell/><TableCell/>
-                            <TableCell align="right" sx={{fontWeight: 'bold'}}>{formatBd(card.grossProfit)}</TableCell>
-                            <TableCell/>
-                        </TableRow>
-                    </TableBody>
-                </Table>
-            </AccordionDetails>
-        </Accordion>
-    );
+    const renderCard = (card: MenuItemCostCard): React.JSX.Element => {
+        // Our own price only: the Keeta figure never turns a card red.
+        const overLimit = isFoodCostAboveLimit(card.foodCostPercent);
+
+        return (
+            <Accordion key={card.menuItemId} disableGutters
+                       expanded={expanded.has(`menu-${card.menuItemId}`)}
+                       onChange={() => toggleCard(`menu-${card.menuItemId}`)}
+                       data-testid={`cost-card-${card.menuItemId}`}
+                       data-over-limit={overLimit ? "true" : undefined}
+                       sx={overLimit ? OVER_LIMIT_CARD_SX : CARD_SX}>
+                <AccordionSummary expandIcon={<ExpandMoreIcon/>}>
+                    <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: '100%'}}>
+                        <Typography fontWeight="bold">{card.name}</Typography>
+                        {card.size && <Chip size="small" label={card.size} sx={{backgroundColor: '#f1eae4'}}/>}
+                        {!card.complete && (
+                            // An incomplete card understates cost and therefore overstates margin, so it
+                            // must not read as authoritative.
+                            <Chip size="small" label="Incomplete" color="warning"/>
+                        )}
+                        {overLimit && (
+                            <Chip size="small" label="Food cost above 30%"
+                                  sx={{backgroundColor: '#fff', color: BRAND_RED, border: `1px solid ${BRAND_RED}`, fontWeight: 'bold'}}/>
+                        )}
+                        <Typography variant="body2"
+                                    data-testid={`cost-card-${card.menuItemId}-summary`}
+                                    sx={{
+                                        color: overLimit ? BRAND_RED : '#8a807a',
+                                        fontWeight: overLimit ? 'bold' : undefined,
+                                        ml: 'auto',
+                                        whiteSpace: 'nowrap',
+                                    }}>
+                            {formatBd(card.totalCost)} cost · {card.foodCostPercent === null
+                            ? "—" : `${card.foodCostPercent.toFixed(1)}%`} food cost
+                        </Typography>
+                    </Box>
+                </AccordionSummary>
+                <AccordionDetails sx={{backgroundColor: '#fff', borderBottomLeftRadius: 8, borderBottomRightRadius: 8}}>
+                    {/* Six columns do not fit a phone: the table scrolls sideways inside its card. */}
+                    <Box sx={{overflowX: 'auto'}}>
+                        <Table size="small">
+                            <TableHead>
+                                <TableRow>
+                                    <TableCell sx={{fontWeight: 'bold'}}>Ingredient</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>Amount</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold', whiteSpace: 'nowrap'}}>Unit cost (BD)</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold', whiteSpace: 'nowrap'}}>Target (BD)</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>Cost</TableCell>
+                                    <TableCell sx={{fontWeight: 'bold'}}>Source</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {card.lines.map(line => {
+                                    const aboveTarget = isAboveTarget(line.unitCost, line.targetUnitCost);
+                                    return (
+                                        <TableRow key={line.componentId}
+                                                  data-testid={`cost-line-${card.menuItemId}-${line.componentId}`}
+                                                  data-above-target={aboveTarget ? "true" : undefined}>
+                                            <TableCell sx={aboveTarget ? ABOVE_TARGET_SX : undefined}>{line.componentName}</TableCell>
+                                            <TableCell align="right" sx={{whiteSpace: 'nowrap'}}>{formatStockAmount(line.amount, line.unit)}</TableCell>
+                                            <TableCell align="right" sx={{whiteSpace: 'nowrap', ...(aboveTarget ? ABOVE_TARGET_SX : {})}}>
+                                                {formatBd(toStockUnitCost(line.unitCost, line.unit))} / {formatStockUnit(line.unit)}
+                                            </TableCell>
+                                            <TableCell align="right">
+                                                <TargetPriceCell
+                                                    name={line.componentName}
+                                                    unit={line.unit}
+                                                    productId={line.targetProductId}
+                                                    targetUnitCost={line.targetUnitCost}
+                                                    onSave={onSetTargetPrice}
+                                                />
+                                            </TableCell>
+                                            <TableCell align="right">{formatBd(line.lineCost)}</TableCell>
+                                            <TableCell>
+                                                <Chip
+                                                    size="small"
+                                                    label={line.costSource}
+                                                    color={line.costSource === "MISSING" ? "warning" : "default"}
+                                                />
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                                <TableRow>
+                                    <TableCell sx={{fontWeight: 'bold'}}>Total cost</TableCell>
+                                    <TableCell/><TableCell/><TableCell/>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>{formatBd(card.totalCost)}</TableCell>
+                                    <TableCell/>
+                                </TableRow>
+                                <TableRow>
+                                    <TableCell>Sale price</TableCell>
+                                    <TableCell/><TableCell/><TableCell/>
+                                    <TableCell align="right">{formatBd(card.salePrice)}</TableCell>
+                                    <TableCell/>
+                                </TableRow>
+                                <TableRow>
+                                    <TableCell sx={{fontWeight: 'bold'}}>Gross profit</TableCell>
+                                    <TableCell/><TableCell/><TableCell/>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>{formatBd(card.grossProfit)}</TableCell>
+                                    <TableCell/>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </Box>
+                </AccordionDetails>
+            </Accordion>
+        );
+    };
 
     /**
      * A batch recipe, laid out exactly like a cost card so the two read the same way.
@@ -157,7 +203,7 @@ export default function MenuCostCardsCard(
             <Accordion key={c.id} disableGutters
                        expanded={expanded.has(`batch-${c.id}`)}
                        onChange={() => toggleCard(`batch-${c.id}`)}
-                       sx={{boxShadow: 'none', border: '1px solid #f1eae4', borderRadius: 2, mb: 1, '&:before': {display: 'none'}}}>
+                       sx={CARD_SX}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon/>}>
                     <Box sx={{display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: '100%'}}>
                         <Typography fontWeight="bold">{c.name}</Typography>
@@ -177,36 +223,58 @@ export default function MenuCostCardsCard(
                     </Box>
                 </AccordionSummary>
                 <AccordionDetails>
-                    <Table size="small">
-                        <TableHead>
-                            <TableRow>
-                                <TableCell sx={{fontWeight: 'bold'}}>Ingredient</TableCell>
-                                <TableCell align="right" sx={{fontWeight: 'bold'}}>Amount</TableCell>
-                                <TableCell align="right" sx={{fontWeight: 'bold'}}>Cost</TableCell>
-                            </TableRow>
-                        </TableHead>
-                        <TableBody>
-                            {c.ingredients.map(line => (
-                                <TableRow key={line.id}>
-                                    <TableCell>
-                                        {line.ingredientProductName ?? line.ingredientComponentName}
-                                        {line.ingredientComponentName && (
-                                            // A batch inside a batch. Worth marking: it is the one
-                                            // place a cost can move without this recipe changing.
-                                            <Chip size="small" label="batch" sx={{ml: 1, backgroundColor: '#f1eae4'}}/>
-                                        )}
-                                    </TableCell>
-                                    <TableCell align="right">{line.amount}</TableCell>
-                                    <TableCell align="right">{formatBd(line.lineCost)}</TableCell>
+                    <Box sx={{overflowX: 'auto'}}>
+                        <Table size="small">
+                            <TableHead>
+                                <TableRow>
+                                    <TableCell sx={{fontWeight: 'bold'}}>Ingredient</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>Amount</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold', whiteSpace: 'nowrap'}}>Unit cost (BD)</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold', whiteSpace: 'nowrap'}}>Target (BD)</TableCell>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>Cost</TableCell>
                                 </TableRow>
-                            ))}
-                            <TableRow>
-                                <TableCell sx={{fontWeight: 'bold'}}>Batch cost</TableCell>
-                                <TableCell/>
-                                <TableCell align="right" sx={{fontWeight: 'bold'}}>{formatBd(batchCost)}</TableCell>
-                            </TableRow>
-                        </TableBody>
-                    </Table>
+                            </TableHead>
+                            <TableBody>
+                                {c.ingredients.map(line => {
+                                    const name = line.ingredientProductName ?? line.ingredientComponentName ?? "";
+                                    const aboveTarget = isAboveTarget(line.unitCost, line.targetUnitCost);
+                                    return (
+                                        <TableRow key={line.id}
+                                                  data-testid={`batch-line-${c.id}-${line.id}`}
+                                                  data-above-target={aboveTarget ? "true" : undefined}>
+                                            <TableCell sx={aboveTarget ? ABOVE_TARGET_SX : undefined}>
+                                                {name}
+                                                {line.ingredientComponentName && (
+                                                    // A batch inside a batch. Worth marking: it is the one
+                                                    // place a cost can move without this recipe changing.
+                                                    <Chip size="small" label="batch" sx={{ml: 1, backgroundColor: '#f1eae4'}}/>
+                                                )}
+                                            </TableCell>
+                                            <TableCell align="right">{line.amount}</TableCell>
+                                            <TableCell align="right" sx={{whiteSpace: 'nowrap', ...(aboveTarget ? ABOVE_TARGET_SX : {})}}>
+                                                {formatBd(toStockUnitCost(line.unitCost, line.unit))} / {formatStockUnit(line.unit)}
+                                            </TableCell>
+                                            <TableCell align="right">
+                                                <TargetPriceCell
+                                                    name={name}
+                                                    unit={line.unit}
+                                                    productId={line.targetProductId}
+                                                    targetUnitCost={line.targetUnitCost}
+                                                    onSave={onSetTargetPrice}
+                                                />
+                                            </TableCell>
+                                            <TableCell align="right">{formatBd(line.lineCost)}</TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                                <TableRow>
+                                    <TableCell sx={{fontWeight: 'bold'}}>Batch cost</TableCell>
+                                    <TableCell/><TableCell/><TableCell/>
+                                    <TableCell align="right" sx={{fontWeight: 'bold'}}>{formatBd(batchCost)}</TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </Box>
                 </AccordionDetails>
             </Accordion>
         );
