@@ -341,11 +341,11 @@ const MODIFIERS_W2_ENGLISH = {
             minInvalid: "Enter a whole number, 0 or more.",
             maxInvalid: "Enter a whole number, 1 or more, or leave it empty.",
             requiredHint: "A minimum of 1 or more makes the group required: the customer must choose. 0 makes it optional.",
-            lockedDelete: "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed.",
             emptyRequired: "This group is required but has no options yet. Send to Keeta will stop until it has one.",
             deleteTitle: "Delete choice group?",
             deleteUsed:
                 "Products using it: {{products}}. Options opening it: {{options}}. Deleting “{{name}}” removes it from all of them, and it leaves the Keeta menu at the next send.",
+            deleteBuiltIn: "It was built from your menu and will not come back by itself.",
             deleteUnused: "Nothing uses “{{name}}”. It leaves the Keeta menu at the next send.",
             usageFailed: "Could not check what uses this group: {{error}}",
         },

@@ -257,7 +257,7 @@ export interface UseKeetaGroupSheetResult {
     confirmingDelete: boolean;
     deleting: boolean;
     deleteError: string | null;
-    /** Reads what uses the group, then asks. Does nothing for a group built from the menu (K3). */
+    /** Reads what uses the group, then asks. */
     askDelete: () => Promise<void>;
     cancelDelete: () => void;
     confirmDelete: () => Promise<void>;
@@ -385,7 +385,7 @@ export function useKeetaGroupSheet({ initial, actions, onDone, afterUpdate }: Gr
     );
 
     const askDelete = async (): Promise<void> => {
-        if (detail === null || !isCustomGroup(detail.group) || checkingUsage) return;
+        if (detail === null || checkingUsage) return;
         setCheckingUsage(true);
         setError(null);
         try {

@@ -272,7 +272,7 @@ describe("GroupList: creating a group", () => {
     });
 });
 
-describe("GroupList: deleting a custom group", () => {
+describe("GroupList: deleting a group", () => {
     async function askDelete(): Promise<void> {
         render(<Harness />);
         fireEvent.click(await screen.findByTestId("keeta-group-open-41"));
@@ -290,12 +290,30 @@ describe("GroupList: deleting a custom group", () => {
         expect(screen.getByTestId("keeta-group-delete-sheet").textContent).toContain(
             "Products using it: 1. Options opening it: 0. Deleting “Sauce choice” removes it from all of them, and it leaves the Keeta menu at the next send."
         );
+        expect(screen.getByTestId("keeta-group-delete-sheet").textContent).not.toContain("built from your menu");
         fireEvent.click(screen.getByTestId("keeta-group-delete-sheet-confirm"));
 
         await waitFor(() => expect(mockDeleteGroup).toHaveBeenCalledWith(41));
         await waitFor(() => expect(screen.queryByTestId("keeta-group-sheet")).toBeNull());
         expect(screen.queryByTestId("keeta-group-delete-sheet")).toBeNull();
         await waitFor(() => expect(mockGroups).toHaveBeenCalledTimes(2));
+    });
+
+    it("deletes a built-in group, warning that it will not come back by itself", async () => {
+        mockUsage.mockResolvedValue(makeUsage({ groupId: 7, products: [{ id: 12, code: "spu-12", displayName: "Margherita Medium" }], options: [] }));
+        mockGroup.mockResolvedValue(makeGroupDetail({ group: REMOVE, options: [] }));
+        mockDeleteGroup.mockResolvedValue(undefined);
+        render(<Harness />);
+        fireEvent.click(await screen.findByTestId("keeta-group-open-7"));
+        fireEvent.click(await screen.findByTestId("keeta-group-delete"));
+        await screen.findByTestId("keeta-group-delete-sheet-confirm");
+
+        expect(screen.getByTestId("keeta-group-delete-sheet").textContent).toContain(
+            "it leaves the Keeta menu at the next send. It was built from your menu and will not come back by itself."
+        );
+        fireEvent.click(screen.getByTestId("keeta-group-delete-sheet-confirm"));
+
+        await waitFor(() => expect(mockDeleteGroup).toHaveBeenCalledWith(7));
     });
 
     it("keeps the confirm open with the server's words when the delete is refused", async () => {

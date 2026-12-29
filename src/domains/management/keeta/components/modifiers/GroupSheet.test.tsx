@@ -178,21 +178,11 @@ describe("GroupSheet: editing", () => {
     });
 });
 
-describe("GroupSheet: what a seeded group cannot do (K3)", () => {
-    it("offers no Delete and says why", async () => {
-        await openSheet(EXTRAS);
-
-        expect(screen.queryByTestId("keeta-group-delete")).toBeNull();
-        expect(await hintTextOf("keeta-group-locked")).toBe(
-            "This group is built from your menu, so it cannot be deleted here. Its names and limits can be changed."
-        );
-    });
-
-    it("offers Delete on a custom group and no lock box", async () => {
-        await openSheet(SAUCE);
+describe("GroupSheet: the Delete button", () => {
+    it.each([["a built-in", EXTRAS], ["a custom", SAUCE]])("is offered on %s group", async (_kind, group) => {
+        await openSheet(group);
 
         expect(screen.getByTestId("keeta-group-delete").textContent).toBe("Delete");
-        expect(screen.queryByTestId("keeta-group-locked")).toBeNull();
     });
 });
 

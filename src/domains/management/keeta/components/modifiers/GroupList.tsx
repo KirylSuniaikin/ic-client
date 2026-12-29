@@ -2,7 +2,6 @@ import * as React from "react";
 import { useEffect, useState } from "react";
 import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
 import { ADMIN_HAIRLINE, ADMIN_PRIMARY_BUTTON_SX, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { useKeetaGroups } from "../../hooks/useKeetaGroups";
@@ -167,7 +166,6 @@ function GroupRow({ group, onOpen }: { group: KeetaGroupSummaryTO; onOpen: () =>
                         {!isCustomGroup(group) && (
                             <Chip
                                 size="small"
-                                icon={<LockRoundedIcon />}
                                 label={t("modifiers.builtFromMenu")}
                                 data-testid={`keeta-group-locked-${id}`}
                             />
