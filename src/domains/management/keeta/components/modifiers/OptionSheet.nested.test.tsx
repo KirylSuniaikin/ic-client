@@ -346,23 +346,18 @@ describe("OptionSheet: the server's refusals", () => {
     });
 });
 
-describe("OptionSheet: nested links built from the menu (K2)", () => {
-    it("locks the seeded group a seeded option opens, and frees the owner's group under it", async () => {
-        mockNested.mockResolvedValue({ ...COMBO_MARGHERITA, nestedGroups: [linked(DOUGH, 1)] });
+describe("OptionSheet: nested groups built from the menu", () => {
+    it("removes a built-in group from a built-in option", async () => {
+        mockNested.mockResolvedValue({ ...COMBO_MARGHERITA, nestedGroups: [] });
         render(<Harness group={COMBO} />);
         expect((await screen.findByTestId("keeta-option-nested-601")).textContent).toBe("Opens 2 groups");
         fireEvent.click(screen.getByTestId("keeta-option-open-601"));
         await screen.findByTestId("keeta-option-form");
 
-        expect(screen.getByTestId("keeta-option-groups-locked-8")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-option-groups-remove-8")).toBeNull();
-        expect(await hintTextOf("keeta-option-groups-lock-hint")).toBe("Built from your menu — follows the menu editor.");
-        expect(screen.queryByTestId("keeta-option-groups-locked-42")).toBeNull();
-
-        fireEvent.click(screen.getByTestId("keeta-option-groups-remove-42"));
+        fireEvent.click(screen.getByTestId("keeta-option-groups-remove-8"));
         save();
 
-        await waitFor(() => expect(mockNested).toHaveBeenCalledWith(601, [8]));
+        await waitFor(() => expect(mockNested).toHaveBeenCalledWith(601, [42]));
     });
 });
 

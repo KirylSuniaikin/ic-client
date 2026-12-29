@@ -1,26 +1,4 @@
-import type { KeetaCategoryTO, KeetaGroupSummaryTO, KeetaProductSummaryTO } from "../types";
-
-/**
- * K2: the seed relinks every seeded group to a product built from the menu, so unlinking one here would not
- * last. Links to or from the owner's own (CUSTOM) groups, and every link of a Keeta-only product, stay free.
- */
-export function isProductLinkLocked(
-    product: Pick<KeetaProductSummaryTO, "menuItemId">,
-    group: Pick<KeetaGroupSummaryTO, "role">
-): boolean {
-    return product.menuItemId !== null && group.role !== "CUSTOM";
-}
-
-/**
- * K2: the seed reattaches the seeded groups a seeded option opens (a combo's pizza opening its dough), so detaching
- * one here would not last. An option of the owner's own group, and an owner's group opened by any option, stay free.
- */
-export function isNestedLinkLocked(
-    optionGroup: Pick<KeetaGroupSummaryTO, "role">,
-    nested: Pick<KeetaGroupSummaryTO, "role">
-): boolean {
-    return optionGroup.role !== "CUSTOM" && nested.role !== "CUSTOM";
-}
+import type { KeetaCategoryTO, KeetaProductSummaryTO } from "../types";
 
 /** Case-insensitive, trimmed substring match on displayName, displayNameAr and code; a blank query matches all. */
 export function matchesProductQuery(

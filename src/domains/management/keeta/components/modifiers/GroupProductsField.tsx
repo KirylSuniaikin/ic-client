@@ -1,9 +1,8 @@
 import * as React from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, TextField, Typography } from "@mui/material";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useTranslation } from "react-i18next";
 import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import { BRAND_RED } from "../../../../../shared/utils/theme";
@@ -12,12 +11,10 @@ import { ADMIN_HAIRLINE, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/c
 import { ROUNDED_FIELD_SX } from "../../../_shared/components/roundedSelect";
 import type { UseGroupProductLinksResult } from "../../hooks/useGroupProductLinks";
 import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
-import type { KeetaGroupSummaryTO, KeetaProductSummaryTO } from "../../types";
-import { isProductLinkLocked, matchesProductQuery, productSections } from "../../utils/modifierLinks";
+import type { KeetaProductSummaryTO } from "../../types";
+import { matchesProductQuery, productSections } from "../../utils/modifierLinks";
 
 interface GroupProductsFieldProps {
-    /** For isProductLinkLocked(product, group). */
-    group: KeetaGroupSummaryTO;
     /** Calls ensureLoaded() on mount. */
     products: UseKeetaProductListResult;
     links: UseGroupProductLinksResult;
@@ -39,7 +36,7 @@ function nameOf(product: Pick<KeetaProductSummaryTO, "displayName" | "code">): s
 }
 
 /** The Keeta products that offer a choice group: a searchable picker grouped by category, and the links as chips. */
-export function GroupProductsField({ group, products, links, disabled }: GroupProductsFieldProps): React.JSX.Element {
+export function GroupProductsField({ products, links, disabled }: GroupProductsFieldProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
     const { ensureLoaded } = products;
 
@@ -90,15 +87,15 @@ export function GroupProductsField({ group, products, links, disabled }: GroupPr
                     {t("modifiers.products.loadFailed", { error: products.error })}
                 </Alert>
             )}
-            {ready && <GroupProductsPicker group={group} products={products} links={links} disabled={disabled} />}
+            {ready && <GroupProductsPicker products={products} links={links} disabled={disabled} />}
         </Box>
     );
 }
 
-/** Rendered only once both the products and the links are read, so every lock is decided on known data. */
-function GroupProductsPicker({ group, products, links, disabled }: GroupProductsFieldProps): React.JSX.Element {
+/** Rendered only once both the products and the links are read, so every chip has its name. */
+function GroupProductsPicker({ products, links, disabled }: GroupProductsFieldProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
-    const { linkedIds, isSavedLink, setLinkedIds, usageRefs } = links;
+    const { linkedIds, setLinkedIds, usageRefs } = links;
     const [query, setQuery] = useState("");
 
     const { options, headingOf, byId } = useMemo(() => {
@@ -117,12 +114,6 @@ function GroupProductsPicker({ group, products, links, disabled }: GroupProducts
         }
         return { options: flat, headingOf: headings, byId: new Map(flat.map(product => [product.id, product])) };
     }, [products.products, products.categories, t]);
-
-    // A product the list does not know (withdrawn) is never locked: nothing on screen says it was built from the menu.
-    const isLockedId = (id: number): boolean => {
-        const product = byId.get(id);
-        return product !== undefined && isSavedLink(id) && isProductLinkLocked(product, group);
-    };
 
     const value = linkedIds.flatMap(id => {
         const product = byId.get(id);
@@ -144,9 +135,8 @@ function GroupProductsPicker({ group, products, links, disabled }: GroupProducts
 
     const handleChange = (next: KeetaProductSummaryTO[]): void => {
         const nextIds = new Set(next.map(product => product.id));
-        // Unknown ids are not in the picker's value, so the picker can never mean to drop them; a locked link
-        // stays whatever the picker reports (Backspace in the empty input removes the last value).
-        const kept = linkedIds.filter(id => !byId.has(id) || nextIds.has(id) || isLockedId(id));
+        // Unknown ids are not in the picker's value, so the picker can never mean to drop them.
+        const kept = linkedIds.filter(id => !byId.has(id) || nextIds.has(id));
         const added = next.map(product => product.id).filter(id => !linkedIds.includes(id));
         setLinkedIds([...kept, ...added]);
     };
@@ -164,14 +154,17 @@ function GroupProductsPicker({ group, products, links, disabled }: GroupProducts
                 filterOptions={(candidates, state) => candidates.filter(product => matchesProductQuery(product, state.inputValue))}
                 getOptionLabel={nameOf}
                 isOptionEqualToValue={(option, selected) => option.id === selected.id}
-                getOptionDisabled={product => isLockedId(product.id)}
                 noOptionsText={t("modifiers.products.noMatch", { query: query.trim() })}
                 inputValue={query}
                 // The list stays open after a pick, so the search stays too: the owner picks several matches in a row.
                 onInputChange={(_, next, reason) => {
                     if (reason === "input" || reason === "clear" || reason === "blur") setQuery(next);
                 }}
-                onChange={(_, next) => handleChange(next)}
+                onChange={(event, next) => {
+                    // The chips are not in the input, so Backspace there would unlink a product out of the owner's sight.
+                    if ("key" in event && event.key === "Backspace") return;
+                    handleChange(next);
+                }}
                 renderValue={() => null}
                 // A picker opened inside a sheet renders its list in a popper that defaults to BEHIND the sheet.
                 slotProps={{ popper: { sx: { zIndex: SHEET_Z_INDEX + 10 } } }}
@@ -223,22 +216,6 @@ function GroupProductsPicker({ group, products, links, disabled }: GroupProducts
                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1.5 }} data-testid="keeta-group-products-chips">
                     {chipIds.map(id => {
                         const name = chipName(id);
-                        if (isLockedId(id)) {
-                            return (
-                                <Tooltip key={id} title={t("modifiers.lockedReason")} arrow>
-                                    <Chip
-                                        size="small"
-                                        variant="outlined"
-                                        icon={<LockRoundedIcon data-testid={`keeta-group-products-locked-${id}`} />}
-                                        label={name}
-                                        tabIndex={0}
-                                        sx={CHIP_SX}
-                                        data-testid={`keeta-group-products-chip-${id}`}
-                                        data-locked="true"
-                                    />
-                                </Tooltip>
-                            );
-                        }
                         return (
                             <Chip
                                 key={id}

@@ -107,7 +107,7 @@ describe("ProductLinksSheet: reading", () => {
         expect(screen.queryByTestId("keeta-product-groups")).toBeNull();
     });
 
-    it("waits for the groups before offering the links, so a seeded link never shows as removable", async () => {
+    it("waits for the groups before offering the links, so no link shows without its name", async () => {
         let answerGroups: (rows: KeetaGroupSummaryTO[]) => void = () => undefined;
         mockGroups.mockImplementation(() => new Promise(resolve => {
             answerGroups = resolve;
@@ -122,11 +122,10 @@ describe("ProductLinksSheet: reading", () => {
         await act(async () => answerGroups([SAUCE, EXTRAS, BETTER, REMOVE]));
 
         expect(screen.queryByTestId("keeta-product-links-loading")).toBeNull();
-        expect(screen.getByTestId("keeta-product-groups-locked-3")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-product-groups-remove-3")).toBeNull();
+        expect(screen.getByTestId("keeta-product-groups-remove-3")).toBeTruthy();
     });
 
-    it("offers no link to edit when the groups could not be read, since it cannot tell which are locked", async () => {
+    it("offers no link to edit when the groups could not be read, since it cannot name them", async () => {
         mockGroups.mockRejectedValue(new KeetaApiError("Access Denied", 403));
         render(<Harness product={MARGHERITA_SUMMARY} />);
 
@@ -239,36 +238,18 @@ describe("ProductLinksSheet: link, unlink, reorder", () => {
     });
 });
 
-describe("ProductLinksSheet: seeded links (K2)", () => {
-    it("locks the seeded groups of a product built from the menu, with the reason once", async () => {
-        await openSheet();
+describe("ProductLinksSheet: removing built-in groups", () => {
+    it.each([
+        ["built from the menu", MARGHERITA_SUMMARY, 12],
+        ["Keeta-only", KEETA_ONLY_SUMMARY, 80],
+    ])("removes a built-in group from a product that is %s", async (_kind, summary, id) => {
+        mockReplace.mockResolvedValue({ ...MARGHERITA, groups: linked(9) });
+        await openSheet(summary);
 
-        expect(screen.getByTestId("keeta-product-groups-locked-3").textContent).toBe("Built from your menu");
-        expect(screen.getByTestId("keeta-product-groups-locked-9")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-product-groups-remove-3")).toBeNull();
-        expect(screen.queryByTestId("keeta-product-groups-remove-9")).toBeNull();
-        expect(screen.getAllByTestId("keeta-product-groups-lock-hint")).toHaveLength(1);
-        expect(await hintTextOf("keeta-product-groups-lock-hint")).toBe("Built from your menu — follows the menu editor.");
-    });
-
-    it("leaves a linked custom group free on a product built from the menu", async () => {
-        await openSheet();
-        await addGroup("Sauce choice (Custom)");
-
-        expect(screen.queryByTestId("keeta-product-groups-locked-41")).toBeNull();
-        expect(screen.getByTestId("keeta-product-groups-remove-41")).toBeTruthy();
-    });
-
-    it("lets the seeded groups of a Keeta-only product be removed", async () => {
-        mockReplace.mockResolvedValue({ ...KEETA_ONLY, groups: linked(9) });
-        await openSheet(KEETA_ONLY_SUMMARY);
-
-        expect(screen.queryByTestId("keeta-product-groups-locked-3")).toBeNull();
-        expect(screen.queryByTestId("keeta-product-groups-lock-hint")).toBeNull();
         fireEvent.click(screen.getByTestId("keeta-product-groups-remove-3"));
         fireEvent.click(screen.getByTestId("keeta-product-links-save"));
 
-        await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(80, [9]));
+        await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(id, [9]));
     });
 
     it("lets a linked group that is no longer in the list be removed, named by its id", async () => {
@@ -277,7 +258,6 @@ describe("ProductLinksSheet: seeded links (K2)", () => {
         await openSheet();
 
         expect(screen.getByTestId("keeta-product-groups-row-99").textContent).toContain("Group 99");
-        expect(screen.queryByTestId("keeta-product-groups-locked-99")).toBeNull();
         fireEvent.click(screen.getByTestId("keeta-product-groups-remove-99"));
         fireEvent.click(screen.getByTestId("keeta-product-links-save"));
 

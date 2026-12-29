@@ -4,10 +4,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import "../../../../../shared/i18n";
 
 import { GroupLinkPicker } from "./GroupLinkPicker";
-import type { KeetaGroupSummaryTO } from "../../types";
 import { makeGroup } from "../../keetaCatalogFixtures.testutil";
 import { dragBy, installPointerEvents, mockBoxes, stubPointerCapture } from "../../../_shared/sortableDrag.testutil";
-import { hintTextOf } from "../../../menu-editor/components/menuHint.testutil";
 
 installPointerEvents();
 
@@ -16,8 +14,6 @@ const DOUGH = makeGroup({ id: 22, code: "grp-22", role: "DOUGH", displayName: "D
 const CHERRY = makeGroup({ id: 23, code: "grp-23", role: "CHERRY", displayName: "Cherry choice" });
 const GROUPS = [EXTRAS, DOUGH, CHERRY];
 const TEST_ID = "keeta-product-groups";
-const NEVER_LOCKED = (): boolean => false;
-const SEEDED_LOCKED = (group: KeetaGroupSummaryTO): boolean => group.role !== "CUSTOM";
 
 // The linked rows as they stand on screen: 50 px tall, with the picker's 8 px gap between them.
 const ROW_PITCH = 58;
@@ -32,18 +28,16 @@ const PRESS_Y = 25;
 interface RenderOptions {
     linkedIds?: number[];
     disabled?: boolean;
-    isLocked?: (group: KeetaGroupSummaryTO) => boolean;
     excludeIds?: number[];
 }
 
-function renderPicker({ linkedIds = [21, 22], disabled, isLocked = NEVER_LOCKED, excludeIds }: RenderOptions = {}) {
+function renderPicker({ linkedIds = [21, 22], disabled, excludeIds }: RenderOptions = {}) {
     const onChange = jest.fn<void, [number[]]>();
     render(
         <GroupLinkPicker
             groups={GROUPS}
             linkedIds={linkedIds}
             onChange={onChange}
-            isLocked={isLocked}
             excludeIds={excludeIds}
             disabled={disabled}
             testId={TEST_ID}
@@ -59,7 +53,6 @@ function StatefulPicker({ initial, onChange }: { initial: number[]; onChange: (i
         <GroupLinkPicker
             groups={GROUPS}
             linkedIds={linkedIds}
-            isLocked={NEVER_LOCKED}
             testId={TEST_ID}
             onChange={ids => {
                 onChange(ids);
@@ -123,11 +116,10 @@ describe("GroupLinkPicker: the linked list", () => {
         expect(screen.queryAllByTestId(/^keeta-product-groups-row-\d+$/)).toHaveLength(0);
     });
 
-    it("names a linked group the list does not know by its id, and lets it be removed even when seeded links are locked", () => {
-        const { onChange } = renderPicker({ linkedIds: [99, 22], isLocked: SEEDED_LOCKED });
+    it("names a linked group the list does not know by its id, and lets it be removed", () => {
+        const { onChange } = renderPicker({ linkedIds: [99, 22] });
 
         expect(screen.getByTestId("keeta-product-groups-row-99").textContent).toContain("Group 99");
-        expect(screen.queryByTestId("keeta-product-groups-locked-99")).toBeNull();
         fireEvent.click(removeOf(99));
 
         expect(onChange).toHaveBeenCalledWith([22]);
@@ -140,42 +132,12 @@ describe("GroupLinkPicker: the linked list", () => {
                 groups={[{ ...EXTRAS, displayName: longName }]}
                 linkedIds={[21]}
                 onChange={jest.fn<void, [number[]]>()}
-                isLocked={NEVER_LOCKED}
                 testId={TEST_ID}
             />
         );
 
         const name = within(screen.getByTestId("keeta-product-groups-row-21")).getByText(longName);
         expect(window.getComputedStyle(name).wordBreak).toBe("break-word");
-    });
-});
-
-describe("GroupLinkPicker: locked links (K2)", () => {
-    it("shows a lock chip and no remove on a locked link, and the reason once under the list", async () => {
-        renderPicker({ linkedIds: [21, 22, 23], isLocked: SEEDED_LOCKED });
-
-        expect(screen.getByTestId("keeta-product-groups-locked-22").textContent).toBe("Built from your menu");
-        expect(screen.getByTestId("keeta-product-groups-locked-23")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-product-groups-remove-22")).toBeNull();
-        expect(screen.queryByTestId("keeta-product-groups-remove-23")).toBeNull();
-        expect(screen.queryByTestId("keeta-product-groups-locked-21")).toBeNull();
-        expect(removeOf(21)).toBeTruthy();
-        expect(screen.getAllByTestId("keeta-product-groups-lock-hint")).toHaveLength(1);
-        expect(await hintTextOf("keeta-product-groups-lock-hint")).toBe("Built from your menu — follows the menu editor.");
-    });
-
-    it("still moves a locked link", () => {
-        const { onChange } = renderPicker({ linkedIds: [21, 22], isLocked: SEEDED_LOCKED });
-
-        fireEvent.keyDown(handleOf(22), { key: "ArrowUp" });
-
-        expect(onChange).toHaveBeenCalledWith([22, 21]);
-    });
-
-    it("shows no reason when no locked link is shown", () => {
-        renderPicker({ linkedIds: [21], isLocked: SEEDED_LOCKED });
-
-        expect(screen.queryByTestId("keeta-product-groups-lock-hint")).toBeNull();
     });
 });
 

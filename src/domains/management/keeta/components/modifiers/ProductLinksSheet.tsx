@@ -1,6 +1,6 @@
 // Assumed: "the same section spacing as OptionSheet" is the 8px (mb: 1) OptionSheet leaves above the first field of a section.
 import * as React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import ResponsiveSheet from "../../../_shared/components/ResponsiveSheet";
@@ -11,8 +11,7 @@ import { describeError } from "../../../_shared/utils/requestText";
 import { useMenuNotice } from "../../../menu-editor/context/MenuNoticeContext";
 import type { UseKeetaGroupListResult } from "../../hooks/useKeetaGroups";
 import type { UseKeetaProductListResult } from "../../hooks/useKeetaProductList";
-import type { KeetaGroupSummaryTO, KeetaProductSummaryTO, KeetaProductTO } from "../../types";
-import { isProductLinkLocked } from "../../utils/modifierLinks";
+import type { KeetaProductSummaryTO, KeetaProductTO } from "../../types";
 import { KEETA_SPEC_MAX_LENGTH, isSpecChanged, specDraftErrors, specDraftFromProduct, toSpecUpdateRequest } from "../../utils/productSpec";
 import type { SpecDraft } from "../../utils/productSpec";
 import { GroupLinkPicker } from "./GroupLinkPicker";
@@ -32,7 +31,7 @@ function nameOf(product: KeetaProductSummaryTO): string {
 }
 
 /**
- * The choice groups a Keeta product offers, in order: link, unlink and reorder them. Seeded links are locked (K2).
+ * The choice groups a Keeta product offers, in order: link, unlink and reorder them.
  * Also the product's Keeta size name, which saves first, through the product's own full-replace PUT.
  */
 export function ProductLinksSheet({ open, product, products, groups, onClose }: ProductLinksSheetProps): React.JSX.Element {
@@ -81,8 +80,7 @@ function ProductLinksBody({ productId, products, groups, onDone }: ProductLinksB
         };
     }, [productId, loadProduct, requestFailed]);
 
-    // The locks are decided per group, so the links are not offered for editing before the groups are known:
-    // an unknown group is never locked, and a seeded link would otherwise show up as removable.
+    // Until the groups are known the links have no names, so the owner could not tell what they were removing.
     const groupsKnown = groups.status === "ready" || groups.groups.length > 0;
     if (loadError !== null || (!groupsKnown && groups.status === "error")) {
         return (
@@ -165,8 +163,6 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
         };
     }, []);
 
-    const isLocked = useCallback((group: KeetaGroupSummaryTO): boolean => isProductLinkLocked(product, group), [product]);
-
     const submit = async (): Promise<void> => {
         if (submitting) return;
         setAttempted(true);
@@ -232,7 +228,6 @@ function ProductLinksForm({ product, products, groups, onDone }: ProductLinksFor
                     groups={groups.groups}
                     linkedIds={linkedIds}
                     onChange={setLinkedIds}
-                    isLocked={isLocked}
                     disabled={submitting}
                     testId="keeta-product-groups"
                 />

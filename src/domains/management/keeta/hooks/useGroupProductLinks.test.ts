@@ -105,8 +105,6 @@ describe("useGroupProductLinks", () => {
 
         act(() => result.current.setLinkedIds([11, 12, 30]));
 
-        expect(result.current.isSavedLink(11)).toBe(true);
-        expect(result.current.isSavedLink(30)).toBe(false);
     });
 
     it("adopts the answer's products after a save", async () => {
@@ -128,7 +126,6 @@ describe("useGroupProductLinks", () => {
         expect(result.current.linkedIds).toEqual([12, 30]);
         expect(result.current.usageRefs).toEqual(answer.products);
         expect(result.current.dirty).toBe(false);
-        expect(result.current.isSavedLink(30)).toBe(true);
     });
 
     it("rejects with the refusal and keeps the draft", async () => {

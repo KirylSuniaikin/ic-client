@@ -265,7 +265,6 @@
         "create": "إنشاء",
         "dragHandle": "نقل {{name}}: اسحب أو استخدم مفاتيح الأسهم",
         "builtFromMenu": "مبنية من قائمتك",
-        "lockedReason": "مبنية من قائمتك — تتبع محرر القائمة.",
         "validation": {
             "required": "مطلوب",
             "tooLong": "{{max}} حرفًا كحد أقصى",

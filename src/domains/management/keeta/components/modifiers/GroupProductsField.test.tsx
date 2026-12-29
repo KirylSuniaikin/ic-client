@@ -64,7 +64,7 @@ let latest: UseGroupProductLinksResult | null = null;
 function Harness({ group, actions, products }: { group: KeetaGroupSummaryTO; actions: UseKeetaGroupsResult; products: UseKeetaProductListResult }): React.JSX.Element {
     const links = useGroupProductLinks(group.id, actions);
     latest = links;
-    return <GroupProductsField group={group} products={products} links={links} disabled={false} />;
+    return <GroupProductsField products={products} links={links} disabled={false} />;
 }
 
 function linked(): readonly number[] {
@@ -114,26 +114,12 @@ describe("GroupProductsField", () => {
         expect(screen.getByTestId("keeta-group-products").textContent).toContain("Products that offer this group (3)");
     });
 
-    it("locks a saved link between a seeded group and a menu-built product, with the reason in a tooltip", async () => {
+    it("removes a built-in group from a product built from the menu", async () => {
         await renderField(SEEDED, [ref(PEPPERONI), ref(KEETA_ONLY)]);
 
-        const locked = screen.getByTestId("keeta-group-products-chip-11");
-        expect(locked.getAttribute("data-locked")).toBe("true");
-        expect(locked.querySelector("svg[data-testid='keeta-group-products-locked-11']")).not.toBeNull();
-        expect(screen.queryByTestId("keeta-group-products-remove-11")).toBeNull();
-        // A Keeta-only product's link is never locked (K2).
-        expect(screen.getByTestId("keeta-group-products-remove-30")).toBeTruthy();
+        fireEvent.click(screen.getByTestId("keeta-group-products-remove-11"));
 
-        fireEvent.mouseOver(locked);
-        expect((await screen.findByRole("tooltip")).textContent).toBe("Built from your menu — follows the menu editor.");
-    });
-
-    it("locks nothing on a custom group", async () => {
-        await renderField(CUSTOM, [ref(PEPPERONI), ref(MARGHERITA)]);
-
-        expect(screen.getByTestId("keeta-group-products-remove-11")).toBeTruthy();
-        expect(screen.getByTestId("keeta-group-products-remove-12")).toBeTruthy();
-        expect(screen.getByTestId("keeta-group-products-chip-11").getAttribute("data-locked")).toBeNull();
+        expect(linked()).toEqual([30]);
     });
 
     it("lets a link added in this session be removed before Save", async () => {
@@ -141,7 +127,6 @@ describe("GroupProductsField", () => {
 
         fireEvent.click(within(openPicker()).getByText("Margherita Medium"));
         expect(linked()).toEqual([11, 12]);
-        expect(screen.getByTestId("keeta-group-products-chip-12").getAttribute("data-locked")).toBeNull();
 
         fireEvent.click(screen.getByTestId("keeta-group-products-remove-12"));
 
@@ -193,7 +178,7 @@ describe("GroupProductsField", () => {
         await waitFor(() => expect(document.querySelector(".MuiAutocomplete-noOptions")?.textContent).toBe("No product matches “sushi”."));
     });
 
-    it("never removes a locked link with Backspace", async () => {
+    it("never removes a link with Backspace", async () => {
         await renderField(SEEDED, [ref(PEPPERONI)]);
 
         fireEvent.keyDown(picker(), { key: "Backspace" });
@@ -226,22 +211,6 @@ describe("GroupProductsField", () => {
 
         expect(screen.getByTestId("keeta-group-products-empty").textContent).toBe("No product offers this group yet.");
         expect(screen.queryByTestId("keeta-group-products-chips")).toBeNull();
-    });
-
-    it("disables a locked product in the list, so a tap cannot unlink it", async () => {
-        await renderField(SEEDED, [ref(PEPPERONI)]);
-
-        const option = within(openPicker()).getByText("Pepperoni Medium").closest("li");
-
-        expect(option?.getAttribute("aria-disabled")).toBe("true");
-        expect(option?.getAttribute("aria-selected")).toBe("true");
-    });
-
-    it("marks a locked chip with its own locked testid", async () => {
-        await renderField(SEEDED, [ref(PEPPERONI), ref(KEETA_ONLY)]);
-
-        expect(screen.getByTestId("keeta-group-products-locked-11")).toBeTruthy();
-        expect(screen.queryByTestId("keeta-group-products-locked-30")).toBeNull();
     });
 
     it("disables the picker when there are no products to offer", async () => {

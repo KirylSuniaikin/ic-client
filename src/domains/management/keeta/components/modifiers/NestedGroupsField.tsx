@@ -1,10 +1,8 @@
 import * as React from "react";
-import { useCallback } from "react";
 import { Box } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { MenuHint } from "../../../menu-editor/components/MenuHint";
 import type { KeetaGroupSummaryTO } from "../../types";
-import { isNestedLinkLocked } from "../../utils/modifierLinks";
 import { GroupLinkPicker } from "./GroupLinkPicker";
 
 interface NestedGroupsFieldProps {
@@ -20,10 +18,9 @@ interface NestedGroupsFieldProps {
     disabled: boolean;
 }
 
-/** The groups an option opens once it is chosen (Keeta's second layer). Seeded links under a seeded option are locked (K2). */
+/** The groups an option opens once it is chosen (Keeta's second layer). */
 export function NestedGroupsField({ groups, optionGroup, linkedIds, onChange, blocked, disabled }: NestedGroupsFieldProps): React.JSX.Element {
     const { t } = useTranslation("keetaAdmin");
-    const isLocked = useCallback((nested: KeetaGroupSummaryTO): boolean => isNestedLinkLocked(optionGroup, nested), [optionGroup]);
 
     return (
         <Box>
@@ -36,7 +33,6 @@ export function NestedGroupsField({ groups, optionGroup, linkedIds, onChange, bl
                 groups={groups}
                 linkedIds={linkedIds}
                 onChange={onChange}
-                isLocked={isLocked}
                 excludeIds={[optionGroup.id]}
                 disabled={disabled || blocked}
                 testId="keeta-option-groups"

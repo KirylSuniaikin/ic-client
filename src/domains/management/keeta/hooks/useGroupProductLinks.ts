@@ -17,8 +17,6 @@ export interface UseGroupProductLinksResult {
     usageRefs: readonly KeetaUsageRefTO[];
     /** Set inequality of linkedIds vs savedIds: the server keeps each product's own group order, so ours is irrelevant. */
     dirty: boolean;
-    /** Saved links only: a link added in this session is never locked. */
-    isSavedLink: (productId: number) => boolean;
     retry: () => void;
     /** Writes linkedIds; on success savedIds = linkedIds = the answer's product ids. Rejects with the KeetaApiError. */
     save: () => Promise<void>;
@@ -80,8 +78,6 @@ export function useGroupProductLinks(groupId: number | null, actions: UseKeetaGr
 
     const retry = useCallback((): void => setAttempt(prev => prev + 1), []);
 
-    const isSavedLink = useCallback((productId: number): boolean => savedIds.includes(productId), [savedIds]);
-
     const save = useCallback(async (): Promise<void> => {
         if (groupId === null) return;
         const usage = await replaceGroupProducts(groupId, [...linkedIds]);
@@ -95,7 +91,7 @@ export function useGroupProductLinks(groupId: number | null, actions: UseKeetaGr
     const dirty = !sameSet(linkedIds, savedIds);
 
     return useMemo(
-        () => ({ status, error, savedIds, linkedIds, setLinkedIds, usageRefs, dirty, isSavedLink, retry, save }),
-        [status, error, savedIds, linkedIds, usageRefs, dirty, isSavedLink, retry, save]
+        () => ({ status, error, savedIds, linkedIds, setLinkedIds, usageRefs, dirty, retry, save }),
+        [status, error, savedIds, linkedIds, usageRefs, dirty, retry, save]
     );
 }
