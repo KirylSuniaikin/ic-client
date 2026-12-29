@@ -523,6 +523,57 @@ describe("CostPanel: while the next figures are worked out", () => {
     });
 });
 
+describe("CostPanel: a food cost above 30% is red", () => {
+    it("marks our food cost above the limit", async () => {
+        await renderPanel(previewOf([entryOf("S", { foodCostPercent: 32.6 })]));
+
+        expect(attributeOf("menu-cost-S-food-cost", "data-over-limit")).toBe("true");
+    });
+
+    it("does not mark exactly 30%, a lower figure or a missing one", async () => {
+        await renderPanel(
+            previewOf([entryOf("S", { foodCostPercent: 30 }), entryOf("M", { foodCostPercent: 26.7 }), entryOf("L", { foodCostPercent: null })])
+        );
+
+        expect(attributeOf("menu-cost-S-food-cost", "data-over-limit")).toBeNull();
+        expect(attributeOf("menu-cost-M-food-cost", "data-over-limit")).toBeNull();
+        expect(attributeOf("menu-cost-L-food-cost", "data-over-limit")).toBeNull();
+    });
+
+    it("never marks the Keeta food cost, however high", async () => {
+        await renderPanel(previewOf([entryOf("S", { foodCostPercent: 25, keetaFoodCostPercent: 71.8 })]));
+
+        expect(attributeOf("menu-cost-S-keeta-food-cost", "data-over-limit")).toBeNull();
+        expect(attributeOf("menu-cost-S-food-cost", "data-over-limit")).toBeNull();
+    });
+});
+
+describe("CostPanel: an ingredient bought above its target is red", () => {
+    it("marks the line whose unit cost is above the target, and leaves the others", async () => {
+        const lines = [
+            makeCostLine({ componentId: 7, componentName: "Mozzarella", unitCost: 0.0031, targetProductId: 70, targetUnitCost: 0.0028 }),
+            makeCostLine({ componentId: 8, componentName: "Pepperoni", unitCost: 0.0135, targetProductId: 80, targetUnitCost: 0.0135 }),
+            makeCostLine({ componentId: 9, componentName: "Tomato sauce", unitCost: 0.0009, costSource: "BATCH" }),
+        ];
+        await renderPanel(previewOf([entryOf("S", {}, lines)]));
+
+        fireEvent.click(screen.getByTestId("menu-cost-S-lines-toggle"));
+
+        expect(attributeOf("menu-cost-S-line-7", "data-above-target")).toBe("true");
+        expect(attributeOf("menu-cost-S-line-8", "data-above-target")).toBeNull();
+        expect(attributeOf("menu-cost-S-line-9", "data-above-target")).toBeNull();
+    });
+
+    it("keeps the line's wording as it was", async () => {
+        const line = makeCostLine({ componentId: 7, componentName: "Mozzarella", amount: 140, unitCost: 0.0031, targetProductId: 70, targetUnitCost: 0.0028 });
+        await renderPanel(previewOf([entryOf("S", {}, [line])]));
+
+        fireEvent.click(screen.getByTestId("menu-cost-S-lines-toggle"));
+
+        expect(within(screen.getByTestId("menu-cost-S-line-7")).getByText("140 g · 0.003100 BD per g")).toBeTruthy();
+    });
+});
+
 describe("CostStrip", () => {
     function renderStrip(preview: UseCostPreviewResult, sizes: CostSize[] = PIZZA): void {
         render(<CostStrip sizes={sizes} preview={preview} />);
@@ -555,6 +606,20 @@ describe("CostStrip", () => {
         renderStrip(NOTHING);
 
         expect(screen.getByTestId("menu-cost-strip").textContent).toBe("S —M —L —");
+    });
+
+    it("marks a size above 30%, and not one at or below it", () => {
+        renderStrip(
+            previewOf([
+                entryOf("S", { foodCostPercent: 30 }),
+                entryOf("M", { foodCostPercent: 30.1 }),
+                entryOf("L", { foodCostPercent: null }),
+            ])
+        );
+
+        expect(attributeOf("menu-cost-strip-S", "data-over-limit")).toBeNull();
+        expect(attributeOf("menu-cost-strip-M", "data-over-limit")).toBe("true");
+        expect(attributeOf("menu-cost-strip-L", "data-over-limit")).toBeNull();
     });
 
     it("names a one-size item's figure One size", () => {

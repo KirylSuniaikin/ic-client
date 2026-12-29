@@ -6,6 +6,7 @@ import { menuPhotoFor } from "../../../../../shared/utils/imageMap";
 import { ADMIN_HAIRLINE, ADMIN_PAGE_BG, ADMIN_TEXT, ADMIN_TEXT_MUTED } from "../../../_shared/components/adminStyles";
 import { formatBd } from "../../../statistics/components/business/businessFormat";
 import type { MenuItemGroupSummaryTO, SizeTO } from "../../types";
+import { isFoodCostAboveLimit } from "../../../../../shared/utils/costFlags";
 import { formatPercent } from "../../utils/costFormat";
 import { sizeLabelKey } from "../../utils/menuLabels";
 import { sizeKey, sortBySize } from "../../utils/menuRules";
@@ -90,13 +91,25 @@ export function ItemRow({ group, showCategory, scopeBranchCount, rowRef, rowProp
                             const foodCost = completeFoodCost(size);
                             const parts = [`${t(sizeLabelKey(size.size))} ${formatBd(size.price)}`];
                             if (size.keetaPrice !== null) parts.push(t("items.keetaPrice", { price: formatBd(size.keetaPrice) }));
-                            if (foodCost !== null) parts.push(t("items.foodCost", { percent: formatPercent(foodCost) }));
+                            const overLimit = isFoodCostAboveLimit(foodCost);
                             return (
                                 <React.Fragment key={key}>
                                     <Chip
                                         size="small"
-                                        label={parts.join(" · ")}
+                                        label={
+                                            foodCost === null ? (
+                                                parts.join(" · ")
+                                            ) : (
+                                                <>
+                                                    {`${parts.join(" · ")} · `}
+                                                    <Box component="span" sx={overLimit ? { color: "error.main", fontWeight: 700 } : undefined}>
+                                                        {t("items.foodCost", { percent: formatPercent(foodCost) })}
+                                                    </Box>
+                                                </>
+                                            )
+                                        }
                                         data-testid={`menu-item-size-${group.groupId}-${key}`}
+                                        data-over-limit={overLimit ? "true" : undefined}
                                     />
                                     {size.keetaPrice === null && (
                                         <Chip

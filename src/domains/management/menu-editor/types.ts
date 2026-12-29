@@ -69,6 +69,10 @@ export interface CostLineTO {
     unitCost: number;
     costSource: CostSource;
     lineCost: number;
+    /** The purchased product the ingredient is held to a target by; null for a batch or an ingredient with no product. */
+    targetProductId: number | null;
+    /** That product's target on the basis of unitCost; null when it has none. */
+    targetUnitCost: number | null;
 }
 
 export interface SizeTO {

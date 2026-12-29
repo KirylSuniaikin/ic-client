@@ -94,6 +94,8 @@ export function makeCostLine(overrides: Partial<CostLineTO> = {}): CostLineTO {
         unitCost: 0.0045,
         costSource: "PRODUCT",
         lineCost: 0.54,
+        targetProductId: null,
+        targetUnitCost: null,
         ...overrides,
     };
 }
