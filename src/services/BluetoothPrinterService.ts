@@ -1,6 +1,6 @@
 import { logger } from "../shared/utils/logger";
 import BluetoothSerial from "cordova-plugin-bluetooth-serial";
-import type { Order } from '../domains/order/types';
+import type { ComboItemTO, Order } from '../domains/order/types';
 import { buildTicketLines, resolveKitchenNote } from '../domains/menu/utils/orderLines';
 import { splitGrossVat } from '../shared/utils/decimalUtils';
 import { isCrewShell } from '../shared/platform/crewShell';
@@ -33,6 +33,25 @@ export const REVERSE_VIDEO_OFF = GS + "B" + "\x00";
  * (a web UI, not a printer) and must stay plain, printer-format-free text. */
 function highlightLine(line: string): string {
     return `${REVERSE_VIDEO_ON}${line}${REVERSE_VIDEO_OFF}`;
+}
+
+// Kitchen staff could not tell a combo's own picks from the additions printed under them, nor
+// whether a sauce in a combo goes on the pizza or out as a separate cup. Every pick therefore
+// starts with a dot and a sauce pick is spelled out as a cup. The dot is the ASCII full stop on
+// purpose: BluetoothSerial.write() sends only the low byte of each character and no code page is
+// selected, so "\u2022" would print as a double quote and "\u00B7" as whatever the firmware's
+// default page holds at 0xB7.
+const COMBO_ITEM_MARKER = ". ";
+const COMBO_ITEM_INDENT = "    ";
+// Additions sit two columns past the pick's name, which itself starts after the marker.
+const COMBO_ADDITION_INDENT = COMBO_ITEM_INDENT + " ".repeat(COMBO_ITEM_MARKER.length) + "  ";
+const SAUCE_CATEGORY = "Sauces";
+const CUP_SUFFIX = " Cup";
+
+function comboItemLabel(comboItem: ComboItemTO): string {
+    const label = `${comboItem.name}${comboItem.size ? " (" + comboItem.size + ")" : ""}`;
+    const isSauce = comboItem.category === SAUCE_CATEGORY;
+    return isSauce && !/\bcup\W*$/i.test(label) ? `${label}${CUP_SUFFIX}` : label;
 }
 
 // Jahez sends no customer, and Keeta gives no real phone (masked or absent), so neither prints one.
@@ -296,14 +315,14 @@ class BluetoothPrinterService {
                     result += `   ${highlightLine(`Note: ${comboLineNote}`)}\n`;
                 }
                 for (const comboItem of item.comboItemTO) {
-                    result += `    ${comboItem.name}${comboItem.size ? " (" + comboItem.size + ")" : ""}\n`;
+                    result += `${COMBO_ITEM_INDENT}${COMBO_ITEM_MARKER}${comboItemLabel(comboItem)}\n`;
 
                     for (const line of buildTicketLines(comboItem)) {
-                        result += `      ${highlightLine(line)}\n`;
+                        result += `${COMBO_ADDITION_INDENT}${highlightLine(line)}\n`;
                     }
                     const comboNote = resolveKitchenNote(comboItem);
                     if (comboNote) {
-                        result += `      ${highlightLine(`Note: ${comboNote}`)}\n`;
+                        result += `${COMBO_ADDITION_INDENT}${highlightLine(`Note: ${comboNote}`)}\n`;
                     }
                 }
             } else {

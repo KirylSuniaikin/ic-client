@@ -8,7 +8,7 @@ import bluetoothPrinterService, { REVERSE_VIDEO_ON, REVERSE_VIDEO_OFF, splitTick
 function highlighted(line: string): string {
     return `${REVERSE_VIDEO_ON}${line}${REVERSE_VIDEO_OFF}`;
 }
-import type { Order, OrderItem } from "../domains/order/types";
+import type { ComboItemTO, Order, OrderItem } from "../domains/order/types";
 import { fetchKeetaOrder } from "../shared/api/keetaOrders";
 import type { KeetaOrderStateTO } from "../domains/management/keeta/orders/types";
 
@@ -68,7 +68,7 @@ const PIZZA_ITEM: OrderItem = {
     ],
 };
 
-// Combo item so the combo-child branch of formatOrderItems (comboItemTO loop, six-space indent)
+// Combo item so the combo-child branch of formatOrderItems (comboItemTO loop, eight-space indent)
 // is exercised too.
 const COMBO_ITEM: OrderItem = {
     id: 2,
@@ -199,9 +199,80 @@ describe("BluetoothPrinterService.printOrder -- modifier rows", () => {
         await bluetoothPrinterService.printOrder(order);
 
         const payload = mockWriteCalls[0];
-        expect(payload).toContain("    Zaatar Manakish (Small)\n");
-        expect(payload).toContain(`      ${highlighted("+ Cheese")}\n`);
-        expect(payload).toContain(`      ${highlighted("Note: light salt")}\n`);
+        expect(payload).toContain("    . Zaatar Manakish (Small)\n");
+        expect(payload).toContain(`        ${highlighted("+ Cheese")}\n`);
+        expect(payload).toContain(`        ${highlighted("Note: light salt")}\n`);
+    });
+
+    describe("combo picks", () => {
+        const sauce = (name: string, size = ""): ComboItemTO => ({
+            name,
+            size,
+            category: "Sauces",
+            isThinDough: false,
+            isGarlicCrust: false,
+            description: "",
+            quantity: 1,
+        });
+        const combo = (comboItemTO: ComboItemTO[]): OrderItem => ({
+            ...COMBO_ITEM,
+            name: "Family Combo",
+            size: "",
+            comboItemTO,
+        });
+        const PIZZA_PICK: ComboItemTO = {
+            name: "Margherita",
+            size: "M",
+            category: "Pizzas",
+            isThinDough: false,
+            isGarlicCrust: false,
+            description: "",
+            quantity: 1,
+            customizations: [{ action: "ADD", extraIngrId: 3, name: "Extra cheese" }],
+        };
+
+        it("marks every pick with a dot, keeps additions under the pick's name and spells a sauce as a cup", () => {
+            expect(bluetoothPrinterService.formatOrderItems([combo([PIZZA_PICK, sauce("Garlic sauce")])]))
+                .toBe(
+                    "1x Family Combo\n" +
+                    "    . Margherita (M)\n" +
+                    `        ${highlighted("+ Extra cheese")}\n` +
+                    "    . Garlic sauce Cup\n" +
+                    "\n"
+                );
+        });
+
+        it("puts Cup after the size of a sized sauce", () => {
+            expect(bluetoothPrinterService.formatOrderItems([combo([sauce("Ranch", "Large")])]))
+                .toContain("    . Ranch (Large) Cup\n");
+        });
+
+        it("does not repeat Cup on a sauce already named as one", () => {
+            const ticket = bluetoothPrinterService.formatOrderItems([combo([sauce("Ranch CUP"), sauce("Honey Mustard cup ")])]);
+
+            expect(ticket).toContain("    . Ranch CUP\n");
+            expect(ticket).toContain("    . Honey Mustard cup \n");
+            expect(ticket).not.toContain("Cup");
+        });
+
+        it("adds Cup to sauces only, by category and not by name", () => {
+            const drink: ComboItemTO = { ...sauce("Garlic Sauce Soda"), category: "Beverages" };
+
+            expect(bluetoothPrinterService.formatOrderItems([combo([drink])]))
+                .toContain("    . Garlic Sauce Soda\n");
+        });
+
+        it("uses a marker the printer link can carry: one byte per character", () => {
+            const ticket = bluetoothPrinterService.formatOrderItems([combo([PIZZA_PICK, sauce("Garlic sauce")])]);
+
+            expect([...ticket].every(char => char.charCodeAt(0) < 0x80)).toBe(true);
+        });
+
+        it("leaves a sauce ordered outside a combo as it was", () => {
+            const standalone: OrderItem = { ...PIZZA_ITEM, name: "Garlic sauce", category: "Sauces", size: "", description: "", customizations: [], noteTranslated: undefined, note: undefined, isThinDough: false };
+
+            expect(bluetoothPrinterService.formatOrderItems([standalone])).toBe("1x Garlic sauce\n\n");
+        });
     });
 
     it("prints the raw description rows for an aggregator item with no structured customizations", async () => {
@@ -318,9 +389,9 @@ describe("BluetoothPrinterService.formatOrderItems -- part marker (courier-capac
 describe("BluetoothPrinterService -- the note of a Keeta combo line", () => {
     const COMBO_TICKET_WITHOUT_LINE_NOTE =
         "1x Family Deal (Large)\n" +
-        "    Zaatar Manakish (Small)\n" +
-        `      ${highlighted("+ Cheese")}\n` +
-        `      ${highlighted("Note: light salt")}\n` +
+        "    . Zaatar Manakish (Small)\n" +
+        `        ${highlighted("+ Cheese")}\n` +
+        `        ${highlighted("Note: light salt")}\n` +
         "\n";
 
     it("prints the combo line's note above its pick", async () => {
@@ -331,7 +402,7 @@ describe("BluetoothPrinterService -- the note of a Keeta combo line", () => {
         expect(mockWriteCalls[0]).toContain(
             "1x Family Deal (Large)\n" +
             `   ${highlighted("Note: Gift Wrap")}\n` +
-            "    Zaatar Manakish (Small)\n"
+            "    . Zaatar Manakish (Small)\n"
         );
     });
 
