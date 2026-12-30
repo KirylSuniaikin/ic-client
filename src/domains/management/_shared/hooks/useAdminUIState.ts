@@ -36,6 +36,14 @@ export function defaultAdminTab(role: StaffRoles | null): AdminTabKey {
     return isManagerRole(role) ? 'board' : 'orders';
 }
 
+/** True while a full page (history, purchases, statistics, ...) covers the admin home. */
+export function isAdminPageOpen(ui: AdminUIState): boolean {
+    return ui.isHistoryOpen || ui.isConfigOpen || ui.isStatisticsOpen || ui.purchasePopupOpen
+        || ui.managementPageOpen || ui.shiftManagementPageOpen || ui.blacklistOpen || ui.cashRegisterOpen
+        || ui.accountingOpen || ui.courierDispatcherOpen || ui.accountManagerOpen || ui.writeOffsOpen
+        || ui.menuEditorOpen || ui.aggregatorsOpen;
+}
+
 export function useAdminUIState(): AdminUIState {
     const { role } = useAuth();
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);

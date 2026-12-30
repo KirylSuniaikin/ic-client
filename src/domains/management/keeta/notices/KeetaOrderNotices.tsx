@@ -23,7 +23,8 @@ interface KeetaOrderNoticesProps {
 /**
  * What staff must read about a Keeta order that is not theirs to decide on the spot: Keeta cancelled it, a
  * cancel or a ready did not reach Keeta, the rider's delivery was cancelled, a refund waits for the portal.
- * Mounted once, at the top of the admin page, so a notice reaches staff on every tab.
+ * Mounted once, at the top of the admin page: on every screen of the kitchen tablet, and for a personal account
+ * only while its order desk is on screen.
  *
  * A column at the top centre, newest on top, in the family and the band of the new-order panel: below the top
  * bar, and below that panel when it is showing. Above the page and the full-screen dialogs, below the sheets, so a

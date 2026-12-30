@@ -32,7 +32,7 @@ const NOTICE_SX = { flexShrink: 0, borderRadius: 3, boxShadow: "0 4px 12px rgba(
 const NO_ORDERS: KeetaOrderStateTO[] = [];
 
 /**
- * The New Keeta orders that wait for staff (D2): a panel of cards, oldest first, on every admin tab, each with
+ * The New Keeta orders that wait for staff (D2): a panel of cards, oldest first, wherever the page follows orders, each with
  * its items, its total, the countdowns, and Accept and Reject (D6). It renders nothing while the integration is
  * off or nothing waits, and it makes its own sound, separate from the board's.
  */

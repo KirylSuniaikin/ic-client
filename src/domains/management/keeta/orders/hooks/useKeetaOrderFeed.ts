@@ -174,7 +174,7 @@ interface ListenerEntry {
 /**
  * The POS's one view of the Keeta Open-API orders of a branch: the orders still waiting for Accept, which
  * of the board's orders are Keeta's (and where they stand), and a stream of the pushes for notices. Mounted
- * once, at the top of the admin page, so it works on every tab.
+ * once, at the top of the admin page, which decides when it follows a branch.
  *
  * It lists the orders on mount and after every reconnect (topics are not durable), and keeps them current
  * from `/topic/{branchId}/keeta-orders`. While the integration is off the list answers 409: that is "nothing

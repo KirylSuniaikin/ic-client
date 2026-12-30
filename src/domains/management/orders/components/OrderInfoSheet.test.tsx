@@ -129,20 +129,18 @@ describe("OrderInfoSheet", () => {
     });
 
     describe("presentation", () => {
-        it("opens for an order whose id and external id arrive as numbers, as the server sends them", async () => {
-        mockGetDetails.mockResolvedValue(NO_DETAILS);
-        const wire: Order = JSON.parse(JSON.stringify({ ...makeOrder(), id: 10004523, external_id: 778812 }));
-        renderSheet(wire);
-        await act(async () => {});
-
-        expect(screen.getByText("10004523")).toBeTruthy();
-        expect(screen.getByText("778812")).toBeTruthy();
-    });
-
-    it("is titled with the number the card shows", async () => {
+        it("is titled with the number the card shows", async () => {
             renderSheet(makeOrder(), "5859");
 
             expect(await screen.findByText("Order #5859")).toBeTruthy();
+        });
+
+        // What production sends: the history endpoint's id is a JSON number, whatever the Order type says.
+        it("opens for an order whose id arrives as a number", async () => {
+            // Cast needed: the type declares a string, and the crash this guards against came from the real number.
+            renderSheet({ ...makeOrder(), id: 10004523 as unknown as string });
+
+            expect(await screen.findByText("10004523")).toBeTruthy();
         });
 
         it("opens as a centred dialog on a PC", async () => {

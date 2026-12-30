@@ -111,7 +111,9 @@ export function OrderInfoSheet({ order, orderNumber, onClose }: OrderInfoSheetPr
     const customer = customerInfoText(order);
     const created = orderCreatedAt(order);
 
-    const rows: Array<{ label: string; value: string | null | undefined; testId?: string }> = [
+    // The server sends some of these as numbers (the order id is one) whatever the Order type says,
+    // so every value is turned into text before it is trimmed or shown.
+    const rows: Array<{ label: string; value: unknown; testId?: string }> = [
         { label: "Source", value: order.source ? SOURCE_LABELS[order.source] ?? order.source : null },
         { label: "Type", value: order.order_type },
         { label: "Order id", value: order.id },
@@ -133,10 +135,12 @@ export function OrderInfoSheet({ order, orderNumber, onClose }: OrderInfoSheetPr
     return (
         <ResponsiveSheet open onClose={onClose} title={`Order #${orderNumber}`} testId="order-info-sheet">
             <InfoRows>
-                {/* String(): the server sends the order id as a number although Order declares text. */}
-                {rows.filter(row => String(row.value ?? "").trim() !== "").map(row => (
-                    <InfoRow key={row.label} label={row.label} testId={row.testId}>{row.value}</InfoRow>
-                ))}
+                {rows
+                    .map(row => ({ ...row, text: row.value == null ? "" : String(row.value).trim() }))
+                    .filter(row => row.text !== "")
+                    .map(row => (
+                        <InfoRow key={row.label} label={row.label} testId={row.testId}>{row.text}</InfoRow>
+                    ))}
                 {isKeeta && <KeetaStatusRow order={order} />}
             </InfoRows>
 

@@ -16,7 +16,7 @@ import { ManagementBranchScopeProvider } from "../domains/management/_shared/con
 import { useWakeLock } from "../domains/management/_shared/hooks/useWakeLock";
 import { useAlertAudio } from "../domains/management/_shared/hooks/useAlertAudio";
 import type { AdminTabKey } from "../domains/management/_shared/hooks/useAdminUIState";
-import { useAdminUIState } from "../domains/management/_shared/hooks/useAdminUIState";
+import { isAdminPageOpen, useAdminUIState } from "../domains/management/_shared/hooks/useAdminUIState";
 import OrderCard from "../domains/management/orders/components/OrderCard";
 import AdminTopbar from "../domains/management/orders/components/AdminTopbar";
 import HistoryComponent from "../domains/management/orders/components/HistoryComponent";
@@ -74,6 +74,8 @@ function useLoudAdminOrders(branchId: string | null, stopSound: () => void, enab
     return useAdminOrders(branchId, stopSound, enabled, true, isKeetaOpenApiOrder);
 }
 
+const SHIFT_STAGE_REFRESH_MS = 60_000;
+
 // Only the city-level roles have two surfaces: the task board and the live order board.
 function nextSurface(current: AdminTabKey): AdminTabKey {
     return current === 'board' ? 'orders' : 'board';
@@ -128,15 +130,16 @@ function AdminHomePage(): JSX.Element {
     // Whatever the tab says: a task link from Telegram must not take a MANAGER off their home.
     const showTeamPanel = role === StaffRoles.MANAGER;
     const showBoardPanel = isBoardEligible && ui.activeAdminTab === 'board';
-    // The order desk's STOMP subscriptions live only while the order desk is on screen. Flipping
-    // this tears the subscriptions down (`enabled` is in useAdminOrders' effect deps) and flipping
-    // it back re-subscribes AND refetches, which matters because STOMP topics are not durable —
-    // every frame published while the board was open is gone for good.
-    // The manager's home keeps it live too: the open/close buttons read their stage from it.
-    const ordersLive = !isReviewer && !showBoardPanel;
-    // The Keeta Open-API orders, on every tab: unlike the order desk's subscriptions, which live only on the
-    // orders tab, a New Keeta order must reach staff wherever they are. A REVIEWER may not read the list.
-    const keetaFeed = useKeetaOrderFeed(isReviewer ? null : selectedBranchIdStr);
+    const orderDeskOnScreen = !isReviewer && !showBoardPanel && !showTeamPanel && !isAdminPageOpen(ui);
+    // The kitchen tablet follows orders on every screen: it prints and rings. A personal account
+    // follows them only while its order desk is on screen, so someone doing purchases or reports
+    // is not interrupted, and with nothing subscribed the shared socket closes.
+    // Flipping this tears the subscriptions down (`enabled` is in useAdminOrders' effect deps) and
+    // flipping it back re-subscribes AND refetches, which matters because STOMP topics are not
+    // durable — every frame published while the desk was away is gone for good.
+    const ordersLive = isWorkstation || orderDeskOnScreen;
+    // The Keeta Open-API orders follow the same rule. A REVIEWER may not read the list.
+    const keetaFeed = useKeetaOrderFeed(ordersLive ? selectedBranchIdStr : null);
     const isQuietRole = isManagerRole(role);
     // Role is fixed for the life of the page, so this always resolves to the same hook.
     const useOrders = isQuietRole ? useQuietAdminOrders : useLoudAdminOrders;
@@ -202,15 +205,29 @@ function AdminHomePage(): JSX.Element {
     useClosingAlarm(true);
     // Only the roles that print tickets need the printer link.
     useEffect(() => { if (isQuietRole) return; void (async (): Promise<void> => { await BluetoothPrinterService.init(); await BluetoothPrinterService.connect(); BluetoothPrinterService.startConnectionMonitor(); })(); }, [isQuietRole]);
-    // Opening the board silences the order desk. Tearing down the subscriptions (ordersLive) stops
-    // NEW alerts arriving, but an alert raised in the moment before the switch would otherwise keep
-    // ringing and leave its popup sitting over the board — so the pending ones are cleared here.
+    // Leaving the order desk silences it. Tearing down the subscriptions (ordersLive) stops NEW
+    // alerts arriving, but an alert raised in the moment before the switch would otherwise keep
+    // ringing and leave its popup sitting over the other screen — so the pending ones are cleared here.
     useEffect(() => {
-        if (!showBoardPanel) return;
+        if (ordersLive) return;
         audioStopRef.current();
         setAlertOrder(null);
         setEditedOrder(null);
-    }, [showBoardPanel, setAlertOrder, setEditedOrder]);
+    }, [ordersLive, setAlertOrder, setEditedOrder]);
+    // The manager's home shows no orders but its open/close buttons read the shift stage, which
+    // used to arrive over the order desk's subscriptions. Without them it is re-read over REST.
+    useEffect(() => {
+        if (!showTeamPanel || selectedBranchIdStr === null) return undefined;
+        const refresh = (): void => { void refreshBaseInfo(); };
+        const onVisibilityChange = (): void => { if (document.visibilityState === 'visible') refresh(); };
+        refresh();
+        const timer = setInterval(refresh, SHIFT_STAGE_REFRESH_MS);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [showTeamPanel, selectedBranchIdStr, refreshBaseInfo]);
     // Only blank the page for the very first load. Every switch back to the order desk re-enables
     // useAdminOrders and so re-raises `loading`; without the orders check that would flash a
     // full-screen spinner — tabs and all — on each tab change.
@@ -350,8 +367,10 @@ function AdminHomePage(): JSX.Element {
                     onClose={() => setReviewStaffId(null)} />
             )}
             <ExternalOrderAlert alertOrder={alertOrder} onDismiss={() => { stopSound(); setAlertOrder(null); }} onStopSound={stopSound} {...orderActions} />
-            <KeetaOrderIntake />
-            <KeetaOrderNotices branchId={isReviewer ? null : selectedBranchIdStr} />
+            {ordersLive && (<>
+                <KeetaOrderIntake />
+                <KeetaOrderNotices branchId={selectedBranchIdStr} />
+            </>)}
             <EditedOrderAlert editedOrder={editedOrder} onClose={() => { stopSound(); setEditedOrder(null); }} />
             <DeleteOrderDialog open={deleteDialogOpen} order={orderToDelete} onConfirm={confirmDelete} onCancel={cancelDelete} />
             {/* Suppressed rather than cleared while the board is open: a dough shortage is still
