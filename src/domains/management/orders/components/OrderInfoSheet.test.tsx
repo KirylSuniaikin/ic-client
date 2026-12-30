@@ -226,7 +226,7 @@ describe("OrderInfoSheet", () => {
             expect(valueOf("Delivered")).toBe("29 Dec 2026, 20:15:40");
         });
 
-        it("shows a Keeta order's own id, its name without a phone, and its Keeta status", async () => {
+        it("shows a Keeta order's own id, its name with the stored phone, and its Keeta status", async () => {
             const { onPush, emit } = makeKeetaPushEmitter();
             mockFetchKeetaOrder.mockResolvedValue(makeKeetaOrderState());
             render(
@@ -242,7 +242,7 @@ describe("OrderInfoSheet", () => {
 
             expect(valueOf("Source")).toBe("Keeta");
             expect(valueOf("Keeta id")).toBe("756823555555859");
-            expect(valueOf("Customer")).toBe("Ahmed");
+            expect(valueOf("Customer")).toBe("Ahmed (97333123456)");
             expect(valueOf("Keeta status")).toBe("Picked Up");
 
             act(() => emit(makeKeetaOrderPush({

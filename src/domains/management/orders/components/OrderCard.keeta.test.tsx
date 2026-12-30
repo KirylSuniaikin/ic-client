@@ -297,27 +297,39 @@ describe("OrderCard — the customer of a Keeta order", () => {
         return line;
     }
 
-    it("shows the name without a phone", () => {
+    it("shows the name and the phone when a real number is stored", () => {
+        renderCard(makeOrder(), undefined);
+
+        expect(customerLine().textContent).toBe("Customer Info: Test Customer (12345678)");
+    });
+
+    it("shows the name without a phone when the number is masked", () => {
         const { container } = render(
             <MemoryRouter>
-                <OrderCard order={makeOrder()} onDeleteClick={jest.fn()} />
+                <OrderCard order={makeOrder({ phone_number: "9733****111" })} onDeleteClick={jest.fn()} />
             </MemoryRouter>
         );
 
         expect(customerLine().textContent).toBe("Customer Info: Test Customer");
-        expect(customerLine().textContent).not.toContain("(");
-        expect(container.textContent).not.toContain("12345678");
+        expect(container.textContent).not.toContain("****");
     });
 
-    it("shows no Customer Info row when Keeta gave no name", () => {
+    it("shows the phone alone when Keeta gave no name", () => {
         renderCard(makeOrder({ customer_name: "" }), undefined);
+
+        expect(customerLine().textContent).toBe("Customer Info: 12345678");
+        expect(screen.queryByText(/Rabotyaga/)).toBeNull();
+    });
+
+    it("shows no Customer Info row when Keeta gave neither a name nor a number", () => {
+        renderCard(makeOrder({ customer_name: "", phone_number: "Failed to fetch number" }), undefined);
 
         expect(screen.queryByText("Customer Info:")).toBeNull();
         expect(screen.queryByText(/Rabotyaga/)).toBeNull();
     });
 
     it("shows no Customer Info row when Keeta's name is only spaces", () => {
-        renderCard(makeOrder({ customer_name: "   " }), undefined);
+        renderCard(makeOrder({ customer_name: "   ", phone_number: "" }), undefined);
 
         expect(screen.queryByText("Customer Info:")).toBeNull();
     });
@@ -340,8 +352,8 @@ describe("OrderCard — the customer of a Keeta order", () => {
         expect(customerLine().textContent).toBe("Customer Info: Test Customer (12345678)");
     });
 
-    it("shows no phone on a Keeta history card either", () => {
-        const { container } = render(
+    it("shows the stored phone on a Keeta history card as well", () => {
+        render(
             <MemoryRouter>
                 <KeetaOrderFeedContext.Provider value={feedWith({ state: "PICKED_UP", riderStatus: 30 })}>
                     <OrderCard order={makeOrder({ status: "Picked Up" })} onDeleteClick={jest.fn()} isHistory />
@@ -349,8 +361,7 @@ describe("OrderCard — the customer of a Keeta order", () => {
             </MemoryRouter>
         );
 
-        expect(customerLine().textContent).toBe("Customer Info: Test Customer");
-        expect(container.textContent).not.toContain("12345678");
+        expect(customerLine().textContent).toBe("Customer Info: Test Customer (12345678)");
     });
 });
 
