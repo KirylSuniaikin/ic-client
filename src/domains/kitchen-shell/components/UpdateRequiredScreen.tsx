@@ -38,7 +38,7 @@ export function UpdateRequiredScreen({ latestVersion, whatsNew, storeUrl }: Upda
                     pb: { xs: "calc(28px + env(safe-area-inset-bottom))", sm: "28px" },
                 }}
             >
-                <UpdatePrompt kind="required" latestVersion={latestVersion} whatsNew={whatsNew} storeUrl={storeUrl} />
+                <UpdatePrompt latestVersion={latestVersion} whatsNew={whatsNew} storeUrl={storeUrl} />
                 {!isHttpsUrl(storeUrl) && (
                     <Typography sx={{ mt: "20px", textAlign: "center", color: "#6A6A6A" }}>
                         {KITCHEN_SHELL_COPY.update.contactSupport}

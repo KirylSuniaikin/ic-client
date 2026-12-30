@@ -12,10 +12,9 @@ export const KITCHEN_SHELL_COPY = {
         button: "Back to sign in",
     },
     update: {
-        title: { optional: "New update is ready", required: "Update required" },
+        title: "Update required",
         fixes: "Bug fixes and improvements",
         action: "Update",
-        later: "Not now",
         contactSupport: "Contact support",
     },
 } as const;

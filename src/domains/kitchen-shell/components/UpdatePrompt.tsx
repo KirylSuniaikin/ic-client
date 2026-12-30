@@ -12,7 +12,6 @@ export const UPDATE_PROMPT_GROUND = "#FDF5DE";
 const FONT = "'Baloo Bhaijaan 2', sans-serif";
 
 export interface UpdatePromptProps {
-    kind: "optional" | "required";
     latestVersion: string | null;
     /** What the new version brings, one line per tick; empty shows the general one. */
     whatsNew: string[];
@@ -20,8 +19,8 @@ export interface UpdatePromptProps {
     storeUrl: string | null;
 }
 
-/** What both update prompts share with the other IC Pizza apps: logo, title, version, what's new, Update. */
-export function UpdatePrompt({ kind, latestVersion, whatsNew, storeUrl }: UpdatePromptProps): React.JSX.Element {
+/** The update prompt the IC Pizza apps share. Staff apps only have the required one: every update is mandatory. */
+export function UpdatePrompt({ latestVersion, whatsNew, storeUrl }: UpdatePromptProps): React.JSX.Element {
     const copy = KITCHEN_SHELL_COPY.update;
     const lines = whatsNew.length > 0 ? whatsNew : [copy.fixes];
     return (
@@ -30,11 +29,11 @@ export function UpdatePrompt({ kind, latestVersion, whatsNew, storeUrl }: Update
                 <Box component="img" src={logo} alt="" sx={{ width: 56, height: 56, objectFit: "contain", flexShrink: 0 }} />
                 <Box sx={{ minWidth: 0 }}>
                     <Typography component="h1" sx={{ fontFamily: FONT, fontSize: 26, lineHeight: "32px", fontWeight: 700, color: "#0D0D0D" }}>
-                        {copy.title[kind]}
+                        {copy.title}
                     </Typography>
                     {latestVersion && (
                         <Typography sx={{ fontFamily: FONT, fontSize: 14, lineHeight: "20px", color: "#6A6A6A" }}>
-                            {`Version ${latestVersion} · ${kind}`}
+                            {`Version ${latestVersion} · required`}
                         </Typography>
                     )}
                 </Box>
