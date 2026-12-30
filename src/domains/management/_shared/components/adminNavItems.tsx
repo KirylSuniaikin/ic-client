@@ -78,6 +78,9 @@ export function buildAdminNavSections(
     const isCook = role === StaffRoles.COOK;
     const isWorkstation = role === StaffRoles.WORKSTATION;
     const isOwner = role === StaffRoles.OWNER;
+    // Never rendered for this role (it has its own page with no menu); empty so that a future
+    // caller cannot hand a task-board-only account the manager set by falling through.
+    const isContentCreator = role === StaffRoles.CONTENT_CREATOR;
 
     // Membership follows the role matrix (KITCHEN_STATIONS_SPEC section 6). A kitchen tablet
     // (WORKSTATION) runs the order desk and its own item availability (Config), and edits its own
@@ -98,7 +101,9 @@ export function buildAdminNavSections(
             ? new Set(["New Order", "Order History", "Config", "Inventory"])
             : isCook
                 ? new Set(["Shifts", "Spoilage"])
-                : new Set(isOwner ? [...managerLabels, "Accounting"] : managerLabels);
+                : isContentCreator
+                    ? new Set<string>()
+                    : new Set(isOwner ? [...managerLabels, "Accounting"] : managerLabels);
     // Write-offs are for COOK and above (DECISIONS Q1), and the backend 403s a null role on
     // /api/write-offs/** -- a null role otherwise falls through to the manager set above.
     if (role === null) visibleLabels.delete("Spoilage");

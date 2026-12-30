@@ -87,10 +87,13 @@ export const HIRING_HIERARCHY: Record<StaffRoles, StaffRoles[]> = {
         StaffRoles.SUPER_MANAGER,
         StaffRoles.OWNER,
         StaffRoles.WORKSTATION,
+        // The owner's alone: this account exists to take cards from the owner's task board.
+        StaffRoles.CONTENT_CREATOR,
     ],
     [StaffRoles.COOK]: [],
     [StaffRoles.REVIEWER]: [],
     [StaffRoles.WORKSTATION]: [],
+    [StaffRoles.CONTENT_CREATOR]: [],
 };
 
 // Feeds the role pickers, so it never offers WORKSTATION: a workstation is created through its own

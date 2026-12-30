@@ -303,6 +303,43 @@ describe("AccountManagerScreen", () => {
         expect(screen.queryByTestId("staff-edit-3")).toBeNull();
     });
 
+    describe("content creator accounts", () => {
+        const creator = (): StaffAdminTO => makeStaff({
+            id: 12, fullName: "Noor Creator", username: "noor.creator", role: StaffRoles.CONTENT_CREATOR,
+        });
+
+        it("labels the role in words on the roster and in the role filter", () => {
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [creator()] }));
+
+            render(<AccountManagerScreen open role={StaffRoles.OWNER} branch={homeBranch} onClose={jest.fn()} />);
+
+            expect(within(screen.getByTestId("staff-row-12")).getByText("Content Creator")).toBeTruthy();
+            expect(screen.queryByText("CONTENT_CREATOR")).toBeNull();
+            fireEvent.mouseDown(within(screen.getByTestId("staff-filter-role")).getByRole("combobox"));
+            expect(screen.getByRole("option", { name: "Content Creator" })).toBeTruthy();
+        });
+
+        it("lets an OWNER manage the account", () => {
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [creator()] }));
+
+            render(<AccountManagerScreen open role={StaffRoles.OWNER} branch={homeBranch} onClose={jest.fn()} />);
+            openRowMenu(12);
+
+            expect(screen.getByTestId("staff-reset-12")).toBeTruthy();
+            expect(screen.getByTestId("staff-edit-12")).toBeTruthy();
+        });
+
+        it("offers a SUPER_MANAGER no actions on it", () => {
+            mockUseStaffAccounts.mockReturnValue(staffAccountsValue({ staff: [creator()] }));
+
+            render(<AccountManagerScreen open role={StaffRoles.SUPER_MANAGER} branch={homeBranch} onClose={jest.fn()} />);
+            openRowMenu(12);
+
+            expect(screen.queryByTestId("staff-reset-12")).toBeNull();
+            expect(screen.queryByTestId("staff-edit-12")).toBeNull();
+        });
+    });
+
     // Reset password stays exactly as it was before the consolidation -- its own icon, its own
     // drawer -- so this proves the change to the other three buttons did not touch it.
     it("opens the reset drawer for the chosen row", async () => {

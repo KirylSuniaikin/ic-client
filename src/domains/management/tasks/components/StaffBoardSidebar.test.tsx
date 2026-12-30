@@ -159,6 +159,24 @@ describe("StaffBoardSidebar", () => {
         expect(screen.getByTestId("staff-board-sidebar-row-2")).toBeTruthy();
     });
 
+    // The list is built by the server; the sidebar must not drop or mislabel a role it is sent.
+    it("offers a content creator's board beside the managers', labelled with the role", () => {
+        const onSelect = jest.fn();
+        render(<StaffBoardSidebar {...baseProps({ onSelect, owners: [
+            makeOwner({ id: 9, username: "riley.owner", role: StaffRoles.OWNER }),
+            makeOwner({ id: 4, username: "zara.manager" }),
+            makeOwner({ id: 12, username: "noor.creator", fullName: "Noor Creator", role: StaffRoles.CONTENT_CREATOR }),
+        ] })} />);
+
+        const row = within(screen.getByTestId("staff-board-sidebar-row-12"));
+        expect(row.getByText("Noor Creator")).toBeTruthy();
+        expect(row.getByText("content creator")).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId("staff-board-sidebar-row-12"));
+
+        expect(onSelect).toHaveBeenCalledWith(12);
+    });
+
     it("clicking a row calls onSelect with that row's id", () => {
         const onSelect = jest.fn();
         render(<StaffBoardSidebar {...baseProps({ onSelect })} />);

@@ -39,7 +39,9 @@ export enum StaffRoles {
     SUPER_MANAGER = "SUPER_MANAGER",
     OWNER = "OWNER",
     REVIEWER = "REVIEWER",
-    WORKSTATION = "WORKSTATION"
+    WORKSTATION = "WORKSTATION",
+    // Reaches only its own task board; the backend refuses this role everything else.
+    CONTENT_CREATOR = "CONTENT_CREATOR"
 }
 
 export function hasCityAccess(role: StaffRoles | null): boolean {

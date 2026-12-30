@@ -20,6 +20,21 @@ describe("PersonalTopbar", () => {
         expect(screen.getByTestId("personal-topbar-user").textContent).toBe("Riley Cook");
     });
 
+    it("prints cook under the name unless told another role", () => {
+        renderBar();
+
+        expect(screen.getByTestId("personal-topbar-role").textContent).toBe("cook");
+    });
+
+    it("prints the given role and offers no profile button for an account without a profile popup", () => {
+        render(<PersonalTopbar userName="Noor Creator" roleLabel="content creator" logout={jest.fn()} />);
+
+        expect(screen.getByTestId("personal-topbar-user").textContent).toBe("Noor Creator");
+        expect(screen.getByTestId("personal-topbar-role").textContent).toBe("content creator");
+        expect(screen.queryByRole("button", { name: "My profile" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    });
+
     it("reopens the profile popup from the name button", () => {
         const props = renderBar();
 
