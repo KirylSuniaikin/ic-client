@@ -10,7 +10,7 @@ jest.mock("../../auth/context/AuthProvider", () => ({
 }));
 jest.mock("../../../shared/api/appVersion", () => ({
     fetchAppVersionStatus: () =>
-        Promise.resolve({ status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, iosStoreUrl: null }),
+        Promise.resolve({ status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, iosStoreUrl: null, whatsNew: [] }),
 }));
 
 const mockKeys = jest.fn<Promise<{ value: string[] }>, []>();

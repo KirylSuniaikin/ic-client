@@ -25,6 +25,7 @@ beforeEach(() => {
         minSupportedVersion: null,
         storeUrl: null,
         iosStoreUrl: null,
+        whatsNew: [],
     });
 });
 

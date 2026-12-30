@@ -31,7 +31,7 @@ function ActiveGates({ children, shell }: KitchenShellGatesProps & { shell: Staf
     }, [roleBlocked]);
 
     if (version.status === "UPDATE_REQUIRED") {
-        return <UpdateRequiredScreen minSupportedVersion={version.minSupportedVersion} storeUrl={version.storeUrl} />;
+        return <UpdateRequiredScreen latestVersion={version.latestVersion} whatsNew={version.whatsNew} storeUrl={version.storeUrl} />;
     }
     if (roleBlocked) {
         return (
@@ -45,7 +45,7 @@ function ActiveGates({ children, shell }: KitchenShellGatesProps & { shell: Staf
         <>
             {children}
             {version.status === "UPDATE_AVAILABLE" && (
-                <UpdateAvailablePrompt latestVersion={version.latestVersion} storeUrl={version.storeUrl} />
+                <UpdateAvailablePrompt latestVersion={version.latestVersion} whatsNew={version.whatsNew} storeUrl={version.storeUrl} />
             )}
         </>
     );

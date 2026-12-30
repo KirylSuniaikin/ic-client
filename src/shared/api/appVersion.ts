@@ -15,6 +15,8 @@ export interface AppVersionStatusResponse {
     storeUrl: string | null;
     /** App Store page for the iPhone build. Servers older than IC Crew 1.1.1 do not send it. */
     iosStoreUrl: string | null;
+    /** What the latest version brings, one line each; empty when the server sent none. */
+    whatsNew: string[];
 }
 
 export class AppVersionCheckError extends Error {
@@ -36,6 +38,11 @@ function nullableString(value: unknown, field: string): string | null {
     throw new AppVersionCheckError(`Malformed app-version response: ${field} is not a string`);
 }
 
+// Only decoration for the popup, so a malformed value is dropped instead of failing the version check.
+function stringList(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : [];
+}
+
 function parseResponse(body: unknown): AppVersionStatusResponse {
     if (typeof body !== "object" || body === null) {
         throw new AppVersionCheckError("Malformed app-version response: not an object");
@@ -51,6 +58,7 @@ function parseResponse(body: unknown): AppVersionStatusResponse {
         minSupportedVersion: nullableString(record.minSupportedVersion, "minSupportedVersion"),
         storeUrl: nullableString(record.storeUrl, "storeUrl"),
         iosStoreUrl: nullableString(record.iosStoreUrl, "iosStoreUrl"),
+        whatsNew: stringList(record.whatsNew),
     };
 }
 

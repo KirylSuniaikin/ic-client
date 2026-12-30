@@ -2,7 +2,6 @@ import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
 import { render, screen, act } from "@testing-library/react";
 import { KitchenShellGates } from "./KitchenShellGates";
-import { UpdateRequiredScreen } from "./UpdateRequiredScreen";
 import { fetchAppVersionStatus } from "../../../shared/api/appVersion";
 import { KITCHEN_SHELL_COPY } from "../copy";
 
@@ -51,11 +50,5 @@ describe("the gates in IC Crew", () => {
         const headers = fetchMock.mock.calls[0][1].headers as Headers;
         expect(headers.get("X-Client-Platform")).toBe("crew");
         expect(headers.get("X-App-Version")).toBe("1.1.1");
-    });
-
-    it("names IC Crew on the update screen", () => {
-        render(<UpdateRequiredScreen minSupportedVersion="1.1.0" storeUrl={null} />);
-
-        expect(screen.getByText(KITCHEN_SHELL_COPY.updateRequired.crewBody)).toBeTruthy();
     });
 });

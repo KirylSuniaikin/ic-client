@@ -28,7 +28,7 @@ function Child(): React.JSX.Element {
     return <div>board</div>;
 }
 
-const ok: AppVersionStatusResponse = { status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, iosStoreUrl: null };
+const ok: AppVersionStatusResponse = { status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, iosStoreUrl: null, whatsNew: [] };
 
 async function renderGates(): Promise<void> {
     await act(async () => {
@@ -104,12 +104,12 @@ describe("KitchenShellGates", () => {
             latestVersion: "2.0.0",
             minSupportedVersion: "1.5.0",
             storeUrl: null,
-            iosStoreUrl: null,
+            iosStoreUrl: null, whatsNew: [],
         });
         await renderGates();
 
         expect(screen.getByTestId("update-required-screen")).toBeTruthy();
-        expect(screen.getByText("Minimum required version: 1.5.0")).toBeTruthy();
+        expect(screen.getByText("Version 2.0.0 · required")).toBeTruthy();
         expect(screen.queryByText("board")).toBeNull();
     });
 
