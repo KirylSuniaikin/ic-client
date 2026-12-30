@@ -95,6 +95,18 @@ describe("HireStaffDrawer", () => {
         expect(screen.queryByRole("option", { name: "MANAGER" })).toBeNull();
         expect(screen.queryByRole("option", { name: "SUPER_MANAGER" })).toBeNull();
         expect(screen.queryByRole("option", { name: "OWNER" })).toBeNull();
+        expect(screen.queryByRole("option", { name: "CONTENT_CREATOR" })).toBeNull();
+    });
+
+    it("does not offer CONTENT_CREATOR to a SUPER_MANAGER caller", () => {
+        mockUseAuth.mockReturnValue({ role: StaffRoles.SUPER_MANAGER, branchId: "branch-1" });
+
+        render(<HireStaffDrawer open onClose={jest.fn()} create={jest.fn<Promise<HiredStaffTO>, [HireStaffRequest]>()} />);
+
+        fireEvent.mouseDown(within(screen.getByTestId("hire-staff-role-select")).getByRole("combobox"));
+
+        expect(screen.getByRole("option", { name: "MANAGER" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: "CONTENT_CREATOR" })).toBeNull();
     });
 
     it("allows an OWNER caller to select every role including OWNER", () => {
@@ -107,6 +119,7 @@ describe("HireStaffDrawer", () => {
         expect(screen.getByRole("option", { name: "OWNER" })).toBeTruthy();
         expect(screen.getByRole("option", { name: "SUPER_MANAGER" })).toBeTruthy();
         expect(screen.getByRole("option", { name: "MANAGER" })).toBeTruthy();
+        expect(screen.getByRole("option", { name: "CONTENT_CREATOR" })).toBeTruthy();
     });
 
     it("does not render a branch selector for a non-city-access caller", () => {

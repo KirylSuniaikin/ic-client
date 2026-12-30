@@ -78,6 +78,7 @@ const ROLE_TINTS: Record<string, { bg: string; fg: string }> = {
     WORKSTATION: { bg: "#f1eafc", fg: "#5b34b5" },
     REVIEWER: { bg: "#e5f5f1", fg: "#0f7060" },
     COOK: { bg: "#f2f0ea", fg: "#5a5f66" },
+    CONTENT_CREATOR: { bg: "#fdeaf3", fg: "#a3246b" },
 };
 
 function roleTint(role: string | null): { bg: string; fg: string } {

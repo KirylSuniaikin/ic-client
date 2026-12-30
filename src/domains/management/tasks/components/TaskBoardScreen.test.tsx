@@ -254,6 +254,15 @@ describe("TaskBoardScreen", () => {
         expect(mockUseBoardOwners).toHaveBeenCalledWith(false);
     });
 
+    it("role=CONTENT_CREATOR: own board only, with no sidebar and no owners fetch", () => {
+        render(<TaskBoardScreen role={StaffRoles.CONTENT_CREATOR} />);
+
+        expect(screen.queryByTestId("staff-board-sidebar")).toBeNull();
+        expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+        expect(getOwnerId()).toBe("");
+        expect(mockUseBoardOwners).toHaveBeenCalledWith(false);
+    });
+
     it("role=OWNER: sidebar present, useBoardOwners called with enabled=true", () => {
         mockUseBoardOwners.mockReturnValue(boardOwnersValue({ owners: [makeOwner()] }));
 

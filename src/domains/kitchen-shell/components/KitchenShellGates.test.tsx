@@ -62,7 +62,7 @@ describe("KitchenShellGates", () => {
         expect(localStorage.getItem("jwt_token")).toBe("t");
     });
 
-    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER"])(
+    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER", "CONTENT_CREATOR"])(
         "blocks %s in the shell, unmounts children and removes the token",
         async (role) => {
             mockInShell = true;

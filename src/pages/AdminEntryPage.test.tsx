@@ -18,6 +18,11 @@ jest.mock("./PersonalAccountPage", () => ({
     default: (): JSX.Element => <div data-testid="personal-account" />,
 }));
 
+jest.mock("./ContentCreatorPage", () => ({
+    __esModule: true,
+    default: (): JSX.Element => <div data-testid="content-creator" />,
+}));
+
 import AdminEntryPage from "./AdminEntryPage";
 
 describe("AdminEntryPage", () => {
@@ -28,6 +33,17 @@ describe("AdminEntryPage", () => {
 
         expect(screen.getByTestId("personal-account")).toBeTruthy();
         expect(screen.queryByTestId("admin-home")).toBeNull();
+        expect(screen.queryByTestId("content-creator")).toBeNull();
+    });
+
+    it("mounts only the task board page, and neither the order desk nor the cook's account, for a CONTENT_CREATOR", () => {
+        mockAuth.role = StaffRoles.CONTENT_CREATOR;
+
+        render(<AdminEntryPage />);
+
+        expect(screen.getByTestId("content-creator")).toBeTruthy();
+        expect(screen.queryByTestId("admin-home")).toBeNull();
+        expect(screen.queryByTestId("personal-account")).toBeNull();
     });
 
     it.each([StaffRoles.MANAGER, StaffRoles.SUPER_MANAGER, StaffRoles.OWNER, StaffRoles.REVIEWER, StaffRoles.WORKSTATION])(
@@ -39,6 +55,7 @@ describe("AdminEntryPage", () => {
 
             expect(screen.getByTestId("admin-home")).toBeTruthy();
             expect(screen.queryByTestId("personal-account")).toBeNull();
+            expect(screen.queryByTestId("content-creator")).toBeNull();
         },
     );
 });

@@ -51,6 +51,7 @@ describe("buildAdminNavSections", () => {
         [StaffRoles.SUPER_MANAGER, [...MANAGER_ROWS, "Task Board", "Menu"]],
         [StaffRoles.OWNER, [...MANAGER_ROWS, "Accounting", "Task Board", "Menu", "Channels"]],
         [StaffRoles.REVIEWER, ["Order History"]],
+        [StaffRoles.CONTENT_CREATOR, []],
     ])("shows role %s exactly its matrix row set", (role, expected) => {
         const labels = labelsOf(buildAdminNavSections(role, makeHandlers(), "orders"));
 

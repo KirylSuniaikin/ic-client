@@ -11,7 +11,7 @@ describe("isKitchenAllowedRole", () => {
         expect(isKitchenAllowedRole(null)).toBe(true);
     });
 
-    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER", "workstation", ""])("rejects %p", (role) => {
+    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER", "CONTENT_CREATOR", "workstation", ""])("rejects %p", (role) => {
         expect(isKitchenAllowedRole(role)).toBe(false);
     });
 });

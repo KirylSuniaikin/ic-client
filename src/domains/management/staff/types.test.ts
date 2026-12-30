@@ -103,6 +103,17 @@ describe("getHireableRoles", () => {
         expect(getHireableRoles(StaffRoles.OWNER)).toContain(StaffRoles.OWNER);
     });
 
+    it("offers CONTENT_CREATOR to an OWNER only", () => {
+        expect(getHireableRoles(StaffRoles.OWNER)).toContain(StaffRoles.CONTENT_CREATOR);
+        expect(getHireableRoles(StaffRoles.SUPER_MANAGER)).not.toContain(StaffRoles.CONTENT_CREATOR);
+        expect(getHireableRoles(StaffRoles.MANAGER)).not.toContain(StaffRoles.CONTENT_CREATOR);
+    });
+
+    it("lets a CONTENT_CREATOR hire or administer nobody", () => {
+        expect(getHireableRoles(StaffRoles.CONTENT_CREATOR)).toEqual([]);
+        expect(HIRING_HIERARCHY[StaffRoles.CONTENT_CREATOR]).toEqual([]);
+    });
+
     it("offers nothing for a null role", () => {
         expect(getHireableRoles(null)).toEqual([]);
     });

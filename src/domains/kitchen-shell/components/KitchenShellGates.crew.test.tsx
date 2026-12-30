@@ -30,7 +30,7 @@ async function renderGates(role: string | null): Promise<void> {
 }
 
 describe("the gates in IC Crew", () => {
-    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER", null])("lets %s in", async (role) => {
+    it.each(["COOK", "MANAGER", "SUPER_MANAGER", "OWNER", "CONTENT_CREATOR", null])("lets %s in", async (role) => {
         await renderGates(role);
 
         expect(screen.getByText("app")).toBeTruthy();
