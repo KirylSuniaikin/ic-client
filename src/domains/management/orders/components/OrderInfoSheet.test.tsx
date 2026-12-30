@@ -135,6 +135,14 @@ describe("OrderInfoSheet", () => {
             expect(await screen.findByText("Order #5859")).toBeTruthy();
         });
 
+        // What production sends: the history endpoint's id is a JSON number, whatever the Order type says.
+        it("opens for an order whose id arrives as a number", async () => {
+            // Cast needed: the type declares a string, and the crash this guards against came from the real number.
+            renderSheet({ ...makeOrder(), id: 10004523 as unknown as string });
+
+            expect(await screen.findByText("10004523")).toBeTruthy();
+        });
+
         it("opens as a centred dialog on a PC", async () => {
             stubMatchMedia(false);
 
