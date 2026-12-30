@@ -1,51 +1,48 @@
 import React from "react";
-import { Box, Link, Typography } from "@mui/material";
-import SystemUpdateRoundedIcon from "@mui/icons-material/SystemUpdateRounded";
+import { Box, Typography } from "@mui/material";
 import { BRAND_RED } from "../../../shared/utils/theme";
-import { getStaffShell, STAFF_SHELL_VERSION } from "../../../shared/platform/staffShell";
 import { KITCHEN_SHELL_COPY } from "../copy";
-import { getStoreKind, isHttpsUrl } from "../storeLink";
+import { isHttpsUrl } from "../storeLink";
+import { UPDATE_PROMPT_GROUND, UpdatePrompt } from "./UpdatePrompt";
 
 interface UpdateRequiredScreenProps {
-    minSupportedVersion: string | null;
+    latestVersion: string | null;
+    whatsNew: string[];
     /** The store page for this device, already chosen by useVersionGate. */
     storeUrl: string | null;
 }
 
-// Full screen, deliberately no dismiss control.
-export function UpdateRequiredScreen({ minSupportedVersion, storeUrl }: UpdateRequiredScreenProps): React.JSX.Element {
-    const copy = KITCHEN_SHELL_COPY.updateRequired;
-    const shell = getStaffShell() ?? "kitchen";
+// Full screen, deliberately no dismiss control. A bottom sheet on a phone, a centred card on a tablet.
+export function UpdateRequiredScreen({ latestVersion, whatsNew, storeUrl }: UpdateRequiredScreenProps): React.JSX.Element {
     return (
         <Box
             translate="no"
             data-testid="update-required-screen"
-            sx={{ display: "flex", minHeight: "100vh", alignItems: "center", justifyContent: "center", p: 2, bgcolor: "#fbfaf6" }}
+            sx={{
+                display: "flex",
+                minHeight: "100vh",
+                alignItems: { xs: "flex-end", sm: "center" },
+                justifyContent: "center",
+                bgcolor: BRAND_RED,
+            }}
         >
-            <Box sx={{ width: "100%", maxWidth: { xs: 360, sm: 480 }, textAlign: "center" }}>
-                <SystemUpdateRoundedIcon sx={{ fontSize: 56, color: BRAND_RED, mb: 2 }} />
-                <Typography variant="h5" component="h1" sx={{ fontWeight: 700, color: "#3b352c", mb: 1.5 }}>
-                    {copy.title}
-                </Typography>
-                <Typography sx={{ color: "#8a807a", mb: 2 }}>{shell === "crew" ? copy.crewBody : copy.body}</Typography>
-                <Typography sx={{ color: "#3b352c" }}>
-                    {copy.installedLabel}: {STAFF_SHELL_VERSION[shell]}
-                </Typography>
-                <Typography sx={{ color: "#3b352c", mb: 3 }}>
-                    {copy.minimumLabel}: {minSupportedVersion ?? "—"}
-                </Typography>
-                {isHttpsUrl(storeUrl) ? (
-                    <Link
-                        href={storeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        underline="none"
-                        sx={{ display: "block", borderRadius: 999, py: 1.5, fontWeight: 700, color: "#fff", bgcolor: BRAND_RED }}
-                    >
-                        {getStoreKind() === "app-store" ? copy.openAppStore : copy.openStore}
-                    </Link>
-                ) : (
-                    <Typography sx={{ color: "#8a807a" }}>{copy.contactSupport}</Typography>
+            <Box
+                sx={{
+                    boxSizing: "border-box",
+                    width: "100%",
+                    maxWidth: { sm: 440 },
+                    bgcolor: UPDATE_PROMPT_GROUND,
+                    borderRadius: { xs: "28px 28px 0 0", sm: "28px" },
+                    px: "24px",
+                    pt: "28px",
+                    pb: { xs: "calc(28px + env(safe-area-inset-bottom))", sm: "28px" },
+                }}
+            >
+                <UpdatePrompt latestVersion={latestVersion} whatsNew={whatsNew} storeUrl={storeUrl} />
+                {!isHttpsUrl(storeUrl) && (
+                    <Typography sx={{ mt: "20px", textAlign: "center", color: "#6A6A6A" }}>
+                        {KITCHEN_SHELL_COPY.update.contactSupport}
+                    </Typography>
                 )}
             </Box>
         </Box>

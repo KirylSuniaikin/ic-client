@@ -21,6 +21,7 @@ import {useEffect, useMemo, useState} from "react";
 import PrintIcon from "@mui/icons-material/Print";
 
 import DeleteIcon from "@mui/icons-material/Delete";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {CircularTimer} from "../../../../shared/components/CircularTimer";
 import BluetoothPrinterService from "../../../../services/BluetoothPrinterService";
 import {usePreciseCountdown} from "../../../../shared/hooks/usePreciseCountdown";
@@ -404,24 +405,20 @@ function OrderCard({
                         <IconButton
                             size="small"
                             aria-label="Order info"
-                            // Neutral, so it does not read as a third red action beside print and delete.
+                            // Neutral, so it does not read as a third red action beside print and delete. No
+                            // border: the icon draws its own circle. Opaque, so a coloured (Keeta, Talabat)
+                            // card cannot show through.
                             sx={{
                                 width: 36,
                                 height: 36,
-                                border: "1px solid",
-                                borderColor: "text.disabled",
+                                p: 0,
                                 color: "text.secondary",
-                                borderRadius: "50%",
                                 backgroundColor: "white",
-                                fontSize: 18,
-                                fontWeight: 700,
-                                lineHeight: 1,
-                                // Opaque, so a coloured (Keeta, Talabat) card cannot show through.
                                 "&:hover": {backgroundColor: "grey.100"}
                             }}
                             onClick={() => setInfoOpen(true)}
                         >
-                            i
+                            <InfoOutlinedIcon sx={{fontSize: 32}}/>
                         </IconButton>
                     )}
                 </Box>

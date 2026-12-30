@@ -11,7 +11,6 @@ import { isCrewAllowedRole, isKitchenAllowedRole } from "../kitchenRole";
 import { useVersionGate } from "../hooks/useVersionGate";
 import { WorkstationOnlyScreen } from "./WorkstationOnlyScreen";
 import { UpdateRequiredScreen } from "./UpdateRequiredScreen";
-import { UpdateAvailablePrompt } from "./UpdateAvailablePrompt";
 
 interface KitchenShellGatesProps {
     children: React.ReactNode;
@@ -31,7 +30,7 @@ function ActiveGates({ children, shell }: KitchenShellGatesProps & { shell: Staf
     }, [roleBlocked]);
 
     if (version.status === "UPDATE_REQUIRED") {
-        return <UpdateRequiredScreen minSupportedVersion={version.minSupportedVersion} storeUrl={version.storeUrl} />;
+        return <UpdateRequiredScreen latestVersion={version.latestVersion} whatsNew={version.whatsNew} storeUrl={version.storeUrl} />;
     }
     if (roleBlocked) {
         return (
@@ -41,14 +40,7 @@ function ActiveGates({ children, shell }: KitchenShellGatesProps & { shell: Staf
             />
         );
     }
-    return (
-        <>
-            {children}
-            {version.status === "UPDATE_AVAILABLE" && (
-                <UpdateAvailablePrompt latestVersion={version.latestVersion} storeUrl={version.storeUrl} />
-            )}
-        </>
-    );
+    return <>{children}</>;
 }
 
 export function KitchenShellGates({ children }: KitchenShellGatesProps): React.JSX.Element {

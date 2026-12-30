@@ -20,6 +20,7 @@ const required: AppVersionStatusResponse = {
     minSupportedVersion: "1.5.0",
     storeUrl: "https://play.google.com/x",
     iosStoreUrl: "https://apps.apple.com/app/id1",
+    whatsNew: ["Faster printing"],
 };
 
 function fireVisible(): void {
@@ -56,6 +57,7 @@ describe("useVersionGate", () => {
             status: "UPDATE_REQUIRED",
             latestVersion: "2.0.0",
             minSupportedVersion: "1.5.0",
+            whatsNew: ["Faster printing"],
             storeUrl: "https://play.google.com/x",
         });
     });
