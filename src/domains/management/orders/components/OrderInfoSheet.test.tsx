@@ -129,7 +129,17 @@ describe("OrderInfoSheet", () => {
     });
 
     describe("presentation", () => {
-        it("is titled with the number the card shows", async () => {
+        it("opens for an order whose id and external id arrive as numbers, as the server sends them", async () => {
+        mockGetDetails.mockResolvedValue(NO_DETAILS);
+        const wire: Order = JSON.parse(JSON.stringify({ ...makeOrder(), id: 10004523, external_id: 778812 }));
+        renderSheet(wire);
+        await act(async () => {});
+
+        expect(screen.getByText("10004523")).toBeTruthy();
+        expect(screen.getByText("778812")).toBeTruthy();
+    });
+
+    it("is titled with the number the card shows", async () => {
             renderSheet(makeOrder(), "5859");
 
             expect(await screen.findByText("Order #5859")).toBeTruthy();

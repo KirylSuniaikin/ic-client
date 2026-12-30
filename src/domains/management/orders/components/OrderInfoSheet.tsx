@@ -133,7 +133,8 @@ export function OrderInfoSheet({ order, orderNumber, onClose }: OrderInfoSheetPr
     return (
         <ResponsiveSheet open onClose={onClose} title={`Order #${orderNumber}`} testId="order-info-sheet">
             <InfoRows>
-                {rows.filter(row => Boolean(row.value?.trim())).map(row => (
+                {/* String(): the server sends the order id as a number although Order declares text. */}
+                {rows.filter(row => String(row.value ?? "").trim() !== "").map(row => (
                     <InfoRow key={row.label} label={row.label} testId={row.testId}>{row.value}</InfoRow>
                 ))}
                 {isKeeta && <KeetaStatusRow order={order} />}
