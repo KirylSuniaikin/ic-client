@@ -425,10 +425,12 @@ describe("AdminHomePage REVIEWER role", () => {
 
     // A MANAGER lands on the team screen, which still needs the order feed's shift stage, so the
     // subscriptions stay live there but print/alert is off. Opening the task board tears them down.
-    it("keeps useAdminOrders live but quiet while a MANAGER is on the team screen", () => {
-        renderAdminHomePage(StaffRoles.MANAGER);
+    it("follows no orders while a MANAGER is on the team screen, and reads the shift stage over REST", () => {
+        const refreshBaseInfo = jest.fn<Promise<void>, []>(async () => undefined);
+        renderAdminHomePage(StaffRoles.MANAGER, "/admin", { refreshBaseInfo });
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false, expect.any(Function));
+        expect(refreshBaseInfo).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId("history-component")).toBeNull();
     });
 
@@ -760,25 +762,60 @@ describe("AdminHomePage board tab gating", () => {
     });
 });
 
-// The Keeta Open-API orders are read once, here, so they reach staff on every tab: the order desk's own
-// subscriptions live only on the orders tab, and a manager lands on the board.
+// The Keeta Open-API orders are read once, here. The kitchen tablet follows them on every screen; a
+// personal account only while its order desk is on screen.
 describe("AdminHomePage Keeta Open-API orders", () => {
     beforeEach(() => {
         jest.clearAllMocks();
     });
 
-    it("follows the selected branch on the personal home, where a manager lands", () => {
+    it("follows no branch on the personal home, where a manager lands", () => {
         renderAdminHomePage(StaffRoles.MANAGER);
 
         expect(screen.getByTestId("team-screen")).toBeTruthy();
-        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith(null);
+        expect(screen.queryByTestId("keeta-order-intake")).toBeNull();
+        expect(screen.queryByTestId("keeta-order-notices")).toBeNull();
     });
 
-    it("follows the selected branch on the task board too", () => {
+    it("follows no branch on the task board, and the selected one once the order desk is on screen", () => {
         renderAdminHomePage(StaffRoles.SUPER_MANAGER);
 
         expect(screen.getByTestId("task-board-panel")).toBeTruthy();
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith(null);
+
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+
         expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+    });
+
+    it("stops following orders and Keeta the moment a personal account opens a page over the order desk", () => {
+        renderAdminHomePage(StaffRoles.OWNER);
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
+
+        fireEvent.click(screen.getByTestId("topbar-open-write-offs"));
+
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith(null);
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false, expect.any(Function));
+        expect(screen.queryByTestId("keeta-order-intake")).toBeNull();
+        expect(screen.queryByTestId("keeta-order-notices")).toBeNull();
+
+        fireEvent.click(screen.getByTestId("close-write-offs"));
+
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
+    });
+
+    it("keeps the kitchen tablet following orders and Keeta while a page is open over the order desk", () => {
+        renderAdminHomePage(StaffRoles.WORKSTATION);
+
+        fireEvent.click(screen.getByTestId("topbar-open-write-offs"));
+
+        expect(mockUseKeetaOrderFeed).toHaveBeenLastCalledWith("branch-1");
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, true, expect.any(Function));
+        expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
+        expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
     });
 
     it("follows the selected branch for a role that never leaves the order desk", () => {
@@ -809,11 +846,11 @@ describe("AdminHomePage Keeta Open-API orders", () => {
         expect(mockUseKeetaOrderFeed.mock.invocationCallOrder[0]).toBeLessThan(mockUseAdminOrders.mock.invocationCallOrder[0]);
     });
 
-    it("renders both entry shells on the board tab and on the orders tab", () => {
+    it("renders both entry shells on the orders tab only", () => {
         renderAdminHomePage(StaffRoles.SUPER_MANAGER);
 
-        expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
-        expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-order-intake")).toBeNull();
+        expect(screen.queryByTestId("keeta-order-notices")).toBeNull();
 
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
 
@@ -821,12 +858,12 @@ describe("AdminHomePage Keeta Open-API orders", () => {
         expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
     });
 
-    it("renders both entry shells while the history, a full-screen surface, is on screen", () => {
+    it("renders neither entry shell for a REVIEWER, who only reads the history", () => {
         renderAdminHomePage(StaffRoles.REVIEWER);
 
         expect(screen.getByTestId("history-component")).toBeTruthy();
-        expect(screen.getByTestId("keeta-order-intake")).toBeTruthy();
-        expect(screen.getByTestId("keeta-order-notices")).toBeTruthy();
+        expect(screen.queryByTestId("keeta-order-intake")).toBeNull();
+        expect(screen.queryByTestId("keeta-order-notices")).toBeNull();
     });
 
     it("provides the feed to what it renders, through the feed context", () => {
@@ -884,14 +921,14 @@ describe("AdminHomePage Account Manager surface", () => {
     // As a tab, the roster used to tear the order desk's STOMP subscriptions down -- and those
     // topics are not durable, so every frame published meanwhile was lost. As a surface layered
     // over the desk it must not: opening it from the order-desk tab has to leave ordersLive true.
-    it("leaves the order desk subscribed while the roster is open", () => {
+    it("unsubscribes the order desk while the roster is open", () => {
         renderAdminHomePage(StaffRoles.OWNER);
         fireEvent.click(screen.getByTestId("topbar-switch-surface"));
         expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
 
         fireEvent.click(screen.getByTestId("topbar-open-account-manager"));
 
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false, expect.any(Function));
     });
 
     it("no longer offers a staff tab in the strip", () => {
@@ -994,13 +1031,13 @@ describe("AdminHomePage deep link (taskCardId/assigneeId)", () => {
         jest.clearAllMocks();
     });
 
-    it("keeps a MANAGER, who has no task board, on their home with orders live for a deep link", () => {
+    it("keeps a MANAGER, who has no task board, on their home for a deep link", () => {
         renderAdminHomePage(StaffRoles.MANAGER, "/admin?taskCardId=42");
 
         expect(screen.getByTestId("team-screen")).toBeTruthy();
         expect(screen.queryByTestId("task-board-panel")).toBeNull();
         expect(screen.queryByText("S Dough")).toBeNull();
-        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), true, false, expect.any(Function));
+        expect(mockUseAdminOrders).toHaveBeenLastCalledWith("branch-1", expect.any(Function), false, false, expect.any(Function));
     });
 
     it("parses taskCardId/assigneeId from the URL and passes them through to TaskBoardScreen", () => {

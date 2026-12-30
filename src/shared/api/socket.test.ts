@@ -11,6 +11,7 @@ type MockClient = {
     connected: boolean;
     active: boolean;
     activate: () => void;
+    deactivate: () => Promise<void>;
 };
 
 // Return type is inferred — @types/jest is not installed, so the jest.Mock
@@ -18,6 +19,10 @@ type MockClient = {
 function setupStompMock(initial: { connected?: boolean; active?: boolean }) {
     const state = { connected: initial.connected ?? false, active: initial.active ?? false };
     const mockActivate = jest.fn<void, []>();
+    const mockDeactivate = jest.fn<Promise<void>, []>(async () => {
+        state.connected = false;
+        state.active = false;
+    });
 
     jest.doMock("@stomp/stompjs", () => ({
         Client: jest.fn().mockImplementation(() => {
@@ -30,6 +35,7 @@ function setupStompMock(initial: { connected?: boolean; active?: boolean }) {
                     return state.active;
                 },
                 activate: mockActivate,
+                deactivate: mockDeactivate,
             };
             return client;
         }),
@@ -47,7 +53,7 @@ function setupStompMock(initial: { connected?: boolean; active?: boolean }) {
         WS_URL: "ws://test.com/ws",
     }));
 
-    return { mockActivate, state };
+    return { mockActivate, mockDeactivate, state };
 }
 
 // STOMP types onConnect as (frame: IFrame) => void; the registry dispatcher
@@ -168,6 +174,56 @@ describe("connectSocket — registry dispatches to every listener on (re)connect
         fireConnect(socket.onConnect);
 
         expect(healthy).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("connectSocket — closes the socket nobody listens to", () => {
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.resetModules();
+    });
+
+    it("closes the socket shortly after the last listener unregisters", () => {
+        jest.useFakeTimers();
+        const { mockDeactivate } = setupStompMock({ connected: true, active: true });
+        const { connectSocket } = require("./socket") as typeof import("./socket");
+
+        const unregisterFirst = connectSocket(() => undefined);
+        const unregisterSecond = connectSocket(() => undefined);
+        unregisterFirst();
+        jest.advanceTimersByTime(5000);
+        expect(mockDeactivate).not.toHaveBeenCalled();
+
+        unregisterSecond();
+        jest.advanceTimersByTime(5000);
+
+        expect(mockDeactivate).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the socket open when a listener registers again at once, as a re-running effect does", () => {
+        jest.useFakeTimers();
+        const { mockDeactivate } = setupStompMock({ connected: true, active: true });
+        const { connectSocket } = require("./socket") as typeof import("./socket");
+
+        connectSocket(() => undefined)();
+        connectSocket(() => undefined);
+        jest.advanceTimersByTime(5000);
+
+        expect(mockDeactivate).not.toHaveBeenCalled();
+    });
+
+    it("opens the socket again for a listener that registers after it was closed", async () => {
+        jest.useFakeTimers();
+        const { mockActivate, mockDeactivate } = setupStompMock({ connected: true, active: true });
+        const { connectSocket } = require("./socket") as typeof import("./socket");
+
+        connectSocket(() => undefined)();
+        jest.advanceTimersByTime(5000);
+        await mockDeactivate.mock.results[0].value;
+        await Promise.resolve();
+        connectSocket(() => undefined);
+
+        expect(mockActivate).toHaveBeenCalledTimes(1);
     });
 });
 

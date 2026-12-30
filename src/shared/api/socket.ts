@@ -48,24 +48,55 @@ socket.onConnect = (): void => {
     });
 };
 
+// A re-running effect unregisters and registers again at once; closing waits this long so that
+// churn never tears the connection down.
+const IDLE_CLOSE_MS = 1000;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+let isClosing = false;
+
+function openSocket(): void {
+    // Not connected and not already activating — kick off the connection
+    if (!socket.connected && !socket.active) socket.activate();
+}
+
+// Nobody listens any more: an open connection would only keep the server pushing to a screen
+// that shows none of it.
+function closeIfIdle(): void {
+    idleTimer = null;
+    if (connectListeners.size > 0 || !socket.active) return;
+    isClosing = true;
+    socket.deactivate()
+        .catch((e: unknown) => logger.error('[STOMP] closing the idle socket failed', e))
+        .finally(() => {
+            isClosing = false;
+            // STOMP refuses activate() while it is still closing, so a consumer that came in
+            // meanwhile is connected here.
+            if (connectListeners.size > 0) openSocket();
+        });
+}
+
 /**
  * Register a callback to run on every (re)connection of the shared socket and
  * return an unregister function for effect cleanup. If the socket is already
  * connected the callback also runs immediately, so a late subscriber does not
- * have to wait for the next reconnect to set up its subscriptions.
+ * have to wait for the next reconnect to set up its subscriptions. When the last
+ * callback is unregistered the socket is closed, and the next one opens it again.
  */
 export function connectSocket(onConnect: () => void): () => void {
     connectListeners.add(onConnect);
+    if (idleTimer !== null) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+    }
 
-    if (socket.connected) {
-        onConnect();
-    } else if (!socket.active) {
-        // Not connected and not already activating — kick off the connection
-        socket.activate();
+    if (!isClosing) {
+        if (socket.connected) onConnect();
+        else openSocket();
     }
 
     return () => {
         connectListeners.delete(onConnect);
+        if (connectListeners.size === 0 && idleTimer === null) idleTimer = setTimeout(closeIfIdle, IDLE_CLOSE_MS);
     };
 }
 
