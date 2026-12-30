@@ -52,7 +52,21 @@ describe("fetchAppVersionStatus", () => {
             minSupportedVersion: "1.5.0",
             storeUrl: "https://play.google.com/x",
             iosStoreUrl: null,
+            whatsNew: [],
         });
+    });
+
+    it.each([
+        ["lines", ["Faster printing"], ["Faster printing"]],
+        ["absent", undefined, []],
+        ["null", null, []],
+        ["malformed", ["ok", 5], ["ok"]],
+    ])("reads whatsNew when it is %s", async (_label, whatsNew, expected) => {
+        fetchMock.mockResolvedValue(jsonResponse({ status: "OK", whatsNew }));
+
+        const result = await fetchAppVersionStatus();
+
+        expect(result.whatsNew).toEqual(expected);
     });
 
     it.each([

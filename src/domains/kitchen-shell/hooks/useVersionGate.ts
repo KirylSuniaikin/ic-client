@@ -9,6 +9,7 @@ export interface UseVersionGateResult {
     status: VersionStatus | null;
     latestVersion: string | null;
     minSupportedVersion: string | null;
+    whatsNew: string[];
     /** The store page for this device (Google Play on Android, the App Store on iPhone), or null. */
     storeUrl: string | null;
 }
@@ -17,6 +18,7 @@ const EMPTY: UseVersionGateResult = {
     status: null,
     latestVersion: null,
     minSupportedVersion: null,
+    whatsNew: [],
     storeUrl: null,
 };
 
@@ -37,6 +39,7 @@ export function useVersionGate(enabled: boolean): UseVersionGateResult {
                 status: response.status,
                 latestVersion: response.latestVersion,
                 minSupportedVersion: response.minSupportedVersion,
+                whatsNew: response.whatsNew,
                 storeUrl: pickStoreUrl(response),
             });
         } catch (error) {

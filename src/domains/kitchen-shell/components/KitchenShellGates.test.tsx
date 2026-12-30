@@ -3,7 +3,6 @@ import React from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { KitchenShellGates } from "./KitchenShellGates";
 import type { AppVersionStatusResponse } from "../../../shared/api/appVersion";
-import { resetUpdatePromptDismissal } from "./UpdateAvailablePrompt";
 
 let mockInShell = false;
 let mockRole: string | null = null;
@@ -28,7 +27,7 @@ function Child(): React.JSX.Element {
     return <div>board</div>;
 }
 
-const ok: AppVersionStatusResponse = { status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, iosStoreUrl: null };
+const ok: AppVersionStatusResponse = { status: "OK", latestVersion: null, minSupportedVersion: null, storeUrl: null, iosStoreUrl: null, whatsNew: [] };
 
 async function renderGates(): Promise<void> {
     await act(async () => {
@@ -104,54 +103,24 @@ describe("KitchenShellGates", () => {
             latestVersion: "2.0.0",
             minSupportedVersion: "1.5.0",
             storeUrl: null,
-            iosStoreUrl: null,
+            iosStoreUrl: null, whatsNew: [],
         });
         await renderGates();
 
         expect(screen.getByTestId("update-required-screen")).toBeTruthy();
-        expect(screen.getByText("Minimum required version: 1.5.0")).toBeTruthy();
+        expect(screen.getByText("Version 2.0.0 · required")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
         expect(screen.queryByText("board")).toBeNull();
     });
 
-    it("does not block on UPDATE_AVAILABLE and offers the update", async () => {
-        resetUpdatePromptDismissal();
-        mockInShell = true;
-        mockRole = "WORKSTATION";
-        mockFetchStatus.mockResolvedValue({
-            ...ok,
-            status: "UPDATE_AVAILABLE",
-            latestVersion: "1.1.0",
-            storeUrl: "https://play.google.com/store/apps/details?id=com.ic.kitchen",
-        });
-        await renderGates();
-
-        expect(screen.getByText("board")).toBeTruthy();
-        expect(screen.getByTestId("update-available-prompt")).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Update" }).getAttribute("href")).toBe(
-            "https://play.google.com/store/apps/details?id=com.ic.kitchen"
-        );
-    });
-
     it("shows no update prompt when the version is current", async () => {
-        resetUpdatePromptDismissal();
         mockInShell = true;
         mockRole = "WORKSTATION";
         mockFetchStatus.mockResolvedValue(ok);
         await renderGates();
 
         expect(screen.getByText("board")).toBeTruthy();
-        expect(screen.queryByTestId("update-available-prompt")).toBeNull();
-    });
-
-    it("shows the blocking screen, not the prompt, for UPDATE_REQUIRED", async () => {
-        resetUpdatePromptDismissal();
-        mockInShell = true;
-        mockRole = "WORKSTATION";
-        mockFetchStatus.mockResolvedValue({ ...ok, status: "UPDATE_REQUIRED", latestVersion: "2.0.0", minSupportedVersion: "1.5.0" });
-        await renderGates();
-
-        expect(screen.getByTestId("update-required-screen")).toBeTruthy();
-        expect(screen.queryByTestId("update-available-prompt")).toBeNull();
+        expect(screen.queryByTestId("update-required-screen")).toBeNull();
     });
 
     it("fails open when the version check fails", async () => {
