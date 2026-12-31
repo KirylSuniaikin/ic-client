@@ -59,6 +59,16 @@ export function normalizeReportPayload(payload: unknown): InventoryRow[] {
     });
 }
 
+/**
+ * A saved report's rows plus an uncounted row for every inventory product the report has none for:
+ * a product added to the catalog after the report was created would otherwise never be counted.
+ */
+export function withMissingInventoryProducts(rows: InventoryRow[], products: ProductTO[]): InventoryRow[] {
+    const counted = new Set(rows.map(row => row.productId));
+    const missing = products.filter(p => p.isInventory && !counted.has(p.id)).map(mapProductToRow);
+    return missing.length === 0 ? rows : [...rows, ...missing];
+}
+
 export function productTOConverter(products: ProductTO[]): ProductStatRow[] {
     return products.map((product: ProductTO) => ({
         id: product.id,

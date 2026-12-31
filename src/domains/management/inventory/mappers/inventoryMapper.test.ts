@@ -6,6 +6,7 @@ import {
     rowToPayloadNumber,
     normalizeReportPayload,
     productTOConverter,
+    withMissingInventoryProducts,
 } from "./inventoryMapper";
 import type { ProductTO, InventoryRow } from "../types";
 
@@ -367,5 +368,27 @@ describe("productTOConverter", () => {
 
         expect(result[0].name).toBe("A");
         expect(result[1].name).toBe("B");
+    });
+});
+
+describe("withMissingInventoryProducts", () => {
+    const counted: InventoryRow = { ...mapProductToRow(baseProduct), kitchenQuantity: new Decimal(2) };
+
+    it("appends an uncounted row for an inventory product the report lacks, and keeps counted rows as they are", () => {
+        const rows = withMissingInventoryProducts([counted], [
+            baseProduct,
+            { ...baseProduct, id: 2, name: "Truffle oil" },
+            { ...baseProduct, id: 3, name: "Napkins", isInventory: false },
+        ]);
+
+        expect(rows.map(row => row.name)).toEqual(["Mozzarella", "Truffle oil"]);
+        expect(rows[0]).toBe(counted);
+        expect(rows[1].kitchenQuantity).toBeNull();
+        expect(rows[1].storageQuantity).toBeNull();
+    });
+
+    it("returns the same rows when nothing is missing", () => {
+        const rows = [counted];
+        expect(withMissingInventoryProducts(rows, [baseProduct])).toBe(rows);
     });
 });
