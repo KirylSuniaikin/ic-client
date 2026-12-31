@@ -214,10 +214,12 @@ function AdminHomePage(): JSX.Element {
         setAlertOrder(null);
         setEditedOrder(null);
     }, [ordersLive, setAlertOrder, setEditedOrder]);
-    // The manager's home shows no orders but its open/close buttons read the shift stage, which
-    // used to arrive over the order desk's subscriptions. Without them it is re-read over REST.
+    // The menu's open/close buttons are there on every screen, but the shift stage arrives over the
+    // order desk's subscriptions. While those are off (the manager's home, the task board, an open
+    // page) it is re-read over REST.
+    const readsShiftStage = (showTeamPanel || role === StaffRoles.SUPER_MANAGER) && !ordersLive;
     useEffect(() => {
-        if (!showTeamPanel || selectedBranchIdStr === null) return undefined;
+        if (!readsShiftStage || selectedBranchIdStr === null) return undefined;
         const refresh = (): void => { void refreshBaseInfo(); };
         const onVisibilityChange = (): void => { if (document.visibilityState === 'visible') refresh(); };
         refresh();
@@ -227,7 +229,7 @@ function AdminHomePage(): JSX.Element {
             clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [showTeamPanel, selectedBranchIdStr, refreshBaseInfo]);
+    }, [readsShiftStage, selectedBranchIdStr, refreshBaseInfo]);
     // Only blank the page for the very first load. Every switch back to the order desk re-enables
     // useAdminOrders and so re-raises `loading`; without the orders check that would flash a
     // full-screen spinner — tabs and all — on each tab change.
@@ -293,8 +295,8 @@ function AdminHomePage(): JSX.Element {
                 />
             )}
             {selectedBranch && (<>
-                <ShiftPopup isOpen={ui.shiftPopupOpen} onClose={() => ui.setShiftPopupOpen(false)} stage={eventStage} branchId={String(selectedBranch.id)} onSubmitted={refreshBaseInfo} />
-                <CashPopup isOpen={ui.cashPopupOpen} onClose={() => ui.setCashPopupOpen(false)} stage={cashStage} branchId={String(selectedBranch.id)} onCashWarning={ui.setCashWarning} onSubmitted={refreshBaseInfo} />
+                {eventStage && <ShiftPopup isOpen={ui.shiftPopupOpen} onClose={() => ui.setShiftPopupOpen(false)} stage={eventStage} branchId={String(selectedBranch.id)} onSubmitted={refreshBaseInfo} />}
+                {cashStage && <CashPopup isOpen={ui.cashPopupOpen} onClose={() => ui.setCashPopupOpen(false)} stage={cashStage} branchId={String(selectedBranch.id)} onCashWarning={ui.setCashWarning} onSubmitted={refreshBaseInfo} />}
             </>)}
             {showStations && selectedBranch && !ui.isHistoryOpen && !ui.isConfigOpen && !ui.isStatisticsOpen && (
                 <StationScreen

@@ -434,6 +434,20 @@ describe("AdminHomePage REVIEWER role", () => {
         expect(screen.queryByTestId("history-component")).toBeNull();
     });
 
+    // The task board is where a super manager lands: with nobody reading the stage there, the menu
+    // offered "Open Shift" for a shift that was open (31 Dec 2026).
+    it("reads the shift stage over REST while a SUPER_MANAGER is on the task board, and not on the order desk", () => {
+        const refreshBaseInfo = jest.fn<Promise<void>, []>(async () => undefined);
+        renderAdminHomePage(StaffRoles.SUPER_MANAGER, "/admin", { refreshBaseInfo });
+        expect(refreshBaseInfo).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+        expect(refreshBaseInfo).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByTestId("topbar-switch-surface"));
+        expect(refreshBaseInfo).toHaveBeenCalledTimes(2);
+    });
+
     it("does not blank the team screen with the order-loading spinner for a MANAGER", () => {
         renderAdminHomePage(StaffRoles.MANAGER, "/admin", { loading: true });
 
