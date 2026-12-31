@@ -1,8 +1,9 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useEffect, useState} from "react";
 import {IBranch} from "../../inventory/types";
+import {StaffRoles} from "../../../auth/types";
 import {BaseShiftResponse} from "../types";
-import {ensureMyCurrentShiftReport, getMyShiftReports, getReports} from "../../../../shared/api/management";
+import {deleteReport, ensureMyCurrentShiftReport, getMyShiftReports, getReports} from "../../../../shared/api/management";
 import {Alert, Box, Button, Container, Dialog, Stack, Typography} from "@mui/material";
 import {LoadingIndicator} from "../../../../shared/components/LoadingIndicator";
 import {ShiftCard} from "./ShiftCard";
@@ -13,13 +14,16 @@ import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorCo
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
 import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
 import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {ConfirmDeleteReportSheet} from "../../_shared/components/ConfirmDeleteReportSheet";
 import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {useReportDelete} from "../../_shared/hooks/useReportDelete";
 import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 type Props = {
     open: boolean;
     onClose: () => void;
     branch: IBranch;
+    role?: StaffRoles | null;
     // Set only for a COOK's personal account: own rows, no branch switching, no manager actions.
     ownScope?: OwnShiftScope;
     /** YYYY-MM-DD from a "shifts missing" alert: opens that month's report once the list loads. */
@@ -31,7 +35,7 @@ function reportMonthOfDate(date: string): ReturnType<typeof currentReportMonth> 
     return currentReportMonth(new Date(`${date}T12:00:00+03:00`));
 }
 
-export function ShiftHomePage({ open, onClose, branch, ownScope, openMonthOf }: Props) {
+export function ShiftHomePage({ open, onClose, branch, role, ownScope, openMonthOf }: Props) {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(branch);
     const [shiftReports, setShiftReports] = useState<BaseShiftResponse[]>([]);
     const [hasCurrentReport, setHasCurrentReport] = useState(false);
@@ -102,6 +106,16 @@ export function ShiftHomePage({ open, onClose, branch, ownScope, openMonthOf }: 
         getTitle: r => r.title,
         reportTypeLabel: "shift",
         onCreate: handleCreateShiftReportClick,
+    });
+
+    // OWNER only, like DELETE /api/reports/{id} behind it; never in a personal account's own list.
+    const canDelete = role === StaffRoles.OWNER && ownScope === undefined;
+    const reportDelete = useReportDelete<BaseShiftResponse>({
+        reportTypeLabel: "shift",
+        getTitle: r => r.title,
+        deleteReport: r => deleteReport(r.id),
+        onDeleted: r => setShiftReports(prev => prev.filter(x => x.id !== r.id)),
+        testId: "delete-shift-report",
     });
 
     async function handleStartThisMonth(): Promise<void> {
@@ -206,6 +220,7 @@ export function ShiftHomePage({ open, onClose, branch, ownScope, openMonthOf }: 
                                     <ShiftCard
                                         report={r}
                                         onEditClick={() => {handleEditClick(r.id)}}
+                                        onDelete={canDelete ? () => reportDelete.requestDelete(r) : undefined}
                                     />
                                 </Box>
                             ))}
@@ -217,6 +232,7 @@ export function ShiftHomePage({ open, onClose, branch, ownScope, openMonthOf }: 
                 )}
             </Dialog>
             <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
+            <ConfirmDeleteReportSheet {...reportDelete.sheetProps} />
             {shiftTableOpen.open===true &&
                 <ShiftTablePopup
                     open={shiftTableOpen.open}

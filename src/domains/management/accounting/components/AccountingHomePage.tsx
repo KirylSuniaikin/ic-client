@@ -6,7 +6,7 @@ import {
     AccountingReportSummary,
     AccountingReportTO,
 } from "../types";
-import { getAccountingReports } from "../../../../shared/api/management";
+import { deleteReport, getAccountingReports } from "../../../../shared/api/management";
 import { AccountingReportPopup } from "./AccountingReportPopup";
 import {
     Alert,
@@ -18,13 +18,15 @@ import {
     Typography,
 } from "@mui/material";
 import { AccountingCard } from "./AccountingCard";
-import type { StaffRoles } from "../../../auth/types";
+import { StaffRoles } from "../../../auth/types";
 import { ManagementTopBar } from "../../_shared/components/ManagementTopBar";
 import { useIncrementalList } from "../../../../shared/hooks/useIncrementalList";
 import { InfiniteScrollSentinel } from "../../../../shared/components/InfiniteScrollSentinel";
 import { AddButton, AddFab, ADD_FAB_CLEARANCE } from "../../_shared/components/AddFab";
 import { ConfirmNewReportSheet } from "../../_shared/components/ConfirmNewReportSheet";
+import { ConfirmDeleteReportSheet } from "../../_shared/components/ConfirmDeleteReportSheet";
 import { useNewReportGuard } from "../../_shared/hooks/useNewReportGuard";
+import { useReportDelete } from "../../_shared/hooks/useReportDelete";
 import { currentReportMonth, isReportOfMonth } from "../../_shared/utils/reportMonth";
 
 type Props = {
@@ -81,6 +83,16 @@ export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.
         getTitle: r => r.title,
         reportTypeLabel: "accounting",
         onCreate: handleCreateClick,
+    });
+
+    // OWNER only, like DELETE /api/reports/{id} behind it.
+    const canDelete = role === StaffRoles.OWNER;
+    const reportDelete = useReportDelete<AccountingReportSummary>({
+        reportTypeLabel: "accounting",
+        getTitle: r => r.title,
+        deleteReport: r => deleteReport(r.id),
+        onDeleted: r => setReports(prev => prev.filter(x => x.id !== r.id)),
+        testId: "delete-accounting-report",
     });
 
     function handleEditClick(id: number): void {
@@ -159,6 +171,7 @@ export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.
                                             branchId={branch.id.toString()}
                                             role={role}
                                             onEditClick={() => handleEditClick(r.id)}
+                                            onDelete={canDelete ? () => reportDelete.requestDelete(r) : undefined}
                                         />
                                     </Box>
                                 ))}
@@ -171,6 +184,7 @@ export function AccountingHomePage({ open, onClose, branch, role }: Props): JSX.
             </Dialog>
 
             <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
+            <ConfirmDeleteReportSheet {...reportDelete.sheetProps} />
 
             {accountingPopup.open && (
                 <AccountingReportPopup

@@ -95,7 +95,7 @@ export function AdminPageModals({
             )}
             {shiftManagementPageOpen && selectedBranch && (
                 <ShiftHomePage open={shiftManagementPageOpen} onClose={onShiftManagementPageClose} branch={selectedBranch}
-                    openMonthOf={shiftsOpenMonthOf} />
+                    role={role} openMonthOf={shiftsOpenMonthOf} />
             )}
             {accountingOpen && selectedBranch && (
                 <AccountingHomePage open={accountingOpen} onClose={onAccountingClose} branch={selectedBranch} role={role} />

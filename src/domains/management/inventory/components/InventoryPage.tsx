@@ -1,14 +1,14 @@
 import { logger } from "../../../../shared/utils/logger";
 import {useEffect, useMemo, useState} from "react";
 import {IBranch, IManagementResponse, IUser} from "../types";
-import {getReports, getBranchInfo, getUser} from "../../../../shared/api/management";
+import {deleteReport, getReports, getBranchInfo, getUser} from "../../../../shared/api/management";
 import {
     Alert,
     Box,
     CircularProgress, Container, Dialog, Stack, Typography
 } from "@mui/material";
 import ReportCard from "./ReportCard";
-import type {StaffRoles} from "../../../auth/types";
+import {StaffRoles} from "../../../auth/types";
 import * as React from "react";
 import InventoryPopup from "./InventoryPopup";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
@@ -18,7 +18,9 @@ import {BranchSelectorComponent} from "../../_shared/components/BranchSelectorCo
 import {useBranchScope} from "../../_shared/hooks/useBranchScope";
 import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
 import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {ConfirmDeleteReportSheet} from "../../_shared/components/ConfirmDeleteReportSheet";
 import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {useReportDelete} from "../../_shared/hooks/useReportDelete";
 import {currentInventoryMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 type Props = {
@@ -62,6 +64,16 @@ export default function ManagementPage({isOpen, onClose, branch, user, role, can
         getTitle: r => r.title,
         reportTypeLabel: "inventory",
         onCreate: handleCreateReportClick,
+    });
+
+    // OWNER only, like DELETE /api/reports/{id} behind it.
+    const canDelete = role === StaffRoles.OWNER;
+    const reportDelete = useReportDelete<IManagementResponse>({
+        reportTypeLabel: "inventory",
+        getTitle: r => r.title,
+        deleteReport: r => deleteReport(r.id),
+        onDeleted: r => setReports(prev => prev.filter(x => x.id !== r.id)),
+        testId: "delete-inventory-report",
     });
 
     function handleEditClick(reportId: number) {
@@ -156,6 +168,7 @@ export default function ManagementPage({isOpen, onClose, branch, user, role, can
                                             branchId={scopedBranch.id.toString()}
                                             role={role}
                                             onEditClick={() => handleEditClick(r.id)}
+                                            onDelete={canDelete ? () => reportDelete.requestDelete(r) : undefined}
                                         />
                                     </Box>
                                 ))}
@@ -169,6 +182,7 @@ export default function ManagementPage({isOpen, onClose, branch, user, role, can
                 )}
             </Dialog>
             <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
+            <ConfirmDeleteReportSheet {...reportDelete.sheetProps} />
             {inventoryPopup.open && (
                 <InventoryPopup
                     open={inventoryPopup.open}
