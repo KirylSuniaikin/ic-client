@@ -1129,6 +1129,32 @@ describe("useAdminOrders — shift stage refresh", () => {
         expect(view.result.current.cashStage).toBe("CLOSE_SHIFT_CASH_CHECK");
     });
 
+    it("offers no step at all until the server has answered, and none when the read fails", async () => {
+        const view = await mountWith(SHIFT_OPEN, false);
+        expect(view.result.current.eventStage).toBeUndefined();
+        expect(view.result.current.cashStage).toBeUndefined();
+
+        mockGetBaseAdminInfo.mockRejectedValue(new Error("offline"));
+        await act(async () => {
+            await view.result.current.refreshBaseInfo();
+        });
+        expect(view.result.current.eventStage).toBeUndefined();
+    });
+
+    it("forgets the stage when the branch changes, until the new branch's is read", async () => {
+        mockGetBaseAdminInfo.mockResolvedValue(SHIFT_OPEN);
+        const view = renderHook(({ branch }) => useAdminOrders(branch, stopSound, false),
+            { initialProps: { branch: "branch-1" } });
+        await act(async () => {
+            await view.result.current.refreshBaseInfo();
+        });
+        expect(view.result.current.eventStage).toBe("CLOSE_SHIFT_EVENT");
+
+        view.rerender({ branch: "branch-2" });
+        expect(view.result.current.eventStage).toBeUndefined();
+        expect(view.result.current.cashStage).toBeUndefined();
+    });
+
     it("re-reads the stage when refreshBaseInfo is called, with no socket frame", async () => {
         const view = await mountWith(SHIFT_CLOSED);
         expect(view.result.current.eventStage).toBe("OPEN_SHIFT_EVENT");

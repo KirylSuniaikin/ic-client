@@ -18,8 +18,9 @@ export interface UseAdminOrdersResult {
     setEditedOrder: React.Dispatch<React.SetStateAction<Order | null>>;
     workloadLevel: WorkloadLevel;
     setWorkloadLevel: React.Dispatch<React.SetStateAction<WorkloadLevel>>;
-    cashStage: ShiftEventType;
-    eventStage: ShiftEventType;
+    /** Undefined until read from the server for this branch: never guess which step comes next. */
+    cashStage: ShiftEventType | undefined;
+    eventStage: ShiftEventType | undefined;
     doughStatus: DoughStatus | null;
     setDoughStatus: React.Dispatch<React.SetStateAction<DoughStatus | null>>;
     doughAlertOpen: boolean;
@@ -111,8 +112,8 @@ export function useAdminOrders(
     const [alertOrder, setAlertOrder] = useState<Order | null>(null);
     const [editedOrder, setEditedOrder] = useState<Order | null>(null);
     const [workloadLevel, setWorkloadLevel] = useState<WorkloadLevel>('IDLE');
-    const [cashStage, setCashStage] = useState<ShiftEventType>('OPEN_SHIFT_CASH_CHECK');
-    const [eventStage, setEventStage] = useState<ShiftEventType>('OPEN_SHIFT_EVENT');
+    const [cashStage, setCashStage] = useState<ShiftEventType | undefined>(undefined);
+    const [eventStage, setEventStage] = useState<ShiftEventType | undefined>(undefined);
     const [doughStatus, setDoughStatus] = useState<DoughStatus | null>(null);
     const [doughAlertOpen, setDoughAlertOpen] = useState(false);
     const [doughAlertMessage, setDoughAlertMessage] = useState('');
@@ -187,6 +188,14 @@ export function useAdminOrders(
         } catch (err) {
             logger.error('Ошибка загрузки stage:', err);
         }
+    }, [branchId]);
+
+    // Another branch's stage says nothing about this one. An answer still in flight for the branch
+    // left behind is dropped too.
+    useEffect(() => {
+        baseInfoSeqRef.current++;
+        setCashStage(undefined);
+        setEventStage(undefined);
     }, [branchId]);
 
     // A tablet that slept through a shift step wakes up with the old button. The socket usually

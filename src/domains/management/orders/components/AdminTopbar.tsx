@@ -36,9 +36,9 @@ interface AdminTopbarProps {
     adminId: number;
     onPurchaseOpen: () => void;
     onManagementPageOpen: () => void;
-    cashStage: string;
+    cashStage: string | undefined;
     onShiftManagementPageOpen: () => void;
-    shiftStage: string;
+    shiftStage: string | undefined;
     // stage is optional because ShiftButton calls onClick() with no args;
     // mobile code calls it with a stage arg — using optional to satisfy both usages
     onCashClick: (stage?: string) => void;

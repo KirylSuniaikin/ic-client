@@ -1,8 +1,9 @@
-import {Button} from "@mui/material";
+import {Button, CircularProgress} from "@mui/material";
 
 type Props = {
     onClick: () => void;
-    stage: string;
+    /** Undefined until the server has said which step comes next: shown as loading, not guessed. */
+    stage: string | undefined;
     getStage: (stage: string) => string;
 }
 
@@ -12,6 +13,7 @@ export function ShiftButton({onClick, stage, getStage}: Props) {
     return (
         <Button
             onClick={onClick}
+            disabled={stage === undefined}
             variant="outlined"
             size="small"
             sx={{
@@ -30,7 +32,7 @@ export function ShiftButton({onClick, stage, getStage}: Props) {
                 },
             }}
         >
-            {getStage(stage)}
+            {stage === undefined ? <CircularProgress size={16} aria-label="Loading" /> : getStage(stage)}
         </Button>
     )
 }

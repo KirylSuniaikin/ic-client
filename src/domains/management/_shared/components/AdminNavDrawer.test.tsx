@@ -237,6 +237,31 @@ describe("AdminNavDrawer", () => {
         expect(calls).toEqual(["close", "handler"]);
     });
 
+    it("shows the shift buttons as loading, not as a guess, until the stage is known", () => {
+        render(
+            <AdminNavDrawer
+                open
+                onClose={jest.fn()}
+                role={StaffRoles.SUPER_MANAGER}
+                userName="Test User"
+                cashStage={undefined}
+                shiftStage={undefined}
+                onCashClick={jest.fn()}
+                onShiftStageClick={jest.fn()}
+                getCashStage={getCashStage}
+                getShiftStage={getShiftStage}
+                handlers={makeHandlers()}
+                activeTab="board"
+            />
+        );
+
+        expect(screen.queryByText("Open Shift")).toBeNull();
+        expect(screen.queryByText("Open Cash")).toBeNull();
+        const loading = screen.getAllByLabelText("Loading");
+        expect(loading).toHaveLength(2);
+        loading.forEach(spinner => expect(spinner.closest("button")).toHaveProperty("disabled", true));
+    });
+
     it("does not render section captions with no items for that role (REVIEWER: only Operations)", () => {
         renderDrawer(StaffRoles.REVIEWER, makeHandlers());
 

@@ -17,8 +17,9 @@ export type AdminNavDrawerProps = {
     onClose: () => void;
     role: StaffRolesType | null;
     userName: string;
-    // The six site-action props go together: the pinned Cash/Shift buttons render only when all
-    // are supplied (a shell without them gets no buttons); only a MANAGER ever sees them.
+    // The site-action props go together: the pinned Cash/Shift buttons render only when the four
+    // functions are supplied (a shell without them gets no buttons), and only for the managers.
+    // An undefined stage is one not read from the server yet: its button shows as loading.
     cashStage?: string;
     shiftStage?: string;
     onCashClick?: (stage?: string) => void;
@@ -110,7 +111,6 @@ export default function AdminNavDrawer({
             </Box>
 
             {mayUseShiftButtons
-                && cashStage !== undefined && shiftStage !== undefined
                 && onCashClick && onShiftStageClick && getCashStage && getShiftStage && (
                 <Box sx={{display: "flex", flexDirection: "column", gap: 1, p: 2}}>
                     <ShiftButton
