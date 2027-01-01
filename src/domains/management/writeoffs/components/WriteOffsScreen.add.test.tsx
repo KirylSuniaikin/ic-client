@@ -205,6 +205,45 @@ describe.each([["phone", 375], ["PC", 1280]])("deleting a spoilage report on a %
         expect((await screen.findByTestId("delete-spoilage-report-error")).textContent).toContain("has entries");
     });
 
+    it("names the type in the question and says an empty report is empty", async () => {
+        await renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Delete dec-26-bh-main (2)" }));
+
+        expect(await screen.findByText("Delete this spoilage report?")).toBeTruthy();
+        expect(screen.getByText("dec-26-bh-main (2) is empty and will be deleted for good.")).toBeTruthy();
+    });
+
+    it("gives an OWNER the bin on every report, also ones with entries", async () => {
+        await renderList(StaffRoles.OWNER);
+
+        expect(screen.getAllByRole("button", { name: /^Delete / }).map(b => b.getAttribute("aria-label")))
+            .toEqual(["Delete dec-26-bh-main (2)", "Delete dec-26-bh-main", "Delete nov-26-bh-main"]);
+    });
+
+    it("warns an OWNER that a report with entries loses them, then deletes it by id without opening it", async () => {
+        await renderList(StaffRoles.OWNER);
+
+        fireEvent.click(screen.getByRole("button", { name: "Delete dec-26-bh-main" }));
+        expect(await screen.findByText("dec-26-bh-main and everything in it will be deleted for good.")).toBeTruthy();
+        mockMonths.mockResolvedValue(months([DEC_2, NOV]));
+        fireEvent.click(screen.getByTestId("delete-spoilage-report-confirm"));
+
+        await waitFor(() => expect(screen.queryByTestId("write-off-month-9")).toBeNull());
+        expect(mockDeleteReport).toHaveBeenCalledTimes(1);
+        expect(mockDeleteReport).toHaveBeenCalledWith(9);
+        expect(mockReport).not.toHaveBeenCalled();
+    });
+
+    it("keeps the card when an OWNER's delete fails", async () => {
+        mockDeleteReport.mockRejectedValue(new Error("the server had a problem — try again in a minute"));
+        await renderList(StaffRoles.OWNER);
+        fireEvent.click(screen.getByRole("button", { name: "Delete dec-26-bh-main" }));
+        fireEvent.click(await screen.findByTestId("delete-spoilage-report-confirm"));
+
+        expect((await screen.findByTestId("delete-spoilage-report-error")).textContent).toContain("try again");
+        expect(screen.getByTestId("write-off-month-9")).toBeTruthy();
+    });
+
     it("is never offered to a cook, whose list carries no counts", async () => {
         mockMonths.mockResolvedValue(months([DEC_2, NOV].map(r => ({ ...r, totalCost: null, entryCount: null }))));
         await renderList(StaffRoles.COOK);

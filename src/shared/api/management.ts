@@ -149,6 +149,15 @@ export async function getReports(
     return res.json();
 }
 
+/**
+ * Deletes a purchase, inventory, accounting or shift report with everything in it, for good.
+ * OWNER only: the server answers 403 to anyone else and 404 for a report that is already gone.
+ */
+export async function deleteReport(reportId: number): Promise<void> {
+    const res = await authFetch(BASE_URL + "/reports/" + reportId, { method: "DELETE" });
+    if (!res.ok) throw await saveRequestError(res);
+}
+
 // Retries a transient network blip (see AuthFetchOptions.retryDelaysMs) — this endpoint loads on
 // every admin page mount, often the first request of a session, so it hits the same cold-start/
 // mobile-network window as fetchBaseAppInfo (public.ts). Idempotent GET, safe to retry.
@@ -2093,7 +2102,7 @@ export async function createWriteOffReport(branchId: string): Promise<WriteOffRe
     return res.json();
 }
 
-/** Only an empty report can go: the server answers 409 for one that holds entries. */
+/** An OWNER may delete any report; MANAGER only an empty one (409 for one that holds entries). */
 export async function deleteWriteOffReport(reportId: number): Promise<void> {
     const res = await authFetch(BASE_URL + "/write-offs/reports/" + reportId, { method: "DELETE" });
     if (!res.ok) throw await saveRequestError(res);

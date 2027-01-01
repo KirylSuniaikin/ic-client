@@ -1,7 +1,7 @@
 import * as React from "react";
-import { IconButton, Typography } from "@mui/material";
-import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import { Typography } from "@mui/material";
 import CardDownloadButton from "../../_shared/components/CardDownloadButton";
+import { ReportDeleteButton } from "../../_shared/components/ReportDeleteButton";
 import { ReportListCard } from "../../_shared/components/ReportListCard";
 import { downloadBusinessSheet } from "../../../../shared/api/management";
 import { formatBd } from "../../statistics/components/business/businessFormat";
@@ -12,7 +12,7 @@ type WriteOffMonthCardProps = {
     onOpen: (month: WriteOffMonth) => void;
     /** OWNER only: the export endpoint refuses everyone else. */
     canDownload: boolean;
-    /** Asked for from the bin icon, shown only on an empty report the caller may delete. */
+    /** Asked for from the bin icon, shown only on a report the caller may delete. */
     onDelete: (month: WriteOffMonth) => void;
 };
 
@@ -44,13 +44,7 @@ export function WriteOffMonthCard({ month, onOpen, canDownload, onDelete }: Writ
                         </Typography>
                     )}
                     {month.deletableId !== null && (
-                        <IconButton
-                            size="small"
-                            aria-label={`Delete ${month.title}`}
-                            onClick={e => { e.stopPropagation(); onDelete(month); }}
-                        >
-                            <DeleteOutlineRoundedIcon fontSize="small" />
-                        </IconButton>
+                        <ReportDeleteButton name={month.title} onDelete={() => onDelete(month)} />
                     )}
                     {canDownload && (
                         <CardDownloadButton

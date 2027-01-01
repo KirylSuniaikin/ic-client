@@ -2,6 +2,7 @@ import {BasePurchaseResponse} from "../types";
 import {Chip, Stack, Typography} from "@mui/material";
 import dayjs from "dayjs";
 import ReportCardDownload from "../../_shared/components/ReportCardDownload";
+import {ReportDeleteButton} from "../../_shared/components/ReportDeleteButton";
 import {ReportListCard} from "../../_shared/components/ReportListCard";
 import type {StaffRoles} from "../../../auth/types";
 
@@ -10,9 +11,11 @@ export type PurchaseCardProps = {
     onEditClick: () => void;
     branchId?: string;
     role?: StaffRoles | null;
+    /** Given only to a caller who may delete the report: puts the bin on the card. */
+    onDelete?: () => void;
 };
 
-export function PurchaseCard({ report, onEditClick, branchId, role }: PurchaseCardProps) {
+export function PurchaseCard({ report, onEditClick, branchId, role, onDelete }: PurchaseCardProps) {
     const unpaidCount = report.unpaidCount ?? 0;
 
     const created = report.createdAt ? dayjs(report.createdAt) : null;
@@ -56,7 +59,12 @@ export function PurchaseCard({ report, onEditClick, branchId, role }: PurchaseCa
                     )}
                 </Stack>
             }
-            actions={<ReportCardDownload title={report.title} branchId={branchId ?? null} type="PURCHASE" role={role}/>}
+            actions={
+                <>
+                    {onDelete && <ReportDeleteButton name={report.title} onDelete={onDelete}/>}
+                    <ReportCardDownload title={report.title} branchId={branchId ?? null} type="PURCHASE" role={role}/>
+                </>
+            }
         />
     )
 }

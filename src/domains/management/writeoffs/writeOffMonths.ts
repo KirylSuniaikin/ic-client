@@ -10,20 +10,28 @@ export type WriteOffMonth = {
     isCurrent: boolean;
     /** Spoilage at cost in BD; null when the caller may not see money. */
     total: number | null;
-    /** The id to delete it by, when it is empty and the caller may; null otherwise. */
+    /** The id to delete it by, when the caller may; null otherwise. */
     deletableId: number | null;
+    /** True only when the server said it holds no entry. */
+    empty: boolean;
 };
 
-/** One card per report, in the server's order: newest month first, then newest report. */
-export function toWriteOffReportCards(reports: WriteOffReportCardTO[], currentMonth: string | null): WriteOffMonth[] {
+/**
+ * One card per report, in the server's order: newest month first, then newest report.
+ * `canDeleteAny` is the OWNER, who may delete a report that holds entries; anyone else only an empty one.
+ */
+export function toWriteOffReportCards(
+    reports: WriteOffReportCardTO[], currentMonth: string | null, canDeleteAny: boolean = false,
+): WriteOffMonth[] {
     return reports.map(r => ({
         ref: r.reportId,
         yearMonth: r.month,
         title: r.title,
         isCurrent: r.month === currentMonth,
         total: r.totalCost === null ? null : Number(r.totalCost),
-        // The server sends the count to MANAGER and above only, the roles that may delete.
-        deletableId: r.entryCount === 0 ? r.reportId : null,
+        // The server sends the count to MANAGER and above only, the roles that may delete an empty one.
+        deletableId: canDeleteAny || r.entryCount === 0 ? r.reportId : null,
+        empty: r.entryCount === 0,
     }));
 }
 
@@ -43,6 +51,7 @@ export function toWriteOffMonths(
         isCurrent: index === 0,
         total: totals === null ? null : Number(totals[yearMonth] ?? 0),
         deletableId: null,
+        empty: false,
     }));
 }
 

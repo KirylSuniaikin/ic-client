@@ -195,6 +195,7 @@ export const deleteTaskCardAttachment = jest.fn<Promise<void>, [number, number]>
 
 // Accounting reports.
 export const getAccountingReports = jest.fn<Promise<AccountingReportSummary[]>, [string]>();
+export const deleteReport = jest.fn<Promise<void>, [number]>();
 export const getAccountingReport = jest.fn<Promise<AccountingReportTO>, [number]>();
 export const createAccountingReport = jest.fn<Promise<AccountingReportTO>, [CreateAccountingReportPayload]>();
 export const updateAccountingReport = jest.fn<Promise<AccountingReportTO>, [number, UpdateAccountingReportPayload]>();

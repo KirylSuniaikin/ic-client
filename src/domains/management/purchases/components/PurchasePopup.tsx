@@ -1,7 +1,7 @@
 import { logger } from "../../../../shared/utils/logger";
 import React, {useCallback, useEffect, useMemo, useState} from "react";
 import {BasePurchaseResponse, PrefilledPurchase} from "../types";
-import {getReports, getUser} from "../../../../shared/api/management";
+import {deleteReport, getReports, getUser} from "../../../../shared/api/management";
 import {IBranch, IUser} from "../../inventory/types";
 import {
     Alert,
@@ -17,7 +17,7 @@ import {
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import {PurchaseCard} from "./PurchaseCard";
-import type {StaffRoles} from "../../../auth/types";
+import {StaffRoles} from "../../../auth/types";
 import {ManagementTopBar} from "../../_shared/components/ManagementTopBar";
 import {PurchaseTablePopup} from "./PurchaseTablePopup";
 import {UnpaidInvoicesDrawer} from "./UnpaidInvoicesDrawer";
@@ -25,7 +25,9 @@ import {useIncrementalList} from "../../../../shared/hooks/useIncrementalList";
 import {InfiniteScrollSentinel} from "../../../../shared/components/InfiniteScrollSentinel";
 import {AddButton, AddFab, ADD_FAB_CLEARANCE} from "../../_shared/components/AddFab";
 import {ConfirmNewReportSheet} from "../../_shared/components/ConfirmNewReportSheet";
+import {ConfirmDeleteReportSheet} from "../../_shared/components/ConfirmDeleteReportSheet";
 import {useNewReportGuard} from "../../_shared/hooks/useNewReportGuard";
+import {useReportDelete} from "../../_shared/hooks/useReportDelete";
 import {currentReportMonth, isReportOfMonth} from "../../_shared/utils/reportMonth";
 
 const BRAND = "#E44B4C";
@@ -135,6 +137,16 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
         getTitle: r => r.title,
         reportTypeLabel: "purchase",
         onCreate: handleCreatePurchaseClick,
+    });
+
+    // OWNER only, like DELETE /api/reports/{id} behind it.
+    const canDelete = role === StaffRoles.OWNER;
+    const reportDelete = useReportDelete<BasePurchaseResponse>({
+        reportTypeLabel: "purchase",
+        getTitle: r => r.title,
+        deleteReport: r => deleteReport(r.id),
+        onDeleted: r => setPurchaseReports(prev => prev.filter(x => x.id !== r.id)),
+        testId: "delete-purchase-report",
     });
 
     function handleEditClick(purchaseId: number) {
@@ -278,6 +290,7 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
                                         branchId={branch.id.toString()}
                                         role={role}
                                         onEditClick={() => handleEditClick(r.id)}
+                                        onDelete={canDelete ? () => reportDelete.requestDelete(r) : undefined}
                                     />
                                 ))}
                             </Stack>
@@ -289,6 +302,7 @@ export function PurchasePopup({open, onClose, adminId, branch, role}: Props) {
             </Dialog>
 
             <ConfirmNewReportSheet {...newReportGuard.sheetProps} />
+            <ConfirmDeleteReportSheet {...reportDelete.sheetProps} />
 
             <UnpaidInvoicesDrawer
                 open={unpaidDrawerOpen}
