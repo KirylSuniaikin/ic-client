@@ -23,7 +23,7 @@ function previewOf(source: PhotoSource): PhotoPreview {
 }
 
 function mount(source: PhotoSource, props: { withRemove?: boolean; disabled?: boolean } = {}) {
-    const onUpload = jest.fn<Promise<MenuPhotoTO>, [File]>().mockResolvedValue(makeMenuPhoto());
+    const onUpload = jest.fn<Promise<MenuPhotoTO>, [File, boolean]>().mockResolvedValue(makeMenuPhoto());
     const onRemove = jest.fn<void, []>();
     render(
         <MenuPhotoField
@@ -88,7 +88,7 @@ describe("MenuPhotoField: uploading", () => {
         chooseFile(file);
 
         await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
-        expect(onUpload).toHaveBeenCalledWith(file);
+        expect(onUpload).toHaveBeenCalledWith(file, false);
     });
 
     it("shows the server's remarks on the photo it accepted", async () => {

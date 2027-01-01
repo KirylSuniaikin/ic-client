@@ -29,7 +29,7 @@ export interface UseToppingFormResult {
     readOnly: boolean;
     photo: PhotoPreview;
     /** Rejects with the server's refusal, which the photo field shows; the draft photo stays as it was. */
-    uploadPhoto: (file: File) => Promise<MenuPhotoTO>;
+    uploadPhoto: (file: File, keepBackground: boolean) => Promise<MenuPhotoTO>;
     removePhoto: () => void;
     submitting: boolean;
     /** The server's refusal of the save, other than a taken name. */
@@ -93,8 +93,8 @@ export function useToppingForm({ topping, addons, onDone }: ToppingFormOptions):
     }, []);
 
     const uploadPhoto = useCallback(
-        async (file: File): Promise<MenuPhotoTO> => {
-            const uploaded = await uploadMenuPhoto(file);
+        async (file: File, keepBackground: boolean): Promise<MenuPhotoTO> => {
+            const uploaded = await uploadMenuPhoto(file, keepBackground);
             if (mounted.current) setDraft(prev => ({ ...prev, photo: uploadedPhoto(uploaded) }));
             return uploaded;
         },

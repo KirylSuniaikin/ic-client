@@ -497,7 +497,7 @@ describe("ExtraSheet: the photo", () => {
         chooseFile(file);
 
         await waitFor(() => expect(textOf("menu-extra-photo-source")).toBe("Uploaded photo"));
-        expect(mockUpload).toHaveBeenCalledWith(file);
+        expect(mockUpload).toHaveBeenCalledWith(file, false);
         expect(screen.getByTestId("menu-extra-photo-thumb").getAttribute("src")).toBe(`https://api.example.com${OWN_MENU_PHOTO_PATH}41.jpg`);
     });
 

@@ -147,6 +147,7 @@
     "upload": "Upload photo",
     "replace": "Replace photo",
     "remove": "Delete photo",
+    "useOriginal": "Use original",
     "alt": "Photo",
     "hint": "JPEG, PNG or WebP, up to 10 MB. Every photo becomes the same square size.",
     "source": {

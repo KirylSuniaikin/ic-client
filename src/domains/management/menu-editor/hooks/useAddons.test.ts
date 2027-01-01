@@ -634,10 +634,10 @@ describe("useAddons: photos and stability", () => {
 
         let answer: unknown;
         await act(async () => {
-            answer = await result.current.uploadPhoto(file);
+            answer = await result.current.uploadPhoto(file, false);
         });
 
-        expect(mockUploadPhoto).toHaveBeenCalledWith(file);
+        expect(mockUploadPhoto).toHaveBeenCalledWith(file, false);
         expect(answer).toEqual(photo);
     });
 
@@ -647,7 +647,7 @@ describe("useAddons: photos and stability", () => {
         const { result } = renderHook(() => useAddons());
 
         await act(async () => {
-            await expect(result.current.uploadPhoto(new File(["x"], "x.png"))).rejects.toBe(refusal);
+            await expect(result.current.uploadPhoto(new File(["x"], "x.png"), false)).rejects.toBe(refusal);
         });
     });
 

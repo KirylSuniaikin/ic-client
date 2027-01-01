@@ -126,10 +126,10 @@ export function fetchModifierTargets(): Promise<ModifierTargetsTO> {
 }
 
 /** The managers' copy of the owner's photo upload: same validation and errors. */
-export function uploadModifierPhoto(file: File): Promise<MenuPhotoTO> {
+export function uploadModifierPhoto(file: File, keepBackground: boolean): Promise<MenuPhotoTO> {
     const formData = new FormData();
     formData.append("file", file);
-    return requestJson<MenuPhotoTO>(`${BASE}/photos`, {
+    return requestJson<MenuPhotoTO>(`${BASE}/photos${keepBackground ? "?keepBackground=true" : ""}`, {
         method: "POST",
         // No Content-Type header: the browser must generate the multipart boundary from the FormData.
         body: formData,

@@ -12,6 +12,7 @@ const LABELS: PhotoUploadFieldLabels = {
     upload: "Add a photo",
     replace: "Swap the photo",
     remove: "Drop the photo",
+    useOriginal: "Keep it as it was",
     alt: "The item as customers see it",
     hint: "JPEG, PNG or WebP",
     requestFailed: "Could not reach the server",
@@ -61,7 +62,7 @@ function fieldProps(overrides: Partial<PhotoUploadFieldProps> = {}): PhotoUpload
         previewUrl: null,
         sourceCaption: "No photo yet",
         labels: LABELS,
-        onUpload: jest.fn<Promise<PhotoUploadResult>, [File]>(async () => ({ warnings: [] })),
+        onUpload: jest.fn<Promise<PhotoUploadResult>, [File, boolean]>(async () => ({ warnings: [] })),
         testId: "photo",
         ...overrides,
     };
@@ -75,14 +76,14 @@ function renderField(overrides: Partial<PhotoUploadFieldProps> = {}): RenderResu
     return render(fieldElement(overrides));
 }
 
-const accepting = (warnings: readonly string[] = []) => jest.fn<Promise<PhotoUploadResult>, [File]>(async () => ({ warnings }));
+const accepting = (warnings: readonly string[] = []) => jest.fn<Promise<PhotoUploadResult>, [File, boolean]>(async () => ({ warnings }));
 
 // Rejects with whatever it is given, so a test can throw what an API client would not.
-const failingWith = (reason: unknown) => jest.fn<Promise<PhotoUploadResult>, [File]>(() => Promise.reject(reason));
+const failingWith = (reason: unknown) => jest.fn<Promise<PhotoUploadResult>, [File, boolean]>(() => Promise.reject(reason));
 
 function pendingUpload() {
     const pending = deferred<PhotoUploadResult>();
-    return { pending, onUpload: jest.fn<Promise<PhotoUploadResult>, [File]>(() => pending.promise) };
+    return { pending, onUpload: jest.fn<Promise<PhotoUploadResult>, [File, boolean]>(() => pending.promise) };
 }
 
 function pendingRemove() {
@@ -365,7 +366,7 @@ describe("PhotoUploadField: upload", () => {
         await untilIdle();
 
         expect(onUpload.mock.calls).toHaveLength(1);
-        expect(onUpload.mock.calls[0]).toHaveLength(1);
+        expect(onUpload.mock.calls[0]).toEqual([FILE, false]);
         expect(onUpload.mock.calls[0][0]).toBe(FILE);
     });
 
@@ -545,7 +546,7 @@ describe("PhotoUploadField: upload", () => {
     it("clears the error when the next upload starts, and keeps it clear after that upload succeeds", async () => {
         const second = pendingUpload();
         const onUpload = jest
-            .fn<Promise<PhotoUploadResult>, [File]>()
+            .fn<Promise<PhotoUploadResult>, [File, boolean]>()
             .mockRejectedValueOnce(new Error("Refused"))
             .mockImplementationOnce(() => second.pending.promise);
         renderField({ onUpload });
@@ -568,7 +569,7 @@ describe("PhotoUploadField: upload", () => {
     it("clears the warnings when the next upload starts, and shows only the new ones", async () => {
         const second = pendingUpload();
         const onUpload = jest
-            .fn<Promise<PhotoUploadResult>, [File]>()
+            .fn<Promise<PhotoUploadResult>, [File, boolean]>()
             .mockResolvedValueOnce({ warnings: ["Smaller than 600×450"] })
             .mockImplementationOnce(() => second.pending.promise);
         renderField({ onUpload });
@@ -590,7 +591,7 @@ describe("PhotoUploadField: upload", () => {
 
     it("replaces the warnings of one upload with the error of the next", async () => {
         const onUpload = jest
-            .fn<Promise<PhotoUploadResult>, [File]>()
+            .fn<Promise<PhotoUploadResult>, [File, boolean]>()
             .mockResolvedValueOnce({ warnings: ["Not 4:3"] })
             .mockRejectedValueOnce(new Error("Refused"));
         renderField({ onUpload });
@@ -635,6 +636,52 @@ describe("PhotoUploadField: upload", () => {
         expect(uploadButton().disabled).toBe(false);
         expect(removeButton().disabled).toBe(false);
         expect(screen.queryByRole("progressbar")).toBeNull();
+    });
+});
+
+describe("PhotoUploadField: a photo whose background was cut away", () => {
+    const CUT = { warnings: [], url: UPLOADED_PREVIEW, backgroundRemoved: true };
+    const originalButton = () => screen.queryByTestId("photo-original");
+    const answering = (...answers: PhotoUploadResult[]) => {
+        const left = [...answers];
+        return jest.fn<Promise<PhotoUploadResult>, [File, boolean]>(async () => left.shift() ?? { warnings: [] });
+    };
+
+    it("offers the original, and sends the same file again with its background kept", async () => {
+        const onUpload = answering(CUT, { warnings: [], url: UPLOADED_PREVIEW, backgroundRemoved: false });
+        renderField({ onUpload, previewUrl: UPLOADED_PREVIEW });
+        expect(originalButton()).toBeNull();
+
+        choose(FILE);
+        const button = await screen.findByTestId("photo-original");
+        await untilIdle();
+        expect(button.textContent).toBe("Keep it as it was");
+        fireEvent.click(button);
+        await untilIdle();
+
+        expect(onUpload.mock.calls).toEqual([[FILE, false], [FILE, true]]);
+        expect(onUpload.mock.calls[1][0]).toBe(FILE);
+        expect(originalButton()).toBeNull();
+    });
+
+    it("does not offer it when the background was kept", async () => {
+        renderField({ onUpload: answering({ warnings: [], url: UPLOADED_PREVIEW, backgroundRemoved: false }), previewUrl: UPLOADED_PREVIEW });
+
+        choose(FILE);
+        await untilIdle();
+
+        expect(originalButton()).toBeNull();
+    });
+
+    it("withdraws it once another photo is shown", async () => {
+        const onUpload = answering(CUT);
+        const { rerender } = renderField({ onUpload, previewUrl: UPLOADED_PREVIEW });
+        choose(FILE);
+        await screen.findByTestId("photo-original");
+
+        rerender(fieldElement({ onUpload, previewUrl: BUNDLED_PREVIEW }));
+
+        expect(originalButton()).toBeNull();
     });
 });
 

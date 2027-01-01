@@ -267,20 +267,20 @@ export function reorderToppings(ids: number[]): Promise<ToppingTO[]> {
 
 // ---- Photos ----
 
-/** JPEG, PNG or WebP up to the server's limit; stored as an 800×800 square and de-duplicated by content. 400/415 for a refused file, 409 PHOTO_HOSTING_OFF. */
-export function uploadMenuPhoto(file: File): Promise<MenuPhotoTO> {
-    return postPhoto(`${BASE}/photos`, file);
+/** JPEG, PNG or WebP up to the server's limit; stored as an 800×800 square and de-duplicated by content. 400/415 for a refused file, 409 PHOTO_HOSTING_OFF. The background is cut away unless `keepBackground`. */
+export function uploadMenuPhoto(file: File, keepBackground: boolean): Promise<MenuPhotoTO> {
+    return postPhoto(`${BASE}/photos`, file, keepBackground);
 }
 
 /** The same upload for a manager, whom /admin/menu refuses. */
-export function uploadRecipePhoto(file: File): Promise<MenuPhotoTO> {
-    return postPhoto(`${RECIPES_BASE}/photos`, file);
+export function uploadRecipePhoto(file: File, keepBackground: boolean): Promise<MenuPhotoTO> {
+    return postPhoto(`${RECIPES_BASE}/photos`, file, keepBackground);
 }
 
-function postPhoto(url: string, file: File): Promise<MenuPhotoTO> {
+function postPhoto(url: string, file: File, keepBackground: boolean): Promise<MenuPhotoTO> {
     const formData = new FormData();
     formData.append("file", file);
-    return requestJson<MenuPhotoTO>(url, {
+    return requestJson<MenuPhotoTO>(keepBackground ? `${url}?keepBackground=true` : url, {
         method: "POST",
         // No Content-Type header: the browser must generate the multipart boundary from the FormData.
         body: formData,

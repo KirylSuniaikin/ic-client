@@ -10,7 +10,7 @@ interface MenuPhotoFieldProps {
     /** What customers will see after the save, and where it comes from. */
     preview: PhotoPreview;
     /** Rejects with the server's refusal of the file, which the field shows; resolves with the stored photo and its remarks. */
-    onUpload: (file: File) => Promise<MenuPhotoTO>;
+    onUpload: (file: File, keepBackground: boolean) => Promise<MenuPhotoTO>;
     /** Omitted: no Delete button (nothing is stored to delete). Called only once the owner confirms. */
     onRemove?: () => void;
     disabled?: boolean;
@@ -36,6 +36,7 @@ export function MenuPhotoField({ preview, onUpload, onRemove, disabled, testId }
                     upload: t("photo.upload"),
                     replace: t("photo.replace"),
                     remove: t("photo.remove"),
+                    useOriginal: t("photo.useOriginal"),
                     alt: t("photo.alt"),
                     hint: t("photo.hint"),
                     requestFailed: t("common.requestFailed"),
