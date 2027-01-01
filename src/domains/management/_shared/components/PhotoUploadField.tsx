@@ -13,6 +13,8 @@ export interface PhotoUploadFieldLabels {
     /** The button while there is a preview. */
     replace: string;
     remove: string;
+    /** Undoes the background removal of the photo just uploaded. */
+    useOriginal: string;
     /** The thumbnail's alt text. */
     alt: string;
     /** What the ⓘ beside the source caption says. */
@@ -24,6 +26,9 @@ export interface PhotoUploadFieldLabels {
 export interface PhotoUploadResult {
     /** Remarks on a photo the server accepted, such as "smaller than 600×450"; shown together as one warning. */
     warnings: readonly string[];
+    /** The stored photo's address, by which the field knows that its preview still is this upload. */
+    url?: string;
+    backgroundRemoved?: boolean;
 }
 
 export interface PhotoUploadFieldProps {
@@ -32,14 +37,20 @@ export interface PhotoUploadFieldProps {
     /** Where the shown photo comes from, worded by the caller. */
     sourceCaption: string;
     labels: PhotoUploadFieldLabels;
-    onUpload: (file: File) => Promise<PhotoUploadResult>;
+    onUpload: (file: File, keepBackground: boolean) => Promise<PhotoUploadResult>;
     /** Omitted: no remove button. */
     onRemove?: () => Promise<void> | void;
     disabled?: boolean;
     testId: string;
 }
 
-type Busy = "upload" | "remove";
+type Busy = "upload" | "original" | "remove";
+
+/** An upload whose background was cut away, with the file as chosen. */
+interface CutPhoto {
+    url: string;
+    original: File;
+}
 
 /**
  * A photo's thumbnail, where it comes from, and the Upload (or Replace) and Remove actions. The field never
@@ -59,6 +70,7 @@ export function PhotoUploadField({
     const [busy, setBusy] = useState<Busy | null>(null);
     const [warnings, setWarnings] = useState<readonly string[]>([]);
     const [error, setError] = useState<string | null>(null);
+    const [cutPhoto, setCutPhoto] = useState<CutPhoto | null>(null);
     const hasPreview = previewUrl !== null;
     const locked = disabled === true || busy !== null;
 
@@ -75,15 +87,19 @@ export function PhotoUploadField({
         }
     };
 
+    const upload = (file: File, keepBackground: boolean): Promise<void> =>
+        runAction(keepBackground ? "original" : "upload", async () => {
+            const result = await onUpload(file, keepBackground);
+            setWarnings(result.warnings);
+            setCutPhoto(result.backgroundRemoved === true && result.url !== undefined ? { url: result.url, original: file } : null);
+        });
+
     const chooseFile = (event: React.ChangeEvent<HTMLInputElement>): void => {
         const file = event.target.files?.[0];
         // Reset at once so choosing the same file again still fires a change event.
         event.target.value = "";
         if (!file) return;
-        void runAction("upload", async () => {
-            const result = await onUpload(file);
-            setWarnings(result.warnings);
-        });
+        void upload(file, false);
     };
 
     return (
@@ -136,6 +152,18 @@ export function PhotoUploadField({
                 >
                     {hasPreview ? labels.replace : labels.upload}
                 </Button>
+                {cutPhoto !== null && cutPhoto.url === previewUrl && (
+                    <Button
+                        variant="outlined"
+                        onClick={() => void upload(cutPhoto.original, true)}
+                        disabled={locked}
+                        startIcon={busy === "original" ? <CircularProgress size={16} color="inherit" /> : undefined}
+                        sx={ADMIN_PILL_BUTTON_SX}
+                        data-testid={`${testId}-original`}
+                    >
+                        {labels.useOriginal}
+                    </Button>
+                )}
                 {onRemove && hasPreview && (
                     <Button
                         color="error"

@@ -62,7 +62,7 @@ export interface UseItemFormResult {
     /** A new item's own modifier groups. */
     changeModifiers: (change: (chosen: NewItemModifiers) => NewItemModifiers) => void;
     /** Rejects with the server's refusal, which the photo field shows; the draft photo stays as it was. */
-    uploadPhoto: (file: File) => Promise<MenuPhotoTO>;
+    uploadPhoto: (file: File, keepBackground: boolean) => Promise<MenuPhotoTO>;
     removePhoto: () => void;
     errors: ItemDraftErrors;
     /** Save was pressed: from then on a missing figure shows too (a malformed one shows from the first keystroke). */
@@ -230,8 +230,8 @@ export function useItemForm({ groupId, initialCategory, categories, modifierGrou
         setDraft(prev => ({ ...prev, modifiers: change(prev.modifiers) }));
     }, []);
 
-    const uploadPhoto = useCallback(async (file: File): Promise<MenuPhotoTO> => {
-        const uploaded = await uploadMenuPhoto(file);
+    const uploadPhoto = useCallback(async (file: File, keepBackground: boolean): Promise<MenuPhotoTO> => {
+        const uploaded = await uploadMenuPhoto(file, keepBackground);
         if (mounted.current) setDraft(prev => ({ ...prev, photo: uploadedPhoto(uploaded) }));
         return uploaded;
     }, []);

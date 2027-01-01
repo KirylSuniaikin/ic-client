@@ -742,10 +742,10 @@ describe("useItemForm: the photo", () => {
 
         let uploaded: Awaited<ReturnType<UseItemFormResult["uploadPhoto"]>> | null = null;
         await act(async () => {
-            uploaded = await result.current.uploadPhoto(file);
+            uploaded = await result.current.uploadPhoto(file, false);
         });
 
-        expect(mockUpload).toHaveBeenCalledWith(file);
+        expect(mockUpload).toHaveBeenCalledWith(file, false);
         expect(uploaded).toEqual(expect.objectContaining({ id: 41, warnings: ["Smaller than 600 × 450"] }));
         expect(result.current.draft.photo).toEqual({ photoId: 41, url: "https://api.example.com/api/public/menu-photos/41.jpg", clear: false });
         expect(result.current.dirty).toBe(true);
@@ -759,7 +759,7 @@ describe("useItemForm: the photo", () => {
         const { result } = await setupLoaded();
 
         await act(async () => {
-            await expect(result.current.uploadPhoto(new File(["x"], "x.jpg"))).rejects.toBe(refusal);
+            await expect(result.current.uploadPhoto(new File(["x"], "x.jpg"), false)).rejects.toBe(refusal);
         });
 
         expect(result.current.draft.photo).toEqual({ photoId: null, url: null, clear: false });
@@ -780,7 +780,7 @@ describe("useItemForm: the photo", () => {
 
         act(() => result.current.removePhoto());
         await act(async () => {
-            await result.current.uploadPhoto(new File(["x"], "x.jpg"));
+            await result.current.uploadPhoto(new File(["x"], "x.jpg"), false);
         });
         expect(result.current.draft.photo).toMatchObject({ photoId: 41, clear: false });
 

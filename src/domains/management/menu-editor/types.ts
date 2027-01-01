@@ -291,6 +291,8 @@ export interface MenuPhotoTO {
     width: number | null;
     height: number | null;
     warnings: string[];
+    /** This upload's background was cut away. Absent from a backend that does not do that yet. */
+    backgroundRemoved?: boolean;
 }
 
 /** One Keeta store as GET /api/admin/menu/aggregators lists it. */

@@ -151,7 +151,7 @@ describe("modifier group endpoints", () => {
         mockAuthFetch.mockResolvedValue(json(photo, 201));
         const file = new File(["abc"], "x.png", { type: "image/png" });
 
-        await expect(uploadModifierPhoto(file)).resolves.toEqual(photo);
+        await expect(uploadModifierPhoto(file, false)).resolves.toEqual(photo);
 
         expect(calledUrl()).toBe(`${BASE}/photos`);
         expect(calledInit().method).toBe("POST");

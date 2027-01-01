@@ -324,7 +324,7 @@ describe("menuAdmin api: methods, URLs, headers and bodies", () => {
         mockAuthFetch.mockResolvedValueOnce(json(photo));
         const file = new File(["bytes"], "pizza.jpg", { type: "image/jpeg" });
 
-        const result = await uploadMenuPhoto(file);
+        const result = await uploadMenuPhoto(file, false);
 
         expect(calledUrl()).toBe(`${BASE}/photos`);
         expect(calledInit().method).toBe("POST");
@@ -336,11 +336,19 @@ describe("menuAdmin api: methods, URLs, headers and bodies", () => {
         expect(result).toEqual(photo);
     });
 
+    it("asks for the background to be kept", async () => {
+        mockAuthFetch.mockResolvedValueOnce(json(makeMenuPhoto()));
+
+        await uploadMenuPhoto(new File(["bytes"], "pizza.jpg", { type: "image/jpeg" }), true);
+
+        expect(calledUrl()).toBe(`${BASE}/photos?keepBackground=true`);
+    });
+
     it("uploads a manager's photo to the recipes path", async () => {
         const photo = makeMenuPhoto();
         mockAuthFetch.mockResolvedValueOnce(json(photo));
 
-        const result = await uploadRecipePhoto(new File(["bytes"], "pizza.jpg", { type: "image/jpeg" }));
+        const result = await uploadRecipePhoto(new File(["bytes"], "pizza.jpg", { type: "image/jpeg" }), false);
 
         expect(calledUrl()).toBe(`${BASE_URL}/recipes/photos`);
         expect(calledInit().method).toBe("POST");

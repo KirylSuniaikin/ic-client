@@ -50,7 +50,7 @@ export interface UseAddonsResult {
     saveTopping: (id: number | null, request: ToppingRequest) => Promise<ToppingTO>;
     archiveTopping: (id: number) => Promise<ToppingTO>;
     restoreTopping: (id: number) => Promise<ToppingTO>;
-    uploadPhoto: (file: File) => Promise<MenuPhotoTO>;
+    uploadPhoto: (file: File, keepBackground: boolean) => Promise<MenuPhotoTO>;
 }
 
 interface Positioned {
@@ -231,7 +231,7 @@ export function useAddons(): UseAddonsResult {
         [patchTopping]
     );
 
-    const uploadPhoto = useCallback((file: File): Promise<MenuPhotoTO> => uploadMenuPhoto(file), []);
+    const uploadPhoto = useCallback((file: File, keepBackground: boolean): Promise<MenuPhotoTO> => uploadMenuPhoto(file, keepBackground), []);
 
     // Handed to a prop, so a fresh object per render would re-render every consumer on every render.
     return useMemo(

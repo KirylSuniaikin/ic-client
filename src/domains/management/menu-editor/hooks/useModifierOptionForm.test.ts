@@ -286,11 +286,11 @@ describe("useModifierOptionForm: the photo", () => {
         const file = new File(["b"], "a.jpg", { type: "image/jpeg" });
 
         await act(async () => {
-            await result.current.uploadPhoto(file);
+            await result.current.uploadPhoto(file, false);
         });
         await submit(result);
 
-        expect(mockUpload).toHaveBeenCalledWith(file);
+        expect(mockUpload).toHaveBeenCalledWith(file, false);
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: 41, clearPhoto: false });
     });
 
@@ -309,7 +309,7 @@ describe("useModifierOptionForm: the photo", () => {
         const { result } = setup(RANCH);
 
         await act(async () => {
-            await expect(result.current.uploadPhoto(new File(["b"], "a.jpg"))).rejects.toThrow("Photo hosting is not set up");
+            await expect(result.current.uploadPhoto(new File(["b"], "a.jpg"), false)).rejects.toThrow("Photo hosting is not set up");
         });
 
         expect(result.current.draft.photo).toEqual({ photoId: null, url: null, clear: false });

@@ -370,7 +370,7 @@ describe("ToppingSheet: the photo", () => {
         save();
 
         await waitFor(() => expect(onClose).toHaveBeenCalled());
-        expect(mockUpload).toHaveBeenCalledWith(file);
+        expect(mockUpload).toHaveBeenCalledWith(file, false);
         expect(mockUpdate.mock.calls[0][1]).toMatchObject({ photoId: 41, clearPhoto: false });
     });
 

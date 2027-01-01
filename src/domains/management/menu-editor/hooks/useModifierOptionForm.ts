@@ -58,7 +58,7 @@ export interface UseModifierOptionFormResult {
     readOnly: boolean;
     photo: PhotoPreview;
     /** Rejects with the server's refusal, which the photo field shows; the draft photo stays as it was. */
-    uploadPhoto: (file: File) => Promise<MenuPhotoTO>;
+    uploadPhoto: (file: File, keepBackground: boolean) => Promise<MenuPhotoTO>;
     removePhoto: () => void;
     submitting: boolean;
     /** The server's refusal of the save, other than a taken name. */
@@ -220,8 +220,8 @@ export function useModifierOptionForm({ groupId, option, context, edit, onSaved,
         setBranches(prev => setEveryBranch(prev, available));
     }, []);
 
-    const uploadPhoto = useCallback(async (file: File): Promise<MenuPhotoTO> => {
-        const uploaded = await uploadModifierPhoto(file);
+    const uploadPhoto = useCallback(async (file: File, keepBackground: boolean): Promise<MenuPhotoTO> => {
+        const uploaded = await uploadModifierPhoto(file, keepBackground);
         if (mounted.current) setDraft(prev => ({ ...prev, photo: uploadedPhoto(uploaded) }));
         return uploaded;
     }, []);
