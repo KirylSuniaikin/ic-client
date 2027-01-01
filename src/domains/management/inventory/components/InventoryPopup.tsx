@@ -1,10 +1,11 @@
 import {
     IBranch, IManagementResponse,
     InventoryRow, IUser,
-    ReportTO
+    ProductTO, ReportTO
 } from "../types";
+import { logger } from "../../../../shared/utils/logger";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {mapProductToRow, normalizeReportPayload, p2, rowToPayloadNumber, toDecimal, withRecalc} from "../mappers/inventoryMapper";
+import {mapProductToRow, normalizeReportPayload, withMissingInventoryProducts, p2, rowToPayloadNumber, toDecimal, withRecalc} from "../mappers/inventoryMapper";
 import CloseIcon from "@mui/icons-material/ArrowBackIosNewRounded";
 import {createReport, editReport, fetchProducts, getReport} from "../../../../shared/api/management";
 import Decimal from "decimal.js-light";
@@ -165,11 +166,19 @@ export default function InventoryPopup({
                         setRows(data);
                     }
                 } else {
-                    const rep: ReportTO = await getReport(reportId!);
+                    // The catalog is asked for too: a product marked for inventory after the report
+                    // was created has no row in it yet. A failed catalog must not hide the report.
+                    const [rep, products] = await Promise.all([
+                        getReport(reportId!),
+                        fetchProducts().catch((e: unknown): ProductTO[] => {
+                            logger.warn("Inventory report opened without the product catalog:", e);
+                            return [];
+                        }),
+                    ]);
                     setTitle(rep.title as string);
                     if (alive) {
                         isDataLoadedRef.current = true;
-                        setRows(normalizeReportPayload(rep));
+                        setRows(withMissingInventoryProducts(normalizeReportPayload(rep), products));
                     }
                 }
             } catch (e: any) {
