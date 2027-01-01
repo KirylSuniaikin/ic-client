@@ -407,6 +407,99 @@ describe("useCardDrag", () => {
             jest.useRealTimers();
         });
 
+        describe("on a board where one column fills the screen", () => {
+            const BOARD_WIDTH = 320;
+            const COLUMN_STEP = 300;
+            const at = (clientX: number, clientY = 50): PointerEventInit =>
+                ({ pointerId: 1, pointerType: "touch", clientX, clientY, button: 0 });
+
+            function liftCard(startX: number): { card: HTMLElement; scroller: HTMLElement } {
+                const cards = [makeCard({ id: 1, status: "BACKLOG" })];
+                render(React.createElement(Harness, {
+                    cards,
+                    onDrop: jest.fn<void, [DropInput]>(),
+                    onCardClick: jest.fn<void, [TaskCard]>(),
+                }));
+                const card = screen.getByTestId("card-1");
+                const scroller = screen.getByTestId("board-scroller");
+                const box = (left: number, width: number): DOMRect => ({
+                    top: 0, bottom: 1000, left, right: left + width, width, height: 1000, x: left, y: 0,
+                    toJSON: () => ({}),
+                } as DOMRect); // jsdom has no DOMRect constructor
+                // Assigned, not spied: spying on an element whose prototype is already mocked changes
+                // the shared mock, which would give every element the same box.
+                scroller.getBoundingClientRect = () => box(0, BOARD_WIDTH);
+                ["BACKLOG", "BLOCKED", "DOING", "DONE"].forEach((status, index) => {
+                    screen.getByTestId(`column-${status}`).getBoundingClientRect = () =>
+                        box(index * COLUMN_STEP - scroller.scrollLeft, 280);
+                });
+                fireEvent.pointerDown(card, at(startX));
+                act(() => {
+                    jest.advanceTimersByTime(300); // lift
+                });
+                return { card, scroller };
+            }
+
+            beforeEach(() => {
+                jest.useFakeTimers();
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+            });
+
+            it("rests on the next column before scrolling further", () => {
+                const { card, scroller } = liftCard(150);
+                fireEvent.pointerMove(card, at(315));
+
+                act(() => {
+                    jest.advanceTimersByTime(700);
+                });
+                expect(scroller.scrollLeft).toBe(COLUMN_STEP);
+
+                act(() => {
+                    jest.advanceTimersByTime(600);
+                });
+                expect(scroller.scrollLeft).toBeGreaterThan(COLUMN_STEP);
+                fireEvent.pointerUp(card, at(315));
+            });
+
+            it("does not scroll sideways when a card grabbed by its side is carried straight down", () => {
+                const { card, scroller } = liftCard(20);
+                scroller.scrollLeft = COLUMN_STEP;
+                fireEvent.pointerMove(card, at(15, 300));
+                act(() => {
+                    jest.advanceTimersByTime(300);
+                });
+
+                expect(scroller.scrollLeft).toBe(COLUMN_STEP);
+                fireEvent.pointerUp(card, at(15, 300));
+            });
+        });
+
+        it("keeps the card under the finger when the placeholder pushes its place in the column down", () => {
+            const cards = [makeCard({ id: 1, status: "BACKLOG" })];
+            render(React.createElement(Harness, {
+                cards,
+                onDrop: jest.fn<void, [DropInput]>(),
+                onCardClick: jest.fn<void, [TaskCard]>(),
+            }));
+            const card1 = screen.getByTestId("card-1");
+            // jsdom has no layout: the card sits 60px lower once a placeholder is on the board.
+            jest.spyOn(card1, "offsetTop", "get").mockImplementation(() =>
+                screen.getByTestId("drop-target").textContent === "none" ? 100 : 160);
+
+            fireEvent.pointerDown(card1, { pointerId: 1, clientX: 50, clientY: 300, button: 0 });
+            fireEvent.pointerMove(card1, { pointerId: 1, clientX: 70, clientY: 320 });
+
+            expect(card1.style.transform).toContain("translate(20px, -40px)");
+            // A transition on `transform` would make the card trail behind the finger.
+            expect(card1.style.transition).not.toContain("transform");
+
+            fireEvent.pointerUp(card1, { pointerId: 1, clientX: 70, clientY: 320 });
+            expect(card1.style.transform).toBe("");
+        });
+
         it("holding a lifted card at the bottom edge scrolls the page down, and at the top edge scrolls it back up", () => {
             jest.useFakeTimers();
             const cards = [makeCard({ id: 1, status: "BACKLOG" })];
