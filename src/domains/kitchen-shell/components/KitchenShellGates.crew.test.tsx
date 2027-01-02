@@ -49,6 +49,6 @@ describe("the gates in IC Crew", () => {
 
         const headers = fetchMock.mock.calls[0][1].headers as Headers;
         expect(headers.get("X-Client-Platform")).toBe("crew");
-        expect(headers.get("X-App-Version")).toBe("1.1.3");
+        expect(headers.get("X-App-Version")).toBe("1.1.4");
     });
 });
