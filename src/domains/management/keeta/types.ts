@@ -466,7 +466,7 @@ export interface GroupRequest {
 export type KeetaOptionSourceKind = "FLAG" | "EXTRA" | "TOPPING" | "COMPONENT" | "MENU_ITEM";
 
 /** The seed's synthetic options, which have no row in our own menu to come from. */
-export type KeetaOptionFlag = "THIN" | "TRADITIONAL" | "GARLIC_YES" | "GARLIC_NO" | "CHERRY";
+export type KeetaOptionFlag = "THIN" | "TRADITIONAL" | "GARLIC_YES" | "GARLIC_NO" | "GARLIC_CRUST" | "CHERRY";
 
 /** Which Keeta field a related product goes in: a whole product (SPU) or one size of it (SKU). */
 export type KeetaRelatedKind = "SPU" | "SKU";

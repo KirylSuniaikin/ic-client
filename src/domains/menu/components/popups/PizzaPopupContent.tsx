@@ -72,6 +72,9 @@ interface PizzaPopupProps {
     hidePhoto?: boolean;
 }
 
+// The name the garlic crust card is kept under in the selected extras.
+const GARLIC_CRUST_INGR = "garlic crust";
+
 function PizzaPopup({
                         open,
                         onClose,
@@ -152,7 +155,7 @@ function PizzaPopup({
         if (isEditMode && editItem) {
             setItem(editItem as unknown as MenuItem);
             setSelectedSize(editItem.size);
-            setSelectedDough(editItem.isThinDough ? "Thin" : "Traditional");
+            setSelectedDough(editItem.isThinDough && !editItem.isGarlicCrust ? "Thin" : "Traditional");
             setQuantity(editItem.quantity)
             // Both lists hold plain name strings at runtime for cart lines and catalog objects
             // for anything hydrated elsewhere — ingredientNames() accepts either.
@@ -244,6 +247,8 @@ function PizzaPopup({
             setSelectedIngr(prev => prev.filter(x => x !== name));
         } else {
             setSelectedIngr(prev => [...prev, name]);
+            // Garlic crust is made on traditional dough only: picking it turns a thin pizza back.
+            if (name === GARLIC_CRUST_INGR) setSelectedDough("Traditional");
         }
     }
 
@@ -286,8 +291,8 @@ function PizzaPopup({
 
     function handleAdd(): void {
         if (!item) return;
-        let isThinDoughVal = selectedDough !== "Traditional";
-        let isGarlicCrustVal = selectedIngr.includes("garlic crust");
+        let isGarlicCrustVal = selectedIngr.includes(GARLIC_CRUST_INGR);
+        let isThinDoughVal = selectedDough !== "Traditional" && !isGarlicCrustVal;
 
         const currentVariant = matchedItem || item;
 
@@ -522,6 +527,7 @@ function PizzaPopup({
                     quantity={quantity}
                     setQuantity={setQuantity}
                     showDoughSelector={showDoughSelector}
+                    thinDisabled={selectedIngr.includes(GARLIC_CRUST_INGR)}
                     isAdmin={isAdmin}
                 />
 
@@ -773,6 +779,8 @@ interface TogglesWithQuantityProps {
     quantity: number;
     setQuantity: React.Dispatch<React.SetStateAction<number>>;
     showDoughSelector: boolean | undefined;
+    /** Garlic crust is picked, which is made on traditional dough only. */
+    thinDisabled?: boolean;
     isAdmin: boolean;
 }
 
@@ -783,6 +791,7 @@ export function TogglesWithQuantity({
                                  quantity,
                                  setQuantity,
                                  showDoughSelector,
+                                 thinDisabled = false,
                                     isAdmin
                              }: TogglesWithQuantityProps): JSX.Element {
     const optionLabel = useOptionLabel();
@@ -898,7 +907,12 @@ export function TogglesWithQuantity({
                     sx={groupSx}
                 >
                     {["Traditional", "Thin"].map((label) => (
-                        <ToggleButton key={label} value={label} sx={toggleBtnSx}>
+                        <ToggleButton
+                            key={label}
+                            value={label}
+                            disabled={label === "Thin" && thinDisabled}
+                            sx={toggleBtnSx}
+                        >
                             {optionLabel(label)}
                         </ToggleButton>
                     ))}

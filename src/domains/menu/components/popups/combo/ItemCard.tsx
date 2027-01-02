@@ -155,7 +155,7 @@ export function ItemCard ({ item,
                                 fullWidth
                             >
                                 {["Traditional Dough", "Thin Dough"].map((d) => (
-                                    <ToggleButton key={d} value={d} sx={{ textTransform: "none", fontSize: "13px", justifyContent: "center", color: "#666", borderRadius: "9999px", height: 30, "&:hover": { backgroundColor: "transparent" }, "&.Mui-selected": { backgroundColor: "#fff", color: brandRed, boxShadow: "0 2px 4px rgba(0,0,0,0.25)", "&:hover": { backgroundColor: "#fff" }, }, }}>
+                                    <ToggleButton key={d} value={d} disabled={d === "Thin Dough" && crust === "Garlic Crust"} sx={{ textTransform: "none", fontSize: "13px", justifyContent: "center", color: "#666", borderRadius: "9999px", height: 30, "&:hover": { backgroundColor: "transparent" }, "&.Mui-selected": { backgroundColor: "#fff", color: brandRed, boxShadow: "0 2px 4px rgba(0,0,0,0.25)", "&:hover": { backgroundColor: "#fff" }, }, }}>
                                         {optionLabel(d)}
                                     </ToggleButton>
                                 ))}

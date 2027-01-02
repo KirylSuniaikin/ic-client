@@ -128,7 +128,7 @@ export function PizzaComboPopup({
             return {
                 item: found,
                 size: targetSize,
-                dough: editedItem.isThinDough ? "Thin Dough" : "Traditional Dough",
+                dough: editedItem.isThinDough && !editedItem.isGarlicCrust ? "Thin Dough" : "Traditional Dough",
                 crust: editedItem.isGarlicCrust ? "Garlic Crust" : "Classic Crust",
             };
 
@@ -145,7 +145,7 @@ export function PizzaComboPopup({
             return {
                 item: found,
                 size: targetSize,
-                dough: selectedPizza?.isThinDough ? "Thin Dough" : "Traditional Dough",
+                dough: selectedPizza?.isThinDough && !selectedPizza?.isGarlicCrust ? "Thin Dough" : "Traditional Dough",
                 crust: selectedPizza?.isGarlicCrust ? "Garlic Crust" : "Classic Crust",
             };
         }
@@ -426,7 +426,7 @@ export function PizzaComboPopup({
                     name: pizza.item.name,
                     size: selectedSize,
                     isGarlicCrust: pizza.crust === "Garlic Crust",
-                    isThinDough: pizza.dough === "Thin Dough",
+                    isThinDough: pizza.dough === "Thin Dough" && pizza.crust !== "Garlic Crust",
                     description: finalDescription,
                     note: description,
                     quantity: 1,
@@ -626,7 +626,8 @@ export function PizzaComboPopup({
                     dough={pizza.dough}
                     crust={pizza.crust}
                     onDoughChange={(val) => setPizza({...pizza, dough: val})}
-                    onCrustChange={(val) => setPizza({...pizza, crust: val})}
+                    // Garlic crust is made on traditional dough only: picking it turns a thin pizza back.
+                    onCrustChange={(val) => setPizza({...pizza, crust: val, dough: val === "Garlic Crust" ? "Traditional Dough" : pizza.dough})}
                     onChange={() => {
                         openEditor("pizza", pizzas
                                 .map(p => p.items.find(i => i.size.trim() === selectedSize && i.available))
