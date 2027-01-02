@@ -303,3 +303,34 @@ describe("PizzaPopupContent — NEW extras", () => {
         expect(screen.getByText("Crispy Crust").parentElement?.contains(badges[0])).toBe(true);
     });
 });
+
+describe("PizzaPopupContent — garlic crust is made on traditional dough only", () => {
+    it("turns a thin pizza back to traditional and blocks Thin when garlic crust is picked", async () => {
+        const { onAddToCart } = renderPopup([], { isSDoughAvailable: true });
+
+        fireEvent.click(await screen.findByRole("button", { name: "Thin" }));
+        fireEvent.click(screen.getByText("Garlic Crust"));
+
+        expect(screen.getByRole("button", { name: "Thin" })).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: "Traditional" }).getAttribute("aria-pressed")).toBe("true");
+
+        clickAdd();
+        const added = onAddToCart.mock.calls[0][0][0];
+        expect(added.isGarlicCrust).toBe(true);
+        expect(added.isThinDough).toBe(false);
+        expect(added.description).not.toContain("Thin");
+    });
+
+    it("lets Thin be picked again once garlic crust is taken off", async () => {
+        const { onAddToCart } = renderPopup([], { isSDoughAvailable: true });
+
+        fireEvent.click(await screen.findByText("Garlic Crust"));
+        fireEvent.click(screen.getByText("Garlic Crust"));
+        fireEvent.click(screen.getByRole("button", { name: "Thin" }));
+
+        clickAdd();
+        const added = onAddToCart.mock.calls[0][0][0];
+        expect(added.isGarlicCrust).toBe(false);
+        expect(added.isThinDough).toBe(true);
+    });
+});

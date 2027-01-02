@@ -120,6 +120,7 @@ interface RenderOverrides {
     editItem?: CartItem | null;
     isEditMode?: boolean;
     hidePhoto?: boolean;
+    isSDoughAvailable?: boolean;
 }
 
 function renderPopup(overrides: RenderOverrides = {}) {
@@ -141,7 +142,7 @@ function renderPopup(overrides: RenderOverrides = {}) {
             editItem={overrides.editItem}
             isEditMode={overrides.isEditMode}
             hidePhoto={overrides.hidePhoto}
-            isSDoughAvailable={false}
+            isSDoughAvailable={overrides.isSDoughAvailable ?? false}
             extraIngredients={extraIngredients as unknown as ExtraIngr[]}
             toppings={toppings as unknown as Topping[]}
         />,
@@ -465,5 +466,36 @@ describe("PizzaComboPopup — text-only mode (staff order edit)", () => {
 
         expect(screen.getAllByText("Cola").length).toBeGreaterThan(0);
         expect(document.body.querySelectorAll("img")).toHaveLength(0);
+    });
+});
+
+describe("PizzaComboPopup — garlic crust is made on traditional dough only", () => {
+    it("turns the combo pizza back to traditional dough and blocks Thin Dough when Garlic Crust is picked", () => {
+        const { onAddToCart } = renderPopup({ isSDoughAvailable: true });
+
+        fireEvent.click(screen.getByRole("button", { name: "Thin Dough" }));
+        fireEvent.click(screen.getByRole("button", { name: "Garlic Crust" }));
+
+        expect(screen.getByRole("button", { name: "Thin Dough" })).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: "Traditional Dough" }).getAttribute("aria-pressed")).toBe("true");
+
+        clickAdd();
+        const pizza = onAddToCart.mock.calls[0][0].comboItems?.[0];
+        expect(pizza?.isGarlicCrust).toBe(true);
+        expect(pizza?.isThinDough).toBe(false);
+    });
+
+    it("opens a combo that was saved with both as traditional dough with a garlic crust", () => {
+        const { onAddToCart } = renderPopup({
+            isSDoughAvailable: true,
+            selectedPizza: makeCartItem({ isThinDough: true, isGarlicCrust: true }),
+        });
+
+        expect(screen.getByRole("button", { name: "Traditional Dough" }).getAttribute("aria-pressed")).toBe("true");
+
+        clickAdd();
+        const pizza = onAddToCart.mock.calls[0][0].comboItems?.[0];
+        expect(pizza?.isGarlicCrust).toBe(true);
+        expect(pizza?.isThinDough).toBe(false);
     });
 });

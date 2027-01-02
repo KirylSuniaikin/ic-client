@@ -151,7 +151,8 @@ function ComboPopup({
         setSelectedPizzas(prev =>
             prev.map((p, i) =>
                 p.name === pizzaName && prev.filter(pp => pp.name === pizzaName).indexOf(p) === index
-                    ? {...p, [key]: value}
+                    // Garlic crust is made on traditional dough only: picking it turns a thin pizza back.
+                    ? {...p, [key]: value, ...(key === "crust" && value === "Garlic Crust" ? {dough: "Traditional"} : {})}
                     : p
             )
         );
@@ -451,6 +452,7 @@ function ComboPopup({
                                                     <ToggleButton
                                                         key={dough}
                                                         value={dough}
+                                                        disabled={dough === "Thin" && p.crust === "Garlic Crust"}
                                                         sx={{
                                                             textTransform: "none",
                                                             fontSize: "13px",
