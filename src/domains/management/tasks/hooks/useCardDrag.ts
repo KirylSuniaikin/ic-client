@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { resolveDropTarget } from "../dragOrdering";
 import type { ColumnGeometry, DropTarget, Rect } from "../dragOrdering";
 import type { TaskCard, TaskCardStatus } from "../types";
@@ -9,9 +9,18 @@ const DEFAULT_LONG_PRESS_MS = 250;
 
 // While dragging, a pointer this close to the scroller's edge scrolls the board towards it —
 // the only way to reach an off-screen column on a phone, where one column fills the viewport.
-const EDGE_SCROLL_ZONE_PX = 72;
-const EDGE_SCROLL_STEP_PX = 18;
+// The zone shrinks with the board: two fixed 72px zones covered half of a phone's board, so a
+// finger pulled back from one edge landed in the other and threw the board the opposite way.
+const EDGE_SCROLL_ZONE_MAX_PX = 72;
+const EDGE_SCROLL_ZONE_BOARD_RATIO = 0.15;
+const EDGE_SCROLL_MIN_STEP_PX = 4;
+const EDGE_SCROLL_MAX_STEP_PX = 12;
 const EDGE_SCROLL_INTERVAL_MS = 16;
+// A card grabbed by its side is already inside an edge zone; the board must stay put until the
+// finger has actually travelled towards that edge.
+const EDGE_SCROLL_MIN_TRAVEL_PX = 24;
+// Where one column fills the board, scrolling rests on each column long enough to drop there.
+const COLUMN_PAUSE_TICKS = Math.round(500 / EDGE_SCROLL_INTERVAL_MS);
 
 // Vertical scrolling needs a roomier zone than the sideways one: on a laptop the page header sits
 // above the board, so a card carried "to the top" is released well below the viewport's top edge
@@ -62,7 +71,7 @@ export interface CardDragHandlers {
     onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
     onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void;
     onClick: (event: React.MouseEvent<HTMLElement>) => void; // replaces the card's own onClick wiring
-    style: React.CSSProperties; // transform/zIndex/opacity/touchAction only while this card is the active drag
+    style: React.CSSProperties; // only while this card is the active drag; its transform is written straight to the DOM
     isDragging: boolean;
 }
 
@@ -93,12 +102,9 @@ interface DragState {
     // Same compensation for the vertical scroller, which carries the card along as it scrolls.
     verticalScroller: HTMLElement | null;
     startScrollTop: number;
-}
-
-interface ActiveDragVisual {
-    cardId: number;
-    dx: number;
-    dy: number;
+    // The card keeps its place in the column while it is carried, so a drop placeholder opening
+    // above it pushes it down. Its layout position at lift time lets that push be cancelled out.
+    startOffsetTop: number;
 }
 
 function toRect(domRect: DOMRect): Rect {
@@ -152,6 +158,18 @@ function readColumnGeometry(containerDocument: Document): ColumnGeometry[] {
     });
 }
 
+// The scrollLeft at which the next column (in `step`'s direction) sits at the board's start, if
+// this step would reach or pass it. Null on a wide board, where several columns are in view.
+function columnStartWithinStep(scroller: HTMLElement, step: number): number | null {
+    const board = scroller.getBoundingClientRect();
+    const starts = Array.from(scroller.querySelectorAll<HTMLElement>("[data-column-status]"))
+        .map(column => column.getBoundingClientRect())
+        .filter(rect => rect.width > board.width / 2)
+        .map(rect => rect.left - board.left)
+        .filter(distance => Math.abs(distance) > 1 && distance * step > 0 && Math.abs(distance) <= Math.abs(step));
+    return starts.length > 0 ? scroller.scrollLeft + starts[0] : null;
+}
+
 export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
     const {
         onDrop,
@@ -175,13 +193,15 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
 
     const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const edgeScrollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const edgeScrollDirectionRef = useRef<-1 | 0 | 1>(0);
+    // Signed px per tick; 0 when the card is not near the left or right edge.
+    const edgeScrollHorizontalStepRef = useRef(0);
+    const columnPauseTicksRef = useRef(0);
     // Signed px per tick; 0 when the card is not near the top or bottom edge.
     const edgeScrollVerticalStepRef = useRef(0);
 
-    // Drives the live transform/zIndex/opacity of whichever card is actively being dragged —
-    // this one DOES need to be state, since it must repaint on every pointermove.
-    const [activeDrag, setActiveDrag] = useState<ActiveDragVisual | null>(null);
+    // Which card is lifted. Its position is NOT state: it changes on every pointermove and scroll
+    // tick, and re-rendering the whole board that often made the card stutter on a phone.
+    const [activeCardId, setActiveCardId] = useState<number | null>(null);
 
     // Live drop-position preview (the placeholder gap TaskColumn renders). rAF-throttled: a raw
     // pointermove firing this would mean a full DOM geometry read (readColumnGeometry) on every
@@ -216,7 +236,9 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
             if (!state || !state.dragging) return;
             const columns = readColumnGeometry(containerDocument);
             const target = resolveDropTarget(columns, lastPointRef.current, state.cardId);
-            setDropTarget(target);
+            setDropTarget(prev =>
+                prev?.status === target?.status && prev?.index === target?.index ? prev : target
+            );
         });
     }, [containerDocument]);
 
@@ -250,15 +272,20 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
         const scroller = containerDocument.querySelector<HTMLElement>(BOARD_SCROLLER_SELECTOR);
         const scrolled = scroller ? scroller.scrollLeft - state.startScrollLeft : 0;
         const scrolledY = state.verticalScroller ? state.verticalScroller.scrollTop - state.startScrollTop : 0;
-        setActiveDrag({
-            cardId: state.cardId,
-            dx: lastPointRef.current.x - state.startX + scrolled,
-            dy: lastPointRef.current.y - state.startY + scrolledY,
-        });
+        const pushed = state.target.offsetTop - state.startOffsetTop;
+        const dx = lastPointRef.current.x - state.startX + scrolled;
+        const dy = lastPointRef.current.y - state.startY + scrolledY - pushed;
+        state.target.style.transform = `translate(${dx}px, ${dy}px) rotate(2deg) scale(1.02)`;
     }, [containerDocument]);
 
+    // The placeholder has just moved the card's place in the column: correct it before the paint.
+    useLayoutEffect(() => {
+        applyDragVisual();
+    }, [dropTarget, applyDragVisual]);
+
     const stopEdgeScroll = useCallback((): void => {
-        edgeScrollDirectionRef.current = 0;
+        edgeScrollHorizontalStepRef.current = 0;
+        columnPauseTicksRef.current = 0;
         edgeScrollVerticalStepRef.current = 0;
         if (edgeScrollTimerRef.current !== null) {
             clearInterval(edgeScrollTimerRef.current);
@@ -276,12 +303,18 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
         const scroller = containerDocument.querySelector<HTMLElement>(BOARD_SCROLLER_SELECTOR);
         if (scroller) scroller.style.scrollSnapType = "none";
         edgeScrollTimerRef.current = setInterval(() => {
-            const direction = edgeScrollDirectionRef.current;
+            const horizontalStep = edgeScrollHorizontalStepRef.current;
             const verticalStep = edgeScrollVerticalStepRef.current;
-            if (direction === 0 && verticalStep === 0) return;
-            if (direction !== 0) {
+            if (horizontalStep === 0 && verticalStep === 0) return;
+            if (horizontalStep !== 0 && columnPauseTicksRef.current > 0) {
+                columnPauseTicksRef.current -= 1;
+            } else if (horizontalStep !== 0) {
                 const target = containerDocument.querySelector<HTMLElement>(BOARD_SCROLLER_SELECTOR);
-                if (target) target.scrollLeft += direction * EDGE_SCROLL_STEP_PX;
+                if (target) {
+                    const columnStart = columnStartWithinStep(target, horizontalStep);
+                    if (columnStart !== null) columnPauseTicksRef.current = COLUMN_PAUSE_TICKS;
+                    target.scrollLeft = columnStart ?? target.scrollLeft + horizontalStep;
+                }
             }
             const verticalScroller = dragStateRef.current?.verticalScroller;
             if (verticalStep !== 0 && verticalScroller) {
@@ -318,7 +351,9 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                 state.startScrollLeft = scroller ? scroller.scrollLeft : 0;
                 state.verticalScroller = findVerticalScroller(scroller ?? state.target, containerDocument);
                 state.startScrollTop = state.verticalScroller.scrollTop;
+                state.startOffsetTop = state.target.offsetTop;
                 state.dragging = true;
+                setActiveCardId(state.cardId);
                 if (state.isTouch) startBlockingTouchScroll();
                 startEdgeScroll();
                 applyDragVisual();
@@ -352,6 +387,7 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                     startScrollLeft: 0,
                     verticalScroller: null,
                     startScrollTop: 0,
+                    startOffsetTop: 0,
                 };
                 dragStateRef.current = state;
                 lastPointRef.current = { x: event.clientX, y: event.clientY };
@@ -402,16 +438,28 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                 else edgeScrollVerticalStepRef.current = 0;
             };
 
-            const updateEdgeScrollDirection = (clientX: number): void => {
+            const horizontalEdgeStep = (clientX: number): number => {
+                const state = dragStateRef.current;
                 const scroller = containerDocument.querySelector<HTMLElement>(BOARD_SCROLLER_SELECTOR);
-                if (!scroller) {
-                    edgeScrollDirectionRef.current = 0;
-                    return;
-                }
+                if (!state || !scroller) return 0;
                 const rect = scroller.getBoundingClientRect();
-                if (clientX > rect.right - EDGE_SCROLL_ZONE_PX) edgeScrollDirectionRef.current = 1;
-                else if (clientX < rect.left + EDGE_SCROLL_ZONE_PX) edgeScrollDirectionRef.current = -1;
-                else edgeScrollDirectionRef.current = 0;
+                const zone = Math.min(EDGE_SCROLL_ZONE_MAX_PX, rect.width * EDGE_SCROLL_ZONE_BOARD_RATIO);
+                const travel = clientX - state.startX;
+                const stepFor = (depth: number): number =>
+                    EDGE_SCROLL_MIN_STEP_PX
+                    + (EDGE_SCROLL_MAX_STEP_PX - EDGE_SCROLL_MIN_STEP_PX) * Math.min(depth / zone, 1);
+                const rightDepth = clientX - (rect.right - zone);
+                if (rightDepth > 0 && travel >= EDGE_SCROLL_MIN_TRAVEL_PX) return stepFor(rightDepth);
+                const leftDepth = rect.left + zone - clientX;
+                if (leftDepth > 0 && travel <= -EDGE_SCROLL_MIN_TRAVEL_PX) return -stepFor(leftDepth);
+                return 0;
+            };
+
+            const updateHorizontalEdgeScrollStep = (clientX: number): void => {
+                const step = horizontalEdgeStep(clientX);
+                // Leaving the edge or turning back is a new request to scroll: do not sit out the pause.
+                if (Math.sign(step) !== Math.sign(edgeScrollHorizontalStepRef.current)) columnPauseTicksRef.current = 0;
+                edgeScrollHorizontalStepRef.current = step;
             };
 
             const onPointerMove = (event: React.PointerEvent<HTMLElement>): void => {
@@ -448,7 +496,7 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                 event.preventDefault();
                 state.moved = true;
                 lastPointRef.current = { x: event.clientX, y: event.clientY };
-                updateEdgeScrollDirection(event.clientX);
+                updateHorizontalEdgeScrollStep(event.clientX);
                 updateVerticalEdgeScrollStep(event.clientY);
                 applyDragVisual();
                 scheduleDropTargetUpdate();
@@ -470,6 +518,7 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                 // is non-null — a thrown release must never be allowed to wedge dragging board-wide
                 // until reload. See review-feedback-ST5.md Issue 3.
                 dragStateRef.current = null;
+                state.target.style.transform = "";
                 try {
                     state.target.releasePointerCapture(event.pointerId);
                 } catch (err) {
@@ -485,13 +534,13 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                 if (!state.dragging || !state.moved) {
                     // A tap — including a long press released without moving. Leave the browser's own
                     // subsequent `click` event to fire onClick normally, and report no move.
-                    setActiveDrag(null);
+                    setActiveCardId(null);
                     setDropTarget(null);
                     return;
                 }
 
                 justDraggedCardIdRef.current = state.cardId;
-                setActiveDrag(null);
+                setActiveCardId(null);
                 setDropTarget(null);
 
                 const columns = readColumnGeometry(containerDocument);
@@ -504,7 +553,7 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
 
             const onPointerCancel = (event: React.PointerEvent<HTMLElement>): void => {
                 finishGesture(event);
-                setActiveDrag(null);
+                setActiveCardId(null);
                 setDropTarget(null);
             };
 
@@ -516,11 +565,13 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
                 onCardClick(card);
             };
 
-            const isActiveDragCard = activeDrag !== null && activeDrag.cardId === card.id;
+            const isActiveDragCard = activeCardId === card.id;
             const style: React.CSSProperties = isActiveDragCard
                 ? {
                       touchAction: "none",
-                      transform: `translate(${activeDrag.dx}px, ${activeDrag.dy}px) rotate(2deg) scale(1.02)`,
+                      // The card's own `transform` transition would make it trail 140ms behind the
+                      // finger and lurch on every scroll step.
+                      transition: "box-shadow 140ms ease",
                       zIndex: 1000,
                       opacity: 0.92,
                       cursor: "grabbing",
@@ -530,7 +581,7 @@ export function useCardDrag(options: UseCardDragOptions): UseCardDragResult {
             return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClick, style, isDragging: isActiveDragCard };
         },
         [
-            activeDrag,
+            activeCardId,
             containerDocument,
             dragThresholdPx,
             longPressMs,
