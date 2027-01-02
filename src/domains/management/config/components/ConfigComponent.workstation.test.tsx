@@ -54,6 +54,20 @@ describe("ConfigComponent — WORKSTATION", () => {
         expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     });
 
+    it("can switch this tablet's order sound off and back on", async () => {
+        renderConfig(StaffRoles.WORKSTATION, [BRANCH_A]);
+        const sound = await screen.findByRole("checkbox", { name: "Order sound on this device" });
+        expect(sound).toHaveProperty("checked", true);
+
+        fireEvent.click(sound);
+        expect(sound).toHaveProperty("checked", false);
+        expect(window.localStorage.getItem("orderSoundMuted")).toBe("true");
+
+        fireEvent.click(sound);
+        expect(sound).toHaveProperty("checked", true);
+        expect(window.localStorage.getItem("orderSoundMuted")).toBeNull();
+    });
+
     it("reads its own branch and shows no branch picker even if several are in scope", async () => {
         renderConfig(StaffRoles.WORKSTATION, [BRANCH_A, BRANCH_B]);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());

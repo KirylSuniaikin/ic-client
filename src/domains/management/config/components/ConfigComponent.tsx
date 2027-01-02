@@ -16,6 +16,7 @@ import ScheduleView from "./ScheduleView";
 import DeliverySwitch from "./DeliverySwitch";
 import DoughWidgetSwitch from "./DoughWidgetSwitch";
 import StationsSwitch from "./StationsSwitch";
+import OrderSoundSwitch from "./OrderSoundSwitch";
 import DeliveryZonesSection from "./DeliveryZonesSection";
 import BranchPhotosSection from "./BranchPhotosSection";
 import PenaltiesView from "./PenaltiesView";
@@ -540,6 +541,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             "&::-webkit-scrollbar": { display: "none" }
                         }}
                     >
+                        <OrderSoundSwitch />
                         <DoughSection
                             branchId={scopedBranch.id}
                             inventory={inventoryBuffer}

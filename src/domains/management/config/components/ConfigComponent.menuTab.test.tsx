@@ -148,11 +148,12 @@ describe("ConfigComponent — the Menu tab for every role", () => {
         await renderLoadedConfig(role);
 
         const children = Array.from(plainScrollArea().children);
-        // The dough section, the items card and the Modifiers card (each in its spacing wrapper): nothing else.
-        expect(children).toHaveLength(3);
-        expect(children[0].textContent).toContain("Dough inventory");
-        expect(children[1]).toBe(screen.getByTestId("config-items-fold").parentElement);
-        expect(children[2]).toBe(screen.getByTestId("config-modifiers-fold").parentElement);
+        // This device's order sound, the dough section, the items card and the Modifiers card (each in its spacing wrapper): nothing else.
+        expect(children).toHaveLength(4);
+        expect(children[0].textContent).toBe("Order sound on this device");
+        expect(children[1].textContent).toContain("Dough inventory");
+        expect(children[2]).toBe(screen.getByTestId("config-items-fold").parentElement);
+        expect(children[3]).toBe(screen.getByTestId("config-modifiers-fold").parentElement);
         expect(itemsToggle().textContent).toBe(`Menu Availability (${GROUP_NAMES.length})`);
 
         expandItems();

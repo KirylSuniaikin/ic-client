@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import alertSound from '../../../../assets/audio/alert2.mp3';
 import { logger } from '../../../../shared/utils/logger';
+import { useOrderSoundMuted } from '../utils/orderSound';
 
 export type UseAlertAudioResult = {
     stopSound: () => void;
@@ -19,20 +20,30 @@ function playSafely(audio: HTMLAudioElement): void {
 
 // The triggers are any object: the sound plays again each time a different one arrives. The board passes the
 // order of its alert; the Keeta intake passes the newest order waiting for Accept.
+// A device whose order sound is switched off in Config stays silent for both.
 export function useAlertAudio(alertTrigger: object | null, editedTrigger: object | null): UseAlertAudioResult {
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const muted = useOrderSoundMuted();
+    const mutedRef = useRef(muted);
+    mutedRef.current = muted;
 
     useEffect(() => { audioRef.current = new Audio(alertSound); audioRef.current.loop = true; }, []);
     useEffect(() => {
-        if (!alertTrigger || !audioRef.current) return;
+        if (!alertTrigger || !audioRef.current || mutedRef.current) return;
         audioRef.current.currentTime = 0;
         playSafely(audioRef.current);
     }, [alertTrigger]);
     useEffect(() => {
-        if (!editedTrigger || !audioRef.current) return;
+        if (!editedTrigger || !audioRef.current || mutedRef.current) return;
         audioRef.current.currentTime = 0;
         playSafely(audioRef.current);
     }, [editedTrigger]);
+    // Muting while it rings stops it at once; switching back on waits for the next order.
+    useEffect(() => {
+        if (!muted || !audioRef.current) return;
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+    }, [muted]);
 
     const stopSound = (): void => {
         if (!audioRef.current) return;

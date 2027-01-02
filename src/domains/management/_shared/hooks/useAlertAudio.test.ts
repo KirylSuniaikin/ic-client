@@ -1,7 +1,8 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { logger } from "../../../../shared/utils/logger";
 import { useAlertAudio } from "./useAlertAudio";
+import { setOrderSoundMuted } from "../utils/orderSound";
 import type { Order } from "../../../order/types";
 
 // jsdom has no real media pipeline: HTMLMediaElement.prototype.play throws "Not implemented" by
@@ -47,6 +48,7 @@ describe("useAlertAudio", () => {
     });
 
     afterEach(() => {
+        act(() => setOrderSoundMuted(false));
         jest.restoreAllMocks();
     });
 
@@ -126,5 +128,36 @@ describe("useAlertAudio", () => {
         rerender({ editedOrder: makeOrder({ id: "2" }) });
 
         expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays silent for new and edited orders while the order sound is switched off on this device", () => {
+        playSpy.mockReturnValue(Promise.resolve());
+        setOrderSoundMuted(true);
+
+        const { rerender } = renderHook(
+            ({ alertOrder, editedOrder }: { alertOrder: Order | null; editedOrder: Order | null }) => useAlertAudio(alertOrder, editedOrder),
+            { initialProps: { alertOrder: null, editedOrder: null } }
+        );
+        rerender({ alertOrder: makeOrder(), editedOrder: makeOrder({ id: "2" }) });
+
+        expect(playSpy).not.toHaveBeenCalled();
+    });
+
+    it("stops a ringing sound when the device is muted, and rings for the next order once switched back on", () => {
+        playSpy.mockReturnValue(Promise.resolve());
+        const pauseSpy = jest.spyOn(window.HTMLMediaElement.prototype, "pause");
+
+        const { rerender } = renderHook(({ alertOrder }: { alertOrder: Order | null }) => useAlertAudio(alertOrder, null), {
+            initialProps: { alertOrder: makeOrder() },
+        });
+        expect(playSpy).toHaveBeenCalledTimes(1);
+
+        act(() => setOrderSoundMuted(true));
+        expect(pauseSpy).toHaveBeenCalledTimes(1);
+
+        act(() => setOrderSoundMuted(false));
+        expect(playSpy).toHaveBeenCalledTimes(1);
+        rerender({ alertOrder: makeOrder({ id: "3" }) });
+        expect(playSpy).toHaveBeenCalledTimes(2);
     });
 });
