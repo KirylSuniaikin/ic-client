@@ -41,31 +41,35 @@ beforeEach(() => {
 });
 
 describe("ConfigComponent — WORKSTATION", () => {
-    it("shows availability only: no tab strip, no other sections", async () => {
+    it("shows availability and the Sounds tab only: no other sections", async () => {
         renderConfig(StaffRoles.WORKSTATION, [BRANCH_A]);
         await waitFor(() => expect(screen.getByText("Menu Availability")).toBeTruthy());
 
-        for (const name of ["Menu", "Schedule", "Delivery", "Penalties", "Payroll"]) {
-            expect(screen.queryByRole("tab", { name })).toBeNull();
-        }
+        expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Menu", "Sounds"]);
         expect(screen.queryByText("DeliverySwitchProbe")).toBeNull();
         expect(screen.queryByText("DoughWidgetProbe")).toBeNull();
         expect(screen.queryByText("ScheduleProbe")).toBeNull();
         expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+        expect(screen.queryByRole("checkbox", { name: "Order sound" })).toBeNull();
     });
 
-    it("can switch this tablet's order sound off and back on", async () => {
+    it("switches this tablet's sounds off and back on from the Sounds tab", async () => {
         renderConfig(StaffRoles.WORKSTATION, [BRANCH_A]);
-        const sound = await screen.findByRole("checkbox", { name: "Order sound on this device" });
-        expect(sound).toHaveProperty("checked", true);
+        fireEvent.click(await screen.findByRole("tab", { name: "Sounds" }));
 
-        fireEvent.click(sound);
-        expect(sound).toHaveProperty("checked", false);
-        expect(window.localStorage.getItem("orderSoundMuted")).toBe("true");
+        for (const [label, key] of [["Order sound", "orderSoundMuted"], ["Closing reminder", "closingReminderMuted"]]) {
+            const sound = screen.getByRole("checkbox", { name: label });
+            expect(sound).toHaveProperty("checked", true);
 
-        fireEvent.click(sound);
-        expect(sound).toHaveProperty("checked", true);
-        expect(window.localStorage.getItem("orderSoundMuted")).toBeNull();
+            fireEvent.click(sound);
+            expect(sound).toHaveProperty("checked", false);
+            expect(window.localStorage.getItem(key)).toBe("true");
+
+            fireEvent.click(sound);
+            expect(sound).toHaveProperty("checked", true);
+            expect(window.localStorage.getItem(key)).toBeNull();
+        }
+        expect(screen.queryByText("Menu Availability")).toBeNull();
     });
 
     it("reads its own branch and shows no branch picker even if several are in scope", async () => {

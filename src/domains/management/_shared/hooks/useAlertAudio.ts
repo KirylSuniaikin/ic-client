@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import alertSound from '../../../../assets/audio/alert2.mp3';
 import { logger } from '../../../../shared/utils/logger';
-import { useOrderSoundMuted } from '../utils/orderSound';
+import { orderSound } from '../utils/deviceSounds';
 
 export type UseAlertAudioResult = {
     stopSound: () => void;
@@ -23,7 +23,7 @@ function playSafely(audio: HTMLAudioElement): void {
 // A device whose order sound is switched off in Config stays silent for both.
 export function useAlertAudio(alertTrigger: object | null, editedTrigger: object | null): UseAlertAudioResult {
     const audioRef = useRef<HTMLAudioElement | null>(null);
-    const muted = useOrderSoundMuted();
+    const muted = orderSound.useMuted();
     const mutedRef = useRef(muted);
     mutedRef.current = muted;
 

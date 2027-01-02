@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from "react";
 import alertSound from "../../../../assets/audio/close-shift-alert-blr.mp3";
 import dayjs from "dayjs";
 import {getClosingTime} from "../utils/getClosingTime";
+import {closingReminderSound} from "../../_shared/utils/deviceSounds";
 
 
 export default function useClosingAlarm(audioAllowed: boolean): void {
@@ -21,7 +22,8 @@ export default function useClosingAlarm(audioAllowed: boolean): void {
 
             const diff = Math.abs(now.diff(alarmTime, "minute"));
 
-            if (diff < 1 && !playedRef.current) {
+            // Read when it is due: a device muted in Config skips it, and unmuting needs no reload.
+            if (diff < 1 && !playedRef.current && !closingReminderSound.isMuted()) {
                 audioRef.loop = false;
                 audioRef.play().then(() => {
                     playedRef.current = true;

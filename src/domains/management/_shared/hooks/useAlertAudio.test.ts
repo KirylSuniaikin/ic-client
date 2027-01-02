@@ -2,7 +2,7 @@ import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals
 import { act, renderHook } from "@testing-library/react";
 import { logger } from "../../../../shared/utils/logger";
 import { useAlertAudio } from "./useAlertAudio";
-import { setOrderSoundMuted } from "../utils/orderSound";
+import { orderSound } from "../utils/deviceSounds";
 import type { Order } from "../../../order/types";
 
 // jsdom has no real media pipeline: HTMLMediaElement.prototype.play throws "Not implemented" by
@@ -48,7 +48,7 @@ describe("useAlertAudio", () => {
     });
 
     afterEach(() => {
-        act(() => setOrderSoundMuted(false));
+        act(() => orderSound.setMuted(false));
         jest.restoreAllMocks();
     });
 
@@ -132,7 +132,7 @@ describe("useAlertAudio", () => {
 
     it("stays silent for new and edited orders while the order sound is switched off on this device", () => {
         playSpy.mockReturnValue(Promise.resolve());
-        setOrderSoundMuted(true);
+        orderSound.setMuted(true);
 
         const { rerender } = renderHook(
             ({ alertOrder, editedOrder }: { alertOrder: Order | null; editedOrder: Order | null }) => useAlertAudio(alertOrder, editedOrder),
@@ -152,10 +152,10 @@ describe("useAlertAudio", () => {
         });
         expect(playSpy).toHaveBeenCalledTimes(1);
 
-        act(() => setOrderSoundMuted(true));
+        act(() => orderSound.setMuted(true));
         expect(pauseSpy).toHaveBeenCalledTimes(1);
 
-        act(() => setOrderSoundMuted(false));
+        act(() => orderSound.setMuted(false));
         expect(playSpy).toHaveBeenCalledTimes(1);
         rerender({ alertOrder: makeOrder({ id: "3" }) });
         expect(playSpy).toHaveBeenCalledTimes(2);

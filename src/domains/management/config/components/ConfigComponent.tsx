@@ -16,7 +16,7 @@ import ScheduleView from "./ScheduleView";
 import DeliverySwitch from "./DeliverySwitch";
 import DoughWidgetSwitch from "./DoughWidgetSwitch";
 import StationsSwitch from "./StationsSwitch";
-import OrderSoundSwitch from "./OrderSoundSwitch";
+import SoundsSection from "./SoundsSection";
 import DeliveryZonesSection from "./DeliveryZonesSection";
 import BranchPhotosSection from "./BranchPhotosSection";
 import PenaltiesView from "./PenaltiesView";
@@ -61,7 +61,7 @@ type MenuGroup = {
 
 type DoughAvailability = Record<string, boolean>;
 
-type ConfigTab = "Menu" | "Schedule" | "Delivery" | "Photos" | "Penalties" | "Payroll";
+type ConfigTab = "Menu" | "Schedule" | "Delivery" | "Photos" | "Penalties" | "Payroll" | "Sounds";
 
 function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponentProps): JSX.Element {
     const {branches, branch: scopedBranch, setBranch: setScopedBranch, canSwitch} = useBranchScope(selectedBranch);
@@ -394,7 +394,7 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
         <ManagementTopBar
             title="Config"
             onBack={onClose}
-            branchSelector={canSwitch && !isWorkstation && activeTab !== "Penalties" && activeTab !== "Payroll" ? (
+            branchSelector={canSwitch && !isWorkstation && activeTab !== "Penalties" && activeTab !== "Payroll" && activeTab !== "Sounds" ? (
                 <BranchSelectorComponent
                     branches={branches}
                     selectedBranch={scopedBranch}
@@ -418,8 +418,8 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
 
             {topBar}
 
-            {/* Toggle between Menu and Schedule tabs — only visible to MANAGER/city-level roles */}
-            {showScheduleToggle && (
+            {/* Everyone gets Menu and Sounds (a device setting); the rest is for MANAGER/city-level roles */}
+            {(
                 <Box sx={{
                     px: 2, pt: 1, pb: 1,
                     flexShrink: 0,
@@ -433,17 +433,30 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                         ariaLabel="Config sections"
                         options={[
                             { value: "Menu", label: "Menu" },
-                            { value: "Schedule", label: "Schedule" },
-                            { value: "Delivery", label: "Delivery" },
-                            { value: "Photos", label: "Photos" },
+                            { value: "Schedule", label: "Schedule", visible: showScheduleToggle },
+                            { value: "Delivery", label: "Delivery", visible: showScheduleToggle },
+                            { value: "Photos", label: "Photos", visible: showScheduleToggle },
                             { value: "Penalties", label: "Penalties", visible: hasCityAccess(role) },
                             { value: "Payroll", label: "Payroll", visible: role === StaffRoles.OWNER },
+                            { value: "Sounds", label: "Sounds" },
                         ]}
                     />
                 </Box>
             )}
 
-            {activeTab === "Payroll" ? (
+            {activeTab === "Sounds" ? (
+                <Box
+                    sx={{
+                        flex: 1,
+                        overflowY: "auto",
+                        p: 2,
+                        pb: 4,
+                        "&::-webkit-scrollbar": { display: "none" }
+                    }}
+                >
+                    <SoundsSection />
+                </Box>
+            ) : activeTab === "Payroll" ? (
                 <Box
                     sx={{
                         flex: 1,
@@ -541,7 +554,6 @@ function ConfigComponent({isOpen, onClose, selectedBranch, role}: ConfigComponen
                             "&::-webkit-scrollbar": { display: "none" }
                         }}
                     >
-                        <OrderSoundSwitch />
                         <DoughSection
                             branchId={scopedBranch.id}
                             inventory={inventoryBuffer}
